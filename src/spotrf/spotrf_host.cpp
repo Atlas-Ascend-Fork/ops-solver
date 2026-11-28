@@ -213,7 +213,7 @@ static void ReleaseSpotrfBuffers(SpotrfBuffers &buf)
 // A 矩阵上载：host → device，另申请等尺寸 kernel 工作区
 static aclError AllocAndUploadMatrix(SpotrfBuffers &buf, int n, int lda, size_t workSize)
 {
-    size_t aMatrixFileSize = lda * n * sizeof(float);
+    size_t aMatrixFileSize = static_cast<size_t>(lda) * static_cast<size_t>(n) * sizeof(float);
     CHECK_ACLRT(aclrtMalloc((void **)&buf.aDevice, workSize, ACL_MEM_MALLOC_HUGE_FIRST), ReleaseSpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMemcpy(buf.aDevice, aMatrixFileSize, buf.aHost, aMatrixFileSize, ACL_MEMCPY_HOST_TO_DEVICE),
                 ReleaseSpotrfBuffers(buf));
@@ -304,7 +304,7 @@ static aclError LaunchSpotrf(SpotrfBuffers &buf, int m, int n, int blockM, int b
         return enqueueStatus;
     }
     CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
-    size_t aMatrixFileSize = lda * n * sizeof(float);
+    size_t aMatrixFileSize = static_cast<size_t>(lda) * static_cast<size_t>(n) * sizeof(float);
     CHECK_ACLRT(aclrtMemcpy(buf.aHost, aMatrixFileSize, buf.aDevice, aMatrixFileSize, ACL_MEMCPY_DEVICE_TO_HOST),
                 ReleaseSpotrfBuffers(buf));
     return ACL_SUCCESS;
