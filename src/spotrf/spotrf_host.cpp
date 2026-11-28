@@ -345,13 +345,16 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
     int blockM = 32;
     int blocksize = 128;
     int k = (N + blocksize - 1) / blocksize;
-    size_t offsetSize = k * (k - 1) * (k - 2) * sizeof(int) / 6;
+    size_t offsetSize =
+        static_cast<size_t>(k) * static_cast<size_t>(k - 1) * static_cast<size_t>(k - 2) / 6U * sizeof(int);
     if (k < 3)
     {
-        offsetSize = k * sizeof(int);
+        offsetSize = static_cast<size_t>(k) * sizeof(int);
     }
-    size_t aMatrixWorkSize =
-        ((N + blocksize - 1) / blocksize * blocksize) * ((lda + blocksize - 1) / blocksize * blocksize) * sizeof(float);
+    const size_t padN = static_cast<size_t>((N + blocksize - 1) / blocksize) * static_cast<size_t>(blocksize);
+    const size_t padLda =
+        static_cast<size_t>((lda + blocksize - 1) / blocksize) * static_cast<size_t>(blocksize);
+    size_t aMatrixWorkSize = padN * padLda * sizeof(float);
 
     SpotrfBuffers buf;
     buf.aHost = reinterpret_cast<uint8_t *>(A);
