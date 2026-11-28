@@ -362,7 +362,8 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
     size_t aMatrixWorkSize = 4 * padN * padN * sizeof(float);
     size_t gatherSize = 8192 * sizeof(uint32_t) * 2;
     int k = static_cast<int>((N + 128 - 1) / 128);
-    size_t offsetSize = k * (k - 1) * (k - 2) * sizeof(int) / 6;
+    size_t offsetSize =
+        static_cast<size_t>(k) * static_cast<size_t>(k - 1) * static_cast<size_t>(k - 2) / 6U * sizeof(int);
     if (k < 3)
     {
         offsetSize = k * sizeof(int);
