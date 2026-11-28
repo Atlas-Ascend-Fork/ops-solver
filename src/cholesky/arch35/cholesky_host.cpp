@@ -377,7 +377,19 @@ extern "C"
                     : !info                           ? 8
                     : count < 0                       ? 9
                                                       : 0;
-        if (error) return Error(h, info, error);
+        if (error)
+        {
+            // 非法参数错误路径同样按 count 全量回写 info[0..count)（issue #681，对齐
+            // aclsolverSpotrfBatched 的 Error()/BatchedErrorCount 口径），回写前先做设备
+            // 范围校验防止越界写。info 为空时 Error() 本身不写，无需校验；count<=0 不按
+            // 数组写（count<0 只写 info[0]），维持 CheckInfoSpan 的放行口径。
+            if (info && count > 0)
+            {
+                auto span = CheckInfoSpan(info, count, "aclsolverSpotrsBatched", 8);
+                if (span != ACLSOLVER_STATUS_SUCCESS) return span;
+            }
+            return Error(h, info, error, BatchedErrorCount(count));
+        }
         if (used)
         {
             // infoArray 在 used 路径按 count 全量写（SetSolveInfo / Solve），补设备范围

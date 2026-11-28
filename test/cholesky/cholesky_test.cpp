@@ -326,6 +326,54 @@ void RunBatchedShortInfo(aclsolverHandle_t handle, aclrtStream stream)
     Require(info.Get() == std::vector<int>({-1, -1}));
 }
 
+// issue #681：aclsolverSpotrsBatched 非法参数错误路径同样经 Error()/BatchedErrorCount 按
+// count 全量回写 info[0..count)，与 aclsolverSpotrfBatched 对齐。行为契约：
+//   - 短 info + 非法参数 -> INVALID_VALUE，且 info 内容原样不动（哨兵值证明未回写）；
+//   - info 足量 + 非法参数 -> info[0..count) 全部回写 -error（此前仅写 info[0]）；
+//   - count<=0 维持现状：count=0 错误路径不写（对齐 spotrfBatched 的 batchSize=0 口径），
+//     count<0 仅写 info[0]。
+void RunBatchedSolveErrorContract(aclsolverHandle_t handle, aclrtStream stream)
+{
+    constexpr int n = SAMPLE_N, ld = SAMPLE_LD;
+    Device<float> a(ld * n), other(ld * n), b(ld), otherB(ld);
+    Device<float *> arrayA(2), arrayB(2);
+    arrayA.Put({a.data, other.data});
+    arrayB.Put({b.data, otherB.data});
+    // 短 info + 非法 uplo：范围校验失败直接返回，info 不被回写。
+    // 短容量用"大分配内的尾部视图"构造（对齐 RunBatchedShortInfo 既有口径）：
+    // 尾部视图的剩余 span 恒为 4 字节 < count=2 所需 8 字节，判定确定。
+    Device<int> pool(3);
+    pool.Put({7, 8, 42});
+    int *shortInfo = pool.data + 2;
+    auto status = aclsolverSpotrsBatched(handle, static_cast<aclsolverFillMode_t>(7), n, 1, arrayA.data, ld,
+                                         arrayB.data, ld, shortInfo, 2);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Check(aclrtSynchronizeStream(stream));
+    Require(pool.Get() == std::vector<int>({7, 8, 42}));
+    // info 足量（2 个 int）+ 非法 uplo：错误路径按 count 全量回写，逐条写 -1。
+    Device<int> info(2);
+    info.Put({-777, -777});
+    status = aclsolverSpotrsBatched(handle, static_cast<aclsolverFillMode_t>(7), n, 1, arrayA.data, ld, arrayB.data, ld,
+                                    info.data, 2);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Check(aclrtSynchronizeStream(stream));
+    Require(info.Get() == std::vector<int>({-1, -1}));
+    // count=0 + 非法参数：错误路径不写 info（BatchedErrorCount(0)=0），残留值原样保留。
+    info.Put({-777, -777});
+    status = aclsolverSpotrsBatched(handle, static_cast<aclsolverFillMode_t>(7), n, 1, arrayA.data, ld, arrayB.data, ld,
+                                    info.data, 0);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Check(aclrtSynchronizeStream(stream));
+    Require(info.Get() == std::vector<int>({-777, -777}));
+    // count<0：非法参数 9 仅回写 info[0]，info[1] 残留值保留。
+    info.Put({-777, -777});
+    status = aclsolverSpotrsBatched(handle, ACLSOLVER_FILL_MODE_LOWER, n, 1, arrayA.data, ld, arrayB.data, ld,
+                                    info.data, -1);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Check(aclrtSynchronizeStream(stream));
+    Require(info.Get() == std::vector<int>({-9, -777}));
+}
+
 int main(int argc, char **argv)
 {
     try
@@ -355,6 +403,7 @@ int main(int argc, char **argv)
         Run(handle, stream, false, argc == 1);
         Run(handle, stream, true, argc == 1);
         RunBatchedShortInfo(handle, stream);
+        RunBatchedSolveErrorContract(handle, stream);
         for (bool complexFirst : {false, true})
             for (bool separateStreams : {false, true})
                 for (bool upper : {false, true}) RunMixedScratch(complexFirst, separateStreams, upper);
