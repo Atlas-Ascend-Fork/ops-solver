@@ -180,11 +180,13 @@ aclError aclsolverSgetrs(aclsolverHandle_t handle, const uint64_t trans, const i
     buf.bHost = reinterpret_cast<uint8_t *>(B);
     // Helpers own failure cleanup, including retention when stream completion is unknown.
     // The caller releases buffers only after all helpers have succeeded.
-    CHECK_ACLRT(AllocAndUploadA(buf, N * lda * sizeof(float), resizedN * strideN * sizeof(float)),
-                ((void)0));
-    CHECK_ACLRT(AllocAndUploadPivots(buf, N * sizeof(int)), ((void)0));
-    CHECK_ACLRT(AllocAndUploadB(buf, N * ldb * sizeof(float), resizedN * strideNRHS * sizeof(float)),
-                ((void)0));
+    const size_t aBytes = static_cast<size_t>(N) * static_cast<size_t>(lda) * sizeof(float);
+    const size_t aWorkBytes = static_cast<size_t>(resizedN) * static_cast<size_t>(strideN) * sizeof(float);
+    const size_t bBytes = static_cast<size_t>(N) * static_cast<size_t>(ldb) * sizeof(float);
+    const size_t bWorkBytes = static_cast<size_t>(resizedN) * static_cast<size_t>(strideNRHS) * sizeof(float);
+    CHECK_ACLRT(AllocAndUploadA(buf, aBytes, aWorkBytes), ((void)0));
+    CHECK_ACLRT(AllocAndUploadPivots(buf, static_cast<size_t>(N) * sizeof(int)), ((void)0));
+    CHECK_ACLRT(AllocAndUploadB(buf, bBytes, bWorkBytes), ((void)0));
     CHECK_ACLRT(LaunchSgetrs(buf, N, NRHS, trans, lda, ldb, blockM, numBlocks, stream), ((void)0));
 
     ReleaseSgetrsBuffers(buf);
