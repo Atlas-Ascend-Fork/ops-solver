@@ -115,11 +115,13 @@ aclError CheckCgetrsArgs(const uint64_t trans, const int64_t n, const int64_t nr
 aclError AllocAndUploadCgetrs(CgetrsBuffers &buf, int N, int NRHS, int lda, int ldb, int resizedN, int strideN,
                               int strideNRHS)
 {
-    size_t aMatrixFileSize = N * lda * sizeof(float) * 2;
-    size_t bMatrixFileSize = N * ldb * sizeof(float) * 2;
-    size_t wFileSize = N * sizeof(int);
-    size_t resizedAMatrixFileSize = resizedN * strideN * sizeof(float) * 2;
-    size_t resizedBMatrixFileSize = resizedN * strideNRHS * sizeof(float) * 3;
+    size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(lda) * sizeof(float) * 2U;
+    size_t bMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(ldb) * sizeof(float) * 2U;
+    size_t wFileSize = static_cast<size_t>(N) * sizeof(int);
+    size_t resizedAMatrixFileSize =
+        static_cast<size_t>(resizedN) * static_cast<size_t>(strideN) * sizeof(float) * 2U;
+    size_t resizedBMatrixFileSize =
+        static_cast<size_t>(resizedN) * static_cast<size_t>(strideNRHS) * sizeof(float) * 3U;
     size_t gatherSize = GATHER_SEG_LEN * 2 * sizeof(uint32_t);
 
     CHECK_ACLRT(aclrtMalloc((void **)&buf.aMatrixDevice, aMatrixFileSize, ACL_MEM_MALLOC_HUGE_FIRST),
@@ -218,7 +220,7 @@ aclError aclsolverCgetrs(aclsolverHandle_t handle, const uint64_t trans, const i
     // 成功后的 D2H 回拷失败时 kernel 已落定，释放安全。
     CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
 
-    size_t bMatrixFileSize = N * ldb * sizeof(float) * 2;
+    size_t bMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(ldb) * sizeof(float) * 2U;
     CHECK_ACLRT(
         aclrtMemcpy(buf.bMatrixHost, bMatrixFileSize, buf.bMatrixDevice, bMatrixFileSize, ACL_MEMCPY_DEVICE_TO_HOST),
         ReleaseCgetrsBuffers(buf));
