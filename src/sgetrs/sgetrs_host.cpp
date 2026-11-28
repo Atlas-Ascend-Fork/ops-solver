@@ -122,7 +122,7 @@ static aclError LaunchSgetrs(SgetrsBuffers &buf, int n, int nrhs, uint64_t trans
     // 同步失败时 kernel 未确认落定，滞留防 UAF（issue #442，对齐 cpotrf/spotrf 口径）；
     // 成功后的 D2H 回拷失败时 kernel 已落定，释放安全。
     CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
-    size_t bSize = n * ldb * sizeof(float);
+    size_t bSize = static_cast<size_t>(n) * static_cast<size_t>(ldb) * sizeof(float);
     CHECK_ACLRT(aclrtMemcpy(buf.bHost, bSize, buf.bDevice, bSize, ACL_MEMCPY_DEVICE_TO_HOST),
                 ReleaseSgetrsBuffers(buf));
     return ACL_SUCCESS;
