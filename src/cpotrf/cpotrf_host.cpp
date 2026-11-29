@@ -380,5 +380,6 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
     CHECK_ACLRT(LaunchCpotrf(buf, uplo == 'L', N, lda, numBlocks, stream), ((void)0));
 
     ReleaseCpotrfBuffers(buf);
+    *info = 0;
     return ACL_SUCCESS;
 }
