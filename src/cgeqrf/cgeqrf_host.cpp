@@ -173,36 +173,51 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
         if (gatherHost) aclrtFreeHost(gatherHost);
         if (gatherDevice) aclrtFree(gatherDevice);
     };
+    // stream 上已入队异步 H2D/memset 任务后，失败路径须先同步等待在途任务落定再释放，
+    // 同步失败时滞留防 use-after-free（对齐 issue #443 口径）。
+    auto syncAndCleanup = [&]()
+    {
+        if (aclrtSynchronizeStream(stream) == ACL_SUCCESS)
+        {
+            cleanup();
+        }
+    };
 
     CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&aDevice), aSize, ACL_MEM_MALLOC_HUGE_FIRST), cleanup());
     CHECK_ACLRT(aclrtMemcpy2dAsync(aDevice, M * sizeof(complex64), aHost, lda * sizeof(complex64),
                                    M * sizeof(complex64), N, ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 cleanup());
 
-    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&aPadDevice), aPadSize, ACL_MEM_MALLOC_HUGE_FIRST), cleanup());
+    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&aPadDevice), aPadSize, ACL_MEM_MALLOC_HUGE_FIRST),
+                syncAndCleanup());
     // Pad() 只写有效行列，padding 区必须预先清零，否则未初始化内存中的 NaN/Inf
     // 会经中间量污染面板，与 sgeqrf 同族防护口径一致
-    CHECK_ACLRT(aclrtMemsetAsync(aPadDevice, aPadSize, 0, aPadSize, stream), cleanup());
-    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&tauDevice), tauDeviceSize, ACL_MEM_MALLOC_HUGE_FIRST), cleanup());
-    CHECK_ACLRT(aclrtMemsetAsync(tauDevice, tauDeviceSize, 0, tauDeviceSize, stream), cleanup());
-    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&workDevice), workSize, ACL_MEM_MALLOC_HUGE_FIRST), cleanup());
+    CHECK_ACLRT(aclrtMemsetAsync(aPadDevice, aPadSize, 0, aPadSize, stream), syncAndCleanup());
+    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&tauDevice), tauDeviceSize, ACL_MEM_MALLOC_HUGE_FIRST),
+                syncAndCleanup());
+    CHECK_ACLRT(aclrtMemsetAsync(tauDevice, tauDeviceSize, 0, tauDeviceSize, stream), syncAndCleanup());
+    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&workDevice), workSize, ACL_MEM_MALLOC_HUGE_FIRST),
+                syncAndCleanup());
 
-    CHECK_ACLRT(aclrtMallocHost(reinterpret_cast<void**>(&eyeHost), eyeSize), cleanup());
-    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&eyeDevice), eyeSize, ACL_MEM_MALLOC_HUGE_FIRST), cleanup());
-    CHECK_ACLRT(aclrtMallocHost(reinterpret_cast<void**>(&gatherHost), gatherSize), cleanup());
-    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&gatherDevice), gatherSize, ACL_MEM_MALLOC_HUGE_FIRST), cleanup());
+    CHECK_ACLRT(aclrtMallocHost(reinterpret_cast<void**>(&eyeHost), eyeSize), syncAndCleanup());
+    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&eyeDevice), eyeSize, ACL_MEM_MALLOC_HUGE_FIRST),
+                syncAndCleanup());
+    CHECK_ACLRT(aclrtMallocHost(reinterpret_cast<void**>(&gatherHost), gatherSize), syncAndCleanup());
+    CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&gatherDevice), gatherSize, ACL_MEM_MALLOC_HUGE_FIRST),
+                syncAndCleanup());
 
     if (!GenerateGatherTiling(M, N, gatherHost, eyeHost))
     {
-        cleanup();
+        syncAndCleanup();
         return ACL_ERROR_INTERNAL_ERROR;
     }
 
     CHECK_ACLRT(aclrtMemcpyAsync(gatherDevice, gatherSize, gatherHost, gatherSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-                cleanup());
-    CHECK_ACLRT(aclrtMemcpyAsync(eyeDevice, eyeSize, eyeHost, eyeSize, ACL_MEMCPY_HOST_TO_DEVICE, stream), cleanup());
+                syncAndCleanup());
+    CHECK_ACLRT(aclrtMemcpyAsync(eyeDevice, eyeSize, eyeHost, eyeSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
+                syncAndCleanup());
 
-    CHECK_ACLRT(aclrtGetHardwareSyncAddr((void**)&sync), cleanup());
+    CHECK_ACLRT(aclrtGetHardwareSyncAddr((void**)&sync), syncAndCleanup());
 
     cgeqrf_kernel_do(sync, M, N, M, padM, aDevice, aPadDevice, tauDevice, workDevice, gatherDevice, eyeDevice, blockDim,
                      stream);
