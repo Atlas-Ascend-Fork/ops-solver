@@ -85,7 +85,12 @@ class laswpCustom
         int startIdx = averageNum * blockIdx + min(blockIdx, remainderNum);
         int calcNum = averageNum + (blockIdx < remainderNum);
 
-        DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(pGlobal[startIdx]);
+        // M < blockNum 时空载核的 startIdx 恰落在主元缓冲末端外一元素，对无效地址
+        // DCCI 契约越界（issue #691）；calcNum==0 的核不读主元，无需做 cache 清理。
+        if (calcNum > 0)
+        {
+            DataCacheCleanAndInvalid<uint32_t, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(pGlobal[startIdx]);
+        }
         for (int i = startIdx; i < startIdx + calcNum; ++i)
         {
             if (i % 16 == 0)
