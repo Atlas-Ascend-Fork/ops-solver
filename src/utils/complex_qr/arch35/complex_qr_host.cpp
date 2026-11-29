@@ -13,6 +13,8 @@
 #include <climits>
 #include <limits>
 
+#include "../../complex_solver_host.h"
+
 namespace
 {
 
@@ -128,6 +130,17 @@ aclsolverStatus_t ComplexQrRun(const ComplexQrPolicy& policy, aclsolverHandle_t 
     if (streamStatus != ACLSOLVER_STATUS_SUCCESS)
     {
         return streamStatus;
+    }
+    // info 回写前校验设备范围（issue #689，对齐 cgetrf/cpotrs 既有红线口径）：Report、
+    // 空问题路径与 policy.validate/execute 均按设备地址语义写 info，Host 指针或容量不足
+    // 会产生设备侧越界写；校验失败直接返回，不下发设备写。
+    if (info)
+    {
+        const auto span = ComplexSolver::DeviceSpan(info, sizeof(int), alignof(int), policy.op, policy.infoArgument);
+        if (span != ACLSOLVER_STATUS_SUCCESS)
+        {
+            return span;
+        }
     }
     const int error = CheckExecution(policy, c, workspace, bytes, niter);
     if (!info || error)

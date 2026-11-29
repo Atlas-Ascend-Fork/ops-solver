@@ -38,6 +38,17 @@ def check_operator(rt):
         np.testing.assert_array_equal(fact[m:], padded[m:])
         rt.free_all()
 
+    # issue #689：Host 指针 info 在任何 info 回写前被设备范围校验拒绝（对齐 cgetrf
+    # 等既有红线口径）：返回 INVALID_VALUE(3)，且宿主哨兵不被设备改写。
+    da, dt, work = rt.alloc(15 * 3 * 8), rt.alloc(3 * 8), rt.alloc(64 * 8)
+    sentinel = np.array([-999], dtype=np.int32)
+    status = rt.lib.aclsolverCgeqrf(
+        rt.handle, 7, 3, da, 15, dt, work, 64, sentinel.ctypes.data
+    )
+    require(status == 3, f"host info status={status}, expected 3 (INVALID_VALUE)")
+    require(sentinel[0] == -999, "host info sentinel was overwritten")
+    rt.free_all()
+
 
 if __name__ == "__main__":
     from independent import run

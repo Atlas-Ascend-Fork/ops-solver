@@ -39,7 +39,7 @@ void Execute(float* a, float* tau, float*, float*, float* work, int* info, Compl
     ComplexQrInfo(info, 0, stream);
 }
 const ComplexQrPolicy POLICY = {
-    ComplexQrCheckFactor, Empty, WorkspaceSize, CheckExecution, CgeqrfValidate, Execute, 6, 8};
+    ComplexQrCheckFactor, Empty, WorkspaceSize, CheckExecution, CgeqrfValidate, Execute, 6, 8, "aclsolverCgeqrf"};
 }  // namespace
 
 extern "C" aclsolverStatus_t aclsolverCgeqrf_bufferSize(aclsolverHandle_t h, int m, int n, aclsolverFloatComplex* a,

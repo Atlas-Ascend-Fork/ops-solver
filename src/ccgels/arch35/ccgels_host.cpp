@@ -63,7 +63,8 @@ void Execute(float* a, float*, float* b, float* x, float* work, int* info, Compl
     ComplexQrLeastSquares(a, b, x, work, info, s, stream);
 }
 const ComplexQrPolicy POLICY = {
-    ComplexQrCheckLeastSquares, Empty, WorkspaceSize, CheckExecution, CcgelsValidate, Execute, 10, 13};
+    ComplexQrCheckLeastSquares, Empty, WorkspaceSize, CheckExecution, CcgelsValidate, Execute, 10, 13,
+    "aclsolverCCgels"};
 }  // namespace
 
 extern "C" aclsolverStatus_t aclsolverCCgels_bufferSize(aclsolverHandle_t h, int m, int n, int nrhs,

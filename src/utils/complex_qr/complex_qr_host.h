@@ -44,6 +44,7 @@ struct ComplexQrPolicy
     void (*execute)(float*, float*, float*, float*, float*, int*, ComplexQrShape, void*);
     int workspaceArgument;
     int infoArgument;
+    const char* op;
 };
 inline bool ComplexQrAddWorkspace(uint64_t& elements, uint64_t count, uint64_t size)
 {
