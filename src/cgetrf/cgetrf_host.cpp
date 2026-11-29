@@ -40,12 +40,9 @@ aclsolverStatus_t aclsolverCgetrf_bufferSize(aclsolverHandle_t handle, int m, in
     int bad = InvalidShape(m, n, lda);
     if (bad != 0) return ComplexSolver::Reject(OP_NAME, bad, nullptr, 0, stream, blocks);
     if (Lwork == nullptr) return ComplexSolver::Reject(OP_NAME, 5, nullptr, 0, stream, blocks);
-    if (m > 0 && n > 0)
-    {
-        status = ComplexSolver::DeviceSpan(A, static_cast<uint64_t>(lda) * n * sizeof(*A), alignof(aclFloatComplex),
-                                           OP_NAME, 3);
-        if (status != ACLSOLVER_STATUS_SUCCESS) return status;
-    }
+    // A 不参与 workspace 尺寸推导（既不读内容也不读地址），允许传 nullptr，
+    // 对齐 aclsolverCgetri_bufferSize 与 QR/Cholesky 家族两段式调用口径。
+    (void)A;
     // Distributed panels use a reusable two-plane panel and synchronization scratch.
     *Lwork = ComplexSolverGetrfWorkspace(m, n);
     return ACLSOLVER_STATUS_SUCCESS;
