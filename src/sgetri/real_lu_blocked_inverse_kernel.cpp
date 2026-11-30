@@ -126,7 +126,7 @@ struct InversePackOperation
         Fence<HardEvent::V_MTE2>();
         if (realColumns > 0)
         {
-            DataCopyExtParams copy{static_cast<uint16_t>(realColumns), static_cast<uint32_t>(n * sizeof(float)),
+            DataCopyExtParams copy{static_cast<uint16_t>(realColumns), static_cast<uint32_t>(static_cast<size_t>(n) * sizeof(float)),
                                    static_cast<uint32_t>(sourceGap), static_cast<uint32_t>((pitch - Align(n)) / 8), 0};
             DataCopyPadExtParams<float> pad{true, 0, static_cast<uint8_t>(Align(n) - n), 0.0f};
             DataCopyPad(column, a[static_cast<int64_t>(col) * lda], copy, pad);
