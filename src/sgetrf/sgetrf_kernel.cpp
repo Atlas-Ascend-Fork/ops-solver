@@ -264,7 +264,7 @@ __global__ __aicore__ void real_lu_factor_kernel(GM_ADDR matrix, int m, int n, i
     bool localMatrix = static_cast<int64_t>(stride) * n <= 32768;
     ConfigureFactorLayout(m, n, steps, stride, localMatrix);
     TBuf<TPosition::VECCALC> matrixBuf, colBuf, otherBuf, pivBuf, infoBuf;
-    pipe.InitBuffer(matrixBuf, localMatrix ? stride * n * sizeof(float) : 32);
+    pipe.InitBuffer(matrixBuf, localMatrix ? static_cast<size_t>(stride) * static_cast<size_t>(n) * sizeof(float) : 32);
     pipe.InitBuffer(colBuf, stride * sizeof(float));
     pipe.InitBuffer(otherBuf, localMatrix ? 32 : stride * sizeof(float));
     pipe.InitBuffer(pivBuf, Align(steps) * sizeof(int));
