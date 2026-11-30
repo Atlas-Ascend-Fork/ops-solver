@@ -59,7 +59,7 @@ def test_mixed_partial_elements():
     x = x_ref.copy()
     x[0, 0] = 10.0  # 该元素 abs=9>eps 且 rel=9>eps → 超差
     x[1, 1] = 1.001  # 该元素 abs=0.001<eps → 通过
-    x[2, 2] = 1e6    # abs 大但 rel = (1e6-1)/1=999999>eps → 超差
+    x[2, 2] = 1e6  # abs 大但 rel = (1e6-1)/1=999999>eps → 超差
     result = compare_and_report(x, x_ref, 4, 3)
     assert result is False
 
@@ -74,3 +74,9 @@ def test_mixed_within_ratio():
     x[0, 0] = 2.0  # 唯一超差元素
     result = compare_and_report(x, x_ref, 4, 3)
     assert result is False
+
+
+def test_finite_complex_solution_above_float32_magnitude():
+    expected = np.array([[3e38 + 3e38j]], dtype=np.complex64)
+    assert compare_and_report(expected, expected, 1, 1)
+    assert not compare_and_report(expected, np.zeros_like(expected), 1, 1)

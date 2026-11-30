@@ -263,6 +263,10 @@ def compare_and_report(x_ref: np.ndarray, x: np.ndarray, n: int, nrhs: int) -> b
     """整体向量化比对（保持与双重循环版本一致的 eps 双条件口径，issue #612）"""
     logging.info("-------------------------------------------------------")
     # 相对误差分母用参考值绝对值，参考值过小时取 1 避免除零
+    # Finite complex64 components can have a magnitude above FLT_MAX.
+    compare_dtype = np.result_type(x_ref.dtype, x.dtype, np.float64)
+    x_ref = x_ref.astype(compare_dtype, copy=False)
+    x = x.astype(compare_dtype, copy=False)
     abs_err = np.abs(x_ref - x)
     denom = np.where(np.abs(x_ref) > _DENOM_FLOOR, np.abs(x_ref), np.float32(1.0))
     rel_err = abs_err / denom
