@@ -13,6 +13,10 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 | lu_verify_utils.py | `verify_trans_cases/trans_output_name`——多 trans 档系统级比对驱动，缺失档自动跳过（#637） | sgetrs/cgetrs |
 | lu_verify_utils.py | `load_pivots(path, n)`——1-based 主元校验+转换 | sgetrs/cgetrs |
 | lu_verify_utils.py | `compare_and_report(x_ref, x, n, nrhs)`——eps 双条件整体比对 | sgetrs/cgetrs |
+| lu_verify_utils.py | `resolve_data_dir(sub_dir, caller_file)`——数据目录双布局解析：仓根 cwd 布局优先，否则回退脚本所在 data 目录 | sgetrs/cgetrs |
+| lu_verify_utils.py | `contract_warning(n, nrhs, limit, doc)`——超出文档契约规模时提示（不中断） | sgetrs/cgetrs |
+| lu_verify_utils.py | `l1norm(a)`——列绝对值和的最大值，作参考解误差分母 | sgetrf/cgetrf |
+| lu_verify_utils.py | `run_cli(main_fn)`——CLI 退出码语义（True→0 / False 或异常→1） | sgetrs/cgetrs |
 
 ## C++ 工具
 
@@ -25,7 +29,16 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 
 ## sys.path 约定
 
-消费方（`test/<op>/data/*.py`）通过 `sys.path.insert` 注入 `test/utils` 目录后 `from verify_utils import ...`。新建 verify 脚本请遵循同款注入（参照 `test/sgetrf/data/verify_result.py:17-20`）。
+消费方（`test/<op>/data/*.py`）通过 `sys.path.insert` 注入 `test/utils` 目录后 `from verify_utils import ...`。新建 verify 脚本请遵循同款注入（参照 `test/sgetrf/data/verify_result.py` 文件头的 `sys.path.insert` 块；不固定引用行号，避免随编辑漂移）。
+
+## 日志流约定
+
+`verify_utils.py` 不在导入期执行任何 `logging.basicConfig`（#662）。模块级日志配置是导入副作用：`basicConfig` 在 root logger 已有 handler 时为 no-op，会静默吞掉后配置消费方的 `stream` 声明——cpotrf 的 13 个 Host 用例红与 #661 的 cholesky/cheevj 输出流偏移均由此而来。每个 `verify_result.py` 须在文件头自行声明输出流，与导入顺序无关：
+
+- 需要 stdout 的脚本：`logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)`；
+- 沿用 stderr 的脚本：`logging.basicConfig(level=logging.INFO, format="%(message)s")`。
+
+两者都不声明时，logging 输出走 lastResort 处理器（仅 WARNING 以上），INFO 级的 `[Success]`/`[Failed]` 结论会被吞掉。
 
 ## verify_utils 的 expected_count
 
