@@ -115,6 +115,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 - dos2unix
 - make
 - patch
+- pre-commit（可选；编码贡献的本地质量门禁，安装与用法见[贡献指南](../../../CONTRIBUTING.md)「提交前本地质量门禁」）
 
 > **SoC 覆盖概览**：`--soc` 取值必须带 `ascend` 前缀（`ascend910b`/`ascend910_93`/`ascend950`/`ascend310p`），各取值对应的算子族覆盖见 [QuickStart 的 --soc 说明](../../QUICKSTART.md#2---soc-应该填什么) 与 [SoC 覆盖概览](../../QUICKSTART.md#各-soc-的算子覆盖概览)。
 
