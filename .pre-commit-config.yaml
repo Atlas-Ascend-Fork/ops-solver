@@ -184,6 +184,16 @@ repos:
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
         files: ^test/spotrf/data/(gen_data|verify_result|test_verify_result)\.py$
+      - id: complex-solver-range-host-tests
+        name: Complex solver divide/pivot range Host tests
+        # 需 Host g++ 与 CANN acl/acl.h：经 conftest toolkit_roots 自动探测，
+        # 缺失以 skip 结束不阻断提交；显式配置但路径无效仍失败（issue #695）。
+        # 锚定两测试逐字抽取的生产源码（kernel/register/cgetrf kernel）。
+        entry: python -m pytest -q tests/host/test_complex_divide_range.py tests/host/test_complex_pivot_range.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/utils/complex_solver_(kernel|register|row_register)\.hpp$|^src/cgetrf/cgetrf_kernel\.cpp$|^tests/host/(test_complex_divide_range|test_complex_pivot_range|complex_divide_range|complex_pivot_range)\.(py|cpp)$
 
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance

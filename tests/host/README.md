@@ -31,7 +31,8 @@
 | test_contract_warning.py | contract_warning 超限提示 + resolve_data_dir 双布局 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_run_cli.py | run_cli 的退出码语义（True→0 / False/异常→1） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_l1norm.py | l1norm 列绝对值和最大值 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
-| test_complex_divide_range.py | complex_solver_kernel/register 与 cgetrf kernel 的复数除法值域在 Host 逐字执行（需 CANN 头文件，环境缺失自动 skip） | —（未挂接，手动运行） | — |
+| test_complex_divide_range.py | complex_solver_kernel/register 与 cgetrf kernel 的复数除法值域在 Host 逐字执行（需 g++ 与 CANN 头文件，环境缺失自动 skip） | complex-solver-range-host-tests | src/utils/complex_solver_kernel.hpp、complex_solver_register.hpp、src/cgetrf/cgetrf_kernel.cpp、测试自身 |
+| test_complex_pivot_range.py | complex_solver_kernel/register/row_register 与 cgetrf kernel 的主元评分路径在 CPU 线程交换下执行（-fsanitize=undefined；需 g++ 与 CANN 头文件，环境缺失自动 skip，#695） | complex-solver-range-host-tests | 同上 + src/utils/complex_solver_row_register.hpp、测试自身 |
 | test_getrs_cleanup.py | getrs Host 源码全量故障注入：copy/memset/enqueue/sync 失败路径逐一独占回收（需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
 | test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解/残差必须判 FAILED（-O0/-O2 双档，需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
 
@@ -54,7 +55,7 @@ pre-commit run build-driver-contract-tests --all-files
 
 | 依赖 | 使用方 | 显式配置 | 自动探测 |
 |---|---|---|---|
-| `acl/acl.h` | `test_complex_divide_range.py` 使用真实 ACL ABI 类型编译 Host 回归 | `ACL_INCLUDE_PATH` 指向包含 `acl/acl.h` 的目录 | `ASCEND_HOME_PATH` / `ASCEND_TOOLKIT_HOME` 下的 `aarch64-linux/include`、`x86_64-linux/include`、`include`、`runtime/include`、`runtime/include/external`，以及 `/usr/local/Ascend/ascend-toolkit/latest`、`~/Ascend/ascend-toolkit/latest` 和 `cann-*` 版本目录 |
+| `acl/acl.h` | `test_complex_divide_range.py`、`test_complex_pivot_range.py` 使用真实 ACL ABI 类型编译 Host 回归 | `ACL_INCLUDE_PATH` 指向包含 `acl/acl.h` 的目录 | `ASCEND_HOME_PATH` / `ASCEND_TOOLKIT_HOME` 下的 `aarch64-linux/include`、`x86_64-linux/include`、`include`、`runtime/include`、`runtime/include/external`，以及 `/usr/local/Ascend/ascend-toolkit/latest`、`~/Ascend/ascend-toolkit/latest` 和 `cann-*` 版本目录 |
 | makeself 2.5.x | `test_cpack_run_registration.py` 通过仓库 `cmake/makeself.cmake` 生成 `.run` | `SOLVER_MAKESELF_PATH` 指向包含 `makeself.sh` 的目录 | 仓库 `build/third_party/makeself`，以及 CANN 自带的 `.../tikcpp/ascendc_kernel_cmake/fwk_modules/util/makeself`、`.../op_project_tmpl/cmake/util/makeself` |
 
 ```bash

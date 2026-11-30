@@ -8,9 +8,12 @@
 """Production pivot helpers with CPU thread exchanges, not device simulation."""
 
 import shutil
-import os
 import subprocess
 from pathlib import Path
+
+import pytest
+
+from test_complex_divide_range import _acl_include
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -44,12 +47,17 @@ def pivot_source():
     return body
 
 
-def test_pivot_ranges_across_production_paths(tmp_path):
-    (tmp_path / "production.inc").write_text(pivot_source())
+def test_pivot_ranges_across_production_paths(tmp_path, toolkit_roots):
     compiler = shutil.which("g++")
-    assert compiler is not None
-    acl = os.environ.get("ACL_INCLUDE_PATH")
-    assert acl and (Path(acl) / "acl/acl.h").is_file()
+    if compiler is None:
+        pytest.skip("Host C++17 compiler required")
+    # 与 test_complex_divide_range 同口径（issue #695）：显式配置但路径无效即失败，
+    # 未配置则经 conftest 的 toolkit_roots 自动探测，探测不到以 skip 结束——此前
+    # 硬断言 ACL_INCLUDE_PATH 使无 CANN 头文件的环境全量 host 套件转红。
+    acl = _acl_include(toolkit_roots)
+    if acl is None:
+        pytest.skip("CANN acl/acl.h not found; set ACL_INCLUDE_PATH to run")
+    (tmp_path / "production.inc").write_text(pivot_source())
     binary = tmp_path / "pivot"
     subprocess.run(
         [
