@@ -180,7 +180,7 @@ class CheevjTridiagInverseIteration
     __aicore__ inline void LoadOne(const AscendC::LocalTensor<float> &destination,
                                    const AscendC::GlobalTensor<float> &source, int count)
     {
-        AscendC::DataCopyExtParams copy{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyExtParams copy{1, static_cast<uint32_t>(static_cast<size_t>(count) * sizeof(float)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> pad{true, 0, static_cast<uint8_t>((8 - count % 8) % 8), 0.0f};
         AscendC::DataCopyPad(destination, source, copy, pad);
     }
