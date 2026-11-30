@@ -85,7 +85,7 @@ Self-extractable archive "cann-950-ops-solver_9.0.0_linux-x86_64.run" successful
 ```bash
 bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 ```
-预期输出：打印算子`cmatinv_batched`的计算结果，表明算子已成功部署并正确执行。
+预期输出：step 1 的数据生成提示与 step 3 的 `[Success]`/`[PASS]` 结论，表明算子已成功部署并正确执行（测试二进制本身不打印矩阵，完整输出见下文「运行结果示例」）。
 
 > **Test Summary 三态语义**：`--run` 结束时输出 Passed / Failed / **Skipped** 三行汇总——
 > - **Passed**：测试二进制执行且结果校验通过；
@@ -1665,82 +1665,36 @@ if __name__ == "__main__":
 文件路径：`test/cmatinv_batched/cmatinv_batched_test.cpp`
 主要功能：运行算子测试用例。
 
+真实测试是共享测试头 `test/utils/complex_solver_test.h` 的薄封装：参数解析后由 `Session` 完成 ACL 初始化、设备/流创建、`aclsolverCreate`/`aclsolverSetStream` 与析构时的逆序释放，`RunBatched` 完成「读取 `data/input/A_gm.bin` → 上传 Device → 组装指针数组 → 调用 `aclsolverCmatinvBatched` → 同步 → `CheckInfo` → 下载并写 `data/output/Ainv_gm.bin`」整条链路。
+
 ```c++
-#include <algorithm>
-#include <cmath>
-#include <complex>
-#include <cstdint>
-#include <cstring>
-#include <iostream>
-#include <iterator>
-#include <vector>
+#include <cstdlib>
 
-#include "../utils/test_utils.h"
-#include "acl/acl.h"
-#include "cann_ops_solver.h"
+#include "../utils/complex_solver_test.h"
 
-int32_t main(int32_t argc, char* argv[])
+int main(int argc, char** argv)
 {
-    // 参数顺序与 test/cmatinv_batched/cmatinv_batched_test.cpp 实际解析一致：
-    // argv[1]=设备号（默认 0）、argv[2]=矩阵阶数 n（默认 3）、argv[3]=批量 batch（默认 2）
-    int deviceId, n, batch;
-    deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
-    n = (argc > 2) ? std::atoi(argv[2]) : 3;
-    batch = (argc > 3) ? std::atoi(argv[3]) : 2;
-
-    CHECK_ACL(aclInit(nullptr));
-    CHECK_ACL(aclrtSetDevice(deviceId));
-    aclrtStream stream = nullptr;
-    CHECK_ACL(aclrtCreateStream(&stream));
-
-    aclsolverHandle_t handle = nullptr;
-    CHECK_ACL(aclsolverCreate(&handle));
-    CHECK_ACL(aclsolverSetStream(handle, stream));
-
-    size_t aMatrixFileSize = batchSize * n * n * sizeof(std::complex<float>);
-    std::complex<float>* A = nullptr;
-    auto cleanup = [&]() -> aclError
+    using namespace ComplexSolverTest;
+    try
     {
-        if (A != nullptr)
-        {
-            CHECK_ACL(aclrtFreeHost(A));
-        }
-        CHECK_ACL(aclrtDestroyStream(stream));
-        if (handle != nullptr)
-        {
-            CHECK_ACL(aclsolverDestroy(handle));
-        }
-        CHECK_ACL(aclrtResetDevice(deviceId));
-        CHECK_ACL(aclFinalize());
-        return ACL_SUCCESS;
-    };
-
-    CHECK_ACL(aclrtMallocHost((void**)(&A), aMatrixFileSize));
-    CHECK_RET(ReadFile("./test/cmatinv_batched/data/input/A_gm.bin", aMatrixFileSize, A, aMatrixFileSize),
-              LOG_PRINT("ReadFile A_gm.bin failed.\n");
-              cleanup(); return ACL_ERROR_INVALID_PARAM);
-    std::vector<std::complex<float>> Ainv(batchSize * n * n, {-1.0f, -1.0f});
-    std::vector<int32_t> info(batchSize, 0);
-
-    std::cout << "[Input] A:" << std::endl;
-    printTensor(A, batchSize, n, n);
-    std::cout << "[Input] Ainv:" << std::endl;
-    printTensor(Ainv.data(), batchSize, n, n);
-
-    auto ret = aclsolverCmatinvBatched(handle, n, A, n, Ainv.data(), n, info.data(), batchSize);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCmatinvBatched failed. ERROR: %d\n", ret); cleanup(); return ret);
-
-    std::cout << "[Output] Ainv:" << std::endl;
-    printTensor(Ainv.data(), batchSize, n, n);
-
-    WriteFile("./test/cmatinv_batched/data/output/Ainv_gm.bin", Ainv.data(), aMatrixFileSize);
-
-    auto cleanupRet = cleanup();
-    CHECK_RET(cleanupRet == ACL_SUCCESS, return cleanupRet);
-
-    return 0;
+        int device = argc > 1 ? std::atoi(argv[1]) : 0;
+        int m = argc > 2 ? std::atoi(argv[2]) : 3;
+        int n = m;
+        int batch = argc > 3 ? std::atoi(argv[3]) : 2;
+        Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
+        Session session(device);
+        RunBatched(session, true, n, batch, "cmatinv_batched");
+        return 0;
+    }
+    catch (const std::exception& error)
+    {
+        std::cerr << error.what() << std::endl;
+        return 1;
+    }
 }
 ```
+
+参数依次为 `设备号、矩阵阶数 n、批量大小 batch`（默认 0、3、2），后两个须与 `gen_data.py` 的参数一致。测试二进制本身**不打印矩阵**：结果校验由下一步的 `verify_result.py` 完成。
 
 ### CMakeLists.txt
 文件路径：`test/cmatinv_batched/CMakeLists.txt`
@@ -1770,33 +1724,8 @@ step 1: generate test data...
 Generated batch 2 of 3x3 complex matrices and their inverses
 
 step 2: run cmatinv_batched_test...
-[Input] A:
-(6.13855,6.13855) (-0.138264,-1.4123) (0.647689,1.46565)
-(1.52303,-0.225776) (8.18421,8.18421) (-0.234137,-1.42475)
-(1.57921,-0.544383) (0.767435,0.110923) (7.91292,7.91292)
-
-(3.15671,3.15671) (-0.463418,-0.600639) (-0.46573,-0.291694)
-(0.241962,-0.601707) (12.0694,12.0694) (-1.72492,-0.0134972)
-(-0.562288,-1.05771) (-1.01283,0.822545) (10.254,10.254)
-
-[Input] Ainv:
-(-1,-1) (-1,-1) (-1,-1)
-(-1,-1) (-1,-1) (-1,-1)
-(-1,-1) (-1,-1) (-1,-1)
-
-(-1,-1) (-1,-1) (-1,-1)
-(-1,-1) (-1,-1) (-1,-1)
-(-1,-1) (-1,-1) (-1,-1)
-
-[Output] Ainv:
-(0.0800811,-0.0820767) (0.0143785,-0.00248317) (-0.0132419,0.00764272)
-(0.00181733,0.0169676) (0.0595009,-0.0586753) (0.0112855,-0.00403378)
-(0.00497235,0.0152462) (-0.00147531,0.00781663) (0.0625691,-0.0647724)
-
-(0.161557,-0.15957) (0.00742409,-0.00653919) (0.00469627,-0.0084383)
-(0.00852605,0.00139513) (0.0412678,-0.0414004) (0.000369989,-0.00697411)
-(0.0168208,-0.00945229) (-0.00257783,-0.00441464) (0.0487157,-0.0494125)
-
+（测试二进制静默执行：共享头 complex_solver_test.h 的 RunBatched 完成读取、上传、
+  调用、同步、info 检查与结果落盘，不打印矩阵）
 
 step 3: verify result...
 error ratio: 0.0000, tolerance: 0.0001
