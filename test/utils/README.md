@@ -26,6 +26,7 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 | test_utils.h | `RunGetrsTransSweep`——getrs 系多 trans 档扫描驱动：恢复 B、调算子、按档落盘（#637） | sgetrs/cgetrs <op>_test.cpp |
 | qr_test_utils.h | QR 测试共用断言 | cheevj 等 |
 | cholesky/fixture_runner.cpp | Cholesky 五接口共享调用与设备管理 | cholesky/cpotrf_950 等 |
+| complex_solver_test.h | `Session`（ACL 初始化/设备/流/句柄与逆序释放）、`RunSingle`/`RunBatched`（读取→上传→指针数组→调用→同步→CheckInfo→落盘）：复数 LU 族测试的共享 ACL 资源管理与调用链 | cgetrf/cgetri/cgetri_batched/cmatinv_batched 的 `<op>_test.cpp`（薄封装）、test/complex_solver |
 
 ## sys.path 约定
 
