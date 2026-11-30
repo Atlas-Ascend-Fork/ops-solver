@@ -127,7 +127,7 @@ __aicore__ inline void OrgqrSetIdentityCol(const AscendC::GlobalTensor<float>& A
         work.SetValue(c, 1.0f);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(m * sizeof(float)), 0, 0, 0};
+    AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(static_cast<size_t>(m) * sizeof(float)), 0, 0, 0};
     AscendC::DataCopyPad(A[static_cast<uint64_t>(c) * lda], work, cp);
     AscendC::PipeBarrier<PIPE_ALL>();
 }
