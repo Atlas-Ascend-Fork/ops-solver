@@ -25,7 +25,7 @@ Ascend 950PR/Ascend 950DT 共用 dav-3510 / arch35 实现，构建入口均为 `
 | [`aclsolverCpotrs`](cpotrs.md) | 无 | 读取 L 或 U，保持 A 不变，原地更新 B；支持 0≤nrhs≤128 |
 | [`aclsolverCpotri`](cpotri.md) | [`aclsolverCpotri_bufferSize`](cpotri.md) | 读取 L 或 U，原地生成原矩阵逆的所选三角 |
 | [`aclsolverCpotrfBatched`](cpotrf_batched.md) | 无 | Aarray 为设备上的指针数组，info 为逐矩阵设备数组 |
-| [`aclsolverCpotrsBatched`](cpotrs_batched.md) | 无 | Aarray、Barray 为设备指针数组，非空批量仅支持 nrhs=1，info 为设备标量 |
+| [`aclsolverCpotrsBatched`](cpotrs_batched.md) | 无 | Aarray、Barray 为设备指针数组，非空批量仅支持 nrhs=1，info 为 Device `int*`（入口按 batchSize 校验容量，当前只写首槽） |
 
 各接口的 workspace 归属：
 
@@ -67,7 +67,7 @@ Destroy 记录首个错误并继续回收其他已确认不再使用的块；str
 非法参数返回 `ACLSOLVER_STATUS_INVALID_VALUE`，并在 handle、stream 有效且 info 可写时异步记录负参数位置，
 位置不计 handle。批量分解的 Host 参数错误写入范围按实/复两族不同：实数 `SpotrfBatched` 在 `batchSize>0` 时
 向全部 infoArray 槽位写同一负编号（cholesky_host.cpp 的 BatchedErrorCount），`batchSize=0` 不写、负值仅写首槽；
-复数 `CpotrfBatched` 恒只写 infoArray 首元素（cpotrf 侧 Finish 的单槽 InfoKernel），见各自算子页。
+复数 `CpotrfBatched` 的参数错误路径只写 infoArray 首元素（cpotrf 侧 Finish 的单槽 InfoKernel），合法路径按矩阵逐槽写；`CpotrsBatched` 当前只写首槽 `info[0]`，但两者入口均按 batchSize 校验容量（#670），见各自算子页。
 空规模按接口约束成功返回；非空批量求解的 nrhs!=1 返回 info=-3。
 
 ### 批量分解的容量约束

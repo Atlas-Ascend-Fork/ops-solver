@@ -318,7 +318,14 @@ void RepeatFixture(Session& session, Operation operation, const Fixture& f, acls
                                  ", expected=" + std::to_string(f.expectedStatus));
     }
     deviceInfo.Download(info.data());
-    if (info != f.expectedInfo)
+    // PotrfBatched 按 count 全量写 infoArray；其余接口只写首槽（Finish 的单槽 InfoKernel），
+    // 其余槽必须保持哨兵——顺带验证 PotrsBatched 不会越界写入按 batchSize 分配的缓冲。
+    const bool infoMismatch =
+        operation == Operation::PotrfBatched
+            ? info != f.expectedInfo
+            : info[0] != f.expectedInfo[0] ||
+                  std::any_of(info.begin() + 1, info.end(), [](int value) { return value != INFO_SENTINEL; });
+    if (infoMismatch)
     {
         throw std::runtime_error("unexpected info: " + stem);
     }
@@ -378,8 +385,11 @@ void RunCase(Session& session, Operation operation, const std::string& root, Fix
     DeviceBuffer arrayB(batched && solve ? storageBatch * sizeof(aclsolverFloatComplex*) : 0);
     arrayA.Upload(pointersA.data());
     arrayB.Upload(pointersB.data());
-    std::vector<int> info(operation == Operation::PotrfBatched ? storageBatch : 1, INFO_SENTINEL);
-    f.expectedInfo = ReadExpectedInfo(root, stem, info.size());
+    // PotrsBatched 与 PotrfBatched 的入口均按 batchSize 校验 info 的设备容量（issue #670），
+    // 两者都按 storageBatch 分配；期望值仍按写入语义读取：PotrfBatched 逐槽、其余只写首槽。
+    const bool batchedInfo = operation == Operation::PotrfBatched || operation == Operation::PotrsBatched;
+    std::vector<int> info(batchedInfo ? storageBatch : 1, INFO_SENTINEL);
+    f.expectedInfo = ReadExpectedInfo(root, stem, operation == Operation::PotrfBatched ? info.size() : 1);
     DeviceBuffer deviceInfo(info.size() * sizeof(int));
     int lwork = 0;
     if (!invalid && operation == Operation::Potrf)
@@ -400,7 +410,13 @@ void RunCase(Session& session, Operation operation, const std::string& root, Fix
     }
     matricesA.SaveAndCompare(root + "/output/" + stem + "-A.bin", firstA);
     matricesB.SaveAndCompare(root + "/output/" + stem + "-B.bin", firstB);
-    Write(root + "/output/" + stem + "-info.bin", info);
+    // 落盘口径不变：只有 PotrfBatched 的输出 info 含逐矩阵槽位，其余接口（含按
+    // storageBatch 分配 Device 缓冲的 PotrsBatched）仍只写首槽——fixtures.py 的
+    // read_case/verify_invalid_case 按该尺寸校验。
+    const std::ptrdiff_t reportedSlots =
+        operation == Operation::PotrfBatched ? static_cast<std::ptrdiff_t>(info.size()) : 1;
+    const std::vector<int> reportedInfo(info.begin(), info.begin() + reportedSlots);
+    Write(root + "/output/" + stem + "-info.bin", reportedInfo);
     std::cout << "case " << f.index << ": NPU calls and bitwise determinism PASS" << std::endl;
 }
 

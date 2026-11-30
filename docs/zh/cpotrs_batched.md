@@ -9,7 +9,7 @@
 
 ## 功能说明
 
-Aarray、Barray 是设备上的矩阵指针数组。因子保持不变，各 B 原地更新为 X。非空问题仅支持一个右端项；info 为设备标量。
+Aarray、Barray 是设备上的矩阵指针数组。因子保持不变，各 B 原地更新为 X。非空问题仅支持一个右端项；info 为 Device `int*`：入口按 `batchSize` 个 int 校验设备容量（#670），当前实现只写首槽 `info[0]`。
 
 $$
 A_iX_i=B_i,\quad A_i=L_iL_i^{H}\ \text{或}\ U_i^{H}U_i
@@ -38,7 +38,7 @@ aclsolverStatus_t aclsolverCpotrsBatched(aclsolverHandle_t handle, aclsolverFill
 | lda | 输入 / host | int，A 的相邻两列起点间距，以复数元素计，至少为 max(1,n)；填充区保持不变。 |
 | Barray | 输入/输出 / device | 设备指针数组，各元素指向 n×1 的列主序 COMPLEX64 矩阵；矩阵原地更新为解，指针表不修改。 |
 | ldb | 输入 / host | int，B 的列间距，以复数元素计，至少为 max(1,n)；填充区保持不变。 |
-| info | 输出 / device | 一个 int；异步写入，在调用 stream 完成后读取。 |
+| info | 输出 / device | Device `int*`，容量须容纳 `batchSize` 个 int（#670 起入口校验设备范围，容量不足返回 `ACLSOLVER_STATUS_INVALID_VALUE`，info 为第 8 个非 handle 参数）；当前实现只写首槽 `info[0]`，异步写入，在调用 stream 完成后读取。 |
 | batchSize | 输入 / host | int，0≤batchSize≤1000000；超限或负值返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写 `info` = -9（编号不计 handle）。 |
 
 ## 约束与状态
