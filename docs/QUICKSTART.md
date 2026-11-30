@@ -1700,7 +1700,14 @@ int main(int argc, char** argv)
 文件路径：`test/cmatinv_batched/CMakeLists.txt`
 主要功能：配置算子测试用例的编译规则。
 
+cmatinv_batched 是 Ascend 950 专属算子（其他架构调用返回 `ARCH_MISMATCH`），测试工程开头用 SoC 门控在不匹配的平台直接跳过：configure 期输出 WARNING 并 `return()`，不生成测试二进制，`bash build.sh --run` 将该算子记为 **Skipped** 而非 Failed（见「各 SoC 的算子覆盖概览」）。新建其他 SoC 专属算子的测试时请沿用同款门控，把 `^ascend950` 换成目标 SoC 前缀即可。
+
 ```cmake
+if(NOT SOC_VERSION_LOWER MATCHES "^ascend950")
+    message(WARNING "cmatinv_batched tests require Ascend950, skipping on ${SOC_VERSION_LOWER}")
+    return()
+endif()
+
 add_executable(cmatinv_batched_test
     cmatinv_batched_test.cpp
 )
