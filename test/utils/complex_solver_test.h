@@ -173,8 +173,11 @@ inline void RunBatched(const Session& session, bool direct, int n, int batch, co
 {
     auto matrix = ReadMatrix("./test/" + op + "/data/input/A_gm.bin", n, n, batch);
     size_t bytes = matrix.size() * sizeof(aclFloatComplex);
-    DeviceBuffer a(bytes), c(bytes), pivots(static_cast<size_t>(n) * batch * sizeof(int)), info(batch * sizeof(int));
-    DeviceBuffer aArray(batch * sizeof(void*)), cArray(batch * sizeof(void*));
+    DeviceBuffer a(bytes), c(bytes),
+        pivots(static_cast<size_t>(n) * static_cast<size_t>(batch) * sizeof(int)),
+        info(static_cast<size_t>(batch) * sizeof(int));
+    DeviceBuffer aArray(static_cast<size_t>(batch) * sizeof(void*)),
+        cArray(static_cast<size_t>(batch) * sizeof(void*));
     a.Upload(matrix.data(), bytes);
     std::vector<aclFloatComplex*> inputs(batch), outputs(batch);
     for (int b = 0; b < batch; ++b)
