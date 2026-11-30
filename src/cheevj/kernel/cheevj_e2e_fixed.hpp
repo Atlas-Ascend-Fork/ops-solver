@@ -38,7 +38,7 @@ __aicore__ inline void CopyFloatRow(const AscendC::LocalTensor<float>& row, cons
                                     int sourceOffset, AscendC::GlobalTensor<float> destination, int destinationOffset,
                                     int count)
 {
-    AscendC::DataCopyExtParams copy{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
+    AscendC::DataCopyExtParams copy{1, static_cast<uint32_t>(static_cast<size_t>(count) * sizeof(float)), 0, 0, 0};
     AscendC::DataCopyPadExtParams<float> pad{false, 0, 0, 0.0f};
     AscendC::DataCopyPad(row, source[sourceOffset], copy, pad);
     AscendC::PipeBarrier<PIPE_ALL>();
