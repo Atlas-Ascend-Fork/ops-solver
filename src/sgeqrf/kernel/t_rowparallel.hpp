@@ -100,7 +100,7 @@ __aicore__ inline uint32_t BuildTRowParallel(const AscendC::LocalTensor<float>& 
         const uint32_t i = Backward ? (k - 1u - t) : t;
         const float taui = taul.GetValue(i);
         if (StreamG) {
-            AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(k * sizeof(float)), 0, 0, 0};
+            AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(static_cast<size_t>(k) * sizeof(float)), 0, 0, 0};
             AscendC::DataCopyPadExtParams<float> pd{false, 0, 0, 0};
             AscendC::DataCopyPad(gl, gGm[static_cast<uint64_t>(i) * ldg], cp, pd);
             AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
