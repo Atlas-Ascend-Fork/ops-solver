@@ -90,7 +90,8 @@ def main():
     cnt = 0
     for j in range(n):
         for i in range(m):
-            ratio = np.abs(a[i, j] - b[i, j]) / np.abs(a[i, j])
+            denom = np.abs(a[i, j])
+            ratio = np.abs(a[i, j] - b[i, j]) / denom if denom > 0 else np.abs(a[i, j] - b[i, j])
             if ratio > eps or np.isnan(b[i, j]) or np.isinf(b[i, j]):
                 cnt += 1
                 if cnt <= 32:
