@@ -373,7 +373,7 @@ __aicore__ inline void SmallInverse::PreparePivots(GM_ADDR pivot, int first, int
     {
         GlobalTensor<int> p;
         p.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(pivot));
-        DataCopyExtParams copy{1, static_cast<uint32_t>(count * n * sizeof(int)), 0, 0, 0};
+        DataCopyExtParams copy{1, static_cast<uint32_t>(static_cast<size_t>(count) * static_cast<size_t>(n) * sizeof(int)), 0, 0, 0};
         DataCopyPadExtParams<int> pad{true, 0, static_cast<uint8_t>(Align(count * n) - count * n), 0};
         Fence<HardEvent::V_MTE2>();
         DataCopyPad(raw.ReinterpretCast<int>(), p[static_cast<int64_t>(first) * n], copy, pad);
