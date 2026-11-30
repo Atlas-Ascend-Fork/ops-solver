@@ -36,7 +36,7 @@ __aicore__ inline void Fence()
 __aicore__ inline void Load(LocalTensor<float> dst, GlobalTensor<float> src, int count)
 {
     Fence<HardEvent::V_MTE2>();
-    DataCopyExtParams copy{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
+    DataCopyExtParams copy{1, static_cast<uint32_t>(static_cast<size_t>(count) * sizeof(float)), 0, 0, 0};
     DataCopyPadExtParams<float> pad{true, 0, static_cast<uint8_t>(Align(count) - count), 0};
     DataCopyPad(dst, src, copy, pad);
     Fence<HardEvent::MTE2_S>();
@@ -44,7 +44,7 @@ __aicore__ inline void Load(LocalTensor<float> dst, GlobalTensor<float> src, int
 __aicore__ inline void Store(GlobalTensor<float> dst, LocalTensor<float> src, int count)
 {
     Fence<HardEvent::S_MTE3>();
-    DataCopyExtParams copy{1, static_cast<uint32_t>(count * sizeof(float)), 0, 0, 0};
+    DataCopyExtParams copy{1, static_cast<uint32_t>(static_cast<size_t>(count) * sizeof(float)), 0, 0, 0};
     DataCopyPad(dst, src, copy);
     Fence<HardEvent::MTE3_S>();
 }
