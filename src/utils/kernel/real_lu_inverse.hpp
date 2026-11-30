@@ -27,11 +27,11 @@ class Inverse
             width = Align(n);
         }
         stride = Align(n);
-        pipe.InitBuffer(rhsBuf, n * width * sizeof(float));
-        pipe.InitBuffer(colBuf, stride * sizeof(float));
-        pipe.InitBuffer(tmpBuf, (width > stride ? width : stride) * sizeof(float));
-        pipe.InitBuffer(pivBuf, stride * sizeof(int));
-        pipe.InitBuffer(luBuf, factor ? n * stride * sizeof(float) : 32);
+        pipe.InitBuffer(rhsBuf, static_cast<size_t>(n) * static_cast<size_t>(width) * sizeof(float));
+        pipe.InitBuffer(colBuf, static_cast<size_t>(stride) * sizeof(float));
+        pipe.InitBuffer(tmpBuf, static_cast<size_t>(width > stride ? width : stride) * sizeof(float));
+        pipe.InitBuffer(pivBuf, static_cast<size_t>(stride) * sizeof(int));
+        pipe.InitBuffer(luBuf, factor ? static_cast<size_t>(n) * static_cast<size_t>(stride) * sizeof(float) : 32);
         pipe.InitBuffer(infoBuf, 32);
         rhs = rhsBuf.Get<float>();
         col = colBuf.Get<float>();
