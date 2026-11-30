@@ -430,7 +430,7 @@ class HouseholderQR_VEC : public HouseholderQRCommon
         aQueueOut.EnQue(tauLocal);
         tauLocal = aQueueOut.DeQue<float>();
         DataCopyExtParams tauDataCopyParams{static_cast<uint16_t>(1),
-                                            static_cast<uint32_t>(2 * columns * sizeof(float)), 0, 0, 0};
+                                            static_cast<uint32_t>(2 * static_cast<size_t>(columns) * sizeof(float)), 0, 0, 0};
         DataCopyPad(tau[offsetM * 2], tauLocal, tauDataCopyParams);
     }
 
