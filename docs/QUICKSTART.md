@@ -194,6 +194,7 @@ plog 文件按类别落盘在 `~/ascend/log` 下（root 用户为 `/root/ascend/
 
 我们以CmatinvBatched算子（批量复数矩阵求逆算子）为例，说明基于Solver库开发一个算子的主要流程。
 > **注意**：CmatinvBatched 现行契约以 `include/cann_ops_solver.h` 为准：返回 `aclsolverStatus_t`，`A`/`Ainv` 为 Device 侧指针数组（`const aclFloatComplex* const A[]`），`n` 取值范围 [0, 32]，超出范围直接返回参数错误、**不会**转发 CgetriBatched。本节保留接口新增的流程演示，文中出现的旧原型与旧约束请以现行头文件契约为准。
+> **注意**：「Solver算子实现」Host/Kernel 两节的代码是演示开发流程的简化教学实现，与当前 `src/cmatinv_batched/` 下的真实文件（社区优化后的版本：Host 为 ComplexSolver 框架的参数校验薄封装，Kernel 为 `complex_matinv` 系列内核，见 [CmatinvBatched 文档](zh/cmatinv_batched.md)）没有逐行对应关系；学习流程用本节，对照源码请以仓内实现为准。
 
 
 ## 算子功能
