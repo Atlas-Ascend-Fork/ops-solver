@@ -56,7 +56,9 @@ void ComplexSolverMatinv(ComplexSolverShape shape, const void* a, const void* c,
     if (shape.n > 8 && shape.lda == shape.n && shape.ldc == shape.n && shape.batch >= static_cast<int>(blocks) * 64)
     {
         int group = 64;
-        while (group > 16 && ((2 * shape.n * shape.n + 8 * shape.n + 7) * group + 256) * sizeof(float) > 244 * 1024)
+        const size_t nSize = static_cast<size_t>(shape.n);
+        while (group > 16 &&
+               ((2 * nSize * nSize + 8 * nSize + 7) * static_cast<size_t>(group) + 256) * sizeof(float) > 244 * 1024)
             group /= 2;
         if (group == 64)
             LaunchBatchVector<64>(shape, a, c, info, blocks, stream);
