@@ -134,7 +134,7 @@ __aicore__ inline void TrsmCopyCtoX(const AscendC::GlobalTensor<float>& C, const
 {
     for (uint32_t j = coreId; j < nrhs; j += coreNum)
     {
-        AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(n * sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(static_cast<size_t>(n) * sizeof(float)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> pd{false, 0, 0, 0};
         AscendC::DataCopyPad(col, C[static_cast<uint64_t>(j) * ldc], cp, pd);
         AscendC::PipeBarrier<PIPE_ALL>();
