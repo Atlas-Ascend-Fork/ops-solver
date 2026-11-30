@@ -25,8 +25,17 @@ from verify_utils import DTYPE_FLOAT32, run_verification  # noqa: E402
 
 
 def format_mismatch(index, expected, actual):
-    rdiff = abs(actual - expected) / abs(expected)
-    return f"data index: {index:08d}, expected: {expected:.9f}, actual: {actual:.9f}, rdiff: {rdiff:.6f}"
+    # 单位阵 golden 的非对角位置为 0，相对差无定义时退化为绝对差（issue #699）
+    error = abs(actual - expected)
+    detail = (
+        "absdiff: %.6f" % error
+        if expected == 0
+        else "rdiff: %.6f" % (error / abs(expected))
+    )
+    return (
+        f"data index: {index:08d}, expected: {expected:.9f}, actual: {actual:.9f}, "
+        f"{detail}"
+    )
 
 
 # 数据定位保持 cwd 相对路径（host 测试以 tmp_path 为 cwd 构造数据并运行，issue #448 口径）。

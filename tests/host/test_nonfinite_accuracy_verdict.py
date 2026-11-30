@@ -602,3 +602,29 @@ def test_getrs_missing_all_trans_outputs_fails(tmp_path, operator):
     assert run.returncode == 1, run.stdout + run.stderr
     assert "[Failed]" in run.stdout
     assert "no trans output was compared" in run.stdout
+
+
+@pytest.mark.parametrize("operator", ("sgetri", "cgetri"))
+def test_zero_golden_mismatch_reports_absolute_difference(operator, tmp_path):
+    """单位阵非对角失配的明细不得打印 rdiff: inf，且须限流 32 条（issue #699）。
+
+    golden 非对角位置 expected=0，相对差分母为 0：此前 sgetri/cgetri 的
+    format_mismatch 直接相除，打印 inf 并伴随 RuntimeWarning。输入取循环
+    移位矩阵使对角与非对角同时失配，明细应恰好 32 条且同时含 rdiff 与
+    absdiff。两脚本经 logging 显式输出到 stderr（#662），按合并流断言。
+    """
+    a, output, n, batch = make_inputs(operator)
+    output.fill(0)
+    rows = np.arange(n)
+    output[:, rows, (rows + 1) % n] = 1
+    write_inputs(operator, a, output, tmp_path)
+    run = run_comparison(operator, n, batch, tmp_path)
+    combined = run.stdout + run.stderr
+    assert run.returncode == 1, combined
+    assert "[Failed]" in combined
+    details = [line for line in combined.splitlines() if "data index:" in line]
+    assert len(details) == 32, len(details)
+    assert any("rdiff:" in line for line in details)
+    assert any("absdiff:" in line for line in details)
+    assert "rdiff: inf" not in combined
+    assert "RuntimeWarning" not in combined

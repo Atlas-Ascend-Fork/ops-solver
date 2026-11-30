@@ -25,10 +25,16 @@ from verify_utils import DTYPE_COMPLEX64, run_verification  # noqa: E402
 
 
 def format_mismatch(index, expected, actual):
-    rdiff = abs(actual - expected) / abs(expected)
+    # 单位阵 golden 的非对角位置为 0，相对差无定义时退化为绝对差（issue #699）
+    error = abs(actual - expected)
+    detail = (
+        "absdiff: %.6f" % error
+        if expected == 0
+        else "rdiff: %.6f" % (error / abs(expected))
+    )
     return (
         f"data index: {index:08d}, expected: {expected.real:.9f}{expected.imag:+.9f}j, "
-        f"actual: {actual.real:.9f}{actual.imag:+.9f}j, rdiff: {rdiff:.6f}"
+        f"actual: {actual.real:.9f}{actual.imag:+.9f}j, {detail}"
     )
 
 
