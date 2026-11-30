@@ -260,7 +260,11 @@ def _fmt(value) -> str:
 
 
 def compare_and_report(x_ref: np.ndarray, x: np.ndarray, n: int, nrhs: int) -> bool:
-    """整体向量化比对（保持与双重循环版本一致的 eps 双条件口径，issue #612）"""
+    """整体向量化比对（eps 双条件口径，issue #612）。
+
+    比对前把两侧提升到 float64：有限的 complex64 分量幅值可超过 FLT_MAX，
+    在 float32 下计算绝对/相对误差会溢出为 inf，使本应通过的解被判失败（#528）。
+    """
     logging.info("-------------------------------------------------------")
     # 相对误差分母用参考值绝对值，参考值过小时取 1 避免除零
     # Finite complex64 components can have a magnitude above FLT_MAX.

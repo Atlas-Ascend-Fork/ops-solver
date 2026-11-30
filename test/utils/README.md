@@ -12,7 +12,7 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 | lu_verify_utils.py | `solve_lu(..., trans=)/forward_substitution_transposed/backward_substitution_transposed/inverse_permutation`——trans 多档转置链参考解（#637） | sgetrs/cgetrs |
 | lu_verify_utils.py | `verify_trans_cases/trans_output_name`——多 trans 档系统级比对驱动，缺失档自动跳过（#637） | sgetrs/cgetrs |
 | lu_verify_utils.py | `load_pivots(path, n)`——1-based 主元校验+转换 | sgetrs/cgetrs |
-| lu_verify_utils.py | `compare_and_report(x_ref, x, n, nrhs)`——eps 双条件整体比对 | sgetrs/cgetrs |
+| lu_verify_utils.py | `compare_and_report(x_ref, x, n, nrhs)`——eps 双条件整体比对（比对前提升到 float64，避免有限复数分量幅值溢出，#528） | sgetrs/cgetrs |
 | lu_verify_utils.py | `resolve_data_dir(sub_dir, caller_file)`——数据目录双布局解析：仓根 cwd 布局优先，否则回退脚本所在 data 目录 | sgetrs/cgetrs |
 | lu_verify_utils.py | `contract_warning(n, nrhs, limit, doc)`——超出文档契约规模时提示（不中断） | sgetrs/cgetrs |
 | lu_verify_utils.py | `l1norm(a)`——列绝对值和的最大值，作参考解误差分母 | sgetrf/cgetrf |
