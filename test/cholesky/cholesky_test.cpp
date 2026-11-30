@@ -374,6 +374,101 @@ void RunBatchedSolveErrorContract(aclsolverHandle_t handle, aclrtStream stream)
     Require(info.Get() == std::vector<int>({-9, -777}));
 }
 
+// issue #690：实数 Cholesky 单矩阵入口（spotrf/spotri/spotrs）在任何 info 回写前校验
+// 设备范围（对齐 batched 入口 #493/#681 与复数 cpotrf/#670 口径）。行为契约：
+//   - Host 指针 info（空问题路径与非法参数错误路径）-> 校验失败直接返回 INVALID_VALUE，
+//     宿主哨兵原样保留（证明未下发设备写）；
+//   - 合法 device info + 非法参数 -> 仍按既有口径回写 -error（错误路径语义不变）；
+//   - 合法 device info + 空问题 -> info[0] 回写 0（正常行为不变）。
+// Host 指针 info 统一用 aclrtMallocHost 固定内存构造：位置查询确定返回非 DEVICE 位置，
+// 校验失败路径判定确定（栈指针的属性查询结果因平台而异，不作判定依据）。
+
+// 契约一：Host 指针 info，空问题与非法参数两条校验失败路径均返回 INVALID_VALUE，宿主
+// 哨兵原样保留（证明未下发设备写）。
+void RequireHostInfoGuard(aclsolverHandle_t handle, aclrtStream stream)
+{
+    constexpr int n = SAMPLE_N, ld = SAMPLE_LD;
+    Device<float> a(ld * n), b(ld);
+    a.Put(std::vector<float>(ld * n, SAMPLE_PADDING));
+    b.Put(std::vector<float>(ld, SAMPLE_PADDING));
+    int factorSize = 0;
+    Check(aclsolverSpotrf_bufferSize(handle, ACLSOLVER_FILL_MODE_LOWER, n, a.data, ld, &factorSize));
+    Device<float> work(std::max(1, factorSize));
+    int *hostInfo = nullptr;
+    Check(aclrtMallocHost(reinterpret_cast<void **>(&hostInfo), sizeof(int)));
+    *hostInfo = -777;
+    auto status = aclsolverSpotrf(handle, ACLSOLVER_FILL_MODE_LOWER, 0, nullptr, 1, nullptr, 0, hostInfo);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Require(*hostInfo == -777);
+    *hostInfo = -777;
+    status = aclsolverSpotri(handle, ACLSOLVER_FILL_MODE_LOWER, 0, nullptr, 1, nullptr, 0, hostInfo);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Require(*hostInfo == -777);
+    *hostInfo = -777;
+    status = aclsolverSpotrs(handle, ACLSOLVER_FILL_MODE_LOWER, 0, 0, nullptr, 1, nullptr, 1, hostInfo);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Require(*hostInfo == -777);
+    Check(aclrtSynchronizeStream(stream));
+    // 非法参数错误路径同样先校验，返回 INVALID_VALUE 且宿主哨兵不动。
+    *hostInfo = -777;
+    status =
+        aclsolverSpotrf(handle, static_cast<aclsolverFillMode_t>(7), n, a.data, ld, work.data, factorSize, hostInfo);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Require(*hostInfo == -777);
+    *hostInfo = -777;
+    status = aclsolverSpotrs(handle, static_cast<aclsolverFillMode_t>(7), n, 1, a.data, ld, b.data, ld, hostInfo);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Require(*hostInfo == -777);
+    Check(aclrtSynchronizeStream(stream));
+    Check(aclrtFreeHost(hostInfo));
+}
+
+// 契约二：合法 device info + 非法参数，错误路径回写契约保持（info[0] = -1）。
+void RequireDeviceInfoErrorPath(aclsolverHandle_t handle, aclrtStream stream)
+{
+    constexpr int n = SAMPLE_N, ld = SAMPLE_LD;
+    Device<float> a(ld * n), b(ld);
+    a.Put(std::vector<float>(ld * n, SAMPLE_PADDING));
+    b.Put(std::vector<float>(ld, SAMPLE_PADDING));
+    int factorSize = 0;
+    Check(aclsolverSpotrf_bufferSize(handle, ACLSOLVER_FILL_MODE_LOWER, n, a.data, ld, &factorSize));
+    Device<float> work(std::max(1, factorSize));
+    Device<int> info(2);
+    info.Put({-777, -777});
+    auto status =
+        aclsolverSpotrf(handle, static_cast<aclsolverFillMode_t>(7), n, a.data, ld, work.data, factorSize, info.data);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Check(aclrtSynchronizeStream(stream));
+    Require(info.Get()[0] == -1);
+    status = aclsolverSpotrs(handle, static_cast<aclsolverFillMode_t>(7), n, 1, a.data, ld, b.data, ld, info.data);
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
+    Check(aclrtSynchronizeStream(stream));
+    Require(info.Get()[0] == -1);
+}
+
+// 契约三：合法 device info + 空问题，正常行为不变（info[0] 回写 0）。
+void RequireDeviceInfoEmptyProblem(aclsolverHandle_t handle, aclrtStream stream)
+{
+    Device<int> info(2);
+    info.Put({-777, -777});
+    auto status = aclsolverSpotrf(handle, ACLSOLVER_FILL_MODE_LOWER, 0, nullptr, 1, nullptr, 0, info.data);
+    Require(status == ACLSOLVER_STATUS_SUCCESS);
+    Check(aclrtSynchronizeStream(stream));
+    Require(info.Get()[0] == 0);
+    status = aclsolverSpotrs(handle, ACLSOLVER_FILL_MODE_LOWER, 0, 0, nullptr, 1, nullptr, 1, info.data);
+    Require(status == ACLSOLVER_STATUS_SUCCESS);
+    Check(aclrtSynchronizeStream(stream));
+    Require(info.Get()[0] == 0);
+}
+
+// 汇总入口：依次覆盖 issue #690 的三条行为契约（保持原单函数内的执行顺序）。
+void RunSingleInfoSpan(aclsolverHandle_t handle, aclrtStream stream)
+{
+    RequireHostInfoGuard(handle, stream);
+    RequireDeviceInfoErrorPath(handle, stream);
+    RequireDeviceInfoEmptyProblem(handle, stream);
+}
+
 int main(int argc, char **argv)
 {
     try
@@ -404,6 +499,7 @@ int main(int argc, char **argv)
         Run(handle, stream, true, argc == 1);
         RunBatchedShortInfo(handle, stream);
         RunBatchedSolveErrorContract(handle, stream);
+        RunSingleInfoSpan(handle, stream);
         for (bool complexFirst : {false, true})
             for (bool separateStreams : {false, true})
                 for (bool upper : {false, true}) RunMixedScratch(complexFirst, separateStreams, upper);

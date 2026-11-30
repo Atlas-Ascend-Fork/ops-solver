@@ -218,6 +218,27 @@ aclsolverStatus_t Query(aclsolverHandle_t handle, int u, int n, float *a, int ld
     *lw = Required(n, inverse);
     return ACLSOLVER_STATUS_SUCCESS;
 }
+// infoArray 按 count 全量写（info[0..count)）的 batched 入口与单矩阵入口（issue #690，
+// 对齐 cpotrf/#670 复数单矩阵口径）都在任何 info 回写下发前校验设备范围，防止
+// info 为 Host 指针或分配小于 count*sizeof(int) 时的设备越界写（issue #367，对齐
+// complex batched 家族的 DeviceSpan 口径）。校验失败不发 kernel、不回写 info，返回
+// 待上抛状态；count<=0 直接通过。
+aclsolverStatus_t CheckInfoSpan(const int *info, int count, const char *op, int argument)
+{
+    if (count <= 0)
+    {
+        return ACLSOLVER_STATUS_SUCCESS;
+    }
+    return ComplexSolver::DeviceSpan(info, static_cast<uint64_t>(count) * sizeof(int), alignof(int), op, argument);
+}
+// 单矩阵入口统一 info 设备范围守卫（issue #690）：info 为空直接通过，否则按 count=1 校验
+// 设备范围，失败时返回待上抛状态且不下发任何设备写。提取为独立函数保持入口圈复杂度增量
+// 在阈值内（同 !201 BatchedErrorCount 整改口径）。
+aclsolverStatus_t GuardInfoSpan(const int *info, const char *op, int argument)
+{
+    if (!info) return ACLSOLVER_STATUS_SUCCESS;
+    return CheckInfoSpan(info, 1, op, argument);
+}
 aclsolverStatus_t Compute(aclsolverHandle_t handle, int u, int n, float *a, int ld, float *w, int lw, int *info,
                           bool inverse)
 {
@@ -227,6 +248,11 @@ aclsolverStatus_t Compute(aclsolverHandle_t handle, int u, int n, float *a, int 
     if (!error && n > 0 && n <= 4096 && (Required(n, inverse) || lw > 0) && !w) error = 5;
     if (!error && (lw < 0 || lw < Required(n, inverse))) error = 6;
     if (!error && !info) error = 7;
+    // info 回写前校验设备范围（issue #690，对齐 cpotrf/#670 复数单矩阵口径）：Error()/
+    // SetInfo 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会产生设备侧越界
+    // 写；校验失败直接返回，不下发设备写。空问题与正常路径的回写同被此校验覆盖。
+    auto span = GuardInfoSpan(info, inverse ? "aclsolverSpotri" : "aclsolverSpotrf", 7);
+    if (span != ACLSOLVER_STATUS_SUCCESS) return span;
     if (error) return Error(h, info, error);
     if (!n)
     {
@@ -239,17 +265,6 @@ aclsolverStatus_t Compute(aclsolverHandle_t handle, int u, int n, float *a, int 
     else
         Factor(batch, w ? Align(w) : nullptr, info, h->stream);
     return LaunchStatus();
-}
-// infoArray 按 count 全量写（info[0..count)）的 batched 入口在下发前校验设备范围，防止
-// 分配小于 count*sizeof(int) 时的设备越界写（issue #367，对齐 complex batched 家族的
-// DeviceSpan 口径）。校验失败不发 kernel、不回写 info，返回待上抛状态；count<=0 直接通过。
-aclsolverStatus_t CheckInfoSpan(const int *info, int count, const char *op, int argument)
-{
-    if (count <= 0)
-    {
-        return ACLSOLVER_STATUS_SUCCESS;
-    }
-    return ComplexSolver::DeviceSpan(info, static_cast<uint64_t>(count) * sizeof(int), alignof(int), op, argument);
 }
 // batched 入口校验失败时 Error() 的 info 回写条数：count>0 按批量全量、count<0 视为
 // 首条、0 不回写。提取为独立函数保持入口圈复杂度在阈值内（!201 codecheck 整改）。
@@ -343,6 +358,11 @@ extern "C"
                     : ldb < std::max(1, n)   ? 7
                     : !info                  ? 8
                                              : 0;
+        // info 回写前校验设备范围（issue #690，对齐 batched 入口 CheckInfoSpan 口径）：
+        // Error()/SetInfo 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会
+        // 产生设备侧越界写；校验失败直接返回，不下发设备写。
+        auto span = GuardInfoSpan(info, "aclsolverSpotrs", 8);
+        if (span != ACLSOLVER_STATUS_SUCCESS) return span;
         if (error) return Error(h, info, error);
         SetInfo(info, 0, 1, h->stream);
         if (n > 128 && nrhs > 1)
