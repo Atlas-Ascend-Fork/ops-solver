@@ -300,14 +300,14 @@ class CheevjPlanarOutputWriter
 
     __aicore__ inline void CopySortedValuesToW(LocalTensor<float> values)
     {
-        const uint32_t bytes = static_cast<uint32_t>(planar.layout.n * sizeof(float));
+        const uint32_t bytes = static_cast<uint32_t>(static_cast<size_t>(planar.layout.n) * sizeof(float));
         DataCopyExtParams copyParams{1, bytes, 0, 0, 0};
         DataCopyPad(wOut[0], values, copyParams);
     }
 
     __aicore__ inline void CopyColumnMapToScratch(LocalTensor<float> columnMap)
     {
-        const uint32_t bytes = static_cast<uint32_t>(planar.layout.n * sizeof(float));
+        const uint32_t bytes = static_cast<uint32_t>(static_cast<size_t>(planar.layout.n) * sizeof(float));
         DataCopyExtParams copyParams{1, bytes, 0, 0, 0};
         DataCopyPad(planar.scratch0[0], columnMap, copyParams);
     }
