@@ -628,3 +628,22 @@ def test_zero_golden_mismatch_reports_absolute_difference(operator, tmp_path):
     assert any("absdiff:" in line for line in details)
     assert "rdiff: inf" not in combined
     assert "RuntimeWarning" not in combined
+
+
+def test_cgetrf_zero_reference_mismatch_reports_absolute_error(tmp_path):
+    """cgetrf verify 对零参考元素的失配不得打印 inf 并伴随 RuntimeWarning（#703）。
+
+    golden 为输入矩阵 A（按主元重排），单位阵的非对角位置为 0；!508 只给
+    sgetrf 补了分母防护，cgetrf 仍直接相除。注入 U 的一行非对角元素，使
+    乘积在 127 个零参考位置同时失配（超过 error_tol）。
+    """
+    operator = "cgetrf"
+    a, output, n, batch = make_inputs(operator)
+    output[0, 0, 1:] = 0.5
+    write_inputs(operator, a, output, tmp_path)
+    run = run_comparison(operator, n, batch, tmp_path)
+    combined = run.stdout + run.stderr
+    assert run.returncode == 1, combined
+    assert "[Failed]" in combined
+    assert "ratio: inf" not in combined
+    assert "RuntimeWarning" not in combined

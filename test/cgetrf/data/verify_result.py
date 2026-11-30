@@ -48,6 +48,13 @@ def l1norm(a):
     return np.max(np.sum(np.abs(a), axis=0))
 
 
+def error_ratio(reference, actual):
+    """相对误差；参考值为 0 时相对差无定义，退化为绝对误差（issue #703）"""
+    error = np.abs(reference - actual)
+    scale = np.abs(reference)
+    return error / scale if scale > 0 else error
+
+
 def main():
     m = int(sys.argv[1]) if len(sys.argv) > 1 else 32
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 32
@@ -89,7 +96,7 @@ def main():
     cnt = 0
     for j in range(n):
         for i in range(m):
-            ratio = np.abs(a[i, j] - b[i, j]) / np.abs(a[i, j])
+            ratio = error_ratio(a[i, j], b[i, j])
             if (
                 ratio > eps
                 or np.isnan(b[i, j].real)
