@@ -160,7 +160,9 @@ void Batched(const Session& session, int n, bool direct, bool reverse = false, i
         std::copy(matrix.begin(), matrix.end(), input.begin() + b * original.size());
     }
     size_t bytes = input.size() * sizeof(aclFloatComplex), outBytes = output.size() * sizeof(aclFloatComplex);
-    DeviceBuffer a(bytes), c(outBytes), pivots(n * batch * sizeof(int)), info(batch * sizeof(int));
+    DeviceBuffer a(bytes), c(outBytes),
+        pivots(static_cast<size_t>(n) * static_cast<size_t>(batch) * sizeof(int)),
+        info(static_cast<size_t>(batch) * sizeof(int));
     DeviceBuffer aa(batch * sizeof(void*)), cc(batch * sizeof(void*));
     a.Upload(input.data(), bytes);
     c.Upload(output.data(), outBytes);
