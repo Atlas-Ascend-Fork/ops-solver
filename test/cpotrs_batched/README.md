@@ -3,7 +3,7 @@
 ## 算子描述
 
 - 本样例驱动 [aclsolverCpotrsBatched](../../docs/zh/cpotrs_batched.md)（Device 指针数组批量单 RHS 求解），按 fixtures 清单逐用例完成指针数组装载、LOWER/UPPER 求解与逐位确定性检查。
-- 输入须为 aclsolverCpotrfBatched 输出的因子；矩阵为 COMPLEX64、Device 列主序；`n ∈ [0, 4096]`，`batchSize ∈ [0, 1000000]`；`infoArray` 逐 batch 写入状态。完整契约见 [cpotrs_batched 接口说明](../../docs/zh/cpotrs_batched.md)。
+- 输入须为 aclsolverCpotrfBatched 输出的因子；矩阵为 COMPLEX64、Device 列主序；`n ∈ [0, 4096]`，`batchSize ∈ [0, 1000000]`；`info` 为 Device `int*`，入口按 batchSize 个 int 校验容量（#670），当前实现只写首槽 `info[0]`（成功 0 / 参数错误为负编号）。完整契约见 [cpotrs_batched 接口说明](../../docs/zh/cpotrs_batched.md)。
 
 ## 目录结构介绍
 
