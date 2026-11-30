@@ -245,19 +245,20 @@ static aclError AllocAndUploadGemmWork(SpotrfBuffers &buf, int k, size_t offsetS
     CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost1), offsetSize), ReleaseSpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost2), offsetSize), ReleaseSpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost3), offsetSize), ReleaseSpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetIdxHost), k * sizeof(int)), ReleaseSpotrfBuffers(buf));
+    const size_t offsetIdxBytes = static_cast<size_t>(k) * sizeof(int);
+    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetIdxHost), offsetIdxBytes), ReleaseSpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetDevice1, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
                 ReleaseSpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetDevice2, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
                 ReleaseSpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetDevice3, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
                 ReleaseSpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetIdxDevice, k * sizeof(int), ACL_MEM_MALLOC_HUGE_FIRST),
+    CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetIdxDevice, offsetIdxBytes, ACL_MEM_MALLOC_HUGE_FIRST),
                 ReleaseSpotrfBuffers(buf));
     bool memsetOk = memset_s(buf.offsetHost1, offsetSize, 0, offsetSize) == EOK &&
                     memset_s(buf.offsetHost2, offsetSize, 0, offsetSize) == EOK &&
                     memset_s(buf.offsetHost3, offsetSize, 0, offsetSize) == EOK &&
-                    memset_s(buf.offsetIdxHost, k * sizeof(int), 0, k * sizeof(int)) == EOK;
+                    memset_s(buf.offsetIdxHost, offsetIdxBytes, 0, offsetIdxBytes) == EOK;
     if (!memsetOk)
     {
         std::cerr << "[ERROR] spotrf memset host offset buffers failed." << std::endl;
