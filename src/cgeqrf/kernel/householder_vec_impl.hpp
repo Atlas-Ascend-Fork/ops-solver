@@ -133,7 +133,7 @@ __aicore__ inline void HouseholderQR_VEC::RefreshTailNorm(const RowCtx& ctx, int
                                                           LocalTensor<float>& norm_2)
 {
     LocalTensor<float> norm_dir = tmpQueueOut.AllocTensor<float>();
-    Gather(norm_dir, aLocalReal, gatherNLocal, k * sizeof(float), 2 * PANEL_SIZE);
+    Gather(norm_dir, aLocalReal, gatherNLocal, static_cast<size_t>(k) * sizeof(float), 2 * PANEL_SIZE);
     Mul(norm_dir, norm_dir, norm_dir, 2 * PANEL_SIZE);
     Add(norm_dir, norm_dir, norm_dir[PANEL_SIZE], PANEL_SIZE);
     Sub(norm_2, norm_2, norm_dir, PANEL_SIZE);
