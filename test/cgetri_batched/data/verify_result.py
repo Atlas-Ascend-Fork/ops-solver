@@ -30,6 +30,15 @@ absolute_tol = 5e-3
 error_tol = 1e-4
 
 
+def describe_difference(expected, actual):
+    # golden 为单位阵：非对角位置 expected 为 0 时相对差无定义（issue #698），
+    # 退化为绝对差，避免打印 inf 并触发 RuntimeWarning
+    scale = abs(expected)
+    if scale == 0:
+        return "absdiff: %.6f" % abs(actual - expected)
+    return "rdiff: %.6f" % (abs(actual - expected) / scale)
+
+
 def verify_result(A, invA, batchSize, N):
     A = read_binary_strict(A, np.complex64, batchSize * N * N).reshape(batchSize, N, N)
     invA = read_binary_strict(invA, np.complex64, batchSize * N * N).reshape(batchSize, N, N)
@@ -52,14 +61,14 @@ def verify_result(A, invA, batchSize, N):
         )
         different_element_indexes = np.flatnonzero(~different_element_results)
 
-        for index in range(len(different_element_indexes)):
-            if total_different >= 32:
+        shown = 0
+        for real_index in different_element_indexes:
+            if total_different + shown >= 32:
                 break
-            real_index = different_element_indexes[index]
             golden_data = golden[real_index]
             output_data = output[real_index]
             print(
-                "batch: %d, data index: %08d, expected: %.9f%+.9fj, actual: %.9f%+.9fj, rdiff: %.6f"
+                "batch: %d, data index: %08d, expected: %.9f%+.9fj, actual: %.9f%+.9fj, %s"
                 % (
                     b,
                     real_index,
@@ -67,9 +76,10 @@ def verify_result(A, invA, batchSize, N):
                     golden_data.imag,
                     output_data.real,
                     output_data.imag,
-                    abs(output_data - golden_data) / abs(golden_data),
+                    describe_difference(golden_data, output_data),
                 )
             )
+            shown += 1
 
         total_elements += golden.size
         total_different += different_element_indexes.size
