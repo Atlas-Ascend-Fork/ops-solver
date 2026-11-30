@@ -241,7 +241,11 @@ aclError AllocAndUploadMatrix(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t
     CHECK_ACLRT(aclrtMemcpy2dAsync(buf.aDevice, 2 * N * sizeof(float), buf.aHost, 2 * lda * sizeof(float),
                                    2 * N * sizeof(float), N, ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMalloc((void**)&buf.aDeviceWork, workSize, ACL_MEM_MALLOC_HUGE_FIRST), ReleaseCpotrfBuffers(buf));
+    CHECK_ACLRT(aclrtMalloc((void**)&buf.aDeviceWork, workSize, ACL_MEM_MALLOC_HUGE_FIRST), {
+        if (aclrtSynchronizeStream(stream) == ACL_SUCCESS) {
+            ReleaseCpotrfBuffers(buf);
+        }
+    });
     return ACL_SUCCESS;
 }
 
