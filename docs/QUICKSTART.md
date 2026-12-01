@@ -98,8 +98,10 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 >
 > ```bash
 > python3 test/cmatinv_batched/data/gen_data.py 3 2
-> ./build/test/cmatinv_batched/cmatinv_batched_test 0 3 2
+> LD_LIBRARY_PATH=build:${LD_LIBRARY_PATH} ./build/test/cmatinv_batched/cmatinv_batched_test 0 3 2
 > ```
+>
+> 运行二进制时需带上 `LD_LIBRARY_PATH=build:${LD_LIBRARY_PATH}` 前缀（与 `bash build.sh --run` 内部一致）：按安全编译要求库产物不携带 RPATH/RUNPATH，而 ascend950 构建的 `libops_solver.so` 依赖只存在于构建树中的 `libcholesky_simt.so`，不带该前缀会报 `error while loading shared libraries: libcholesky_simt.so`（退出码 127）。
 >
 > 测试二进制的首参数是**设备号**（默认 0，见"常见问题排查"的设备检查清单）：
 > 参数依次为 `设备号、矩阵阶数 n、批量大小 batch`，后两个需与 `gen_data.py` 的
@@ -193,7 +195,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 ```bash
 export ASCEND_GLOBAL_LOG_LEVEL=1        # 0=DEBUG 更详细，1=INFO，2=WARN，3=ERROR
 export ASCEND_SLOG_PRINT_TO_STDOUT=1    # 日志直接打印到终端
-./build/test/<op>/<op>_test
+LD_LIBRARY_PATH=build:${LD_LIBRARY_PATH} ./build/test/<op>/<op>_test
 ```
 
 > **说明**：设置 `ASCEND_SLOG_PRINT_TO_STDOUT=1` 后日志只输出到终端，不再写入 plog 文件；如需查看落盘的 plog 文件，请去掉该变量后重跑。
