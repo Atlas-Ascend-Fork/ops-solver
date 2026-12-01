@@ -141,6 +141,21 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 | 507015 | ACL_ERROR_RT_AICORE_EXCEPTION | AI Core 执行异常（kernel 越界等） | 打开 plog 查看设备侧根因；确认输入满足算子约束 |
 | 507057 | ACL_ERROR_RT_SUSPECT_REMOTE_ERROR | 疑似远端错误（通常是其他根因的伴随错误） | 在 plog 中找**最早出现**的根因错误（常见伴随 507015） |
 
+上表是 A2/A3 旧版接口（返回 `aclError`）的运行时错误码。本文快速验证所用的 `aclsolverCmatinvBatched` 等 Ascend 950 C API 返回的是 `aclsolverStatus_t`（`include/cann_ops_solver_common.h`），按下表对照：
+
+| 返回值 | 数值 | 含义 | 定位建议 |
+| --- | --- | --- | --- |
+| `ACLSOLVER_STATUS_SUCCESS` | 0 | 已提交（不代表异步数值计算成功） | 同步 stream 后再读输出与 info |
+| `ACLSOLVER_STATUS_NOT_INITIALIZED` | 1 | 句柄为空（复数 Cholesky 族）或库未初始化 | 检查 `aclsolverCreate` 与句柄生命周期 |
+| `ACLSOLVER_STATUS_ALLOC_FAILED` | 2 | 内部缓冲区/工作区分配失败 | 检查 Device/Host 内存与 workspace 查询结果 |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | 3 | 参数不满足约束，或 info 的设备范围校验未通过 | 对照算子文档「参数说明」「约束」；执行入口另看 info 负编号 |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | 5 | 线程级启动错误 | 打开 plog 查看设备侧根因；确认输入满足算子约束 |
+| `ACLSOLVER_STATUS_INTERNAL_ERROR` | 6 | 指针属性/区间查询等内部操作失败 | 检查指针是否为可访问的 Device 内存、容量是否足够 |
+| `ACLSOLVER_STATUS_ARCH_MISMATCH` | 8 | 当前库非 Ascend 950 构建，或 SoC 不匹配该接口 | 核对 `--soc` 与「各 SoC 的算子覆盖概览」 |
+| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 9 | 句柄为空（实数族与 LU/QR 族） | 检查 `aclsolverCreate` 与句柄生命周期 |
+
+各接口的完整返回值见对应算子页「返回值」与 [Cholesky 公共约定](zh/cholesky.md#接口公共约定)。
+
 **设备检查清单**（107001 等设备类错误）：
 
 - 执行 `npu-smi info`：能否看到芯片？看不到说明驱动未加载或容器未映射设备；
@@ -1726,7 +1741,7 @@ target_link_libraries(cmatinv_batched_test PRIVATE
 
 ### 运行结果示例
 
-```cpp
+```text
 ========== Running cmatinv_batched_test ==========
 step 1: generate test data...
 Generated batch 2 of 3x3 complex matrices and their inverses
