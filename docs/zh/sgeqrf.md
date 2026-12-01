@@ -119,7 +119,7 @@
     <tr>
         <td align="center">TAU</td>
         <td align="center">输出</td>
-        <td align="left">min(m, n) 个反射子标量<br>数据类型仅支持 FLOAT32</td>
+        <td align="left">device 侧输出，非空问题必须传入当前 Device 上非空且可写的 FLOAT32 缓冲区，容量至少为 min(m, n) 个元素；空问题可传 nullptr</td>
     </tr>
     <tr>
         <td align="center">Workspace</td>

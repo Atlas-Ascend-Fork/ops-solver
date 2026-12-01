@@ -588,7 +588,9 @@ extern "C"
      *          values, which callers can detect; no error code is returned. Both bounds were
      *          measured on Ascend950PR, and are roughly sqrt(FLT_MAX) and 1/sqrt(FLT_MAX).
      * @param lda Leading dimension of A; must be at least max(1, m).
-     * @param TAU Output array of min(m, n) reflector scalars.
+     * @param TAU Device output array of at least min(m, n) float elements; for a non-empty
+     *             problem it must be a non-null, writable allocation on the current device.
+     *             Null is accepted only when m == 0 or n == 0.
      * @param Workspace Device workspace of at least Lwork float elements.
      * @param Lwork Workspace size in elements, as returned by aclsolverSgeqrf_bufferSize.
      * @param devInfo Device int32 output: 0 on success, -i when the i-th argument is
