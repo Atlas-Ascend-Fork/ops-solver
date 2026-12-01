@@ -107,9 +107,9 @@ __aicore__ inline void ApplyGram(__gm__ aclsolverFloatComplex* single, __gm__ co
 {
     AscendC::TPipe pipe;
     AscendC::TBuf<AscendC::TPosition::VECCALC> matrixBuffer, realBuffer, imagBuffer;
-    pipe.InitBuffer(matrixBuffer, TILE * TILE * sizeof(float));
-    pipe.InitBuffer(realBuffer, TILE * TILE * sizeof(float));
-    pipe.InitBuffer(imagBuffer, TILE * TILE * sizeof(float));
+    pipe.InitBuffer(matrixBuffer, static_cast<size_t>(TILE) * static_cast<size_t>(TILE) * sizeof(float));
+    pipe.InitBuffer(realBuffer, static_cast<size_t>(TILE) * static_cast<size_t>(TILE) * sizeof(float));
+    pipe.InitBuffer(imagBuffer, static_cast<size_t>(TILE) * static_cast<size_t>(TILE) * sizeof(float));
     AscendC::TBuf<AscendC::TPosition::VECCALC> firstBuffer;
     pipe.InitBuffer(firstBuffer, SCHUR_CORRECTION_FLOATS * sizeof(float));
     auto first = firstBuffer.Get<float>();
