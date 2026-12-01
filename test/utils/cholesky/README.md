@@ -44,6 +44,10 @@ g++ -std=c++17 -fsanitize=address -fno-omit-frame-pointer -g \
 ASAN_OPTIONS=detect_leaks=1 /tmp/cholesky-destroy-test
 ```
 
+> 若运行报 `ASan runtime does not come first in initial library list`（预加载了其他运行时的 CANN 容器常见，`env -u LD_LIBRARY_PATH` 无效），
+> 改为 `LD_PRELOAD="$(gcc -print-file-name=libasan.so)" ASAN_OPTIONS=detect_leaks=1 /tmp/cholesky-destroy-test`，
+> 预期输出 `Destroy ownership, fallback, retry and mixed scratch: 20 cases PASS`。
+
 CATLASS 仅作编译期头文件依赖，由 `cmake/third_party/catlass-fetch.cmake` 按仓内 FetchContent 方式管理。
 构建自动下载官方固定提交 `e420328d38945dea53ac8ee56795215db20b943b` 的完整源码归档，
 以整包 SHA256 `1718ad8b2a48bb7b7fbb18bbec110193ba6226a625793ad1346e57650a3df87a` 校验，
