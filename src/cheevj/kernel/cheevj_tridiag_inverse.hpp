@@ -53,8 +53,10 @@ class CheevjTridiagInverseIteration
         pipe->InitBuffer(diagonalBuf, CHEEVJ_TRIDIAG_INVERSE_MAX_N * sizeof(float));
         pipe->InitBuffer(offDiagonalBuf, CHEEVJ_TRIDIAG_INVERSE_MAX_N * sizeof(float));
         pipe->InitBuffer(eigenvaluesBuf, CHEEVJ_TRIDIAG_INVERSE_MAX_N * sizeof(float));
-        pipe->InitBuffer(cPrimeBuf, CHEEVJ_TRIDIAG_INVERSE_COLUMNS * CHEEVJ_TRIDIAG_INVERSE_MAX_N * sizeof(float));
-        pipe->InitBuffer(workBuf, CHEEVJ_TRIDIAG_INVERSE_COLUMNS * CHEEVJ_TRIDIAG_INVERSE_MAX_N * sizeof(float));
+        pipe->InitBuffer(cPrimeBuf, static_cast<size_t>(CHEEVJ_TRIDIAG_INVERSE_COLUMNS) *
+                                        static_cast<size_t>(CHEEVJ_TRIDIAG_INVERSE_MAX_N) * sizeof(float));
+        pipe->InitBuffer(workBuf, static_cast<size_t>(CHEEVJ_TRIDIAG_INVERSE_COLUMNS) *
+                                      static_cast<size_t>(CHEEVJ_TRIDIAG_INVERSE_MAX_N) * sizeof(float));
         pipe->InitBuffer(diagonalBroadcastBuf, 64 * sizeof(float));
         pipe->InitBuffer(edgePreviousBroadcastBuf, 64 * sizeof(float));
         pipe->InitBuffer(edgeCurrentBroadcastBuf, 64 * sizeof(float));
