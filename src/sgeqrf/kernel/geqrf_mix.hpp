@@ -34,15 +34,14 @@
 // householder/larfb_plan、以及标准库那几个头）都由这一个头提供。
 #include "./mix_common.hpp"
 
-
-constexpr int CHUNK = 8192;  // 单核 UB 基本块（float 个数），同参考仓
+constexpr int CHUNK = 8192; // 单核 UB 基本块（float 个数），同参考仓
 
 struct Geqrf2Params {
     GM_ADDR A;
     GM_ADDR tau;
-    GM_ADDR wsY;   // 未归一化 v：ldy x panelWidth（列主序）
-    GM_ADDR wsT;   // -T：panelWidth x panelWidth（行主序，ld = jb）
-    GM_ADDR wsW;   // 面板内 T 行交换（前 4096 float）+ 尾随更新的 W（之后）
+    GM_ADDR wsY; // 未归一化 v：ldy x panelWidth（列主序）
+    GM_ADDR wsT; // -T：panelWidth x panelWidth（行主序，ld = jb）
+    GM_ADDR wsW; // 面板内 T 行交换（前 4096 float）+ 尾随更新的 W（之后）
     GM_ADDR wsW2;
     uint32_t m;
     uint32_t n;
@@ -50,25 +49,24 @@ struct Geqrf2Params {
     uint32_t ldy;
     uint32_t columns;
     uint32_t alignBD;
-    GM_ADDR devInfo;  // device 侧 int32：成功时由 kernel 自己写 0，可为空
+    GM_ADDR devInfo; // device 侧 int32：成功时由 kernel 自己写 0，可为空
 };
 
 namespace {
-__aicore__ inline int AlignTo(int a, int b)
-{
-    return (b == 0) ? a : (a + b - 1) / b * b;
-}
+__aicore__ inline int AlignTo(int a, int b) { return (b == 0) ? a : (a + b - 1) / b * b; }
 
 /// 非工作核把配对数补齐（工作核总配对数 = blockDim + 2）
 __aicore__ inline void SynAll(int blockDim)
 {
     VecBarrier();
     VecBarrier();
-    for (int k = 1; k != blockDim; ++k) { VecBarrier(); }
+    for (int k = 1; k != blockDim; ++k) {
+        VecBarrier();
+    }
     VecBarrier();
 }
 
-}  // namespace
+} // namespace
 
 /// kernel 要用到的 GM 视图，一次绑好
 struct GeqrfGm {
@@ -136,15 +134,14 @@ __aicore__ inline void GeqrfPanelInit(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb& 
     cx.pd = AscendC::DataCopyPadExtParams<float>{false, 0, 0, 0};
 
     for (int i = 0; i != cx.myCols; ++i) {
-        AscendC::DataCopyPad(cx.a[cx.offset * i],
-                             gm.A[static_cast<uint64_t>(cx.j + cx.myBase + i) * cx.lda + cx.j], cx.cpCol, cx.pd);
+        AscendC::DataCopyPad(
+            cx.a[cx.offset * i], gm.A[static_cast<uint64_t>(cx.j + cx.myBase + i) * cx.lda + cx.j], cx.cpCol, cx.pd);
     }
     ub.aQueueIn.EnQue(cx.a);
     cx.a = ub.aQueueIn.DeQue<float>();
 
     cx.copyMask = 64;
     cx.repeatTimes = static_cast<uint8_t>((cx.curM + 63) / 64);
-
 }
 
 /// 吸收前序各核的反射子：把已完成核的 v 作用到本核的列上
@@ -174,7 +171,6 @@ __aicore__ inline void GeqrfAbsorbPrior(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb
             ub.bQueueIn.FreeTensor(b);
         }
     }
-
 }
 
 /// 极端量级列的定标重算 —— LAPACK slarfg 里 snrm2 定标在这里的等价物。
@@ -188,8 +184,8 @@ __aicore__ inline void GeqrfAbsorbPrior(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb
 ///     ⇒ QR 恒等式不成立。
 ///
 /// 返回 false 表示定标后对角以下仍然全零（该列确实退化）⇒ 调用方维持 tau = 0、对角原样。
-__aicore__ inline bool GeqrfScaledReflector(PanelCtx& cx, int i, float diag, float* alphaOut, float* v0Out,
-                                            float* tauPrimeOut)
+__aicore__ inline bool GeqrfScaledReflector(
+    PanelCtx& cx, int i, float diag, float* alphaOut, float* v0Out, float* tauPrimeOut)
 {
     // cmax = max |a(myBase+i .. curM-1, i)|；hv 此刻还没被写入反射子，可当暂存
     AscendC::Abs(cx.hv, cx.a[cx.offset * i], cx.curM);
@@ -200,7 +196,7 @@ __aicore__ inline bool GeqrfScaledReflector(PanelCtx& cx, int i, float diag, flo
     AscendC::PipeBarrier<PIPE_ALL>();
     const float cmax = cx.hv.GetValue(0);
     if (!(cmax > 0.0f)) {
-        return false;  // 整列（含对角）全零
+        return false; // 整列（含对角）全零
     }
     const float inv = 1.0f / cmax;
     AscendC::Muls(cx.workLocal, cx.a[cx.offset * i], inv, cx.curM);
@@ -211,10 +207,10 @@ __aicore__ inline bool GeqrfScaledReflector(PanelCtx& cx, int i, float diag, flo
     AscendC::PipeBarrier<PIPE_ALL>();
     AscendC::ReduceSum<float>(cx.workLocal, cx.workLocal, cx.workLocal, cx.curM);
     AscendC::PipeBarrier<PIPE_ALL>();
-    const float s2 = cx.workLocal.GetValue(0);  // = (norm/cmax)^2，落在 [1, curM]，不会溢出
-    const float d = diag * inv;                 // |d| <= 1
+    const float s2 = cx.workLocal.GetValue(0); // = (norm/cmax)^2，落在 [1, curM]，不会溢出
+    const float d = diag * inv;                // |d| <= 1
     if (s2 - d * d <= 0.0f) {
-        return false;  // 定标后对角以下仍为 0 ⇒ 真退化
+        return false; // 定标后对角以下仍为 0 ⇒ 真退化
     }
     const float sq = sqrt(s2);
     const float as = (d <= 0.0f) ? -sq : sq;
@@ -250,9 +246,9 @@ __aicore__ inline void GeqrfColumnReflector(PanelCtx& cx, int i, float norm2, fl
     // 对角**以下**全零（含"尾部只剩对角元"）：LAPACK 的 slarfg 取 tau = 0、对角元原样
     // 保留。若照一般公式走会得到 tau = 2、对角元变号 —— 分解仍然正确（Q 里多一个 -1），
     // 但多引入舍入，m 很小时会把 SQRT01 顶出阈值（2x2 实测 ratio 0.84 vs CPU 0.15，阈值 0.73）。
-    cx.alpha[i] = -diag;    // 后面写回的 -cx.alpha 就是原对角元
+    cx.alpha[i] = -diag; // 后面写回的 -cx.alpha 就是原对角元
     cx.tauPrime[i] = 0.0f;
-    cx.v0[i] = 1.0f;        // 只用于 1/cx.v0 的缩放，取 1 以免 inf/NaN
+    cx.v0[i] = 1.0f; // 只用于 1/cx.v0 的缩放，取 1 以免 inf/NaN
 }
 
 /// 分解自己那几列：逐列 slarfg，再把该列的反射子作用到本核右边的列
@@ -295,7 +291,6 @@ __aicore__ inline void GeqrfFactorOwnCols(PanelCtx& cx, const GeqrfGm& gm, Geqrf
     }
 
     VecBarrier();
-
 }
 
 /// 本核内的 w_i：同一核内各列之间的耦合项，写进 wsW 供后继核取用
@@ -318,7 +313,6 @@ __aicore__ inline void GeqrfLocalW(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb& ub)
         AscendC::DataCopyPad(gm.W[cx.bd * 8 * i + cx.blockIdx * 8 + (cx.blockIdx % 2) * 1024], cx.hv[i * 8], cx.cp8);
         AscendC::PipeBarrier<PIPE_ALL>();
     }
-
 }
 
 /// T 的自己那几行：对角块 + 核内耦合
@@ -352,7 +346,6 @@ __aicore__ inline void GeqrfTOwnRows(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb& u
     AscendC::Duplicate<float>(cx.hv, 0.0f, 8 * cx.columns);
     AscendC::PipeBarrier<PIPE_ALL>();
     VecBarrier();
-
 }
 
 /// 服务后继各核，顺带补完 T 的自己这几行
@@ -385,7 +378,7 @@ __aicore__ inline void GeqrfServeLater(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb&
         for (int i = 0; i != kCols; ++i) {
             AscendC::LocalTensor<float> b = ub.bQueueIn.AllocTensor<float>();
             const int len = k * 8 + 8;
-            AscendC::DataCopyExtParams cpL{1, static_cast<uint32_t>(len * sizeof(float)), 0, 0, 0};
+            AscendC::DataCopyExtParams cpL{1, static_cast<uint32_t>(static_cast<size_t>(len) * sizeof(float)), 0, 0, 0};
             AscendC::DataCopyPad(b, gm.W[cx.bd * 8 * i + (k % 2) * 1024], cpL, cx.pd);
             ub.bQueueIn.EnQue(b);
             b = ub.bQueueIn.DeQue<float>();
@@ -405,7 +398,6 @@ __aicore__ inline void GeqrfServeLater(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb&
             ub.bQueueIn.FreeTensor(b);
         }
     }
-
 }
 
 /// 写回 T 的自己那几行（行主序，ld = bd*columns）
@@ -418,7 +410,6 @@ __aicore__ inline void GeqrfStoreT(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb& ub)
     }
     AscendC::PipeBarrier<PIPE_ALL>();
     VecBarrier();
-
 }
 
 /// 本核那几列写回 A，并把这一面板用的 UB 还回去
@@ -427,8 +418,8 @@ __aicore__ inline void GeqrfStoreA(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb& ub)
     ub.aQueueIn.EnQue(cx.a);
     cx.a = ub.aQueueIn.DeQue<float>();
     for (int i = 0; i != cx.myCols; ++i) {
-        AscendC::DataCopyPad(gm.A[static_cast<uint64_t>(cx.j + cx.myBase + i) * cx.lda + cx.j],
-                             cx.a[cx.offset * i], cx.cpCol);
+        AscendC::DataCopyPad(
+            gm.A[static_cast<uint64_t>(cx.j + cx.myBase + i) * cx.lda + cx.j], cx.a[cx.offset * i], cx.cpCol);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
     ub.tQueueDst.FreeTensor(cx.T_local);
@@ -448,13 +439,11 @@ __aicore__ inline void GeqrfNormalizeStore(PanelCtx& cx, const GeqrfGm& gm, Geqr
         // cx.v0[i] 在退化分支里被置成 1.0f，构造上不会是 0；就地判一次
         // 既满足静态检查，也把原来每轮两次的除法合成一次。
         const float invV0 = (cx.v0[i] != 0.0f) ? (1.0f / cx.v0[i]) : 0.0f;
-        AscendC::Muls(cx.a[cx.offset * i + base], cx.a[cx.offset * i + base], invV0, cx.maskUpdate, 1,
-                      {1, 1, 8, 8});
+        AscendC::Muls(cx.a[cx.offset * i + base], cx.a[cx.offset * i + base], invV0, cx.maskUpdate, 1, {1, 1, 8, 8});
         AscendC::PipeBarrier<PIPE_ALL>();
         cx.maskUpdate[0] <<= 1;
         if (cx.curM > base + 64) {
-            AscendC::Muls(cx.a[cx.offset * i + base + 64], cx.a[cx.offset * i + base + 64], invV0,
-                          cx.curM - base - 64);
+            AscendC::Muls(cx.a[cx.offset * i + base + 64], cx.a[cx.offset * i + base + 64], invV0, cx.curM - base - 64);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
         cx.a.SetValue(cx.offset * i + cx.myBase + i, -cx.alpha[i]);
@@ -472,8 +461,8 @@ __aicore__ inline void GeqrfNormalizeStore(PanelCtx& cx, const GeqrfGm& gm, Geqr
     GeqrfStoreA(cx, gm, ub);
 }
 /// 一个面板的 vec 侧全程：非工作核只补齐同步配对，工作核跑完八个相位。
-__aicore__ inline void GeqrfPanelVec(const GeqrfGm& gm, GeqrfUb& ub, int j, int jb, int bd, int columns, int rows,
-                                     int lda, int ldy, int blockIdx)
+__aicore__ inline void GeqrfPanelVec(
+    const GeqrfGm& gm, GeqrfUb& ub, int j, int jb, int bd, int columns, int rows, int lda, int ldy, int blockIdx)
 {
     if (blockIdx >= bd) {
         SynAll(bd);
@@ -502,12 +491,12 @@ __aicore__ inline void GeqrfPanelVec(const GeqrfGm& gm, GeqrfUb& ub, int j, int 
     VecNotifyCube();
 }
 
-#endif  // __DAV_VEC__
+#endif // __DAV_VEC__
 
 #ifdef __DAV_CUBE__
 /// 尾随更新：C += Y * ((-T)^T_rowmajor * (Y^T C))，即 NoTrans 形式的 LARFB
-__aicore__ inline void GeqrfTrailingCube(const Geqrf2Params& params, int j, int jb, int rows, int trail, int lda,
-                                         int ldy)
+__aicore__ inline void GeqrfTrailingCube(
+    const Geqrf2Params& params, int j, int jb, int rows, int trail, int lda, int ldy)
 {
     if (trail <= 0) {
         return;
@@ -522,7 +511,7 @@ __aicore__ inline void GeqrfTrailingCube(const Geqrf2Params& params, int j, int 
     RunPlanOnCube<MmadRR, layout::RowMajor, layout::RowMajor>(lp[2], params.wsW2, params.wsY, params.A);
     CubeBarrier();
 }
-#endif  // __DAV_CUBE__
+#endif // __DAV_CUBE__
 
 extern "C" __global__ __aicore__ void sgeqrf_mix_kernel(Geqrf2Params params)
 {
