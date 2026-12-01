@@ -109,14 +109,15 @@ private:
             const int valid = remaining < GatherTile ? remaining : GatherTile;
             AscendC::DataCopyExtParams gatherCopy{
                 static_cast<uint16_t>(valid), static_cast<uint32_t>(sizeof(float)), sourceStride, 0, 0};
-            const int panelOffset = (localBegin + tileBegin) * PanelLeadingDimension + localStep;
+            const int64_t panelOffset =
+                static_cast<int64_t>(localBegin + tileBegin) * PanelLeadingDimension + localStep;
             AscendC::DataCopyPad(strided, panel[panelOffset], gatherCopy, noPad);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Gather(dense, strided, index, 0, valid);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::DataCopyExtParams storeCopy{
                 1, static_cast<uint32_t>(static_cast<size_t>(valid) * sizeof(float)), 0, 0, 0};
-            const int archiveOffset = globalStep * MatrixN + globalBegin + tileBegin;
+            const int64_t archiveOffset = static_cast<int64_t>(globalStep) * MatrixN + globalBegin + tileBegin;
             AscendC::DataCopyPad(archive[archiveOffset], dense, storeCopy);
             AscendC::PipeBarrier<PIPE_ALL>();
         }
