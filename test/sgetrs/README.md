@@ -24,8 +24,8 @@ Solver Sgetrs算子实现。
 ## 算子描述
 
 - 算子功能：
-    Sgetrs算子利用Sgetrf算子计算得到的LU分解结果求解线性方程组，对应的数学表达式为：
-    $$A \cdot X = B$$
+    Sgetrs算子利用Sgetrf算子计算得到的LU分解结果求解线性方程组。
+    `trans`为0时求解$A \cdot X = B$；`trans`为1时求解$A^T \cdot X = B$。
     其中$A$为方阵（$n \times n$阶），$B$为右手边矩阵（$n \times nrhs$阶），$X$为解矩阵。
 
 - 算子规格：
@@ -103,7 +103,7 @@ Solver Sgetrs算子实现。
             <td align="center">X</td>
             <td align="center">[n, nrhs]</td>
             <td align="center">FLOAT32</td>
-            <td align="left">方程AX=B的解（结果覆盖B）</td>
+            <td align="left">方程AX=B（trans=0）或AᵀX=B（trans=1）的解（结果覆盖B）</td>
             <td align="center">ND</td>
         </tr>
         <tr>
