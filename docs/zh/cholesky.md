@@ -41,8 +41,8 @@ Ascend 950PR/Ascend 950DT 共用 dav-3510 / arch35 实现，构建入口均为 `
 
 `Cpotrf/Cpotri` 的 Lwork 单位是 aclsolverFloatComplex 元素，使用对应 bufferSize 返回值分配，不能当作字节数。
 
-支持 0≤n≤4096、0≤batchSize≤1000000，以及非连续批量矩阵。
-各维度上限独立；输入、输出和内部工作区的总量还必须满足实际可用 HBM。
+所有接口支持 0≤n≤4096；批量接口的 `batchSize` 取值和上限见各自接口页，
+不能把一个批量上限套用于所有接口。输入、输出和内部工作区的总量还必须满足实际可用 HBM。
 合法维度组合不代表设备必有足够容量，内部工作区分配失败返回 `ACLSOLVER_STATUS_ALLOC_FAILED`。
 lda/ldb 必须至少为 max(1,n)，填充区保持不变。未选择的三角不参与计算。
 计算在 handle 绑定的调用方 stream 上异步执行；`nullptr` 表示 CANN 默认 stream。
