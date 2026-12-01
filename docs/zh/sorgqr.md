@@ -130,7 +130,7 @@
 
 - 算子约束：
   - 输入必须是 Sgeqrf 的输出（Householder 表示），<strong>不是</strong>未分解的矩阵。
-  - m、n 为 0 时 lwork = 0，主入口写 devInfo = 0 直接返回成功。
+  - 仅 n = 0（包括 m = n = 0）属于空问题，此时 lwork = 0，主入口写 devInfo = 0 直接返回成功；m = 0 且 n > 0 不满足 n <= m，返回参数错误。
   - _bufferSize 不读 A 与 tau，允许传 nullptr。
   - 内部对"输出 tile 数少于 AIC 核数"的窄 GEMM 采用确定性分 K（各份写独立 partial、AIV 按固定次序归约，不使用原子加），因此同输入多次运行结果逐位一致。
 
