@@ -905,10 +905,10 @@ class FactorSwapTrsm
     }
     __aicore__ inline void InitBuffers(TPipe &pipe)
     {
-        pipe.InitBuffer(columnBuf, stagedColumns * columnStride * sizeof(float));
-        pipe.InitBuffer(diagonalBuf, width * diagonalStride * sizeof(float));
-        pipe.InitBuffer(rhsBuf, width * RHS_WIDTH * sizeof(float));
-        pipe.InitBuffer(packedBuf, diagonalStride * RHS_WIDTH * sizeof(float));
+        pipe.InitBuffer(columnBuf, static_cast<size_t>(stagedColumns) * static_cast<size_t>(columnStride) * sizeof(float));
+        pipe.InitBuffer(diagonalBuf, static_cast<size_t>(width) * static_cast<size_t>(diagonalStride) * sizeof(float));
+        pipe.InitBuffer(rhsBuf, static_cast<size_t>(width) * static_cast<size_t>(RHS_WIDTH) * sizeof(float));
+        pipe.InitBuffer(packedBuf, static_cast<size_t>(diagonalStride) * static_cast<size_t>(RHS_WIDTH) * sizeof(float));
         pipe.InitBuffer(pivotBuf, Align(width) * sizeof(int));
         column = columnBuf.Get<float>();
         diagonal = diagonalBuf.Get<float>();
