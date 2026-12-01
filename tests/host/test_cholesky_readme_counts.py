@@ -61,6 +61,32 @@ def test_runner_case_count_matches_readme(target):
     )
 
 
+def _ctest_test_function_count(target):
+    """CMake add_test(<target>) 命令行引用的 pytest 文件中 def test_ 的个数。"""
+    text = CMAKE.read_text(encoding="utf-8")
+    block = re.search(rf"add_test\(NAME {target}\b.*?COMMAND(.*?)\)", text, re.S)
+    assert block, f"CMakeLists 缺少 {target} 的 add_test 命令"
+    total = 0
+    for name in re.findall(r"(\w+\.py)", block.group(1)):
+        source = (CMAKE.parent / name).read_text(encoding="utf-8")
+        total += len(re.findall(r"^\s*def test_\w+\(", source, re.M))
+    return total
+
+
+def test_lapack_residual_count_matches_readme():
+    """cholesky_lapack_residual 的 pytest 用例数须与 README「N 项残差计算回归」一致。"""
+    total = _ctest_test_function_count("cholesky_lapack_residual")
+    row = re.search(
+        r"^\| `cholesky_lapack_residual` \|(.*)$",
+        README.read_text(encoding="utf-8"),
+        re.M,
+    )
+    assert row, "README 缺少 cholesky_lapack_residual 行"
+    assert f"{_chinese_numeral(total)}项" in row.group(1), (
+        f"lapack residual 回归实际 {total} 项，README 行：「{row.group(1)[:60]}」"
+    )
+
+
 def _chinese_numeral(count):
     digits = "零一二三四五六七八九"
     if count < 10:
