@@ -45,6 +45,7 @@
 | test_getrs_cleanup.py | getrs Host 源码全量故障注入：copy/memset/enqueue/sync 失败路径逐一独占回收（需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
 | test_doc_line_references.py | docs/zh 返回值表 21 处「文件:行号」引用在 ±2 行容差内仍指向被引代码（#763） | doc-line-references-tests | complex_solver_host.h、real_lu_common.h、sgels/sorgqr/sormqr/xlarft host.cpp、docs/zh/*.md、测试自身 |
 | test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解/残差必须判 FAILED（-O0/-O2 双档，需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
+| test_residual_test_cli.py | residual_test 的 --limit 0/-N、--iterations 负值与空用例集在进入设备前拒绝（argparse 退出码 2），正数 limit 恰运行该数量用例（#784） | residual-test-cli-tests | test/complex_solver/residual_test.py、测试自身 |
 
 ## 运行方式
 

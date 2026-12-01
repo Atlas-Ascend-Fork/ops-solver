@@ -262,6 +262,13 @@ repos:
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
         files: ^test/common/complex_qr/numerical_checks\.py$|^tests/host/test_complex_qr_apply_reference\.py$
+      - id: residual-test-cli-tests
+        name: Complex solver residual test CLI selection Host tests
+        entry: python -m pytest -q tests/host/test_residual_test_cli.py
+        language: python
+        additional_dependencies: [numpy, scipy, pytest]
+        pass_filenames: false
+        files: ^test/complex_solver/residual_test\.py$|^tests/host/test_residual_test_cli\.py$
       - id: complex-solver-range-host-tests
         name: Complex solver divide/pivot range Host tests
         # 需 Host g++ 与 CANN acl/acl.h：经 conftest toolkit_roots 自动探测，

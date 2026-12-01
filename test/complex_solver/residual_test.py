@@ -546,6 +546,14 @@ def main():
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     cases = selected_cases(args, parser)
+    # 切片语义会把 --limit 0/-N 变成「零用例/丢尾部用例」并以 0 退出；负迭代次数使
+    # 计时均值取到空样本（NaN）。参数与用例集在进入设备前显式拒绝
+    if args.limit is not None and args.limit < 1:
+        parser.error("--limit must be a positive integer")
+    if args.iterations < 0:
+        parser.error("--iterations must be non-negative")
+    if not cases:
+        parser.error("no case selected")
     runtime = Runtime(args.library)
     failed = 0
     try:
