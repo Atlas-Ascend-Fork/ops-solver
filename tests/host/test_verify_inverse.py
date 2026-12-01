@@ -47,3 +47,14 @@ def test_wrong_inverse_fails():
         wrong_inv.tofile(inv_path)
         result = verify_inverse(input_path, inv_path, n, np.float32, _mismatch)
         assert result is False, "wrong inverse should fail"
+
+
+def test_exact_inverse_with_canceling_products(tmp_path):
+    n = 8192
+    a = np.array([[n, n - 1], [n + 1, n]], dtype=np.float32)
+    inv = np.array([[n, 1 - n], [-1 - n, n]], dtype=np.float32)
+    a.tofile(tmp_path / "input.bin")
+    inv.tofile(tmp_path / "inv.bin")
+    assert verify_inverse(
+        tmp_path / "input.bin", tmp_path / "inv.bin", 2, a.dtype, _mismatch
+    )
