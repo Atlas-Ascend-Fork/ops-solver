@@ -111,3 +111,24 @@ def test_every_host_test_runs_under_a_hook_or_is_declared_unhooked():
     assert not unhooked_undeclared, (
         f"以下测试既未被任何 hook 运行，README 也未标注「未挂接」：{unhooked_undeclared}"
     )
+
+
+def test_cpack_hook_makeself_pin_matches_fetch_cmake():
+    """cpack hook 内嵌的 makeself URL/SHA256 须与 cmake 定义一致。"""
+    fetch = (ROOT / "cmake" / "third_party" / "makeself-fetch.cmake").read_text(
+        encoding="utf-8"
+    )
+    url = re.search(r'set\(MAKESELF_URL "([^"]+)"\)', fetch)
+    digest = re.search(r"URL_HASH SHA256=([0-9a-f]{64})", fetch)
+    assert url and digest, "makeself-fetch.cmake 缺少 URL / URL_HASH"
+    entries = []
+    for hook in _hooks():
+        if hook["id"] == "cpack-run-registration-tests":
+            entries.append(hook["entry"])
+    assert len(entries) == 1
+    assert 'u="' + url.group(1) + '"' in entries[0], (
+        "cpack hook 的 makeself URL 与 cmake 定义不一致"
+    )
+    assert digest.group(1) in entries[0], (
+        "cpack hook 的 makeself SHA256 与 cmake 定义不一致"
+    )

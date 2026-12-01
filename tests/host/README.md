@@ -21,7 +21,7 @@
 | test_cmake_repository_setup.py | install_deps.sh 的 CMake 仓库配置与失败路径 | install-deps-cmake-repository-tests | install_deps.sh、测试自身 |
 | test_complex_qr_package_accuracy.py | package_accuracy.load_cases 对空用例集的拒绝（#766） | complex-qr-package-accuracy-tests | test/complex_qr/package_accuracy.py、测试自身 |
 | test_gen_version_info.py | gen_version_info.sh 的参数校验、mkdir 失败退出码透传（#189）、version.info 内容；QUICKSTART run 包名示例跟随 OPS_SOLVER_RUN_VERSION（#759） | gen-version-info-tests | scripts/util/gen_version_info.sh、cmake/version.cmake、docs/QUICKSTART.md、测试自身 |
-| test_cpack_run_registration.py | CPack External 打包链：.run 注册 + SHA256 校验、makeself/staging 缺失报错 | cpack-run-registration-tests（entry 自备 makeself：下载先按 makeself-fetch.cmake 同一 SHA256 校验再解压，curl/tar 退出码显式检查，幂等判断双文件、不齐自动重下自愈——#486） | cmake/makeself.cmake、cmake/package.cmake、scripts/package/install.sh、测试自身 |
+| test_cpack_run_registration.py | CPack External 打包链：.run 注册 + SHA256 校验、makeself/staging 缺失报错 | cpack-run-registration-tests（entry 自备 makeself：下载先按 makeself-fetch.cmake 同一 SHA256 校验再解压，curl/tar 退出码显式检查，幂等判断双文件、不齐自动重下自愈——#486） | cmake/makeself.cmake、cmake/package.cmake、cmake/third_party/makeself-fetch.cmake、scripts/package/install.sh、测试自身 |
 | test_nonfinite_accuracy_verdict.py | 9 算子 verify 脚本的非有限值不被精度容差稀释（#347 口径，含 sgetrs/cgetrs/cpotrf 判定用例）；零参考元素失配明细回归（absdiff 退化、32 条限流、无 inf/RuntimeWarning，#698/#699/#703）；qr_ulp 子集锚 cgeqrf 的 ULP 硬限 | qr-ulp-host-tests（ULP 子集）+ nonfinite-verdict-tests（全量，#484） | qr-ulp 锚 cgeqrf verify；nonfinite-verdict 锚 10 个 getrf/getri/getrs/cpotrf 族 verify 脚本（含 cgetri，#699）与测试自身 |
 | test_getrf_verify_gemm.py | cgetrf/sgetrf verify 的 gemm（L@U）BLAS 实现与 master 逐元素实现在方阵/高/扁形状下等价（#781） | getrf-verify-gemm-tests | test/cgetrf、sgetrf 的 data/verify_result.py、测试自身 |
 | test_require_diagnostic_location.py | test/common/complex_qr 共享 require() 的诊断定位 | complex-qr-require-tests | test/common/complex_qr/*.py、测试自身 |
@@ -34,7 +34,7 @@
 | test_run_verification.py | run_verification 的 CLI 契约：阶数缺省 32/显式参数/非法参数/失败退出码（#654） | read-binary-strict-tests | test/utils/verify_utils.py、测试自身 |
 | test_compare_and_report.py | compare_and_report 的 eps 双条件整体比对（#612 向量化语义） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_solve_lu.py | forward/backward/solve_lu 的 LU 参考解计算 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
-| test_pre_commit_hooks.py | .pre-commit-config.yaml 与本 README 的一致性：entry 文件存在、files 正则可匹配、登记行完整、hook id 不悬空、测试不被漏挂（#762） | pre-commit-config-tests | .pre-commit-config.yaml、tests/host/README.md、测试自身 |
+| test_pre_commit_hooks.py | .pre-commit-config.yaml 与本 README 的一致性：entry 文件存在、files 正则可匹配、登记行完整、hook id 不悬空、测试不被漏挂（#762）；cpack hook 内嵌的 makeself URL/SHA256 与 cmake/third_party/makeself-fetch.cmake 一致（#785） | pre-commit-config-tests | .pre-commit-config.yaml、tests/host/README.md、cmake/third_party/makeself-fetch.cmake、测试自身 |
 | test_load_pivots.py | load_pivots 的 1-based 主元校验 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_contract_warning.py | contract_warning 超限提示 + resolve_data_dir 双布局 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_run_cli.py | run_cli 的退出码语义（True→0 / False/异常→1） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |

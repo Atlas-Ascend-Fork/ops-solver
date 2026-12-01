@@ -191,7 +191,7 @@ repos:
         language: python
         additional_dependencies: [pyyaml, pytest]
         pass_filenames: false
-        files: ^\.pre-commit-config\.yaml$|^tests/host/(README\.md|test_pre_commit_hooks\.py)$
+        files: ^\.pre-commit-config\.yaml$|^cmake/third_party/makeself-fetch\.cmake$|^tests/host/(README\.md|test_pre_commit_hooks\.py)$
       - id: build-driver-contract-tests
         name: build.sh driver contract Host tests
         entry: python -m pytest -q tests/host/test_build_path_arguments.py
@@ -239,7 +239,7 @@ repos:
         language: python
         additional_dependencies: [cmake, pytest]
         pass_filenames: false
-        files: ^cmake/(makeself|package)\.cmake$|^scripts/package/install\.sh$|^tests/host/test_cpack_run_registration\.py$
+        files: ^cmake/(makeself|package)\.cmake$|^cmake/third_party/makeself-fetch\.cmake$|^scripts/package/install\.sh$|^tests/host/test_cpack_run_registration\.py$
       - id: doc-line-references-tests
         name: docs source line reference drift tests
         # docs/zh 返回值表的「文件:行号」引用漂移守卫（#763），锚定被引用的源码与文档
