@@ -46,9 +46,11 @@ def test_relative_only_within_eps():
 
 
 def test_absolute_only_within_eps():
-    """rel_err > eps 但 abs_err <= eps（小数大比例）——双条件要求同时超才计入。"""
-    x_ref = np.full((4, 3), 1e-8, dtype=np.float32)
-    x = x_ref * 10.0  # rel_err=9e-1 > eps；abs_err=9e-8 < eps → 不计入
+    """rel_err > eps 但 abs_err <= eps（单位量级解中的小元素大比例偏差）不计入。"""
+    x_ref = np.ones((4, 3), dtype=np.float32)
+    x_ref[3, 0] = 1e-8
+    x = x_ref.copy()
+    x[3, 0] = 1e-7  # 该元素 rel_err=9e-1 > eps；abs_err=9e-8 < eps → 不计入
     result = compare_and_report(x, x_ref, 4, 3)
     assert result is True
 
@@ -74,6 +76,27 @@ def test_mixed_within_ratio():
     x[0, 0] = 2.0  # 唯一超差元素
     result = compare_and_report(x, x_ref, 4, 3)
     assert result is False
+
+
+def test_zero_output_fails_for_small_magnitude_solution():
+    """参考解整体量级低于 EPS（getrs 大 n 时 ‖X‖∝1/n）：全零输出必须判失败。"""
+    x_ref = np.linspace(1.0e-4, 9.0e-4, 12, dtype=np.float32).reshape(4, 3)
+    assert compare_and_report(x_ref, np.zeros_like(x_ref), 4, 3) is False
+
+
+def test_small_magnitude_solution_tolerates_float32_rounding():
+    """量级缩放后 float32 舍入量级的偏差仍通过（正向对照，避免口径收紧后误杀）。"""
+    x_ref = np.linspace(1.0e-4, 9.0e-4, 12, dtype=np.float32).reshape(4, 3)
+    x = (x_ref.astype(np.float64) * (1 + 2.0e-6)).astype(np.float32)
+    assert compare_and_report(x_ref, x, 4, 3) is True
+
+
+def test_small_magnitude_solution_rejects_same_relative_garbage():
+    """相对偏差 10% 在单位量级下必败，在 1e-3 量级下同样必败。"""
+    small = np.full((4, 3), 1.0e-3, dtype=np.float32)
+    assert compare_and_report(small * 0.9, small, 4, 3) is False
+    unit = np.ones((4, 3), dtype=np.float32)
+    assert compare_and_report(unit * 0.9, unit, 4, 3) is False
 
 
 def test_finite_complex_solution_above_float32_magnitude():

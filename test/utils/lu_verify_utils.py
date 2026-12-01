@@ -274,7 +274,12 @@ def compare_and_report(x_ref: np.ndarray, x: np.ndarray, n: int, nrhs: int) -> b
     abs_err = np.abs(x_ref - x)
     denom = np.where(np.abs(x_ref) > _DENOM_FLOOR, np.abs(x_ref), np.float32(1.0))
     rel_err = abs_err / denom
-    bad = (abs_err > EPS) & (rel_err > EPS)
+    # 绝对误差项随参考解整体量级缩放：getrs 的对角占优输入使 ‖X‖∝1/n，
+    # cgetrs n≥512 时 max|X_ref|<EPS，固定 EPS 的绝对项把全零输出判过。
+    # 参考解不小于单位量级时口径不变（min(1, scale)），更小时绝对项同比例收紧
+    scale = float(np.max(np.abs(x_ref))) if x_ref.size else 0.0
+    abs_tol = EPS * min(1.0, scale)
+    bad = (abs_err > abs_tol) & (rel_err > EPS)
     cnt = int(bad.sum())
 
     # 失败样本保持既有日志格式，输出前 _MAX_BAD_PRINT 条（原双重循环按 j 外层、i 内层顺序）
