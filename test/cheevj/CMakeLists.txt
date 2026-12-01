@@ -31,7 +31,9 @@ if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.18)
     )
 endif()
 
-if(SOC_VERSION_LOWER MATCHES "^ascend950")
+# 门控对齐消息与产品支持表（issue #742）：Atlas A2/A3 之外的 SoC（含 ascend310p）一律跳过，
+# 此前只排除 ascend950，310p 上会照常配置并运行不受支持的测试。
+if(NOT SOC_VERSION_LOWER MATCHES "^ascend910")
     message(WARNING "cheevj tests require Atlas A2/A3, skipping on ${SOC_VERSION_LOWER}")
 else()
 

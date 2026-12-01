@@ -11,7 +11,9 @@
 # A2/A3 legacy 接口（test/cgetrs/README.md「支持的产品」仅 Atlas A2/A3，
 # 接口文档产品表 950 为 ×）。950 构建不生成测试，按 build.sh 的 configure
 # WARNING 约定计入 SKIPPED，避免在 950 上误报算子执行失败。
-if(SOC_VERSION_LOWER MATCHES "^ascend950")
+# 门控对齐消息与产品支持表（issue #742）：Atlas A2/A3 之外的 SoC（含 ascend310p）一律跳过，
+# 此前只排除 ascend950，310p 上会照常配置并运行不受支持的测试。
+if(NOT SOC_VERSION_LOWER MATCHES "^ascend910")
     message(WARNING "cgetrs tests require Atlas A2/A3, skipping on ${SOC_VERSION_LOWER}")
     return()
 endif()
