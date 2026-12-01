@@ -22,11 +22,10 @@
 
 // 本地定义 GM_ADDR：kernel 编译单元不能使用 utils/gm_addr.h（原因见 cheevj_kernel.cpp 同宏定义处注释）。
 #ifndef GM_ADDR
-#define GM_ADDR uint8_t *
+#define GM_ADDR uint8_t*
 #endif
 
-namespace Cheevj
-{
+namespace Cheevj {
 
 constexpr int CHEEVJ_STURM_MAX_N = 2048;
 constexpr int CHEEVJ_STURM_LANES = 64;
@@ -40,19 +39,18 @@ constexpr float CHEEVJ_STURM_ZERO_PIVOT_BIAS = 1.0e-20f;
 // One AIV owns one contiguous 64-eigenvalue interval.  The low/high outputs
 // remain part of the private backend API so callers can seed narrower
 // intervals without changing the SIMD refinement body.
-class CheevjTridiagSturm
-{
-   public:
-    __aicore__ inline void Init(AscendC::TPipe *pipe, GM_ADDR diagonal, GM_ADDR offDiagonal, GM_ADDR eigenvalues,
-                                GM_ADDR lowWorkspace, GM_ADDR highWorkspace, int n, float globalLow, float globalHigh,
-                                int rounds)
+class CheevjTridiagSturm {
+public:
+    __aicore__ inline void Init(
+        AscendC::TPipe* pipe, GM_ADDR diagonal, GM_ADDR offDiagonal, GM_ADDR eigenvalues, GM_ADDR lowWorkspace,
+        GM_ADDR highWorkspace, int n, float globalLow, float globalHigh, int rounds)
     {
 #if defined(__DAV_C310_VEC__) || defined(__DAV_C220_VEC__) || defined(__DAV_310R6_VEC__)
-        diagonalGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(diagonal));
-        offDiagonalGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(offDiagonal));
-        eigenvaluesGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(eigenvalues));
-        lowGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(lowWorkspace));
-        highGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(highWorkspace));
+        diagonalGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(diagonal));
+        offDiagonalGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(offDiagonal));
+        eigenvaluesGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(eigenvalues));
+        lowGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(lowWorkspace));
+        highGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(highWorkspace));
         matrixOrder = n;
         lowerBound = globalLow;
         upperBound = globalHigh;
@@ -93,8 +91,7 @@ class CheevjTridiagSturm
 #if defined(__DAV_C310_VEC__) || defined(__DAV_C220_VEC__) || defined(__DAV_310R6_VEC__)
         const int firstEigenIndex = static_cast<int>(AscendC::GetBlockIdx()) * CHEEVJ_STURM_LANES;
         if (matrixOrder <= 0 || matrixOrder > CHEEVJ_STURM_MAX_N || firstEigenIndex >= matrixOrder ||
-            iterationCount <= 0)
-        {
+            iterationCount <= 0) {
             return;
         }
         const int validLanes = Min(matrixOrder - firstEigenIndex, CHEEVJ_STURM_LANES);
@@ -113,8 +110,7 @@ class CheevjTridiagSturm
         // the midpoint has exhausted its mantissa.  Avoid re-running the O(n)
         // Sturm recurrence after the endpoints have become bit-identical.
         const int effectiveIterations = Min(iterationCount, CHEEVJ_STURM_FP32_MANTISSA_ROUNDS);
-        for (int round = 0; round < effectiveIterations; ++round)
-        {
+        for (int round = 0; round < effectiveIterations; ++round) {
             AscendC::Add(lambda, low, high, CHEEVJ_STURM_LANES);
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Muls(lambda, lambda, 0.5f, CHEEVJ_STURM_LANES);
@@ -137,7 +133,7 @@ class CheevjTridiagSturm
 #endif
     }
 
-   private:
+private:
     AscendC::GlobalTensor<float> diagonalGlobal;
     AscendC::GlobalTensor<float> offDiagonalGlobal;
     AscendC::GlobalTensor<float> eigenvaluesGlobal;
@@ -173,13 +169,13 @@ class CheevjTridiagSturm
         const int alignedOrder =
             (matrixOrder + CHEEVJ_STURM_COEFFICIENT_BATCH - 1) & ~(CHEEVJ_STURM_COEFFICIENT_BATCH - 1);
         const uint8_t rightPadding = static_cast<uint8_t>(alignedOrder - matrixOrder);
-        AscendC::DataCopyExtParams diagonalCopy{1, static_cast<uint32_t>(matrixOrder * sizeof(float)), 0, 0, 0};
+        AscendC::DataCopyExtParams diagonalCopy{
+            1, static_cast<uint32_t>(static_cast<size_t>(matrixOrder) * sizeof(float)), 0, 0, 0};
         AscendC::DataCopyPadExtParams<float> diagonalPad{rightPadding != 0, 0, rightPadding, 0.0f};
         AscendC::DataCopyPad(diagonal, diagonalGlobal, diagonalCopy, diagonalPad);
-        if (matrixOrder > 1)
-        {
-            AscendC::DataCopyExtParams offDiagonalCopy{1, static_cast<uint32_t>((matrixOrder - 1) * sizeof(float)), 0,
-                                                       0, 0};
+        if (matrixOrder > 1) {
+            AscendC::DataCopyExtParams offDiagonalCopy{
+                1, static_cast<uint32_t>(static_cast<size_t>(matrixOrder - 1) * sizeof(float)), 0, 0, 0};
             // Pad one element on the left so offDiagonal[row] is the edge
             // preceding row.  Both coefficient arrays can then be consumed
             // by Brcb from an aligned rowBase without a per-row Gather.
@@ -187,8 +183,7 @@ class CheevjTridiagSturm
             AscendC::DataCopyPad(offDiagonal, offDiagonalGlobal, offDiagonalCopy, offDiagonalPad);
         }
         AscendC::PipeBarrier<PIPE_ALL>();
-        if (matrixOrder > 1)
-        {
+        if (matrixOrder > 1) {
             // The recurrence uses e_i^2.  Squaring the complete array once
             // replaces one Mul in every row of every bisection round.
             AscendC::Mul(offDiagonal, offDiagonal, offDiagonal, alignedOrder);
@@ -203,8 +198,8 @@ class CheevjTridiagSturm
         auto low = lowBuf.Get<float>();
         auto high = highBuf.Get<float>();
 
-        AscendC::CreateVecIndex(signedTarget, static_cast<int32_t>(firstEigenIndex),
-                                static_cast<uint32_t>(CHEEVJ_STURM_LANES));
+        AscendC::CreateVecIndex(
+            signedTarget, static_cast<int32_t>(firstEigenIndex), static_cast<uint32_t>(CHEEVJ_STURM_LANES));
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Cast(target, signedTarget, AscendC::RoundMode::CAST_NONE, CHEEVJ_STURM_LANES);
         AscendC::Duplicate(low, lowerBound, CHEEVJ_STURM_LANES);
@@ -226,31 +221,31 @@ class CheevjTridiagSturm
         AscendC::PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void AccumulatePivotSign(const AscendC::LocalTensor<float> &pivot,
-                                               const AscendC::LocalTensor<int32_t> &count)
+    __aicore__ inline void AccumulatePivotSign(
+        const AscendC::LocalTensor<float>& pivot, const AscendC::LocalTensor<int32_t>& count)
     {
         auto pivotBits = pivot.ReinterpretCast<uint32_t>();
         auto signBits = signBuf.Get<uint32_t>();
         auto sign = signBits.ReinterpretCast<int32_t>();
         // IEEE-754 puts the sign in bit 31.  Extracting it directly replaces
         // Duplicate + Compare + Select + Muls + Adds in the old count path.
-        AscendC::ShiftRight<uint32_t, false>(signBits, pivotBits, static_cast<uint32_t>(31), AscendC::MASK_PLACEHOLDER,
-                                             1, {1, 1, 8, 8}, false);
+        AscendC::ShiftRight<uint32_t, false>(
+            signBits, pivotBits, static_cast<uint32_t>(31), AscendC::MASK_PLACEHOLDER, 1, {1, 1, 8, 8}, false);
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Add<int32_t, false>(count, count, sign, AscendC::MASK_PLACEHOLDER, 1, {1, 1, 1, 8, 8, 8});
     }
 
-    __aicore__ inline void FinishPivot(const AscendC::LocalTensor<float> &pivot,
-                                       const AscendC::LocalTensor<int32_t> &count)
+    __aicore__ inline void FinishPivot(
+        const AscendC::LocalTensor<float>& pivot, const AscendC::LocalTensor<int32_t>& count)
     {
-        AscendC::Adds<float, false>(pivot, pivot, -CHEEVJ_STURM_ZERO_PIVOT_BIAS, AscendC::MASK_PLACEHOLDER, 1,
-                                    {1, 1, 8, 8});
+        AscendC::Adds<float, false>(
+            pivot, pivot, -CHEEVJ_STURM_ZERO_PIVOT_BIAS, AscendC::MASK_PLACEHOLDER, 1, {1, 1, 8, 8});
         AscendC::PipeBarrier<PIPE_V>();
         AccumulatePivotSign(pivot, count);
     }
 
-    __aicore__ inline void ProcessFirstRow(const AscendC::LocalTensor<float> &lambda,
-                                           const AscendC::LocalTensor<int32_t> &count)
+    __aicore__ inline void ProcessFirstRow(
+        const AscendC::LocalTensor<float>& lambda, const AscendC::LocalTensor<int32_t>& count)
     {
         auto pivot = pivotBuf.Get<float>();
         auto diagonalBroadcast = diagonalBroadcastBuf.Get<float>();
@@ -259,8 +254,8 @@ class CheevjTridiagSturm
         FinishPivot(pivot, count);
     }
 
-    __aicore__ inline void ProcessRegularRow(const AscendC::LocalTensor<float> &lambda,
-                                             const AscendC::LocalTensor<int32_t> &count, int coefficientSlot)
+    __aicore__ inline void ProcessRegularRow(
+        const AscendC::LocalTensor<float>& lambda, const AscendC::LocalTensor<int32_t>& count, int coefficientSlot)
     {
         auto pivot = pivotBuf.Get<float>();
         auto quotient = tmpBuf.Get<float>();
@@ -268,62 +263,56 @@ class CheevjTridiagSturm
         auto edgeBroadcast = edgeBroadcastBuf.Get<float>();
         const int coefficientOffset = coefficientSlot * CHEEVJ_STURM_COEFFICIENT_BATCH;
 
-        AscendC::Div<float, false>(quotient, edgeBroadcast[coefficientOffset], pivot, AscendC::MASK_PLACEHOLDER, 1,
-                                   {1, 0, 1, 8, 0, 8});
+        AscendC::Div<float, false>(
+            quotient, edgeBroadcast[coefficientOffset], pivot, AscendC::MASK_PLACEHOLDER, 1, {1, 0, 1, 8, 0, 8});
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Sub<float, false>(pivot, diagonalBroadcast[coefficientOffset], lambda, AscendC::MASK_PLACEHOLDER, 1,
-                                   {1, 0, 1, 8, 0, 8});
+        AscendC::Sub<float, false>(
+            pivot, diagonalBroadcast[coefficientOffset], lambda, AscendC::MASK_PLACEHOLDER, 1, {1, 0, 1, 8, 0, 8});
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::Sub<float, false>(pivot, pivot, quotient, AscendC::MASK_PLACEHOLDER, 1, {1, 1, 1, 8, 8, 8});
         AscendC::PipeBarrier<PIPE_V>();
         FinishPivot(pivot, count);
     }
 
-    __aicore__ inline void CountLessThanFixed512(const AscendC::LocalTensor<float> &lambda,
-                                                 const AscendC::LocalTensor<int32_t> &count)
+    __aicore__ inline void CountLessThanFixed512(
+        const AscendC::LocalTensor<float>& lambda, const AscendC::LocalTensor<int32_t>& count)
     {
         BroadcastCoefficientBatch(0);
         ProcessFirstRow(lambda, count);
 #pragma unroll
-        for (int slot = 1; slot < CHEEVJ_STURM_COEFFICIENT_BATCH; ++slot)
-        {
+        for (int slot = 1; slot < CHEEVJ_STURM_COEFFICIENT_BATCH; ++slot) {
             ProcessRegularRow(lambda, count, slot);
         }
-        for (int rowBase = CHEEVJ_STURM_COEFFICIENT_BATCH; rowBase < 512; rowBase += CHEEVJ_STURM_COEFFICIENT_BATCH)
-        {
+        for (int rowBase = CHEEVJ_STURM_COEFFICIENT_BATCH; rowBase < 512; rowBase += CHEEVJ_STURM_COEFFICIENT_BATCH) {
             BroadcastCoefficientBatch(rowBase);
 #pragma unroll
-            for (int slot = 0; slot < CHEEVJ_STURM_COEFFICIENT_BATCH; ++slot)
-            {
+            for (int slot = 0; slot < CHEEVJ_STURM_COEFFICIENT_BATCH; ++slot) {
                 ProcessRegularRow(lambda, count, slot);
             }
         }
     }
 
-    __aicore__ inline void CountLessThanGeneric(const AscendC::LocalTensor<float> &lambda,
-                                                const AscendC::LocalTensor<int32_t> &count)
+    __aicore__ inline void CountLessThanGeneric(
+        const AscendC::LocalTensor<float>& lambda, const AscendC::LocalTensor<int32_t>& count)
     {
         BroadcastCoefficientBatch(0);
         ProcessFirstRow(lambda, count);
         int row = 1;
-        for (; row < matrixOrder && row < CHEEVJ_STURM_COEFFICIENT_BATCH; ++row)
-        {
+        for (; row < matrixOrder && row < CHEEVJ_STURM_COEFFICIENT_BATCH; ++row) {
             ProcessRegularRow(lambda, count, row);
         }
         for (int rowBase = CHEEVJ_STURM_COEFFICIENT_BATCH; rowBase < matrixOrder;
-             rowBase += CHEEVJ_STURM_COEFFICIENT_BATCH)
-        {
+             rowBase += CHEEVJ_STURM_COEFFICIENT_BATCH) {
             BroadcastCoefficientBatch(rowBase);
             const int rowsThisBatch = Min(matrixOrder - rowBase, CHEEVJ_STURM_COEFFICIENT_BATCH);
-            for (int slot = 0; slot < rowsThisBatch; ++slot)
-            {
+            for (int slot = 0; slot < rowsThisBatch; ++slot) {
                 ProcessRegularRow(lambda, count, slot);
             }
         }
     }
 
-    __aicore__ inline void CountLessThan(const AscendC::LocalTensor<float> &lambda,
-                                         const AscendC::LocalTensor<float> &count)
+    __aicore__ inline void CountLessThan(
+        const AscendC::LocalTensor<float>& lambda, const AscendC::LocalTensor<float>& count)
     {
         auto countInt = countIntBuf.Get<int32_t>();
         AscendC::Duplicate(countInt, static_cast<int32_t>(0), CHEEVJ_STURM_LANES);
@@ -334,24 +323,21 @@ class CheevjTridiagSturm
         // every calCount overload, which dominated the measured scalar pipe.
         AscendC::SetMaskNorm();
         AscendC::SetVectorMask<float>(CHEEVJ_STURM_LANES);
-        if (matrixOrder == 512)
-        {
+        if (matrixOrder == 512) {
             CountLessThanFixed512(lambda, countInt);
-        }
-        else
-        {
+        } else {
             CountLessThanGeneric(lambda, countInt);
         }
         AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Cast<float, int32_t, false>(count, countInt, AscendC::RoundMode::CAST_NONE, AscendC::MASK_PLACEHOLDER,
-                                             1, {1, 1, 8, 8});
+        AscendC::Cast<float, int32_t, false>(
+            count, countInt, AscendC::RoundMode::CAST_NONE, AscendC::MASK_PLACEHOLDER, 1, {1, 1, 8, 8});
         AscendC::PipeBarrier<PIPE_V>();
         AscendC::ResetMask();
     }
 
-    __aicore__ inline void StoreResult(int firstEigenIndex, int validLanes,
-                                       const AscendC::LocalTensor<float> &eigenvalues,
-                                       const AscendC::LocalTensor<float> &low, const AscendC::LocalTensor<float> &high)
+    __aicore__ inline void StoreResult(
+        int firstEigenIndex, int validLanes, const AscendC::LocalTensor<float>& eigenvalues,
+        const AscendC::LocalTensor<float>& low, const AscendC::LocalTensor<float>& high)
     {
         AscendC::DataCopyExtParams copy{1, static_cast<uint32_t>(validLanes * sizeof(float)), 0, 0, 0};
         AscendC::DataCopyPad(eigenvaluesGlobal[firstEigenIndex], eigenvalues, copy);
@@ -360,6 +346,6 @@ class CheevjTridiagSturm
     }
 };
 
-}  // namespace Cheevj
+} // namespace Cheevj
 
-#endif  // CHEEVJ_C64_TRIDIAG_STURM_HPP
+#endif // CHEEVJ_C64_TRIDIAG_STURM_HPP
