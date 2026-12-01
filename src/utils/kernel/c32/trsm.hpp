@@ -62,8 +62,9 @@ class SolveTrsm
     }
     __aicore__ inline void Process(int offsetM)
     {
-        uint64_t matABlockOffset = offsetM * N;
-        uint64_t matLBlockOffset = offsetM * N + offsetM;
+        uint64_t matABlockOffset = static_cast<uint64_t>(offsetM) * static_cast<uint64_t>(N);
+        uint64_t matLBlockOffset = static_cast<uint64_t>(offsetM) * static_cast<uint64_t>(N) +
+                                   static_cast<uint64_t>(offsetM);
 
         // CopyIn
         LocalTensor<T> triangularLocal = triangularQueue.AllocTensor<T>();
