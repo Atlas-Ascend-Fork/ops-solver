@@ -27,8 +27,8 @@ __aicore__ inline void Read(LocalTensor<float> dst, GlobalTensor<float> src, uin
                             uint32_t width, uint64_t gmPitch, uint32_t ubPitch)
 {
     uint32_t aligned = (width + 7) / 8 * 8;
-    DataCopyExtParams params(static_cast<uint16_t>(blocks), width * sizeof(float), (gmPitch - width) * sizeof(float),
-                             (ubPitch - aligned) / 8, 0);
+    DataCopyExtParams params(static_cast<uint16_t>(blocks), static_cast<size_t>(width) * sizeof(float),
+                             (gmPitch - width) * sizeof(float), (ubPitch - aligned) / 8, 0);
     DataCopyPadExtParams<float> padding{true, 0, static_cast<uint8_t>(aligned - width), 0.0f};
     DataCopyPad(dst, src[offset], params, padding);
 }
