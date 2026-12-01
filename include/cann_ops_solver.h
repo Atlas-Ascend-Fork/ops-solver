@@ -555,9 +555,11 @@ extern "C"
      * before allocating A.
      *
      * @param handle Solver handle created by aclsolverCreate. Unused by the query.
-     * @param m Number of rows of A; must be non-negative. The kernel further limits m to at
-     *          most 8192 (see MaxRowsSupported in the implementation); a larger m is rejected
-     *          with ACLSOLVER_STATUS_NOT_SUPPORTED.
+     * @param m Number of rows of A; must be non-negative. This query only validates the
+     *          shape and computes workspace, so it may return a size when m exceeds 8192.
+     *          The execution entry is limited to at most 8192 rows by the kernel
+     *          (see MaxRowsSupported) and rejects a larger m with
+     *          ACLSOLVER_STATUS_NOT_SUPPORTED.
      * @param n Number of columns of A; must be non-negative.
      * @param A Input matrix in column-major storage. Not read by this query.
      * @param lda Leading dimension of A; must be at least max(1, m).
