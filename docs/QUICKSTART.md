@@ -40,7 +40,7 @@ pip3 install -r requirements.txt
 
 环境准备好后（注意软件与源码版本配套），进入环境并访问项目源码根目录，编译Solver库和指定算子的测试项目。
 
-通用编译命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。`--ops`仅筛选`test/<算子名>/`测试项目，不裁剪Solver库的算子源码；库和run包仍包含当前SOC对应的全部算子。以cmatinv_batched算子为例，编译命令如下：
+通用编译命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。`--ops`仅筛选`test/<算子名>/`测试项目，不裁剪Solver库的算子源码；库和run包仍包含当前SOC对应的全部算子。多个算子用逗号分隔，重复项自动去重、空项忽略（如`--ops=sgetrf,,cgetrf,sgetrf`等价于`--ops=sgetrf,cgetrf`）；全部为空时在清理`build/`之前报错退出。以cmatinv_batched算子为例，编译命令如下：
 
 ```bash
 bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched

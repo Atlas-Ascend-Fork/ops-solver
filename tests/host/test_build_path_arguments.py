@@ -235,3 +235,49 @@ def test_soc_gate_message_matches_build_sh_skip_detection(gate):
     assert re.search(pattern, sample), (
         f"{directory}: 消息「{sample}」不会被 build.sh 识别为 Skipped"
     )
+
+
+@pytest.mark.parametrize(
+    "ops, expected",
+    [
+        ("sgetrf,,sgetrf", "sgetrf"),
+        ("cgetrf,sgetrf,cgetrf", "cgetrf;sgetrf"),
+        ("sgetrf,sgetrf", "sgetrf"),
+    ],
+    ids=["empty-item", "dedup-keeps-first-order", "duplicate"],
+)
+def test_ops_list_is_normalized_for_cmake(driver, ops, expected):
+    """--ops 规范化：丢弃空项、按首次出现顺序去重，再以分号拼成 TEST_NAMES（#761）。"""
+    repo, _, _, env = driver("plain")
+    run = subprocess.run(
+        [bash_executable(), str(repo / "build.sh"), "--soc=ascend950", f"--ops={ops}"],
+        cwd=repo.parent,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    configure = recorded_calls(env)[0]
+    assert f"-DTEST_NAMES={expected}" in configure
+
+
+def test_ops_list_of_only_empty_items_is_rejected_before_cleaning_build(driver):
+    """--ops 全为空项时在清理 build/ 之前报错退出，且不调用 cmake（#761）。"""
+    repo, _, _, env = driver("plain")
+    build_dir = repo / "build"
+    build_dir.mkdir()
+    marker = build_dir / "existing-artifact"
+    marker.touch()
+    run = subprocess.run(
+        [bash_executable(), str(repo / "build.sh"), "--soc=ascend950", "--ops=,,"],
+        cwd=repo.parent,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 1
+    assert "Invalid --ops value" in run.stdout + run.stderr
+    assert marker.is_file()
+    assert recorded_calls(env) == []
