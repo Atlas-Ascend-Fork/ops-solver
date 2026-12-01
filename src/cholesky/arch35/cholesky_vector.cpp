@@ -1865,7 +1865,7 @@ __global__ __vector__ void UpdateVectorKernel(GM_ADDR wAddr, GM_ADDR pAddr, int 
     using namespace AscendC;
     TPipe pipe;
     TBuf<TPosition::VECCALC> buffer;
-    pipe.InitBuffer(buffer, 2 * TRANSFER_TILE * TRANSFER_TILE * sizeof(float));
+    pipe.InitBuffer(buffer, 2U * static_cast<size_t>(TRANSFER_TILE) * static_cast<size_t>(TRANSFER_TILE) * sizeof(float));
     LocalTensor<float> x = buffer.Get<float>();
     LocalTensor<float> y = x[TRANSFER_TILE * TRANSFER_TILE];
     GlobalTensor<float> w, p;
