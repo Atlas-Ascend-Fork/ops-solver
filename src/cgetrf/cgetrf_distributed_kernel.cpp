@@ -22,15 +22,13 @@ using namespace AscendC;
 // 上方 3510 守卫内的 VF 声明；非 3510 架构编译时因标识符不存在而失败（issue #389），
 // 与文件内其他内核的守卫口径对齐。
 #if __NPU_ARCH__ == 3510
-namespace DistributedPanel
-{
+namespace DistributedPanel {
 __aicore__ inline void ComplexRecipSafe(float dr, float di, float& invR, float& invI)
 {
     const float adr = (dr >= 0.0f) ? dr : -dr;
     const float adi = (di >= 0.0f) ? di : -di;
     const float s = (adr >= adi) ? adr : adi;
-    if (!(s > 0.0f))
-    {
+    if (!(s > 0.0f)) {
         invR = 0.0f;
         invI = 0.0f;
         return;
@@ -43,41 +41,36 @@ __aicore__ inline void ComplexRecipSafe(float dr, float di, float& invR, float& 
 }
 
 #if __NPU_ARCH__ == 3510
-__simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void ReducePanelPivotVf(__ubuf__ const float* input,
-                                                                       __ubuf__ float* output, int first, int count,
-                                                                       int stride, int rowBase)
+__simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void ReducePanelPivotVf(
+    __ubuf__ const float* input, __ubuf__ float* output, int first, int count, int stride, int rowBase)
 {
     float best = -1.0f;
     int row = 0x7fffffff;
-    for (int index = first + threadIdx.x; index < count; index += blockDim.x)
-    {
+    for (int index = first + threadIdx.x; index < count; index += blockDim.x) {
         float score = input[index * stride];
         int candidate =
             stride == 1 ? rowBase + index : reinterpret_cast<__ubuf__ const int*>(input)[index * stride + 1];
-        if (score > best || (score == best && candidate < row))
-        {
+        if (score > best || (score == best && candidate < row)) {
             best = score;
             row = candidate;
         }
     }
     float maximum = asc_reduce_max(best);
     row = asc_reduce_min(best == maximum ? row : 0x7fffffff);
-    if (threadIdx.x == 0)
-    {
+    if (threadIdx.x == 0) {
         output[0] = maximum;
         reinterpret_cast<__ubuf__ int*>(output)[1] = row;
     }
 }
-__simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void ExchangePanelRowVf(__ubuf__ float* real, __ubuf__ float* imag,
-                                                                       __ubuf__ float* pivot,
-                                                                       __ubuf__ const float* replacement, int pitch,
-                                                                       int row, int width, bool publish)
+__simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void ExchangePanelRowVf(
+    __ubuf__ float* real, __ubuf__ float* imag, __ubuf__ float* pivot, __ubuf__ const float* replacement, int pitch,
+    int row, int width, bool publish)
 {
     int column = threadIdx.x;
-    if (column >= width) return;
+    if (column >= width)
+        return;
     int index = column * pitch + row;
-    if (publish)
-    {
+    if (publish) {
         pivot[column] = real[index];
         pivot[64 + column] = imag[index];
     }
@@ -85,12 +78,12 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void ExchangePanelRowVf(__ubuf__ 
     imag[index] = replacement[64 + column];
 }
 
-__simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void SwapLocalPanelRowVf(__ubuf__ float* real, __ubuf__ float* imag,
-                                                                        __ubuf__ float* pivot, int pitch, int row,
-                                                                        int target, int width)
+__simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void SwapLocalPanelRowVf(
+    __ubuf__ float* real, __ubuf__ float* imag, __ubuf__ float* pivot, int pitch, int row, int target, int width)
 {
     int column = threadIdx.x;
-    if (column >= width) return;
+    if (column >= width)
+        return;
     int first = column * pitch + row, second = column * pitch + target;
     float pr = real[second], pi = imag[second];
     real[second] = real[first];
@@ -102,8 +95,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void SwapLocalPanelRowVf(__ubuf__
 }
 #endif
 
-class State
-{
+class State {
     static constexpr int32_t TILE_C = 32;
     static constexpr int32_t tileMax = TILE_C * 160;
     int32_t rows, me, numBlocks, k, kb, ld, doPivot, rLocal0, rLocal1, myRows, ldLocal;
@@ -131,7 +123,8 @@ class State
         wr = base[0];
         wi = base[ps];
         wsPiv0.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(ws) + syncOff + 2048);
-        if (doPivot) ipivGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(devIpiv));
+        if (doPivot)
+            ipivGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(devIpiv));
         infoGm.SetGlobalBuffer(reinterpret_cast<__gm__ int32_t*>(devInfo));
     }
 
@@ -165,7 +158,7 @@ class State
         magVec = sAll[960];
         ubRowJ = sAll[1120];
         ubRowPiv = sAll[1248];
-        ubCand = sAll[1536];  // 1024 + 128 floats
+        ubCand = sAll[1536]; // 1024 + 128 floats
         idxRowExt = sAll[2816].ReinterpretCast<uint32_t>();
         ubPiv = sAll[3072].ReinterpretCast<int32_t>();
         ubInfo = sAll[3200].ReinterpretCast<int32_t>();
@@ -179,35 +172,33 @@ class State
         Duplicate(invMaskVec, 0.0f, ldLocal);
         PipeBarrier<PIPE_ALL>();
 
-        for (int32_t r = myRows; r < ldLocal; ++r)
-        {
+        for (int32_t r = myRows; r < ldLocal; ++r) {
             maskVec.SetValue(r, 0.0f);
             invMaskVec.SetValue(r, 1.0f);
         }
-        for (int32_t c = 0; c < COMPLEX_SOLVER_PANEL; ++c)
-        {
-            idxRowExt.SetValue(c, static_cast<uint32_t>(c * ldLocal * sizeof(float)));
+        for (int32_t c = 0; c < COMPLEX_SOLVER_PANEL; ++c) {
+            idxRowExt.SetValue(
+                c, static_cast<uint32_t>(static_cast<size_t>(c) * static_cast<size_t>(ldLocal) * sizeof(float)));
         }
         CreateVecIndex(tileMR.ReinterpretCast<int32_t>(), 0, ldLocal);
         PipeBarrier<PIPE_V>();
         ShiftLeft(tileMR.ReinterpretCast<uint32_t>(), tileMR.ReinterpretCast<uint32_t>(), 2U, ldLocal);
         PipeBarrier<PIPE_V>();
-        for (int32_t c = 0; c < TILE_C; ++c)
-        {
+        for (int32_t c = 0; c < TILE_C; ++c) {
             Adds(idxTileMult[c * ldLocal].ReinterpretCast<int32_t>(), tileMR.ReinterpretCast<int32_t>(), 0, ldLocal);
-            Duplicate(idxTileU[c * ldLocal].ReinterpretCast<int32_t>(), static_cast<int32_t>(c * sizeof(float)),
-                      ldLocal);
+            Duplicate(
+                idxTileU[c * ldLocal].ReinterpretCast<int32_t>(), static_cast<int32_t>(c * sizeof(float)), ldLocal);
         }
         PipeBarrier<PIPE_ALL>();
     }
 
     __aicore__ inline void LoadPanel()
     {
-        if (myRows > 0)
-        {
-            DataCopyExtParams cpIn{static_cast<uint16_t>(kb), static_cast<uint32_t>(myRows * sizeof(float)),
-                                   static_cast<uint32_t>((ld - myRows) * sizeof(float)),
-                                   static_cast<uint32_t>((ldLocal - ((myRows + 7) / 8) * 8) / 8), 0};
+        if (myRows > 0) {
+            DataCopyExtParams cpIn{
+                static_cast<uint16_t>(kb), static_cast<uint32_t>(static_cast<size_t>(myRows) * sizeof(float)),
+                static_cast<uint32_t>((ld - myRows) * sizeof(float)),
+                static_cast<uint32_t>((ldLocal - ((myRows + 7) / 8) * 8) / 8), 0};
             DataCopyPad(localR, wr[rLocal0], cpIn, pad);
             DataCopyPad(localI, wi[rLocal0], cpIn, pad);
         }
@@ -219,14 +210,12 @@ class State
         ownerJ = j / rowsPerCore;
         jLocal = j % rowsPerCore;
 
-        if (doPivot && myRows > 0)
-        {
+        if (doPivot && myRows > 0) {
             Abs(colR, localR[j * ldLocal], ldLocal);
             Abs(colI, localI[j * ldLocal], ldLocal);
             Add(magVec, colR, colI, ldLocal);
         }
-        if (me == ownerJ)
-        {
+        if (me == ownerJ) {
             const uint32_t rowBase = static_cast<uint32_t>(jLocal * sizeof(float));
             Gather(ubRowJ, localR, idxRowExt, rowBase, static_cast<uint32_t>(COMPLEX_SOLVER_PANEL));
             Gather(ubRowJ[64], localI, idxRowExt, rowBase, static_cast<uint32_t>(COMPLEX_SOLVER_PANEL));
@@ -235,8 +224,7 @@ class State
 
         myBestMag = -1.0f;
         myBestRow = j;
-        if (doPivot && myRows > 0)
-        {
+        if (doPivot && myRows > 0) {
             const int32_t rStart = (j > rLocal0) ? (j - rLocal0) : 0;
             asc_vf_call<ReducePanelPivotVf>(
                 dim3{32, 1, 1}, reinterpret_cast<__ubuf__ const float*>(magVec.GetPhyAddr()),
@@ -254,16 +242,14 @@ class State
         slotRowJ = base[slotOff + 1024];
         slotRowPiv = base[slotOff + 1280];
 
-        if (doPivot)
-        {
+        if (doPivot) {
             ubCand.SetValue(0, myBestMag);
             ubCand.ReinterpretCast<int32_t>().SetValue(1, myBestRow);
             PipeBarrier<PIPE_ALL>();
             DataCopyExtParams cpCandOut{1, 2 * sizeof(float), 0, 0, 0};
             DataCopyPad(slotCand[me * 16], ubCand, cpCandOut);
         }
-        if (me == ownerJ)
-        {
+        if (me == ownerJ) {
             DataCopyExtParams cpRowOut{1, 128 * sizeof(float), 0, 0, 0};
             DataCopyPad(slotRowJ, ubRowJ, cpRowOut);
         }
@@ -272,13 +258,10 @@ class State
         PipeBarrier<PIPE_ALL>();
 
         // Single burst read of slotCand (1024 floats) + slotRowJ (128 floats)
-        if (doPivot)
-        {
+        if (doPivot) {
             DataCopyExtParams cpBothIn{1, 1152 * sizeof(float), 0, 0, 0};
             DataCopyPad(ubCand, slotCand, cpBothIn, pad);
-        }
-        else
-        {
+        } else {
             DataCopyExtParams cpRowIn{1, 128 * sizeof(float), 0, 0, 0};
             DataCopyPad(ubCand[1024], slotRowJ, cpRowIn, pad);
         }
@@ -287,8 +270,7 @@ class State
 
     __aicore__ inline void SelectPivot()
     {
-        if (doPivot)
-        {
+        if (doPivot) {
             asc_vf_call<ReducePanelPivotVf>(
                 dim3{32, 1, 1}, reinterpret_cast<__ubuf__ const float*>(ubCand.GetPhyAddr()),
                 reinterpret_cast<__ubuf__ float*>(ubInfo.GetPhyAddr()), 0, numBlocks, 16, 0);
@@ -303,13 +285,12 @@ class State
         useRowPivBuf = true;
         const int32_t ownerP = pivRow / rowsPerCore;
         const int32_t pLocal = pivRow % rowsPerCore;
-        if (me == ownerP)
-        {
-            asc_vf_call<ExchangePanelRowVf>(dim3{32, 1, 1}, reinterpret_cast<__ubuf__ float*>(localR.GetPhyAddr()),
-                                            reinterpret_cast<__ubuf__ float*>(localI.GetPhyAddr()),
-                                            reinterpret_cast<__ubuf__ float*>(ubRowPiv.GetPhyAddr()),
-                                            reinterpret_cast<__ubuf__ const float*>(ubCand[1024].GetPhyAddr()), ldLocal,
-                                            pLocal, kb, true);
+        if (me == ownerP) {
+            asc_vf_call<ExchangePanelRowVf>(
+                dim3{32, 1, 1}, reinterpret_cast<__ubuf__ float*>(localR.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(localI.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(ubRowPiv.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ const float*>(ubCand[1024].GetPhyAddr()), ldLocal, pLocal, kb, true);
             PipeBarrier<PIPE_ALL>();
             DataCopyExtParams cpRowOut{1, 128 * sizeof(float), 0, 0, 0};
             DataCopyPad(slotRowPiv, ubRowPiv, cpRowOut);
@@ -321,13 +302,12 @@ class State
         DataCopyExtParams cpRowIn{1, 128 * sizeof(float), 0, 0, 0};
         DataCopyPad(ubRowPiv, slotRowPiv, cpRowIn, pad);
         PipeBarrier<PIPE_ALL>();
-        if (me == ownerJ)
-        {
-            asc_vf_call<ExchangePanelRowVf>(dim3{32, 1, 1}, reinterpret_cast<__ubuf__ float*>(localR.GetPhyAddr()),
-                                            reinterpret_cast<__ubuf__ float*>(localI.GetPhyAddr()),
-                                            reinterpret_cast<__ubuf__ float*>(ubRowPiv.GetPhyAddr()),
-                                            reinterpret_cast<__ubuf__ const float*>(ubRowPiv.GetPhyAddr()), ldLocal,
-                                            jLocal, kb, false);
+        if (me == ownerJ) {
+            asc_vf_call<ExchangePanelRowVf>(
+                dim3{32, 1, 1}, reinterpret_cast<__ubuf__ float*>(localR.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(localI.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(ubRowPiv.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ const float*>(ubRowPiv.GetPhyAddr()), ldLocal, jLocal, kb, false);
             PipeBarrier<PIPE_ALL>();
         }
     }
@@ -336,13 +316,12 @@ class State
     {
         pivRow = doPivot ? myBestRow : j;
         pivLocal[j] = k + pivRow;
-        if (pivRow != j)
-        {
+        if (pivRow != j) {
             useRowPivBuf = true;
-            asc_vf_call<SwapLocalPanelRowVf>(dim3{32, 1, 1}, reinterpret_cast<__ubuf__ float*>(localR.GetPhyAddr()),
-                                             reinterpret_cast<__ubuf__ float*>(localI.GetPhyAddr()),
-                                             reinterpret_cast<__ubuf__ float*>(ubRowPiv.GetPhyAddr()), ldLocal, j,
-                                             pivRow, kb);
+            asc_vf_call<SwapLocalPanelRowVf>(
+                dim3{32, 1, 1}, reinterpret_cast<__ubuf__ float*>(localR.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(localI.GetPhyAddr()),
+                reinterpret_cast<__ubuf__ float*>(ubRowPiv.GetPhyAddr()), ldLocal, j, pivRow, kb);
             PipeBarrier<PIPE_ALL>();
         }
     }
@@ -377,8 +356,7 @@ class State
         Gather(tileMI, colI, idxTileMult, 0U, static_cast<uint32_t>(maxTileLen));
         Gather(tilePMI, multI, idxTileMult, 0U, static_cast<uint32_t>(maxTileLen));
 
-        for (int32_t c0 = j + 1; c0 < kb; c0 += TILE_C)
-        {
+        for (int32_t c0 = j + 1; c0 < kb; c0 += TILE_C) {
             const int32_t remCols = (kb - c0 < TILE_C) ? (kb - c0) : TILE_C;
             const int32_t remLen = remCols * ldLocal;
             const int32_t dstOff = c0 * ldLocal;
@@ -400,42 +378,40 @@ class State
         PrepareColumn();
         pivRow = j;
         useRowPivBuf = false;
-        if (numBlocks > 1)
-        {
+        if (numBlocks > 1) {
             PublishCandidates();
             SelectPivot();
-            if (pivRow != j) ExchangePivot();
-        }
-        else
+            if (pivRow != j)
+                ExchangePivot();
+        } else
             LocalSwap();
-        if (j >= rLocal0 && j < rLocal1)
-        {
+        if (j >= rLocal0 && j < rLocal1) {
             maskVec.SetValue(j - rLocal0, 0.0f);
             invMaskVec.SetValue(j - rLocal0, 1.0f);
         }
         LocalTensor<float> curPiv = useRowPivBuf ? ubRowPiv : ((numBlocks > 1) ? ubCand[1024] : ubRowJ);
         float dr = curPiv.GetValue(j);
         float di = curPiv.GetValue(64 + j);
-        if (dr == 0.0f && di == 0.0f)
-        {
-            if (firstZero == 0) firstZero = k + j + 1;
+        if (dr == 0.0f && di == 0.0f) {
+            if (firstZero == 0)
+                firstZero = k + j + 1;
             return;
         }
-        if (myRows > 0 && rLocal1 > j + 1)
-        {
+        if (myRows > 0 && rLocal1 > j + 1) {
             Normalize(dr, di);
-            if (j + 1 < kb) Update(curPiv);
+            if (j + 1 < kb)
+                Update(curPiv);
         }
     }
 
     __aicore__ inline void StorePanel()
     {
         PipeBarrier<PIPE_ALL>();
-        if (myRows > 0)
-        {
-            DataCopyExtParams cpOut{static_cast<uint16_t>(kb), static_cast<uint32_t>(myRows * sizeof(float)),
-                                    static_cast<uint32_t>((ldLocal - ((myRows + 7) / 8) * 8) / 8),
-                                    static_cast<uint32_t>((ld - myRows) * sizeof(float)), 0};
+        if (myRows > 0) {
+            DataCopyExtParams cpOut{
+                static_cast<uint16_t>(kb), static_cast<uint32_t>(static_cast<size_t>(myRows) * sizeof(float)),
+                static_cast<uint32_t>((ldLocal - ((myRows + 7) / 8) * 8) / 8),
+                static_cast<uint32_t>((ld - myRows) * sizeof(float)), 0};
             DataCopyPad(wr[rLocal0], localR, cpOut);
             DataCopyPad(wi[rLocal0], localI, cpOut);
         }
@@ -443,8 +419,7 @@ class State
 
     __aicore__ inline void StorePivots()
     {
-        for (int32_t j = 0; j < kb; ++j)
-        {
+        for (int32_t j = 0; j < kb; ++j) {
             ubPiv.SetValue(j, pivLocal[j]);
         }
         PipeBarrier<PIPE_ALL>();
@@ -452,10 +427,8 @@ class State
         DataCopyPad(wsPiv0[k], ubPiv, cpPiv);
         PipeBarrier<PIPE_ALL>();
 
-        if (doPivot)
-        {
-            for (int32_t j = 0; j < kb; ++j)
-            {
+        if (doPivot) {
+            for (int32_t j = 0; j < kb; ++j) {
                 ubPiv.SetValue(j, pivLocal[j] + 1);
             }
             PipeBarrier<PIPE_ALL>();
@@ -470,8 +443,7 @@ class State
         DataCopyPadExtParams<int32_t> padInfo{false, 0, 0, 0};
         DataCopyPad(ubInfo, infoGm, cpInfo, padInfo);
         PipeBarrier<PIPE_ALL>();
-        if (ubInfo.GetValue(0) == 0)
-        {
+        if (ubInfo.GetValue(0) == 0) {
             ubInfo.SetValue(0, firstZero);
             PipeBarrier<PIPE_ALL>();
             DataCopyPad(infoGm, ubInfo, cpInfo);
@@ -479,9 +451,10 @@ class State
         }
     }
 
-   public:
-    __aicore__ inline void Init(GM_ADDR workspace, GM_ADDR pivot, GM_ADDR status, int height, int stride, int begin,
-                                int width, int partition, __ubuf__ float* memory)
+public:
+    __aicore__ inline void Init(
+        GM_ADDR workspace, GM_ADDR pivot, GM_ADDR status, int height, int stride, int begin, int width, int partition,
+        __ubuf__ float* memory)
     {
         ws = workspace;
         devIpiv = pivot;
@@ -501,8 +474,9 @@ class State
         myRows = (rLocal1 > rLocal0 ? rLocal1 - rLocal0 : 0);
         ldLocal = rowsPerCore;
         InitGlobals();
-        arena = LocalTensor<float>(TPosition::VECCALC, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(memory)),
-                                   ARENA_BYTES / sizeof(float));
+        arena = LocalTensor<float>(
+            TPosition::VECCALC, static_cast<uint32_t>(reinterpret_cast<uintptr_t>(memory)),
+            ARENA_BYTES / sizeof(float));
         BindBuffers();
         BindScratch();
         InitMasks();
@@ -511,18 +485,19 @@ class State
 
     __aicore__ inline void Run()
     {
-        for (j = 0; j < kb; ++j) Step();
+        for (j = 0; j < kb; ++j)
+            Step();
         StorePanel();
-        if (me == 0)
-        {
+        if (me == 0) {
             StorePivots();
-            if (firstZero > 0) StoreInfo();
+            if (firstZero > 0)
+                StoreInfo();
         }
         PipeBarrier<PIPE_ALL>();
     }
 };
 
-}  // namespace DistributedPanel
+} // namespace DistributedPanel
 #endif
 
 extern "C" __global__ __aicore__ __schedmode__(1) void complex_factor_distributed_panel(
@@ -542,16 +517,13 @@ extern "C" __global__ __aicore__ __schedmode__(1) void complex_factor_distribute
 
 #if __NPU_ARCH__ == 3510
 using namespace ComplexSolverKernel;
-__simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void LoadDistributedPanelVf(ComplexSolverShape shape,
-                                                                            __gm__ aclFloatComplex* matrix,
-                                                                            __gm__ float* workspace, int begin, int end,
-                                                                            int ld)
+__simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void LoadDistributedPanelVf(
+    ComplexSolverShape shape, __gm__ aclFloatComplex* matrix, __gm__ float* workspace, int begin, int end, int ld)
 {
     int height = shape.m - begin;
     int plane = ld * PANEL;
     for (int index = blockIdx.x * blockDim.x + threadIdx.x; index < height * (end - begin);
-         index += blockDim.x * gridDim.x)
-    {
+         index += blockDim.x * gridDim.x) {
         int row = index % height;
         int column = index / height;
         auto value = Load(matrix, static_cast<uint64_t>(begin + column) * shape.lda + begin + row);
@@ -560,46 +532,47 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void LoadDistributedPanelVf(Comp
     }
 }
 
-__simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void StoreDistributedPanelVf(ComplexSolverShape shape,
-                                                                             __gm__ aclFloatComplex* matrix,
-                                                                             __gm__ float* workspace, int begin,
-                                                                             int end, int ld)
+__simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void StoreDistributedPanelVf(
+    ComplexSolverShape shape, __gm__ aclFloatComplex* matrix, __gm__ float* workspace, int begin, int end, int ld)
 {
     int height = shape.m - begin;
     int plane = ld * PANEL;
     for (int index = blockIdx.x * blockDim.x + threadIdx.x; index < height * (end - begin);
-         index += blockDim.x * gridDim.x)
-    {
+         index += blockDim.x * gridDim.x) {
         int row = index % height;
         int column = index / height;
-        Store(matrix, static_cast<uint64_t>(begin + column) * shape.lda + begin + row,
-              {workspace[column * ld + row], workspace[plane + column * ld + row]});
+        Store(
+            matrix, static_cast<uint64_t>(begin + column) * shape.lda + begin + row,
+            {workspace[column * ld + row], workspace[plane + column * ld + row]});
     }
 }
 #endif
 
-__global__ __aicore__ void complex_load_distributed_panel(ComplexSolverShape shape, __gm__ uint8_t* matrix,
-                                                          __gm__ uint8_t* workspace, int begin, int end, int ld)
+__global__ __aicore__ void complex_load_distributed_panel(
+    ComplexSolverShape shape, __gm__ uint8_t* matrix, __gm__ uint8_t* workspace, int begin, int end, int ld)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 #if __NPU_ARCH__ == 3510
-    asc_vf_call<LoadDistributedPanelVf>(dim3{512, 1, 1}, shape, reinterpret_cast<__gm__ aclFloatComplex*>(matrix),
-                                        reinterpret_cast<__gm__ float*>(workspace), begin, end, ld);
+    asc_vf_call<LoadDistributedPanelVf>(
+        dim3{512, 1, 1}, shape, reinterpret_cast<__gm__ aclFloatComplex*>(matrix),
+        reinterpret_cast<__gm__ float*>(workspace), begin, end, ld);
 #endif
 }
 
-__global__ __aicore__ void complex_store_distributed_panel(ComplexSolverShape shape, __gm__ uint8_t* matrix,
-                                                           __gm__ uint8_t* workspace, int begin, int end, int ld)
+__global__ __aicore__ void complex_store_distributed_panel(
+    ComplexSolverShape shape, __gm__ uint8_t* matrix, __gm__ uint8_t* workspace, int begin, int end, int ld)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
 #if __NPU_ARCH__ == 3510
-    asc_vf_call<StoreDistributedPanelVf>(dim3{512, 1, 1}, shape, reinterpret_cast<__gm__ aclFloatComplex*>(matrix),
-                                         reinterpret_cast<__gm__ float*>(workspace), begin, end, ld);
+    asc_vf_call<StoreDistributedPanelVf>(
+        dim3{512, 1, 1}, shape, reinterpret_cast<__gm__ aclFloatComplex*>(matrix),
+        reinterpret_cast<__gm__ float*>(workspace), begin, end, ld);
 #endif
 }
 
-void ComplexSolverDistributedPanel(ComplexSolverShape shape, void* a, void* work, void* pivot, void* status, int begin,
-                                   int end, uint32_t blocks, void* stream)
+void ComplexSolverDistributedPanel(
+    ComplexSolverShape shape, void* a, void* work, void* pivot, void* status, int begin, int end, uint32_t blocks,
+    void* stream)
 {
     auto* matrix = reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(a));
     auto* workspace = reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(work));
@@ -607,14 +580,15 @@ void ComplexSolverDistributedPanel(ComplexSolverShape shape, void* a, void* work
     auto* info = reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(status));
     int height = shape.m - begin;
     blocks = ComplexSolverDistributedBlocks(height, blocks);
-    if (blocks == 0) return;
+    if (blocks == 0)
+        return;
     int ld = (height + 7) / 8 * 8;
     int rowsPerCore = (height + blocks - 1) / blocks;
     rowsPerCore = (rowsPerCore + 7) / 8 * 8;
     uint32_t panelBlocks = (height + rowsPerCore - 1) / rowsPerCore;
     complex_load_distributed_panel<<<blocks, nullptr, stream>>>(shape, matrix, workspace, begin, end, ld);
-    complex_factor_distributed_panel<<<panelBlocks, nullptr, stream>>>(workspace, pivots, info, shape.m, shape.n, ld,
-                                                                       COMPLEX_SOLVER_PANEL, begin, end - begin,
-                                                                       rowsPerCore, pivots != nullptr);
+    complex_factor_distributed_panel<<<panelBlocks, nullptr, stream>>>(
+        workspace, pivots, info, shape.m, shape.n, ld, COMPLEX_SOLVER_PANEL, begin, end - begin, rowsPerCore,
+        pivots != nullptr);
     complex_store_distributed_panel<<<blocks, nullptr, stream>>>(shape, matrix, workspace, begin, end, ld);
 }
