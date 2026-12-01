@@ -22,15 +22,14 @@
 
 // 本地定义 GM_ADDR：kernel 编译单元不能使用 utils/gm_addr.h（原因见 cheevj_kernel.cpp 同宏定义处注释）。
 #ifndef GM_ADDR
-#define GM_ADDR uint8_t *
+#define GM_ADDR uint8_t*
 #endif
 
 #include "../../utils/kernel/c64/pad.hpp"
 
 using namespace AscendC;
 
-namespace Cheevj
-{
+namespace Cheevj {
 
 constexpr int CHEEVJ_WORKSPACE_STRIDE_N_ALIGN = 128;
 constexpr int CHEEVJ_WORKSPACE_M_ALIGN = 16;
@@ -77,8 +76,7 @@ __aicore__ inline void CheevjWorkspaceSync()
 #endif
 }
 
-struct CheevjPlanarWorkspaceLayout
-{
+struct CheevjPlanarWorkspaceLayout {
     int n;
     int strideN;
     int workM;
@@ -106,8 +104,8 @@ struct CheevjPlanarWorkspaceLayout
     __aicore__ inline uint64_t TotalBytes() const { return static_cast<uint64_t>(TotalElems()) * sizeof(float); }
 };
 
-__aicore__ inline CheevjPlanarWorkspaceLayout MakeCheevjPlanarWorkspaceLayout(int n, bool needVectors,
-                                                                              int scratchPlanes = 0)
+__aicore__ inline CheevjPlanarWorkspaceLayout MakeCheevjPlanarWorkspaceLayout(
+    int n, bool needVectors, int scratchPlanes = 0)
 {
     CheevjPlanarWorkspaceLayout layout;
     layout.n = n;
@@ -120,8 +118,7 @@ __aicore__ inline CheevjPlanarWorkspaceLayout MakeCheevjPlanarWorkspaceLayout(in
     return layout;
 }
 
-struct CheevjPlanarWorkspace
-{
+struct CheevjPlanarWorkspace {
     CheevjPlanarWorkspaceLayout layout;
     GlobalTensor<float> base;
     GlobalTensor<float> aReal;
@@ -137,7 +134,7 @@ struct CheevjPlanarWorkspace
 
     __aicore__ inline void Bind(GM_ADDR workspace, int n, bool needVectors, int scratchPlanes = 0)
     {
-        base.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace));
+        base.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
         Bind(base, n, needVectors, scratchPlanes);
     }
 
@@ -163,28 +160,28 @@ struct CheevjPlanarWorkspace
     }
 };
 
-class CheevjCompactToPlanarSplit
-{
-   public:
+class CheevjCompactToPlanarSplit {
+public:
     __aicore__ inline CheevjCompactToPlanarSplit() {}
 
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe) { splitter.Init(pipe); }
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe) { splitter.Init(pipe); }
 
-    __aicore__ inline void SetMatrix(GM_ADDR compactInterleaved, GM_ADDR workspace, int n, int inputLda,
-                                     bool needVectors, int scratchPlanes = 0)
+    __aicore__ inline void SetMatrix(
+        GM_ADDR compactInterleaved, GM_ADDR workspace, int n, int inputLda, bool needVectors, int scratchPlanes = 0)
     {
         GlobalTensor<float> compactGlobal;
-        compactGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(compactInterleaved));
+        compactGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(compactInterleaved));
         CheevjPlanarWorkspace planarWorkspace;
         planarWorkspace.Bind(workspace, n, needVectors, scratchPlanes);
         SetMatrix(compactGlobal, planarWorkspace, n, inputLda);
     }
 
-    __aicore__ inline void SetMatrix(GlobalTensor<float> compactInterleaved,
-                                     const CheevjPlanarWorkspace &planarWorkspace, int n, int inputLda)
+    __aicore__ inline void SetMatrix(
+        GlobalTensor<float> compactInterleaved, const CheevjPlanarWorkspace& planarWorkspace, int n, int inputLda)
     {
-        splitter.SetMatrix(compactInterleaved, planarWorkspace.aReal, planarWorkspace.aImag, inputLda, inputLda,
-                           planarWorkspace.layout.strideN);
+        splitter.SetMatrix(
+            compactInterleaved, planarWorkspace.aReal, planarWorkspace.aImag, inputLda, inputLda,
+            planarWorkspace.layout.strideN);
         this->n = n;
     }
 
@@ -193,49 +190,48 @@ class CheevjCompactToPlanarSplit
         splitter.SplitRealImagWork(n, CheevjWorkspaceWorkerCount(), CheevjWorkspaceWorkerIndex());
     }
 
-   private:
+private:
     int n;
     SplitRealImag<float> splitter;
 };
 
-class CheevjImagNegMaterialize
-{
-   public:
+class CheevjImagNegMaterialize {
+public:
     __aicore__ inline CheevjImagNegMaterialize() {}
 
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe)
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe)
     {
         pipe->InitBuffer(inQueue, 2, CHEEVJ_WORKSPACE_TILE_LENGTH * sizeof(float));
         pipe->InitBuffer(outQueue, 2, CHEEVJ_WORKSPACE_TILE_LENGTH * sizeof(float));
     }
 
-    __aicore__ inline void SetPlanes(GlobalTensor<float> imagGlobal, GlobalTensor<float> imagNegGlobal, int strideN,
-                                     int workM)
+    __aicore__ inline void SetPlanes(
+        GlobalTensor<float> imagGlobal, GlobalTensor<float> imagNegGlobal, int strideN, int workM)
     {
         aImag = imagGlobal;
         aImagNeg = imagNegGlobal;
         totalElems = strideN * workM;
     }
 
-    __aicore__ inline void SetWorkspace(const CheevjPlanarWorkspace &planarWorkspace)
+    __aicore__ inline void SetWorkspace(const CheevjPlanarWorkspace& planarWorkspace)
     {
-        SetPlanes(planarWorkspace.aImag, planarWorkspace.aImagNeg, planarWorkspace.layout.strideN,
-                  planarWorkspace.layout.workM);
+        SetPlanes(
+            planarWorkspace.aImag, planarWorkspace.aImagNeg, planarWorkspace.layout.strideN,
+            planarWorkspace.layout.workM);
     }
 
     __aicore__ inline void Process()
     {
         const int tileCount = AlignUp(totalElems, CHEEVJ_WORKSPACE_TILE_LENGTH) / CHEEVJ_WORKSPACE_TILE_LENGTH;
         const int workerCount = CheevjWorkspaceWorkerCount();
-        for (int tileIdx = CheevjWorkspaceWorkerIndex(); tileIdx < tileCount; tileIdx += workerCount)
-        {
+        for (int tileIdx = CheevjWorkspaceWorkerIndex(); tileIdx < tileCount; tileIdx += workerCount) {
             const int offset = tileIdx * CHEEVJ_WORKSPACE_TILE_LENGTH;
             const int curElems = MinInt(CHEEVJ_WORKSPACE_TILE_LENGTH, totalElems - offset);
             ProcessTile(offset, curElems);
         }
     }
 
-   private:
+private:
     TQue<QuePosition::VECIN, 2> inQueue;
     TQue<QuePosition::VECOUT, 2> outQueue;
     GlobalTensor<float> aImag;
@@ -245,7 +241,7 @@ class CheevjImagNegMaterialize
     __aicore__ inline void ProcessTile(int offset, int elems)
     {
         LocalTensor<float> srcLocal = inQueue.AllocTensor<float>();
-        const uint32_t bytes = static_cast<uint32_t>(elems * sizeof(float));
+        const uint32_t bytes = static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float));
         DataCopyExtParams copyParams{1, bytes, 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0.0f};
         DataCopyPad(srcLocal, aImag[offset], copyParams, padParams);
@@ -264,18 +260,17 @@ class CheevjImagNegMaterialize
     }
 };
 
-class CheevjIdentityInit
-{
-   public:
+class CheevjIdentityInit {
+public:
     __aicore__ inline CheevjIdentityInit() {}
 
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe)
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe)
     {
         pipe->InitBuffer(outQueue, 2, CHEEVJ_WORKSPACE_TILE_LENGTH * sizeof(float));
     }
 
-    __aicore__ inline void SetPlanes(GlobalTensor<float> vRealGlobal, GlobalTensor<float> vImagGlobal, int n,
-                                     int strideN, int workM)
+    __aicore__ inline void SetPlanes(
+        GlobalTensor<float> vRealGlobal, GlobalTensor<float> vImagGlobal, int n, int strideN, int workM)
     {
         vReal = vRealGlobal;
         vImag = vImagGlobal;
@@ -284,10 +279,11 @@ class CheevjIdentityInit
         totalElems = strideN * workM;
     }
 
-    __aicore__ inline void SetWorkspace(const CheevjPlanarWorkspace &planarWorkspace)
+    __aicore__ inline void SetWorkspace(const CheevjPlanarWorkspace& planarWorkspace)
     {
-        SetPlanes(planarWorkspace.vReal, planarWorkspace.vImag, planarWorkspace.layout.n,
-                  planarWorkspace.layout.strideN, planarWorkspace.layout.workM);
+        SetPlanes(
+            planarWorkspace.vReal, planarWorkspace.vImag, planarWorkspace.layout.n, planarWorkspace.layout.strideN,
+            planarWorkspace.layout.workM);
     }
 
     __aicore__ inline void Process()
@@ -299,7 +295,7 @@ class CheevjIdentityInit
         CheevjWorkspaceSync();
     }
 
-   private:
+private:
     TQue<QuePosition::VECOUT, 2> outQueue;
     GlobalTensor<float> vReal;
     GlobalTensor<float> vImag;
@@ -311,8 +307,7 @@ class CheevjIdentityInit
     {
         const int tileCount = AlignUp(totalElems, CHEEVJ_WORKSPACE_TILE_LENGTH) / CHEEVJ_WORKSPACE_TILE_LENGTH;
         const int workerCount = CheevjWorkspaceWorkerCount();
-        for (int tileIdx = CheevjWorkspaceWorkerIndex(); tileIdx < tileCount; tileIdx += workerCount)
-        {
+        for (int tileIdx = CheevjWorkspaceWorkerIndex(); tileIdx < tileCount; tileIdx += workerCount) {
             const int offset = tileIdx * CHEEVJ_WORKSPACE_TILE_LENGTH;
             const int curElems = MinInt(CHEEVJ_WORKSPACE_TILE_LENGTH, totalElems - offset);
             ZeroTile(plane, offset, curElems);
@@ -327,7 +322,7 @@ class CheevjIdentityInit
         outQueue.EnQue(tileLocal);
 
         tileLocal = outQueue.DeQue<float>();
-        const uint32_t bytes = static_cast<uint32_t>(elems * sizeof(float));
+        const uint32_t bytes = static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float));
         DataCopyExtParams copyParams{1, bytes, 0, 0, 0};
         DataCopyPad(plane[offset], tileLocal, copyParams);
         outQueue.FreeTensor(tileLocal);
@@ -335,8 +330,7 @@ class CheevjIdentityInit
 
     __aicore__ inline void WriteIdentityDiagonalScalarTail()
     {
-        if (CheevjWorkspaceWorkerIndex() != 0)
-        {
+        if (CheevjWorkspaceWorkerIndex() != 0) {
             return;
         }
 
@@ -349,17 +343,16 @@ class CheevjIdentityInit
 
         oneLocal = outQueue.DeQue<float>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        for (int idx = 0; idx < n; ++idx)
-        {
+        for (int idx = 0; idx < n; ++idx) {
             DataCopyPad(vReal[idx * strideN + idx], oneLocal, copyParams);
         }
         outQueue.FreeTensor(oneLocal);
     }
 };
 
-__aicore__ inline void SplitCompactInterleavedToPlanar(TBufPool<TPosition::VECCALC, 16> &tbufPool,
-                                                       GM_ADDR compactInterleaved, GM_ADDR workspace, int n,
-                                                       int inputLda, bool needVectors, int scratchPlanes = 0)
+__aicore__ inline void SplitCompactInterleavedToPlanar(
+    TBufPool<TPosition::VECCALC, 16>& tbufPool, GM_ADDR compactInterleaved, GM_ADDR workspace, int n, int inputLda,
+    bool needVectors, int scratchPlanes = 0)
 {
 #if defined(__DAV_C310_VEC__) || defined(__DAV_C220_VEC__) || defined(__DAV_310R6_VEC__)
     CheevjCompactToPlanarSplit op;
@@ -379,8 +372,8 @@ __aicore__ inline void SplitCompactInterleavedToPlanar(TBufPool<TPosition::VECCA
 #endif
 }
 
-__aicore__ inline void MaterializeImagNeg(TBufPool<TPosition::VECCALC, 16> &tbufPool, GM_ADDR workspace, int n,
-                                          bool needVectors, int scratchPlanes = 0)
+__aicore__ inline void MaterializeImagNeg(
+    TBufPool<TPosition::VECCALC, 16>& tbufPool, GM_ADDR workspace, int n, bool needVectors, int scratchPlanes = 0)
 {
 #if defined(__DAV_C310_VEC__) || defined(__DAV_C220_VEC__) || defined(__DAV_310R6_VEC__)
     CheevjPlanarWorkspace planar;
@@ -400,8 +393,8 @@ __aicore__ inline void MaterializeImagNeg(TBufPool<TPosition::VECCALC, 16> &tbuf
 #endif
 }
 
-__aicore__ inline void InitPlanarIdentity(TBufPool<TPosition::VECCALC, 16> &tbufPool, GM_ADDR workspace, int n,
-                                          int scratchPlanes = 0)
+__aicore__ inline void InitPlanarIdentity(
+    TBufPool<TPosition::VECCALC, 16>& tbufPool, GM_ADDR workspace, int n, int scratchPlanes = 0)
 {
 #if defined(__DAV_C310_VEC__) || defined(__DAV_C220_VEC__) || defined(__DAV_310R6_VEC__)
     CheevjPlanarWorkspace planar;
@@ -425,13 +418,12 @@ __aicore__ inline void StageDenseTileForStridedRow(LocalTensor<float> staged, Lo
     const int stageElems = elems * 8;
     Duplicate(staged, 0.0f, stageElems);
     PipeBarrier<PIPE_V>();
-    for (int idx = 0; idx < elems; ++idx)
-    {
+    for (int idx = 0; idx < elems; ++idx) {
         staged.SetValue(idx * 8, dense.GetValue(idx));
     }
     PipeBarrier<PIPE_ALL>();
 }
 
-}  // namespace Cheevj
+} // namespace Cheevj
 
-#endif  // CHEEVJ_C64_WORKSPACE_HPP
+#endif // CHEEVJ_C64_WORKSPACE_HPP
