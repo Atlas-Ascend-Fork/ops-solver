@@ -93,8 +93,9 @@ class SolveTrsmUpper
 
     __aicore__ inline void Process(int offsetM, int mask)
     {
-        uint64_t matABlockOffset = offsetM * n;
-        uint64_t matLBlockOffset = offsetM * resizedM + offsetM;
+        uint64_t matABlockOffset = static_cast<uint64_t>(offsetM) * static_cast<uint64_t>(n);
+        uint64_t matLBlockOffset = static_cast<uint64_t>(offsetM) * static_cast<uint64_t>(resizedM) +
+                                   static_cast<uint64_t>(offsetM);
 
         LocalTensor<T> triangularLocal;
         LocalTensor<T> matALocal;
