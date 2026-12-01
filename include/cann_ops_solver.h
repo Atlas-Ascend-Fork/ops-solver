@@ -966,7 +966,9 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
  * @brief Compute eigenvalues and optionally eigenvectors of a complex Hermitian matrix.
  *
  * A uses column-major storage. W returns eigenvalues in ascending order. When jobz is
- * ACLSOLVER_EIG_MODE_VECTOR, A is overwritten by column-major eigenvectors.
+ * ACLSOLVER_EIG_MODE_VECTOR, A is overwritten by column-major eigenvectors. On a
+ * numerically successful solve (*info == 0), those columns form an orthonormal matrix
+ * (V^H V = I): each column has unit 2-norm and distinct columns have zero inner product.
  *
  * A, W and info are HOST buffers: the call stages A to Device internally, runs the
  * selected path (device kernels or the documented host fallback), synchronizes, and

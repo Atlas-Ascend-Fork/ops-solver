@@ -24,6 +24,8 @@ $$
 
 - `W` 按升序返回 $n$ 个单精度实数特征值。
 - `jobz=ACLSOLVER_EIG_MODE_VECTOR` 时，`A` 原地返回按列存储的特征向量。
+- 当数值求解成功（`info=0`）且 `jobz=ACLSOLVER_EIG_MODE_VECTOR` 时，返回的特征向量
+  矩阵满足正交归一条件 $V^H V=I$；每一列的二范数为 1，列间内积为 0。
 - `jobz=ACLSOLVER_EIG_MODE_NOVECTOR` 时，`A` 保持不变。
 - `uplo` 指定只读取 `A` 的上三角或下三角，另一三角不参与计算。
 - `A` 使用 column-major 布局，`lda` 为相邻两列起始位置之间的元素跨度。
@@ -86,6 +88,8 @@ typedef enum {
 
 - 输入矩阵必须为复数 Hermitian 矩阵。
 - 数据类型仅支持 COMPLEX64 输入和 FLOAT32 特征值输出。
+- 向量模式的成功结果（`info=0`）返回正交归一的特征向量矩阵；该条件同时适用于
+  `uplo=UPPER` 和 `uplo=LOWER`，并适用于不同特征值及重复或数值上接近的特征值。
 - `n=0` 时允许 `A` 和 `W` 为空，接口直接成功返回。
 - 接口不设置固定矩阵阶数上限；内存或设备索引资源不足时返回错误。
 - 调用返回 `ACL_SUCCESS` 后仍应检查 `info` 是否为 `0`。
