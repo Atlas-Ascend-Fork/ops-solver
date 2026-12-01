@@ -162,6 +162,7 @@ typedef enum {
 | `ACLSOLVER_STATUS_NOT_INITIALIZED` | 复数族句柄为空（utils/cholesky/cholesky.h 的 QueryWorkspace 与 Finish 对 `!handle` 统一返回本码），不写 Device info |
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | 当前库为非 950 SOC 构建；不访问矩阵或改写输出 |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | 参数不满足对应接口约束 |
+| `ACLSOLVER_STATUS_INTERNAL_ERROR` | 复数族入口校验 info 设备范围时指针属性/区间查询失败（`DevicePointer`/`DeviceSpan`，#670）；不写 Device info |
 | `ACLSOLVER_STATUS_ALLOC_FAILED` | 需要内部缓冲区时资源分配失败 |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | 线程级启动错误、内部设备资源查询或事件操作失败 |
 

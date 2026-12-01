@@ -305,7 +305,7 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverCpotri_bufferSize](zh/cpotri.md) | 查询求逆工作区的复数元素数 |
 | [aclsolverCpotri](zh/cpotri.md) | 因子原地更新为逆矩阵的所选三角 |
 | [aclsolverCpotrfBatched](zh/cpotrf_batched.md) | 批量分解，逐矩阵 info |
-| [aclsolverCpotrsBatched](zh/cpotrs_batched.md) | 批量单右端项求解，单个参数 info |
+| [aclsolverCpotrsBatched](zh/cpotrs_batched.md) | 批量单右端项求解，info 为 Device int 数组（容量 batchSize，只写首槽） |
 
 上述接口使用 Device 列主序矩阵；主线 C++ `aclsolverCpotrf` 重载使用 Host 行主序矩阵。
 完整参数及使用约束见[Cholesky 接口说明](zh/cholesky.md)和[两种分解接口的说明](zh/cpotrf.md)。
