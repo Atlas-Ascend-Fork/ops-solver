@@ -23,18 +23,16 @@
 
 using namespace AscendC;
 
-namespace Cheevj
-{
+namespace Cheevj {
 
 constexpr int CHEEVJ_DIAGONAL_TILE_LENGTH = 8192;
 constexpr float CHEEVJ_DIAGONAL_OFFDIAG_TOL = 1.0e-12f;
 
-class CheevjDiagonalFastPath
-{
-   public:
+class CheevjDiagonalFastPath {
+public:
     __aicore__ inline CheevjDiagonalFastPath() {}
 
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe)
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe)
     {
         pipe->InitBuffer(inRealQueue, 1, CHEEVJ_DIAGONAL_TILE_LENGTH * sizeof(float));
         pipe->InitBuffer(inImagQueue, 1, CHEEVJ_DIAGONAL_TILE_LENGTH * sizeof(float));
@@ -43,11 +41,11 @@ class CheevjDiagonalFastPath
         pipe->InitBuffer(scalarBuf, 8 * sizeof(float));
     }
 
-    __aicore__ inline void SetMatrix(GM_ADDR compactInterleaved, GM_ADDR w,
-                                     const CheevjPlanarWorkspace &planarWorkspace, bool computeVectors)
+    __aicore__ inline void SetMatrix(
+        GM_ADDR compactInterleaved, GM_ADDR w, const CheevjPlanarWorkspace& planarWorkspace, bool computeVectors)
     {
-        compactGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(compactInterleaved));
-        wGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(w));
+        compactGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(compactInterleaved));
+        wGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(w));
         planar = planarWorkspace;
         needVectors = computeVectors;
     }
@@ -57,8 +55,7 @@ class CheevjDiagonalFastPath
         CopyDiagonalToW();
         ZeroWorkspaceDiagonal();
         const float offdiagMax = ComputeOffdiagAbsMax();
-        if (offdiagMax > CHEEVJ_DIAGONAL_OFFDIAG_TOL)
-        {
+        if (offdiagMax > CHEEVJ_DIAGONAL_OFFDIAG_TOL) {
             RestoreWorkspaceDiagonal();
             return false;
         }
@@ -66,7 +63,7 @@ class CheevjDiagonalFastPath
         return true;
     }
 
-   private:
+private:
     TQue<QuePosition::VECIN, 1> inRealQueue;
     TQue<QuePosition::VECIN, 1> inImagQueue;
     TQue<QuePosition::VECOUT, 1> outQueue;
@@ -86,8 +83,7 @@ class CheevjDiagonalFastPath
         LocalTensor<float> oneLocal = scalarBuf.Get<float>();
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0.0f};
-        for (int idx = 0; idx < planar.layout.n; ++idx)
-        {
+        for (int idx = 0; idx < planar.layout.n; ++idx) {
             DataCopyPad(oneLocal, planar.aReal[PlanarDiagonalOffset(idx)], copyParams, padParams);
             PipeBarrier<PIPE_ALL>();
             DataCopyPad(wGlobal[idx], oneLocal, copyParams);
@@ -101,8 +97,7 @@ class CheevjDiagonalFastPath
         PipeBarrier<PIPE_V>();
 
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        for (int idx = 0; idx < planar.layout.n; ++idx)
-        {
+        for (int idx = 0; idx < planar.layout.n; ++idx) {
             const int offset = PlanarDiagonalOffset(idx);
             DataCopyPad(planar.aReal[offset], zeroLocal, copyParams);
             DataCopyPad(planar.aImag[offset], zeroLocal, copyParams);
@@ -118,8 +113,7 @@ class CheevjDiagonalFastPath
 
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0.0f};
-        for (int idx = 0; idx < planar.layout.n; ++idx)
-        {
+        for (int idx = 0; idx < planar.layout.n; ++idx) {
             const int offset = PlanarDiagonalOffset(idx);
             DataCopyPad(oneLocal, wGlobal[idx], copyParams, padParams);
             PipeBarrier<PIPE_ALL>();
@@ -134,8 +128,7 @@ class CheevjDiagonalFastPath
         float offdiagMax = 0.0f;
         const int totalElems = planar.layout.planeElems;
         const int tileCount = AlignUp(totalElems, CHEEVJ_DIAGONAL_TILE_LENGTH) / CHEEVJ_DIAGONAL_TILE_LENGTH;
-        for (int tileIdx = 0; tileIdx < tileCount; ++tileIdx)
-        {
+        for (int tileIdx = 0; tileIdx < tileCount; ++tileIdx) {
             const int offset = tileIdx * CHEEVJ_DIAGONAL_TILE_LENGTH;
             const int elems = MinInt(CHEEVJ_DIAGONAL_TILE_LENGTH, totalElems - offset);
             offdiagMax = MaxScalar(offdiagMax, ComputeTileAbsMax(offset, elems));
@@ -147,7 +140,7 @@ class CheevjDiagonalFastPath
     {
         LocalTensor<float> realLocal = inRealQueue.AllocTensor<float>();
         LocalTensor<float> imagLocal = inImagQueue.AllocTensor<float>();
-        const uint32_t bytes = static_cast<uint32_t>(elems * sizeof(float));
+        const uint32_t bytes = static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float));
         DataCopyExtParams copyParams{1, bytes, 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0.0f};
         DataCopyPad(realLocal, planar.aReal[offset], copyParams, padParams);
@@ -181,8 +174,7 @@ class CheevjDiagonalFastPath
         PipeBarrier<PIPE_V>();
 
         DataCopyExtParams copyParams{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
-        for (int idx = 0; idx < planar.layout.n; ++idx)
-        {
+        for (int idx = 0; idx < planar.layout.n; ++idx) {
             DataCopyPad(compactGlobal[CompactComplexOffset(idx, idx)], oneLocal, copyParams);
         }
     }
@@ -191,8 +183,7 @@ class CheevjDiagonalFastPath
     {
         const int totalFloats = planar.layout.n * planar.layout.n * 2;
         const int tileCount = AlignUp(totalFloats, CHEEVJ_DIAGONAL_TILE_LENGTH) / CHEEVJ_DIAGONAL_TILE_LENGTH;
-        for (int tileIdx = 0; tileIdx < tileCount; ++tileIdx)
-        {
+        for (int tileIdx = 0; tileIdx < tileCount; ++tileIdx) {
             const int offset = tileIdx * CHEEVJ_DIAGONAL_TILE_LENGTH;
             const int elems = MinInt(CHEEVJ_DIAGONAL_TILE_LENGTH, totalFloats - offset);
             LocalTensor<float> zeroLocal = outQueue.AllocTensor<float>();
@@ -201,7 +192,7 @@ class CheevjDiagonalFastPath
             outQueue.EnQue(zeroLocal);
 
             zeroLocal = outQueue.DeQue<float>();
-            const uint32_t bytes = static_cast<uint32_t>(elems * sizeof(float));
+            const uint32_t bytes = static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float));
             DataCopyExtParams copyParams{1, bytes, 0, 0, 0};
             DataCopyPad(compactGlobal[offset], zeroLocal, copyParams);
             outQueue.FreeTensor(zeroLocal);
@@ -211,6 +202,6 @@ class CheevjDiagonalFastPath
     __aicore__ inline float MaxScalar(float lhs, float rhs) const { return lhs > rhs ? lhs : rhs; }
 };
 
-}  // namespace Cheevj
+} // namespace Cheevj
 
-#endif  // CHEEVJ_C64_DIAGONAL_HPP
+#endif // CHEEVJ_C64_DIAGONAL_HPP
