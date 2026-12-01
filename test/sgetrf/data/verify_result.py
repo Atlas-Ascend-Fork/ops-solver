@@ -30,17 +30,17 @@ error_tol = 1e-4
 
 
 def gemm(a):
-    """矩阵乘法,用于验证 LU 分解结果"""
+    """矩阵乘法,用于验证 LU 分解结果：L（严格下三角+单位对角）@ U（上三角），交由 BLAS 计算
+
+    逐元素三重循环与下方逐元素比对叠加为 O(n³) 的 Python 级开销，1024² 需约 150s，
+    大阶数校验不可用；矩阵乘本身等价，改用分块 BLAS。
+    """
     m, n = a.shape
-    b = np.zeros((m, n), dtype=np.float32)
-    for i in range(m):
-        for j in range(n):
-            for k in range(min(i, j) + 1):
-                if k == i:
-                    b[i, j] += 1.0 * a[k, j]
-                else:
-                    b[i, j] += a[i, k] * a[k, j]
-    return b
+    k = min(m, n)
+    lower = np.tril(a[:, :k], -1)
+    diagonal = np.arange(k)
+    lower[diagonal, diagonal] = 1.0
+    return lower @ np.triu(a[:k, :])
 
 
 def l1norm(a):
@@ -54,15 +54,17 @@ def main():
     t = min(m, n)
 
     # 读取输入文件（尾部不完整元素直接报错，issue #202）
-    a = read_binary_strict("./test/sgetrf/data/input/A_gm.bin", np.float32, m * n).reshape(
-        m, n
-    )
-    x = read_binary_strict("./test/sgetrf/data/output/A_gm.bin", np.float32, m * n).reshape(
-        m, n
-    )
+    a = read_binary_strict(
+        "./test/sgetrf/data/input/A_gm.bin", np.float32, m * n
+    ).reshape(m, n)
+    x = read_binary_strict(
+        "./test/sgetrf/data/output/A_gm.bin", np.float32, m * n
+    ).reshape(m, n)
     # 主元 dtype：本脚本按 uint32 读取（1-based 正值域 [1, m] 下 uint32/int32 等价），
     # 同族 sgetrs/cgetrs verify 按 int32 读取——跨测试 dtype 差异属设计等价（issue #601）。
-    w = read_binary_strict("./test/sgetrf/data/output/W_gm.bin", np.uint32, t).reshape(t)
+    w = read_binary_strict("./test/sgetrf/data/output/W_gm.bin", np.uint32, t).reshape(
+        t
+    )
 
     if not np.isfinite(a).all() or not np.isfinite(x).all():
         print("Non-finite input or LU output cannot pass accuracy verification.")
@@ -91,7 +93,11 @@ def main():
     for j in range(n):
         for i in range(m):
             denom = np.abs(a[i, j])
-            ratio = np.abs(a[i, j] - b[i, j]) / denom if denom > 0 else np.abs(a[i, j] - b[i, j])
+            ratio = (
+                np.abs(a[i, j] - b[i, j]) / denom
+                if denom > 0
+                else np.abs(a[i, j] - b[i, j])
+            )
             if ratio > eps or np.isnan(b[i, j]) or np.isinf(b[i, j]):
                 cnt += 1
                 if cnt <= 32:
