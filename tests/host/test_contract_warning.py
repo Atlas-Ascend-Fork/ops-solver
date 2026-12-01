@@ -11,8 +11,6 @@
 import sys
 from pathlib import Path
 
-import pytest
-
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "test" / "utils"))
 from lu_verify_utils import contract_warning, resolve_data_dir
 
@@ -25,7 +23,6 @@ def test_contract_warning_within_limit_no_log(caplog):
 
 def test_contract_warning_over_limit_warns(caplog):
     import logging
-    handler_added = []
     original_level = logging.getLogger().level
     logging.getLogger().setLevel(logging.WARNING)
     try:

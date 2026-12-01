@@ -80,7 +80,6 @@ def test_forward_substitution_real_lower():
 
 def test_backward_substitution_real_upper():
     """U 有非对角非零值：Ux=y 有非平凡解。"""
-    n = 3
     lu = np.array([
         [2.0, 1.0, 3.0],
         [0.0, 2.0, 1.0],
