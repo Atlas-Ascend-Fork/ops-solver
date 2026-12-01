@@ -107,7 +107,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>原始复数小矩阵直接批量求逆，n≤32；Device指针数组与逐矩阵状态。</td>
+    <td>原始复数小矩阵直接批量求逆，n≤32、0≤batchSize≤10000000；Device指针数组与逐矩阵状态。</td>
   </tr>
   <tr>
     <td>solver</td>
@@ -274,7 +274,7 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverSgetri](zh/sgetri.md) | 单精度实数矩阵求逆，输入LU和主元 |
 | [aclsolverSgetriBatched](zh/sgetri_batched.md) | 单精度实数批量求逆，输入LU和主元 |
 | [aclsolverSmatinvBatched](zh/smatinv_batched.md) | 单精度实数小矩阵直接批量求逆，n≤32 |
-| [aclsolverCmatinvBatched](zh/cmatinv_batched.md) | 原始复数小矩阵直接批量求逆，n≤32，Device指针数组 |
+| [aclsolverCmatinvBatched](zh/cmatinv_batched.md) | 原始复数小矩阵直接批量求逆，n≤32、`0≤batchSize≤10000000`，Device指针数组 |
 | [aclsolverCgetriBatched](zh/cgetri_batched.md) | 从LU及主元批量求逆，Device指针数组 |
 | [aclsolverCheevj](zh/cheevj.md) | 单精度复数Hermitian矩阵特征值分解 |
 | [aclsolverCgeqrf](zh/cgeqrf.md) / [aclsolverCgeqrf_bufferSize](zh/cgeqrf.md) | 950 复数 QR 分解及工作区查询（C 接口） |
