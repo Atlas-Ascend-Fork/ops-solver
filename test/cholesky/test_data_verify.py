@@ -31,7 +31,9 @@ def load_verifier(directory):
     # 从仓内源文件加载判定器，并把模块级 root 重定向到临时数据目录：
     # verify_result.py 的 root 本是 __file__ 所在目录（数据目录），这里模拟
     # build.sh --run 把脚本与数据放同一目录后的行为。
-    spec = importlib.util.spec_from_file_location("cholesky_data_verifier", VERIFIER_SOURCE)
+    spec = importlib.util.spec_from_file_location(
+        "cholesky_data_verifier", VERIFIER_SOURCE
+    )
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.__dict__["root"] = directory
@@ -80,14 +82,19 @@ def build_project(directory, *, corrupt_padding=False, batch_bit_differ=False):
         outputs[prefix + "inverse.bin"] = (ainv, N)
         outputs[prefix + "batch-factor-0.bin"] = (factor, N)
         outputs[prefix + "batch-factor-1.bin"] = (
-            (factor + 1.0).astype(np.float32) if batch_bit_differ else factor, N
+            (factor + 1.0).astype(np.float32) if batch_bit_differ else factor,
+            N,
         )
         outputs[prefix + "batch-solve-0.bin"] = (solve.reshape(1, N), 1)
         outputs[prefix + "batch-solve-1.bin"] = (solve.reshape(1, N), 1)
     for name, (matrix, columns) in outputs.items():
         path = directory / "output" / name
         write_padded(path, matrix, columns)
-        if corrupt_padding and name.endswith("factor.bin") and name.startswith("lower-"):
+        if (
+            corrupt_padding
+            and name.endswith("factor.bin")
+            and name.startswith("lower-")
+        ):
             raw = np.fromfile(path, dtype=np.float32).copy()
             raw[-1] = 0.0
             raw.tofile(path)
@@ -124,19 +131,38 @@ class CholeskyDataVerifierTest(unittest.TestCase):
             module = load_verifier(root)
             with self.assertRaises(ValueError) as raised:
                 module.main()
-            self.assertIn("Physical batch outputs differ bitwise", str(raised.exception))
+            self.assertIn(
+                "Physical batch outputs differ bitwise", str(raised.exception)
+            )
 
     def test_failure_report_routes_to_stdout(self):
         # issue #665：#661 修复后判定脚本的 [Failed] 报告须落在其声明的 stdout。
         # 本用例以进程方式运行（区别于其余用例的模块直载），空数据目录触发
         # FileNotFoundError——若日志流被导入期配置劫持回 stderr，本用例转红。
+        # 判定脚本按 __file__ 定位数据目录：直接运行仓内源文件会读到 README 手工三步
+        # 留下的 output/ 而判 [Success]（issue #783）。复制到镜像目录结构
+        # （test/cholesky/data、test/cholesky/lapack_residual.py、test/utils）下运行，
+        # 数据目录恒为空
         import os
+        import shutil
         import subprocess
         import tempfile
 
         with tempfile.TemporaryDirectory() as tmp:
+            mirror = Path(tmp) / "test" / "cholesky"
+            shutil.copytree(
+                VERIFIER_SOURCE.parent,
+                mirror / "data",
+                ignore=shutil.ignore_patterns("input", "output", "__pycache__"),
+            )
+            shutil.copyfile(HERE / "lapack_residual.py", mirror / "lapack_residual.py")
+            (mirror.parent / "utils").mkdir()
+            shutil.copyfile(
+                HERE.parent / "utils" / "verify_utils.py",
+                mirror.parent / "utils" / "verify_utils.py",
+            )
             run = subprocess.run(
-                [sys.executable, str(VERIFIER_SOURCE)],
+                [sys.executable, str(mirror / "data" / VERIFIER_SOURCE.name)],
                 cwd=tmp,
                 capture_output=True,
                 text=True,
