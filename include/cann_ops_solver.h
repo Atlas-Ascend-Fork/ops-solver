@@ -346,7 +346,8 @@ extern "C"
      * @param tau Read-only device coefficients.
      * @param C Device input/output target; leading-dimension padding is preserved.
      * @param ldc Target stride, at least max(1,m).
-     * @param work Device scratch from the matching workspace query.
+     * @param work Device scratch from the matching workspace query; may be null when
+     *             the query reports lwork == 0.
      * @param lwork Scratch size in complex elements.
      * @param devInfo Writable device status, zero or negative argument index excluding handle.
      * @return SUCCESS, INVALID_VALUE, HANDLE_IS_NULLPTR, a handle/stream error, or
