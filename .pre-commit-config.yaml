@@ -73,6 +73,13 @@ repos:
 
   - repo: local
     hooks:
+      - id: complex-qr-devinfo-sentinel-tests
+        name: Complex QR devInfo/niter sentinel Host tests
+        entry: python -m pytest -q tests/host/test_complex_qr_devinfo_sentinel.py
+        language: python
+        additional_dependencies: [numpy, scipy, pytest]
+        pass_filenames: false
+        files: ^test/common/complex_qr/numerical_checks\.py$|^test/complex_qr/(smoke|contracts)\.py$|^tests/host/test_complex_qr_devinfo_sentinel\.py$
       - id: qr-ulp-host-tests
         name: QR ULP hard limit Host tests
         # 仅执行 QR-ULP 用例（两个 qr_ulp 测试只消费 cgeqrf verify 脚本），

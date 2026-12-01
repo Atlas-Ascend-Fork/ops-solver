@@ -75,7 +75,8 @@ def device_factor(rt, original, ld):
     length = ct.c_int()
     m, n = original.shape
     check(rt.lib.aclsolverCgeqrf_bufferSize(rt.handle, m, n, da, ld, ct.byref(length)))
-    info = rt.alloc(4)
+    # 预置 -999 哨兵：算子未写 devInfo 时不得凭新分配内存（常为 0）判过
+    info = rt.upload(np.array([-999], dtype=np.int32))
     check(
         rt.lib.aclsolverCgeqrf(
             rt.handle, m, n, da, ld, dt, rt.alloc(length.value * 8), length.value, info

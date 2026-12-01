@@ -87,8 +87,7 @@ class ContractChecks:
         values = original.copy()
         for index, value in changes.items():
             values[index - 1] = value
-        sentinel = np.array([-999], np.int32)
-        check(self.rt.acl.aclrtMemcpy(self.info, 4, sentinel.ctypes.data, 4, 1))
+        self._seed_outputs()
         status = getattr(self.rt.lib, "aclsolver" + op)(self.rt.handle, *values)
         got = int(self.rt.download(self.info, (1,), np.int32)[0])
         passed = (
@@ -314,6 +313,7 @@ class ContractChecks:
 
     def singular(self):
         for m, n, nrhs, missing, kind in self.singular_cases():
+            self._seed_outputs()
             matrix = np.zeros((m + 8, n), np.complex64, order="F")
             matrix[:n] = np.eye(n, dtype=np.complex64)
             matrix[missing, missing] = 0
@@ -359,6 +359,13 @@ class ContractChecks:
                 self.rt.download(da, matrix.shape)[m:], matrix[m:]
             )
             self.record_singular(missing, kind, got)
+
+    def _seed_outputs(self):
+        # 每次调用前重置 info/niter 哨兵：否则「写回 0 / 预期 info」的检查读到的
+        # 是上一次成功调用的残留值，算子不写回也能通过
+        sentinel = np.array([-999], np.int32)
+        check(self.rt.acl.aclrtMemcpy(self.info, 4, sentinel.ctypes.data, 4, 1))
+        self.niter.value = -999
 
 
 def main():

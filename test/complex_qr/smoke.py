@@ -41,7 +41,8 @@ def smoke_factor(rt, rng, m, n, results):
     check(
         rt.lib.aclsolverCgeqrf_bufferSize(rt.handle, m, n, a, m + 3, ct.byref(length))
     )
-    info = rt.alloc(4)
+    # 预置 -999 哨兵：算子未写 devInfo 时不得凭新分配内存（常为 0）判过
+    info = rt.upload(np.array([-999], dtype=np.int32))
     check(
         rt.lib.aclsolverCgeqrf(
             rt.handle,
