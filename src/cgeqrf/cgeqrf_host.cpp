@@ -137,15 +137,15 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
                   ACL_ERROR_INVALID_PARAM);
 
     constexpr int MAX_PANEL_SIZE = 128;
-    size_t aSize = M * N * sizeof(complex64);
-    size_t aPadSize = padM * padN * sizeof(float) * 2;
-    size_t tauSize = minMN * sizeof(complex64);
+    size_t aSize = static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(complex64);
+    size_t aPadSize = static_cast<size_t>(padM) * static_cast<size_t>(padN) * sizeof(float) * 2;
+    size_t tauSize = static_cast<size_t>(minMN) * sizeof(complex64);
     // 内核写 tau 时按补齐后的 minMN（64 对齐）寻址，设备侧需按 max(minMN, min(padM, padN)) 分配并清零，
     // 避免越界写；host 侧仍只回拷 minMN 个
     size_t tauDeviceSize = static_cast<size_t>(std::max(minMN, std::min(padM, padN))) * sizeof(complex64);
-    size_t tSize = padM * padN * sizeof(float) * 3;
-    size_t wSize = (std::max(padM, padN) * 128 + 4096 + 64) * sizeof(float) * 2;
-    size_t ySize = padM * padN * sizeof(float) * 3;
+    size_t tSize = static_cast<size_t>(padM) * static_cast<size_t>(padN) * sizeof(float) * 3;
+    size_t wSize = (static_cast<size_t>(std::max(padM, padN)) * 128U + 4096U + 64U) * sizeof(float) * 2;
+    size_t ySize = static_cast<size_t>(padM) * static_cast<size_t>(padN) * sizeof(float) * 3;
     size_t workSize = tSize + wSize + ySize;
     size_t gatherSize = 128 * sizeof(uint32_t) + 8192 * sizeof(uint32_t);
     size_t eyeSize = 64 * 64 * sizeof(float);
