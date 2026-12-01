@@ -147,6 +147,15 @@ repos:
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
         files: ^test/utils/verify_utils\.py$|^tests/host/test_(read_binary_strict|verify_inverse|run_verification)\.py$
+      - id: verify-zero-output-tests
+        name: verify chain rejects all-zero outputs Host tests
+        # 12 算子 verify_result.py 对全零输出必败（含 golden 正向对照，issue #747），
+        # 锚定全部 verify/gen_data 脚本与 test/utils
+        entry: python -m pytest -q tests/host/test_verify_rejects_zero_output.py
+        language: python
+        additional_dependencies: [numpy, scipy, pytest]
+        pass_filenames: false
+        files: ^test/[^/]+/data/(gen_data|verify_result)\.py$|^test/utils/.*\.py$|^tests/host/test_verify_rejects_zero_output\.py$
       - id: lu-verify-utils-tests
         name: lu_verify_utils Host tests
         entry: python -m pytest -q tests/host/test_solve_lu.py tests/host/test_load_pivots.py tests/host/test_contract_warning.py tests/host/test_compare_and_report.py tests/host/test_run_cli.py tests/host/test_l1norm.py
