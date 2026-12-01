@@ -201,7 +201,7 @@
     #define LOG_PRINT(message, ...) \
         std::printf(message, ##__VA_ARGS__)
 
-    int32_t main(int32_t argc, char *argv[])
+    int32_t main()
     {
         // 固定写法，acl 初始化
         int32_t deviceId = 0;
@@ -215,13 +215,18 @@
         aclsolverCreate(&handle);
         aclsolverSetStream(handle, stream);
 
-        // A、tau 来自先前的 aclsolverSgeqrf 调用
+        // A、tau 来自先前的 aclsolverSgeqrf 调用；这里用全零反射器占位并显式上传。
         int m = 4, n = 2, k = 4;
         int lda = m, ldc = m;
         aclsolverSideMode_t side = ACLSOLVER_SIDE_LEFT;
         aclsolverOperation_t trans = ACLSOLVER_OP_T;
+        std::vector<float> hA(static_cast<size_t>(lda) * k, 0.0f);
+        std::vector<float> hTau(static_cast<size_t>(k), 0.0f);
+        std::vector<float> hC(static_cast<size_t>(ldc) * n, 1.0f);
         int lwork = 0;
-        aclsolverSormqr_bufferSize(handle, side, trans, m, n, k, nullptr, lda, nullptr, nullptr, ldc, &lwork);
+        CHECK_RET(aclsolverSormqr_bufferSize(handle, side, trans, m, n, k, nullptr, lda, nullptr, nullptr, ldc,
+                                             &lwork) == ACLSOLVER_STATUS_SUCCESS,
+                  LOG_PRINT("aclsolverSormqr_bufferSize failed.\n"); return -1);
 
         void *dA = nullptr, *dTau = nullptr, *dC = nullptr, *dWork = nullptr, *dInfo = nullptr;
         aclrtMalloc(&dA, static_cast<size_t>(lda) * k * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
@@ -229,13 +234,27 @@
         aclrtMalloc(&dC, static_cast<size_t>(ldc) * n * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
         aclrtMalloc(&dWork, static_cast<size_t>(lwork) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
         aclrtMalloc(&dInfo, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+        CHECK_RET(aclrtMemcpy(dA, hA.size() * sizeof(float), hA.data(), hA.size() * sizeof(float),
+                              ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
+                  LOG_PRINT("Copy dA failed.\n"); return -1);
+        CHECK_RET(aclrtMemcpy(dTau, hTau.size() * sizeof(float), hTau.data(), hTau.size() * sizeof(float),
+                              ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
+                  LOG_PRINT("Copy dTau failed.\n"); return -1);
+        CHECK_RET(aclrtMemcpy(dC, hC.size() * sizeof(float), hC.data(), hC.size() * sizeof(float),
+                              ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
+                  LOG_PRINT("Copy dC failed.\n"); return -1);
 
         // 调用 aclsolverSormqr
         auto ret = aclsolverSormqr(handle, side, trans, m, n, k, reinterpret_cast<const float *>(dA), lda,
                                    reinterpret_cast<const float *>(dTau), reinterpret_cast<float *>(dC), ldc,
                                    reinterpret_cast<float *>(dWork), lwork, reinterpret_cast<int *>(dInfo));
         CHECK_RET(ret == ACLSOLVER_STATUS_SUCCESS, LOG_PRINT("aclsolverSormqr failed. ERROR: %d\n", ret); return ret);
-        aclrtSynchronizeStream(stream);
+        CHECK_RET(aclrtSynchronizeStream(stream) == ACL_SUCCESS,
+                  LOG_PRINT("Stream synchronization failed.\n"); return -1);
+        int32_t info = -1;
+        CHECK_RET(aclrtMemcpy(&info, sizeof(info), dInfo, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
+                  LOG_PRINT("Copy info failed.\n"); return -1);
+        CHECK_RET(info == 0, LOG_PRINT("aclsolverSormqr info=%d\n", info); return -1);
 
         aclrtFree(dA); aclrtFree(dTau); aclrtFree(dC); aclrtFree(dWork); aclrtFree(dInfo);
 
