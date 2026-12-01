@@ -37,7 +37,7 @@ Solver CgetriBatched算子实现。
         <td colspan="5" align="center">CgetriBatched</td>
     </tr>
     <tr>
-        <td rowspan="7" align="center">算子输入</td>
+        <td rowspan="6" align="center">算子输入</td>
         <td align="center">name</td>
         <td align="center">shape</td>
         <td align="center">data type</td>
@@ -47,59 +47,65 @@ Solver CgetriBatched算子实现。
     <tr>
         <td align="center">n</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
-        <td align="left">单个矩阵A的行数</td>
-        <td align="center">\</td>
+        <td align="center">INT32</td>
+        <td align="left">Host 标量，矩阵阶数，取值范围为 [0, 4096]</td>
+        <td align="center">Host scalar</td>
     </tr>
     <tr>
-        <td align="center">A</td>
-        <td align="center">[batchSize, n, n]</td>
-        <td align="center">COMPLEX64</td>
-        <td align="left">公式中的矩阵A，行主序</td>
-        <td align="center">ND</td>
+        <td align="center">Aarray</td>
+        <td align="center">[batchSize]</td>
+        <td align="center">COMPLEX64*</td>
+        <td align="left">Device 指针数组；每个元素指向一个列主序 LU 矩阵，矩阵列跨度为 lda</td>
+        <td align="center">Device pointer array</td>
     </tr>
     <tr>
         <td align="center">lda</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
-        <td align="left">A同一列中相邻两行元素间的内存地址偏移量（leading dimension）（当前约束为n）</td>
-        <td align="center">\</td>
-    </tr>
-    <tr>
-        <td align="center">lda_inv</td>
-        <td align="center">[1]</td>
-        <td align="center">INT64</td>
-        <td align="left">输出的逆矩阵同一列中相邻两行元素间的内存地址偏移量（leading dimension）（当前约束为n）</td>
-        <td align="center">\</td>
-    </tr>
-    <tr>
-        <td align="center">info</td>
-        <td align="center">[batchSize, 1]</td>
         <td align="center">INT32</td>
-        <td align="left">每个batch矩阵的求逆结果信息</td>
-        <td align="center">ND</td>
+        <td align="left">Host 标量，输入矩阵列跨度，满足 lda &gt;= max(1, n)，允许合法 padding</td>
+        <td align="center">Host scalar</td>
+    </tr>
+    <tr>
+        <td align="center">PivotArray</td>
+        <td align="center">[batchSize * n]</td>
+        <td align="center">INT32</td>
+        <td align="left">连续 Device 主元数组；第 b 个矩阵从 PivotArray[b * n] 开始，主元为 1-based；nullptr 表示所有矩阵均为无主元 LU</td>
+        <td align="center">Device</td>
     </tr>
     <tr>
         <td align="center">batchSize</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
-        <td align="left">复数矩阵求逆中的矩阵数量</td>
-        <td align="center">\</td>
+        <td align="center">INT32</td>
+        <td align="left">Host 标量，矩阵数量，取值范围为 [0, 1000000]</td>
+        <td align="center">Host scalar</td>
     </tr>
     <tr>
-        <td rowspan="1" align="center">算子输出</td>
-        <td align="center">Ainv</td>
-        <td align="center">[batchSize, n, n]</td>
-        <td align="center">COMPLEX64</td>
-        <td align="left">输出的逆矩阵</td>
-        <td align="center">ND</td>
+        <td rowspan="3" align="center">算子输出</td>
+        <td align="center">Carray</td>
+        <td align="center">[batchSize]</td>
+        <td align="center">COMPLEX64*</td>
+        <td align="left">Device 指针数组；每个元素指向独立的列主序输出矩阵，矩阵列跨度为 ldc</td>
+        <td align="center">Device pointer array</td>
+    </tr>
+    <tr>
+        <td align="center">ldc</td>
+        <td align="center">[1]</td>
+        <td align="center">INT32</td>
+        <td align="left">Host 标量，输出矩阵列跨度，满足 ldc &gt;= max(1, n)，允许合法 padding</td>
+        <td align="center">Host scalar</td>
+    </tr>
+    <tr>
+        <td align="center">infoArray</td>
+        <td align="center">[batchSize]</td>
+        <td align="center">INT32</td>
+        <td align="left">Device 状态数组：0 表示成功，正值表示首个精确零主元位置，负值表示参数非法</td>
+        <td align="center">Device</td>
     </tr>
     <tr>
         <td rowspan="1" align="center">核函数名</td>
         <td colspan="5" align="center">cgetri_batched_kernel</td>
     </tr>
     </table>
-
 
 - 算子约束：
   - 入参 n 的有效范围为 [0, 4096]，batchSize 的有效范围为 [0, 1000000]（docs/zh/cgetri_batched.md 与 src/cgetri_batched/cgetri_batched_host.cpp InvalidShape 现行口径）。

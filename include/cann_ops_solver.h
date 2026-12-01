@@ -917,11 +917,16 @@ extern "C"
     aclsolverStatus_t aclsolverCgetri(aclsolverHandle_t handle, int n, aclFloatComplex* A, int lda, int* devIpiv,
                                       aclFloatComplex* Workspace, int Lwork, int* devInfo);
 
-    /** Out-of-place inverse from LU. Aarray and Carray are Device arrays of Device pointers.
-     * PivotArray contains n * batchSize pivots, or is null for no pivoting.
-     * Input and output matrices must not overlap; output matrices must be mutually disjoint.
-      n<=4096, exceeding returns INVALID_VALUE
-     * with devInfo=-1 per batch. */
+    /** Out-of-place inverse from column-major LU factors.
+     * Aarray and Carray are Device arrays of Device pointers; every input and output
+     * matrix uses its respective leading dimension (lda/ldc) and all output matrices
+     * must be mutually disjoint and non-overlapping with the inputs. n is in [0, 4096],
+     * batchSize is in [0, 1000000], and lda/ldc >= max(1, n); invalid scalar arguments
+     * return INVALID_VALUE. PivotArray contains n * batchSize contiguous 1-based pivots,
+     * or is null when every input is an unpivoted LU factor. infoArray is a Device int32
+     * array with one status per batch: 0 for success, a positive first zero-pivot index,
+     * or a negative invalid-argument index (excluding handle). A zero-order non-empty
+     * batch clears infoArray; a zero-size batch returns success after scalar validation. */
     aclsolverStatus_t aclsolverCgetriBatched(aclsolverHandle_t handle, int n, const aclFloatComplex* const Aarray[],
                                              int lda, const int* PivotArray, aclFloatComplex* const Carray[], int ldc,
                                              int* infoArray, int batchSize);
