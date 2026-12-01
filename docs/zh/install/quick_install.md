@@ -116,6 +116,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 - make
 - patch
 - pre-commit（可选；编码贡献的本地质量门禁，安装与用法见[贡献指南](../../../CONTRIBUTING.md)「提交前本地质量门禁」）
+- LAPACK（仅 `test/complex_qr` 的 Ascend 950 测试目标需要：其 CMake 配置为 `find_package(LAPACK REQUIRED)`，缺失时 configure 阶段直接失败，见 issue #373；Debian/Ubuntu 装 `liblapack-dev`、RHEL/openEuler 装 `lapack-devel`，或由仓库根目录的 `install_deps.sh` 一并安装）
 
 > **SoC 覆盖概览**：`--soc` 取值必须带 `ascend` 前缀（`ascend910b`/`ascend910_93`/`ascend950`/`ascend310p`），各取值对应的算子族覆盖见 [QuickStart 的 --soc 说明](../../QUICKSTART.md#2---soc-应该填什么) 与 [SoC 覆盖概览](../../QUICKSTART.md#各-soc-的算子覆盖概览)。
 
