@@ -101,7 +101,7 @@ struct TrsmUb
     __aicore__ inline void Init(AscendC::TPipe& pipe)
     {
         pipe.InitBuffer(bufCol, MAX_N * sizeof(float));
-        pipe.InitBuffer(bufR, MAX_NB * MAX_NB * sizeof(float));
+        pipe.InitBuffer(bufR, static_cast<size_t>(MAX_NB) * static_cast<size_t>(MAX_NB) * sizeof(float));
         pipe.InitBuffer(bufT, MAX_NB * sizeof(float));
         pipe.InitBuffer(bufRed, RED_CAP * sizeof(float));
         col = bufCol.Get<float>();
