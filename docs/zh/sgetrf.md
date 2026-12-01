@@ -130,11 +130,11 @@
 
 - 算子约束：
 
-  - m、n可为0；空问题成功返回并写devInfo=0，devInfo仍须为有效Device INT32。
+  - m、n可为0；空问题成功返回并写devInfo=0，devInfo仍须为有效Device INT32。当m==0或n==0时不读取A、Workspace和devIpiv，A、Workspace及可选devIpiv可为nullptr。
   - devIpiv为nullptr时不执行主元交换；非空时返回min(m,n)个1-based行交换索引。
   - 先调用aclsolverSgetrf_bufferSize，按返回的FLOAT32元素数分配Device workspace；查询时A可为nullptr，Lwork须指向Host int。
   - m、n、lda和分配容量须满足上表约束；workspace查询拒绝超过int可表示范围的元素数。
-  - 有效矩阵元素要求为有限FLOAT32数；A、主元和INFO须满足各自类型的对齐与容量要求。
+  - 有效矩阵元素要求为有限FLOAT32数；非空问题的A、Workspace、主元和INFO须满足各自类型的对齐与容量要求。
   - INFO为Device输出；返回码报告参数、资源或执行状态。读取INFO及数值结果前同步handle关联的stream，并同时检查返回码和INFO。
   - 部分Device元数据和有限值校验会同步调用方stream；矩阵数值计算在AI Core执行。
   - 输入、输出、主元、指针数组和workspace在计算完成前保持有效；相同输入在同一stream串行重复调用时保持bit-wise一致。
