@@ -175,7 +175,8 @@
 
 - 算子约束：
   - <strong>本接口没有 devInfo 输出</strong>：参数错误只通过返回值上报（这与另外四个接口不同）。
-  - n 或 k 为 0 时两个 workspace 尺寸均为 0。
+  - n 或 k 为 0 时两个 workspace 尺寸均为 0；执行入口不访问 V、tau、T 或 device workspace，
+    这些指针可传 nullptr 且 device workspace size 传 0。仍会校验 handle、枚举、维数、leading dimension 和数据类型。
   - _bufferSize 不读 V、tau、T，允许传 nullptr。
   - T 的未被引用的那一半<strong>保持调用前的内容</strong>，调用方不应假设它被清零。
 

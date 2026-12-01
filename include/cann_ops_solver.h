@@ -788,7 +788,8 @@ extern "C"
      * @param T Output k x k triangular factor in column-major storage.
      * @param ldt Leading dimension of T; must be at least max(1, k) and at most INT32_MAX.
      * @param computeType Compute precision; must be ACLSOLVER_R_32F.
-     * @param bufferOnDevice Device workspace of at least workspaceInBytesOnDevice bytes.
+     * @param bufferOnDevice Device workspace of at least workspaceInBytesOnDevice bytes; when n == 0 or k == 0,
+     *                        the execution is empty and this pointer may be nullptr with size 0.
      * @param workspaceInBytesOnDevice Device workspace size in bytes, as returned by the query.
      * @param bufferOnHost Host workspace; unused, may be nullptr.
      * @param workspaceInBytesOnHost Host workspace size in bytes; always 0 for this
