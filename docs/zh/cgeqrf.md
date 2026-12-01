@@ -228,7 +228,7 @@ aclsolverStatus_t aclsolverCgeqrf(
 | A | Device 输入/输出 | COMPLEX64 列主序，元素 `(r,c)` 位于 `A[r+c*lda]` |
 | lda | Host 标量 | `lda >= max(1,m)`；padding 保持不变 |
 | TAU | Device 输出 | 长度至少 `min(m,n)`，不得与 A、workspace 重叠 |
-| Workspace | Device 工作区 | 按本次 bufferSize 查询结果分配，使用 `aclrtMalloc` |
+| Workspace | Device 工作区 | 按本次 bufferSize 查询结果分配，使用 `aclrtMalloc`；查询得到 `Lwork=0` 时可传 `nullptr` |
 | Lwork | Host | 查询时为输出指针；计算时为工作区的复数元素个数，单位为 8 字节 |
 | devInfo | Device 输出 | 一个 INT32；成功为 0，参数非法为 `-i`，参数编号不计 handle。不可为 nullptr（为空返回 `ACLSOLVER_STATUS_INVALID_VALUE`，不写任何输出；devInfo 为第 8 个非 handle 参数） |
 

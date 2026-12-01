@@ -267,7 +267,8 @@ extern "C"
      * @param A Device input/output matrix; padding is preserved. Null is allowed if empty.
      * @param lda Column stride, at least max(1,m).
      * @param TAU Device output coefficients, min(m,n) complex elements; may be null if empty.
-     * @param Workspace Device scratch allocated according to the matching bufferSize query.
+     * @param Workspace Device scratch allocated according to the matching bufferSize query;
+     *                  may be null when that query returns zero.
      * @param Lwork Available scratch size in complex elements.
      * @param devInfo Writable device integer: zero on success or negative argument index
      *                excluding handle, when valid storage is available for error reporting.
@@ -301,7 +302,8 @@ extern "C"
      * @param A Device packed reflectors, overwritten with Q; padding is preserved.
      * @param lda Column stride, at least max(1,m).
      * @param tau Read-only device coefficients; may be null when k=0.
-     * @param work Device scratch from the matching query; must not overlap input/output.
+     * @param work Device scratch from the matching query; must not overlap input/output,
+     *             and may be null when the query returns zero.
      * @param lwork Scratch size in complex elements.
      * @param devInfo Writable device status, zero or negative argument index excluding handle.
      * @return SUCCESS, INVALID_VALUE, HANDLE_IS_NULLPTR, a handle/stream error, or
