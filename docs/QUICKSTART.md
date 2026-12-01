@@ -66,7 +66,7 @@ Self-extractable archive "cann-950-ops-solver_9.0.0_linux-x86_64.run" successful
 ./build_out/cann-950-ops-solver_9.0.0_linux-x86_64.run --uninstall --quiet
 ```
 仅当安装时显式指定了 `--install-path=<路径>`，卸载才需要传入同一路径（如 `--install-path=/opt/MyAscend`），否则卸载会在默认路径找不到本包清单。
-卸载仅移除本包安装的头文件与 `libops_solver*.so` 库文件，不影响 CANN toolkit 与驱动。
+卸载仅移除本包安装的头文件（`cann_ops_solver*.h`）、`libops_solver*.so` / `libcholesky_simt*.so` 库文件与 `share/info/ops_solver` 元数据（version.info、install.sh、help.info），不影响 CANN toolkit 与驱动。
 
 安装后，用户工程按以下布局消费（以默认路径为例）：
 
@@ -89,7 +89,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 
 > **Test Summary 三态语义**：`--run` 结束时输出 Passed / Failed / **Skipped** 三行汇总——
 > - **Passed**：测试二进制执行且结果校验通过；
-> - **Failed**：执行失败或校验未过——含非 950 SoC 上**直接调用** 950 专属算子 API 返回 `ARCH_MISMATCH` 的场景（见上文 cmatinv_batched 示例的说明）；
+> - **Failed**：测试二进制执行失败或结果校验未过；非 950 SoC 上 950 专属算子的测试不生成二进制、按下条 **Skipped** 计（自行链接调用返回 `ARCH_MISMATCH` 是 API 行为，不属于 `--run` 汇总）；
 > - **Skipped**：当前 SoC 不满足该算子测试的构建条件——与当前 SoC 不匹配的测试目录（950 专属算子、A2/A3 legacy 算子）有 configure 期 WARNING 门控（二进制不生成，`--run` 记 Skipped）；个别算子无数据脚本或测试二进制也记 Skipped。非 950 SoC 上 950 专属算子的**测试**、非 ascend910 SoC（含 ascend950 与 ascend310p）上 A2/A3 legacy 算子的**测试**被跳过均属预期行为（库中的算子 API 仍可链接调用，非支持平台返回 `ARCH_MISMATCH` 或对应运行时错误），详见上方「各 SoC 的算子覆盖概览」与各算子文档的「产品支持情况」。
 
 > **提示**：若已完成编译且仅需重新验证功能，可直接运行已编译的二进制文件，无需再次编译。编译完成后，测试二进制文件位于`build/test/<算子名>/<算子名>_test`。
