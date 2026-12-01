@@ -618,7 +618,7 @@ class FactorPanel
 #else
         inLocal = stride * width <= 32768;
 #endif
-        pipe.InitBuffer(panelBuf, inLocal ? stride * width * sizeof(float) : 32);
+        pipe.InitBuffer(panelBuf, inLocal ? static_cast<size_t>(stride) * static_cast<size_t>(width) * sizeof(float) : 32);
         pipe.InitBuffer(columnBuf, stride * sizeof(float));
         pipe.InitBuffer(scratchBuf, (stride > 16 ? stride : 16) * sizeof(float));
         pipe.InitBuffer(pivotBuf, Align(width) * sizeof(int));
