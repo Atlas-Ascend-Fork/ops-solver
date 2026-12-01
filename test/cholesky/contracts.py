@@ -562,7 +562,9 @@ def check_numerical_contracts(solver, record):
 def null_solve_slots(solver, n, upper, missing_a, missing_b, count=7):
     ld = n + 3
     matrix = np.full((count, n, ld), -12345.125, dtype=np.float32)
-    matrix[:, :, :n] = np.eye(n, dtype=np.float32)
+    # 因子取 2I 而非 I：解为 0.5，与右端的 1 不同。取 I 时解与右端逐元素相同，
+    # 内核偷跑有效槽位（把解写回 RHS）也无法被下方的「RHS 未被改写」判定发现
+    matrix[:, :, :n] = 2.0 * np.eye(n, dtype=np.float32)
     factors = torch.from_numpy(matrix.reshape(-1)).to("npu")
     rhs = torch.ones((count * ld,), dtype=torch.float32, device="npu")
     before = rhs.cpu().numpy().copy()

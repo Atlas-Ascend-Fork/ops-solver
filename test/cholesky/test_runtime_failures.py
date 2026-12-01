@@ -36,8 +36,9 @@ except RuntimeError:
 
 
 def buffers(n):
+    # 因子取 2I：解为 0.5，与右端的 1 不同，求解未执行（右端原样）与求解正确可区分
     return (
-        torch.eye(n, dtype=torch.float32, device="npu"),
+        2 * torch.eye(n, dtype=torch.float32, device="npu"),
         torch.ones(n * 2, dtype=torch.float32, device="npu"),
     )
 
@@ -70,13 +71,19 @@ def check_growth(library, hooks, kind):
             hooks.choleskyTestMallocCount() == 1,
             "unexpected allocation count on failed growth",
         )
+        # Spotrs 原地覆盖 RHS：首次求解后 small_b 已是 0.5，复用前复位为全 1，
+        # 否则第二次求解的输入不再是 b=1（解变为 0.25），判定方向反转
+        small_b.fill_(1.0)
         solver.check(solve(solver, 129, small_a, small_b, info))
         solver.sync()
         require(
             hooks.choleskyTestMallocCount() == 1,
             "failed growth destroyed reusable old cache",
         )
-        require(np.all(small_b.cpu().numpy() == 1), "cache reuse corrupted the solve")
+        require(
+            np.allclose(small_b.cpu().numpy(), 0.5),
+            "cache reuse corrupted the solve",
+        )
     finally:
         hooks.choleskyTestArm(0)
         solver.close()
