@@ -201,11 +201,14 @@ def verify_result(n, jobz, uplo, matrix_kind):
     )
 
     LOGGER.info(f"eigenvalues sorted ascending: {sorted_ok}")
+    # 判据是逐元素 |out-gold| <= EIGEN_ATOL + EIGEN_RTOL*|gold|，打印的「允许值」是
+    # 对应的整体上界；旧版固定打印 tolerance 5e-03，与 [Success] 并列自相矛盾
+    abs_allowed = EIGEN_ATOL + EIGEN_RTOL * float(np.max(np.abs(golden_w)))
     LOGGER.info(
-        "max eigenvalue abs error: %.9e, tolerance: %.9e" % (max_abs_error, EIGEN_ATOL)
+        "max eigenvalue abs error: %.9e, allowed: %.9e" % (max_abs_error, abs_allowed)
     )
     LOGGER.info(
-        "max eigenvalue rel error: %.9e, tolerance: %.9e" % (max_rel_error, EIGEN_RTOL)
+        "max eigenvalue rel error (abs / max(|golden|, 1)): %.9e" % max_rel_error
     )
     if not eigen_ok:
         print_eigenvalue_mismatches(output_w, golden_w)

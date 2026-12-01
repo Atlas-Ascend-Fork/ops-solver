@@ -8,6 +8,7 @@
 """Run the actual verifier on known valid/invalid Host fixture files."""
 
 import importlib.util
+import re
 import os
 import subprocess
 import sys
@@ -136,6 +137,23 @@ def test_large_branch_accepts_qr_basis_end_to_end(tmp_path):
     write_fixture(tmp_path, n, basis.astype(np.complex64))
     result = actual_cli(tmp_path, n)
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_eigenvalue_diagnostics_report_effective_tolerance(tmp_path):
+    # |out-gold|=0.5 > EIGEN_ATOL 但 <= atol + rtol·|gold|（gold=1000）→ 判 Success；
+    # 日志里的允许值必须是真实上界，旧版固定打印 tolerance 5e-3，与 [Success] 矛盾
+    n = 2
+    eigenvalues = np.array([1000.0, 2000.0], dtype=np.float32)
+    write_fixture(tmp_path, n, np.eye(n, dtype=np.complex64), eigenvalues)
+    output = tmp_path / "test/cheevj/data/output/W_gm.bin"
+    shifted = np.fromfile(output, np.float32) + 0.5
+    output.write_bytes(shifted.astype(np.float32).tobytes())
+    result = actual_cli(tmp_path, n, "diagonal")
+    assert result.returncode == 0, result.stdout + result.stderr
+    pattern = r"max eigenvalue abs error: ([-\d.e+]+), allowed: ([-\d.e+]+)"
+    match = re.search(pattern, result.stdout)
+    assert match, result.stdout
+    assert float(match.group(1)) <= float(match.group(2))
 
 
 def test_nonfinite_basis_is_still_rejected(tmp_path):
