@@ -8,6 +8,7 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 |---|---|---|
 | verify_utils.py | `read_binary_strict(path, dtype, expected_count=None)`——字节对齐 + 元素数双重校验 | sgetrf/cgetrf/sgetri/cgetri/cgetri_batched/cmatinv_batched/cheevj/cgeqrf/cholesky/spotrf/cpotrf |
 | verify_utils.py | `verify_inverse(input, inv, order, dtype, mismatch)`——A·A⁻¹ ≈ I 判定 | sgetri/cgetri |
+| verify_utils.py | `run_verification(input, inv, dtype, mismatch)`——CLI 入口：argv 阶数（缺省 32）、调用 verify_inverse、退出码 0/1 | sgetri/cgetri |
 | lu_verify_utils.py | `solve_lu/forward_substitution/backward_substitution`——LU 参考解计算（#612 向量化） | sgetrs/cgetrs |
 | lu_verify_utils.py | `solve_lu(..., trans=)/forward_substitution_transposed/backward_substitution_transposed/inverse_permutation`——trans 多档转置链参考解（#637） | sgetrs/cgetrs |
 | lu_verify_utils.py | `verify_trans_cases/trans_output_name`——多 trans 档系统级比对驱动，缺失档自动跳过（#637） | sgetrs/cgetrs |
