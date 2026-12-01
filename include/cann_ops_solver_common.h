@@ -38,7 +38,7 @@ extern "C"
         ACLSOLVER_STATUS_SUCCESS = 0,           /**< Function succeeds */
         ACLSOLVER_STATUS_NOT_INITIALIZED = 1,   /**< aclsolver library not initialized */
         ACLSOLVER_STATUS_ALLOC_FAILED = 2,      /**< resource allocation failed */
-        ACLSOLVER_STATUS_INVALID_VALUE = 3,     /**< unsupported numerical value was passed to function */
+        ACLSOLVER_STATUS_INVALID_VALUE = 3,     /**< invalid argument value or pointer was passed to function */
         ACLSOLVER_STATUS_MAPPING_ERROR = 4,     /**< access to memory space failed */
         ACLSOLVER_STATUS_EXECUTION_FAILED = 5,  /**< program failed to execute */
         ACLSOLVER_STATUS_INTERNAL_ERROR = 6,    /**< an internal aclsolver operation failed */
