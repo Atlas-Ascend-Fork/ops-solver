@@ -231,13 +231,20 @@ extern "C"
      * @param n Matrix order, 0 <= n <= 4096.
      * @param nrhs Must be 1 for n>0 and batchSize>0; empty problems accept 0 <= nrhs <= 128.
      * @param Aarray Read-only device pointer table of read-only factors, including disjoint matrices.
-     *               May be null for n=0 or batchSize=0; factors must already be valid.
+     *               May be null for n=0 or batchSize=0; factors must already be valid. For a non-empty
+     *               problem every table slot must point to a valid factor.
      * @param lda Factor column stride in complex elements, at least max(1,n).
      * @param Barray Device pointer table of writable n-by-1 matrices; the table is not modified.
-     *               May be null for n=0 or batchSize=0.
+     *               May be null for n=0 or batchSize=0. For a non-empty problem every table slot must
+     *               point to a valid writable RHS buffer.
      * @param ldb B column stride in complex elements, at least max(1,n); padding is preserved.
-     * @param info Device scalar, zero or negative invalid argument index excluding handle.
-     * @param batchSize Batch count, 0 <= batchSize <= 1000000; zero performs no matrix access.
+     * @param info Non-null writable Device scalar, required even when n=0 or batchSize=0. It is set to
+     *             zero for an empty successful call; an invalid argument is reported as a negative
+     *             one-based parameter index (excluding handle) in this scalar. The order is
+     *             uplo,n,nrhs,Aarray,lda,Barray,ldb,info,batchSize, so invalid nrhs/n/lda/ldb/batchSize
+     *             report -3/-2/-5/-7/-9 respectively.
+     * @param batchSize Batch count, 0 <= batchSize <= 1000000; zero performs no matrix access. A negative
+     *                  or over-limit value returns INVALID_VALUE and reports -9 when info is writable.
      * @return SUCCESS, INVALID_VALUE, NOT_INITIALIZED, ALLOC_FAILED, or a handle/stream error.
      *         Inputs and scratch must fit available HBM. Scratch streams must outlive the handle.
      */
