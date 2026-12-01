@@ -109,7 +109,7 @@
 - 算子约束：
 
   - 本接口输入原始矩阵，内部完成带主元的LU分解与求逆，没有公开主元参数。
-  - 输入、输出矩阵均使用Device列主序，支持合法lda、lda_inv padding；各输出矩阵彼此独立，并与所有输入和INFO分开分配。
+  - 输入、输出矩阵均使用Device列主序，支持合法lda、lda_inv padding；除只读输入矩阵之间可重叠外，矩阵、INFO和两组Device指针数组的校验范围均须彼此不重叠；这些不重叠范围可以位于同一Device分配的不同位置。
   - 指针数组本身和所指向的矩阵均在Device；输入矩阵可位于独立分配中。
   - n大于32返回ACLSOLVER_STATUS_INVALID_VALUE；batchSize=0成功返回，n=0且batchSize>0时向全部INFO槽位写0。
   - 工作区由handle内部管理，计算接口没有调用方workspace参数。
