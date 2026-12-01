@@ -197,7 +197,7 @@ class ProfileCase
         order = apply && side ? n : m;
         Validate();
         rng.seed(integer("seed"));
-        tau.resize(std::max(1, std::min(order, generate || apply ? k : n)));
+        tau.resize(static_cast<size_t>(std::min(order, generate || apply ? k : n)));
         x.assign(size_t(ldx) * rhs, {97, -83});
     }
     void Validate()
