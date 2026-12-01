@@ -105,6 +105,39 @@ def test_large_probe_branch_rejects_zero_column():
     assert MODULE.orthogonality_error(basis) > MODULE.ORTHOGONAL_TOL
 
 
+def test_large_branch_rejects_single_non_orthogonal_pair():
+    # n>1024 走大阶数分支：仅列 0/1 重叠 0.1（列范数仍为 1），旧的 16 探针估计
+    # ≈ 0.1·√2/√1025 = 0.0044 < 1e-2 判过；精确 max|VᴴV − I| 口径必须拒绝
+    basis = np.eye(1025, dtype=np.complex64)
+    basis[:, 1] += 0.1 * basis[:, 0]
+    basis[:, 1] /= np.linalg.norm(basis[:, 1])
+    assert MODULE.orthogonality_error(basis) > MODULE.ORTHOGONAL_TOL
+
+
+def test_large_branch_rejects_sparse_pair_end_to_end(tmp_path):
+    # 端到端：A=I、W=1 使残差恒为 0，判定只剩正交性；QR 正交基打坏一对列后必须 rc=1
+    n = 1100
+    rng = np.random.default_rng(11)
+    random = rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))
+    basis, _ = np.linalg.qr(random)
+    basis = basis.astype(np.complex64)
+    basis[:, 1] += 0.1 * basis[:, 0]
+    basis[:, 1] /= np.linalg.norm(basis[:, 1])
+    write_fixture(tmp_path, n, basis)
+    result = actual_cli(tmp_path, n)
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_large_branch_accepts_qr_basis_end_to_end(tmp_path):
+    n = 1100
+    rng = np.random.default_rng(12)
+    random = rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))
+    basis, _ = np.linalg.qr(random)
+    write_fixture(tmp_path, n, basis.astype(np.complex64))
+    result = actual_cli(tmp_path, n)
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 def test_nonfinite_basis_is_still_rejected(tmp_path):
     basis = np.eye(128, dtype=np.complex64)
     basis[0, 0] = np.nan

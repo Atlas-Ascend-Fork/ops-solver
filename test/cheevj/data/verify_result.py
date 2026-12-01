@@ -35,8 +35,9 @@ EIGEN_ATOL = 5e-3
 SORT_ATOL = 1e-5
 RESIDUAL_TOL = 1e-2
 ORTHOGONAL_TOL = 1e-2
-FULL_ORTHOGONAL_LIMIT = 1024
-ORTHOGONAL_PROBES = 16
+# 正交性偏差 max|VᴴV − I| 全阶数精确计算（分块控内存）；此前的 16 探针估计的是
+# RMS（‖E‖_F/√n），n>1024 时单个坏列对被 √n 稀释，与 n≤1024 的 max 口径相差 n 倍
+ORTHOGONAL_BLOCK = 256
 
 # 与 gen_data.py 的 MATRIX_KIND_ALIASES 保持同构（issue #458）：verify 侧此前
 # 只认 5 个规范名、任何其它字符串（含别名 wide_spectrum/dense_circulant 与误传的
@@ -143,28 +144,20 @@ def apply_hermitian(matrix, vectors, matrix_kind):
 
 
 def orthogonality_error(vectors):
+    """Gram 偏差 max|VᴴV − I|：逐列块计算 Vᴴ·V[:, 块]，内存 O(n·ORTHOGONAL_BLOCK)。"""
     n = vectors.shape[0]
-    if n <= FULL_ORTHOGONAL_LIMIT:
-        identity = np.eye(n, dtype=np.complex64)
-        error = vectors.conj().T @ vectors - identity
-        # Check each unit-norm/orthogonal Gram entry; averaging over n*n
-        # entries can hide an entirely zero or duplicated vector column.
-        return float(np.max(np.abs(error)))
-
-    rng = np.random.default_rng(2606000 + n)
-    probes = (
-        rng.standard_normal((n, ORTHOGONAL_PROBES), dtype=np.float32)
-        + 1j * rng.standard_normal((n, ORTHOGONAL_PROBES), dtype=np.float32)
-    ).astype(np.complex64)
-    probes /= np.maximum(np.linalg.norm(probes, axis=0, keepdims=True), 1.0e-12)
     column_energy = np.sum(np.abs(vectors) ** 2, axis=0)
     column_error = float(np.max(np.abs(column_energy - 1.0)))
-    error = vectors.conj().T @ (vectors @ probes) - probes
-    probe_error = float(
-        np.linalg.norm(error, ord="fro")
-        / max(float(np.linalg.norm(probes, ord="fro")), 1.0)
-    )
-    return max(probe_error, column_error)
+    # Check each unit-norm/orthogonal Gram entry; averaging over n*n
+    # entries can hide an entirely zero or duplicated vector column.
+    worst = 0.0
+    for start in range(0, n, ORTHOGONAL_BLOCK):
+        end = min(start + ORTHOGONAL_BLOCK, n)
+        gram = vectors.conj().T @ vectors[:, start:end]
+        rows = np.arange(start, end)
+        gram[rows, np.arange(end - start)] -= 1.0
+        worst = max(worst, float(np.max(np.abs(gram))))
+    return max(worst, column_error)
 
 
 def print_eigenvalue_mismatches(output, golden):
