@@ -138,6 +138,14 @@ repos:
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
         files: ^test/utils/lu_verify_utils\.py$|^tests/host/test_(solve_lu|load_pivots|contract_warning|compare_and_report|run_cli|l1norm)\.py$
+      - id: pre-commit-config-tests
+        name: pre-commit config and tests/host README consistency tests
+        # hook entry 文件存在、files 正则可匹配、README 登记完整、hook id 不悬空、测试未被漏挂（#762）
+        entry: python -m pytest -q tests/host/test_pre_commit_hooks.py
+        language: python
+        additional_dependencies: [pyyaml, pytest]
+        pass_filenames: false
+        files: ^\.pre-commit-config\.yaml$|^tests/host/(README\.md|test_pre_commit_hooks\.py)$
       - id: build-driver-contract-tests
         name: build.sh driver contract Host tests
         entry: python -m pytest -q tests/host/test_build_path_arguments.py

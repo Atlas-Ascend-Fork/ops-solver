@@ -28,6 +28,7 @@
 | test_run_verification.py | run_verification 的 CLI 契约：阶数缺省 32/显式参数/非法参数/失败退出码（#654） | read-binary-strict-tests | test/utils/verify_utils.py、测试自身 |
 | test_compare_and_report.py | compare_and_report 的 eps 双条件整体比对（#612 向量化语义） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_solve_lu.py | forward/backward/solve_lu 的 LU 参考解计算 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
+| test_pre_commit_hooks.py | .pre-commit-config.yaml 与本 README 的一致性：entry 文件存在、files 正则可匹配、登记行完整、hook id 不悬空、测试不被漏挂（#762） | pre-commit-config-tests | .pre-commit-config.yaml、tests/host/README.md、测试自身 |
 | test_load_pivots.py | load_pivots 的 1-based 主元校验 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_contract_warning.py | contract_warning 超限提示 + resolve_data_dir 双布局 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_run_cli.py | run_cli 的退出码语义（True→0 / False/异常→1） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
