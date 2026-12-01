@@ -10,12 +10,15 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def bash_executable():
@@ -148,3 +151,87 @@ def test_rejects_unknown_operator_before_cleaning_build(driver, ops):
     assert run.returncode == 1
     assert "TEST directory not found: unknown_operator" in run.stdout
     assert recorded_calls(env) == []
+
+
+def _find_condition(lines, index):
+    """向上回溯到上一个 endif()，返回最近的 SoC 门控条件行，找不到返回空串。"""
+    for prior in reversed(lines[:index]):
+        stripped = prior.strip()
+        if stripped.startswith("endif()"):
+            break
+        if stripped.startswith("if(") and "SOC_VERSION_LOWER MATCHES" in prior:
+            return stripped
+    return ""
+
+
+def _soc_gate_messages():
+    """收集 test/*/CMakeLists.txt 的 SoC 门控 (目录, 条件行, 消息)，收集不完整直接报错。"""
+    # build.sh 以 "<op> tests require .* skipping on <soc>" 识别 Skipped（#745）：消息偏离严格
+    # 形状（丢 WARNING 级别/改占位符）或目录数低于基线都必须在收集期报错，否则参数化集会
+    # 静默变空、pytest 只报 skip。
+    shape = re.compile(
+        r'message\(WARNING "([^"]*skipping on \$\{SOC_VERSION_LOWER\})"\)'
+    )
+    gates = []
+    malformed = []
+    for cmake in sorted((REPO_ROOT / "test").glob("*/CMakeLists.txt")):
+        lines = cmake.read_text(encoding="utf-8").splitlines()
+        for index, line in enumerate(lines):
+            stripped = line.strip()
+            if "message(" not in stripped:
+                continue
+            match = shape.search(stripped)
+            if match:
+                gates.append(
+                    (cmake.parent.name, _find_condition(lines, index), match.group(1))
+                )
+            elif "tests require" in stripped or "skipping on" in stripped:
+                malformed.append((cmake.parent.name, stripped))
+    assert not malformed, f"门控消息偏离 build.sh 可识别的形状：{malformed}"
+    assert len(gates) >= 28, (
+        f"含门控消息的测试目录数低于基线 28：{len(gates)}，门控被删除或消息被改坏？"
+    )
+    return gates
+
+
+def _build_sh_skip_pattern():
+    """从 build.sh 提取 Skipped 识别正则模板。"""
+    text = (REPO_ROOT / "build.sh").read_text(encoding="utf-8")
+    match = re.search(r'grep -Eq "([^"]*tests require [^"]*skipping on [^"]*)"', text)
+    assert match, "build.sh 缺少 Skipped 识别正则"
+    return match.group(1)
+
+
+@pytest.mark.parametrize("gate", _soc_gate_messages(), ids=lambda gate: gate[0])
+def test_soc_gate_message_matches_build_sh_skip_detection(gate):
+    """门控消息须被 build.sh 的 Skipped 正则识别，且门控条件与消息中的 SoC 族一致。"""
+    directory, condition, message = gate
+    expected = (
+        rf"{re.escape(directory)} tests require .+, "
+        r"skipping on \$\{SOC_VERSION_LOWER\}"
+    )
+    assert re.fullmatch(expected, message), (
+        f"{directory}: 门控消息应以目录名开头、以 ${{SOC_VERSION_LOWER}} 结尾：{message}"
+    )
+    family = re.search(r"tests require (.+), skipping on", message).group(1)
+    prefix = {"Ascend950": "ascend950", "Atlas A2/A3": "ascend910"}[family]
+    # ccgels/cungqr/cunmqr 按 #490 无条件发射 WARNING（CLI 形态测试、不 return()），不校验条件
+    if directory in ("ccgels", "cungqr", "cunmqr"):
+        return
+    assert condition, f"{directory}: 未找到 SoC 门控条件（#742 类问题：消息在、门控丢）"
+    expected_condition = (
+        rf"if\((DEFINED SOC_VERSION_LOWER AND )?NOT SOC_VERSION_LOWER "
+        rf'MATCHES "\^{prefix}"\)'
+    )
+    assert re.fullmatch(expected_condition, condition), (
+        f"{directory}: 门控条件「{condition}」与消息「require {family}」不一致（#742 类问题）"
+    )
+    sample = message.replace("${SOC_VERSION_LOWER}", "ascend950")
+    pattern = (
+        _build_sh_skip_pattern()
+        .replace("${op}", re.escape(directory))
+        .replace("${soc_lower}", "ascend950")
+    )
+    assert re.search(pattern, sample), (
+        f"{directory}: 消息「{sample}」不会被 build.sh 识别为 Skipped"
+    )

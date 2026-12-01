@@ -144,7 +144,8 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^build\.sh$|^tests/host/test_build_path_arguments\.py$
+        # 门控消息约定用例（#745）读取 test/*/CMakeLists.txt，门控文件改动时触发
+        files: ^build\.sh$|^tests/host/test_build_path_arguments\.py$|^test/[^/]+/CMakeLists\.txt$
       - id: cholesky-fixtures-compat-tests
         name: Cholesky fixtures Python compatibility tests
         entry: python -m pytest -q test/utils/cholesky/test_python_compat.py

@@ -14,7 +14,7 @@
 
 | 测试文件 | 覆盖面 | pre-commit hook | 触发锚（files） |
 |---|---|---|---|
-| test_build_path_arguments.py | build.sh 驱动契约：路径含空格的参数保真、CMake 选项 argv 边界、三阶段退出码透传（#214/#445） | build-driver-contract-tests | build.sh、测试自身 |
+| test_build_path_arguments.py | build.sh 驱动契约：路径含空格的参数保真、CMake 选项 argv 边界、三阶段退出码透传（#214/#445）；test/*/CMakeLists.txt 的 SoC 门控消息格式与 build.sh Skipped 正则互匹配、门控条件与消息 SoC 族一致（#745） | build-driver-contract-tests | build.sh、test/*/CMakeLists.txt、测试自身 |
 | test_cheevj_2x2_vector_host.py | cheevj host 数值块（2x2 向量差分） | cheevj-host-block-tests | src/cheevj/cheevj_host.cpp、测试自身 |
 | test_cheevj_basis_verdict.py | cheevj verify 的正交基接受/非正交基拒绝/非有限基拒绝语义，以及判定文本的 stdout 路由（#665） | cheevj-basis-verdict-tests | test/cheevj/data/verify_result.py、测试自身 |
 | test_cmake_repository_setup.py | install_deps.sh 的 CMake 仓库配置与失败路径 | install-deps-cmake-repository-tests | install_deps.sh、测试自身 |
