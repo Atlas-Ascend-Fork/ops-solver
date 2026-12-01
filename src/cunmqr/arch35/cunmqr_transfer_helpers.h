@@ -205,8 +205,8 @@ __aicore__ inline void PackDma(__gm__ const float* a, __gm__ float* high, __gm__
     constexpr uint32_t complexPitch = 2 * RowTile + 8, plane = RowTile * TILE;
     TPipe pipe;
     TBuf<QuePosition::VECCALC> inputBuffer, outputBuffer;
-    pipe.InitBuffer(inputBuffer, TILE * complexPitch * sizeof(float));
-    pipe.InitBuffer(outputBuffer, 4 * plane * sizeof(float));
+    pipe.InitBuffer(inputBuffer, static_cast<size_t>(TILE) * static_cast<size_t>(complexPitch) * sizeof(float));
+    pipe.InitBuffer(outputBuffer, 4U * static_cast<size_t>(plane) * sizeof(float));
     auto input = inputBuffer.Get<float>(), output = outputBuffer.Get<float>();
     GlobalTensor<float> source, highGm, lowGm;
     source.SetGlobalBuffer(const_cast<__gm__ float*>(a));
