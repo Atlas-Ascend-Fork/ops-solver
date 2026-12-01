@@ -42,7 +42,7 @@ Solver Sgeqrf 算子实现（`aclsolverSgeqrf / aclsolverSgeqrf_bufferSize`）�
 
     核函数名：`sgeqrf_mix_kernel`
 
-- 算子约束：m / n 上限 8192（kernel 的 UB 预算，超出返回 `ACLSOLVER_STATUS_NOT_SUPPORTED`）；`lda` 可大于 m（不要求紧凑排布）。
+- 算子约束：主入口的 m 上限为 8192（kernel 的 UB 预算，超出返回 `ACLSOLVER_STATUS_NOT_SUPPORTED`）；n 只需满足 n >= 0，不另设 8192 的固定上限，实际可用值受 workspace 查询返回值和设备内存限制；`lda` 可大于 m（不要求紧凑排布）。
 
 - 调用实现：Host 侧做参数校验与 workspace 布局，使用内核调用符 `<<<>>>` 下发核函数。
 
