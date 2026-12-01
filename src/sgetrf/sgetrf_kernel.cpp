@@ -368,7 +368,7 @@ class ThinColumns
         pipe.InitBuffer(rawBuf, entries * sizeof(float));
         pipe.InitBuffer(rowsBuf, entries * sizeof(float));
         pipe.InitBuffer(indexBuf, entries * sizeof(int));
-        pipe.InitBuffer(factorBuf, stride * m * sizeof(float));
+        pipe.InitBuffer(factorBuf, static_cast<size_t>(stride) * static_cast<size_t>(m) * sizeof(float));
         pipe.InitBuffer(tmpBuf, lanes * sizeof(float));
         pipe.InitBuffer(pivBuf, stride * sizeof(int));
         raw = rawBuf.Get<float>();
