@@ -22,6 +22,7 @@
 | test_cpack_run_registration.py | CPack External 打包链：.run 注册 + SHA256 校验、makeself/staging 缺失报错 | cpack-run-registration-tests（entry 自备 makeself：下载先按 makeself-fetch.cmake 同一 SHA256 校验再解压，curl/tar 退出码显式检查，幂等判断双文件、不齐自动重下自愈——#486） | cmake/makeself.cmake、cmake/package.cmake、scripts/package/install.sh、测试自身 |
 | test_nonfinite_accuracy_verdict.py | 9 算子 verify 脚本的非有限值不被精度容差稀释（#347 口径，含 sgetrs/cgetrs/cpotrf 判定用例）；零参考元素失配明细回归（absdiff 退化、32 条限流、无 inf/RuntimeWarning，#698/#699/#703）；qr_ulp 子集锚 cgeqrf 的 ULP 硬限 | qr-ulp-host-tests（ULP 子集）+ nonfinite-verdict-tests（全量，#484） | qr-ulp 锚 cgeqrf verify；nonfinite-verdict 锚 10 个 getrf/getri/getrs/cpotrf 族 verify 脚本（含 cgetri，#699）与测试自身 |
 | test_require_diagnostic_location.py | test/common/complex_qr 共享 require() 的诊断定位 | complex-qr-require-tests | test/common/complex_qr/*.py、测试自身 |
+| test_cholesky_readme_counts.py | test/cholesky/README.md 三处用例计数守卫：runner 用例数 ↔ CMake --sizes/接口数、destroy 回归「N cases PASS」↔「N 项」（编译运行需 CANN 头文件，缺失自动 skip，#760） | cholesky-readme-count-tests | test/cholesky/README.md、CMakeLists.txt、runner.py、destroy_test.cpp、测试自身 |
 | test_uninstall_deletion_status.py | scripts/package/install.sh 卸载的删除完整性与失败边界 | uninstall-deletion-tests | scripts/package/install.sh、测试自身 |
 | test_read_binary_strict.py | read_binary_strict 的字节对齐 + expected_count 校验 | read-binary-strict-tests | test/utils/verify_utils.py、测试自身 |
 | test_verify_inverse.py | verify_inverse 的 A·A⁻¹ ≈ I 判定 | read-binary-strict-tests | test/utils/verify_utils.py、测试自身 |

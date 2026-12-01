@@ -132,6 +132,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^scripts/package/install\.sh$|^tests/host/test_uninstall_deletion_status\.py$
+      - id: cholesky-readme-count-tests
+        name: Cholesky README case count Host tests
+        # test/cholesky/README.md 三处用例计数与 CMake/runner 参数、destroy 回归实际数的守卫（#760）
+        entry: python -m pytest -q tests/host/test_cholesky_readme_counts.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^test/cholesky/(README\.md|CMakeLists\.txt|runner\.py|destroy_test\.cpp)$|^tests/host/test_cholesky_readme_counts\.py$
       - id: read-binary-strict-tests
         name: read_binary_strict Host tests
         entry: python -m pytest -q tests/host/test_read_binary_strict.py tests/host/test_verify_inverse.py tests/host/test_run_verification.py
