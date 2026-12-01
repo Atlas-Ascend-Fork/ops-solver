@@ -247,7 +247,7 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 ### Handle管理接口
 | 接口 | 说明 |
 |------|------|
-| `aclsolverCreate` | 创建solver handle |
+| `aclsolverCreate` | 创建 solver handle（输出参数须为有效指针，且调用前 `*handle` 必须为 `nullptr`）。 |
 | `aclsolverDestroy` | 销毁solver handle |
 | `aclsolverSetStream` | 设置计算流 |
 | `aclsolverGetStream` | 获取计算流 |
