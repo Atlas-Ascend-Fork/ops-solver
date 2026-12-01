@@ -165,10 +165,21 @@
 
     ```
     #include <vector>
+    #include <cstdio>
     #include "acl/acl.h"
     #include "cann_ops_solver.h"
 
-    int32_t main(int32_t argc, char *argv[])
+    #define CHECK_RET(cond, return_expr) \
+        do {                            \
+            if (!(cond)) {              \
+                return_expr;            \
+            }                           \
+        } while (0)
+
+    #define LOG_PRINT(message, ...) \
+        std::printf(message, ##__VA_ARGS__)
+
+    int32_t main()
     {
         // 固定写法，acl初始化
         int32_t deviceId = 0;
