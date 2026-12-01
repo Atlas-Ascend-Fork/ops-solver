@@ -61,9 +61,9 @@ class SolveTrsmUpper
 
         elementsPerBlock = 32 / sizeof(T);
 
-        pipe->InitBuffer(triangularQueue, 1, blockM * blockM * sizeof(T));
-        pipe->InitBuffer(matAQueue, 1, blockM * blockN * sizeof(T));
-        pipe->InitBuffer(calcBuf, blockM * elementsPerBlock * sizeof(T));
+        pipe->InitBuffer(triangularQueue, 1, static_cast<size_t>(blockM) * static_cast<size_t>(blockM) * sizeof(T));
+        pipe->InitBuffer(matAQueue, 1, static_cast<size_t>(blockM) * static_cast<size_t>(blockN) * sizeof(T));
+        pipe->InitBuffer(calcBuf, static_cast<size_t>(blockM) * static_cast<size_t>(elementsPerBlock) * sizeof(T));
     }
 
     // 装载一对 (三角矩阵块, 矩阵块) 并把出队后的句柄写回引用形参。
