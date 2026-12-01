@@ -190,7 +190,7 @@
       <td align="center">A</td>
       <td align="center">输入/输出</td>
       <td align="left">
-          输入为n×n阶 Hermitian 正定复数矩阵A，必须有上三角元素。<br>
+          输入为n×n阶 Hermitian 正定复数矩阵A；分解所使用的输入三角区域由uplo指定。<br>
           当uplo为<code>'L'</code>时，输出的下三角部分保存矩阵L；<br>
           当uplo为<code>'U'</code>时，输出的上三角部分保存矩阵U。<br>
           数据类型仅支持COMPLEX64，数据格式支持ND，逻辑shape为[n, n]。<br>
