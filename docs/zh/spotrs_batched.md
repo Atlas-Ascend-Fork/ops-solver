@@ -42,18 +42,18 @@ aclsolverStatus_t aclsolverSpotrsBatched(
 | `lda` | 输入 | 因子列跨度（float 元素数），`lda >= max(1,n)` |
 | `Barray` | 输入/输出 | Device 指针数组，每个槽位指向至少 `ldb` 个 float 的 Device 缓冲区；前 n 个元素从 RHS 覆盖为解 |
 | `ldb` | 输入 | RHS 列跨度（float 元素数），`ldb >= max(1,n)` |
-| `info` | 输出 | Device `int*`，逐矩阵状态数组，长度须容纳 `batchSize` 个槽位（与 SpotrfBatched 的 infoArray 语义一致）。不可为 nullptr（为空返回 `ACLSOLVER_STATUS_INVALID_VALUE`，info 为第 8 个非 handle 参数）；空问题（`n=0` 或 `batchSize=0`）仍须提供可写 info |
+| `info` | 输出 | Device `int*`，长度须容纳 `batchSize` 个槽位（入口校验设备范围；写入语义见「返回值」，与 SpotrfBatched 的逐槽 infoArray 不同）。不可为 nullptr（为空返回 `ACLSOLVER_STATUS_INVALID_VALUE`，info 为第 8 个非 handle 参数）；空问题（`n=0` 或 `batchSize=0`）仍须提供可写 info |
 | `batchSize` | 输入 | 非负 `int`，可执行规模受实际内存资源约束 |
 
 ## 返回值
 
 接口返回值见[公共约定](cholesky.md#接口公共约定)。
-各槽位 `info[b]=0` 表示对应矩阵求解通过检查；Host 参数校验失败时
-`batchSize>0` 全部槽位写入同一个首个非法参数的错误编号（负值，按
-`uplo,n,nrhs,Aarray,lda,Barray,ldb,info,batchSize` 从 1 开始编号；
-`batchSize=0` 时不写，`batchSize<0` 仅写首个槽位）。
-Device 数组内任一 A 槽位为空时对应槽位 info[b]=-4，否则任一 B 槽位为空时 info[b]=-6；
-此时不修改 RHS。该异步检查按槽位写 -4/-6，不能据此返回矩阵索引。
+info 的写入分两类。Host 参数校验失败时 `batchSize>0` 向全部槽位写入同一个首个非法参数的
+错误编号（负值，按 `uplo,n,nrhs,Aarray,lda,Barray,ldb,info,batchSize` 从 1 开始编号；
+`batchSize=0` 时不写，`batchSize<0` 仅写首个槽位）。设备侧指针槽位检查在计算前并行遍历
+全部槽位，由单一线程把全局结果写入首槽：任一 A 槽位为空写 `info[0]=-4`，否则任一 B 槽位
+为空写 `info[0]=-6`，通过时 `info[0]=0`；首槽之外的槽位不被该检查写入、保持调用前值，
+矩阵索引不通过 info 返回，调用者须整体修正指针数组后重新调用。此时不修改 RHS。
 本接口不重新判断因子正定性或检测零对角，应先逐个确认分解的 infoArray 均为 0。
 
 ## 算子约束
