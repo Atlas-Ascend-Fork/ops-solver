@@ -117,6 +117,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^install_deps\.sh$|^tests/host/test_cmake_repository_setup\.py$
+      - id: gen-version-info-tests
+        name: gen_version_info.sh Host tests
+        # run 包 version.info 生成脚本的参数校验/退出码透传（#189）与 QUICKSTART 包名版本一致性（#759）
+        entry: python -m pytest -q tests/host/test_gen_version_info.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^scripts/util/gen_version_info\.sh$|^cmake/version\.cmake$|^docs/QUICKSTART\.md$|^tests/host/test_gen_version_info\.py$
       - id: uninstall-deletion-tests
         name: install.sh uninstall deletion Host tests
         entry: python -m pytest -q tests/host/test_uninstall_deletion_status.py

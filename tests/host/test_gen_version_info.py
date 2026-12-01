@@ -1,0 +1,104 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+"""scripts/util/gen_version_info.sh 的 Host 回归（issue #759）。"""
+
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+SCRIPT = ROOT / "scripts" / "util" / "gen_version_info.sh"
+
+
+def _bash():
+    executable = shutil.which("bash")
+    assert executable is not None and Path(executable).is_absolute()
+    return executable
+
+
+def _run(args, cwd):
+    return subprocess.run(
+        [_bash(), str(SCRIPT), *args],
+        cwd=cwd,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def test_rejects_wrong_argument_count(tmp_path):
+    for args in ([], ["a", "b"], ["a", "b", "c", "d"]):
+        run = _run(args, tmp_path)
+        assert run.returncode == 1, args
+        assert "Usage:" in run.stderr
+    assert not list(tmp_path.rglob("version.info"))
+
+
+def test_rejects_empty_version_or_output_dir(tmp_path):
+    for args in (["a", "", "1.0"], ["a", "out", ""]):
+        run = _run(args, tmp_path)
+        assert run.returncode == 1, args
+        assert "Usage:" in run.stderr
+
+
+def test_writes_version_and_optional_compiler_version(tmp_path):
+    out = tmp_path / "out"
+    run = _run([str(tmp_path / "cann"), str(out), "9.9.9"], tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert (out / "version.info").read_text() == "Version=9.9.9\n"
+
+    compiler = tmp_path / "cann" / "compiler"
+    compiler.mkdir(parents=True)
+    (compiler / "version.info").write_text(
+        "Version=8.0.0.alpha001\nSomething_Version=x\n"
+    )
+    run = _run([str(tmp_path / "cann"), str(out), "9.9.9"], tmp_path)
+    assert run.returncode == 0, run.stderr
+    assert (out / "version.info").read_text() == (
+        "Version=9.9.9\ncustom_opp_compiler_version=8.0.0.alpha001\n"
+    )
+
+
+def test_mkdir_failure_exits_nonzero_without_output(tmp_path):
+    # 输出目录位于普通文件之下：mkdir -p 失败，须按真实错误码退出而非 0（issue #189）
+    blocker = tmp_path / "blocker"
+    blocker.write_text("file")
+    out = blocker / "out"
+    run = _run([str(tmp_path / "cann"), str(out), "9.9.9"], tmp_path)
+    assert run.returncode != 0
+    assert not out.exists()
+
+
+def test_write_failure_exits_nonzero_without_partial_output(tmp_path):
+    # 输出目录可写但 version.info 本身不可写（预置同名目录）：echo 重定向失败须透传错误码
+    # 而非像 #189 旧实现那样返回 0，让 CMake ALL 目标把缺失产物误判成功
+    out = tmp_path / "out"
+    (out / "version.info").mkdir(parents=True)
+    run = _run([str(tmp_path / "cann"), str(out), "9.9.9"], tmp_path)
+    assert run.returncode != 0
+    assert (out / "version.info").is_dir()
+
+
+def test_quickstart_run_package_examples_embed_current_version():
+    version = re.search(
+        r'OPS_SOLVER_RUN_VERSION "([^"]+)"',
+        (ROOT / "cmake" / "version.cmake").read_text(),
+    )
+    assert version, "cmake/version.cmake 缺少 OPS_SOLVER_RUN_VERSION"
+    quickstart = (ROOT / "docs" / "QUICKSTART.md").read_text(encoding="utf-8")
+    examples = re.findall(
+        r"cann-\d+-ops-solver_[0-9.]+_linux-[a-z0-9_]+\.run", quickstart
+    )
+    assert examples, "QUICKSTART 缺少 run 包名示例"
+    stale = [name for name in examples if f"_{version.group(1)}_" not in name]
+    assert not stale, (
+        f"QUICKSTART 包名示例未跟随 OPS_SOLVER_RUN_VERSION={version.group(1)}：{stale}"
+    )
