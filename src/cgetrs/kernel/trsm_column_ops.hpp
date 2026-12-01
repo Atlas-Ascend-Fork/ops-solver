@@ -119,10 +119,10 @@ class TrsmPanelBase
 
         elementsPerBlock = 32 / sizeof(T);
 
-        pipe->InitBuffer(triangularQueue, 2, blockM * blockM * sizeof(T));
-        pipe->InitBuffer(matAQueue, 3, blockM * blockN * sizeof(T));
+        pipe->InitBuffer(triangularQueue, 2, static_cast<size_t>(blockM) * static_cast<size_t>(blockM) * sizeof(T));
+        pipe->InitBuffer(matAQueue, 3, static_cast<size_t>(blockM) * static_cast<size_t>(blockN) * sizeof(T));
 
-        pipe->InitBuffer(calcBuf, 3 * blockM * elementsPerBlock * sizeof(T));
+        pipe->InitBuffer(calcBuf, 3U * static_cast<size_t>(blockM) * static_cast<size_t>(elementsPerBlock) * sizeof(T));
     }
 
     // 从 GM 载入面板的三角矩阵与 A 分块并做队列入队（matALocalImagNeg 由调用方分配作工作区）
