@@ -45,9 +45,9 @@ class SolveTrsm
         this->blockM = blockM;
         elementsPerBlock = 32 / sizeof(T);
 
-        pipe->InitBuffer(triangularQueue, 1, blockM * blockM * sizeof(T));
-        pipe->InitBuffer(MatAQueue, 1, blockM * maxN * sizeof(T));
-        pipe->InitBuffer(augQueue, 1, blockM * maxN * sizeof(T));
+        pipe->InitBuffer(triangularQueue, 1, static_cast<size_t>(blockM) * static_cast<size_t>(blockM) * sizeof(T));
+        pipe->InitBuffer(MatAQueue, 1, static_cast<size_t>(blockM) * static_cast<size_t>(maxN) * sizeof(T));
+        pipe->InitBuffer(augQueue, 1, static_cast<size_t>(blockM) * static_cast<size_t>(maxN) * sizeof(T));
     }
     __aicore__ inline void SetMatrix(GlobalTensor<T> &aGlobal, GlobalTensor<T> &lGlobal, GlobalTensor<T> &xGlobal,
                                      int M, int N, int blockN)
