@@ -241,6 +241,13 @@ repos:
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
         files: ^test/spotrf/data/(gen_data|verify_result|test_verify_result)\.py$
+      - id: complex-qr-apply-reference-tests
+        name: Complex QR apply same-reflectors Host tests
+        entry: python -m pytest -q tests/host/test_complex_qr_apply_reference.py
+        language: python
+        additional_dependencies: [numpy, scipy, pytest]
+        pass_filenames: false
+        files: ^test/common/complex_qr/numerical_checks\.py$|^tests/host/test_complex_qr_apply_reference\.py$
       - id: complex-solver-range-host-tests
         name: Complex solver divide/pivot range Host tests
         # 需 Host g++ 与 CANN acl/acl.h：经 conftest toolkit_roots 自动探测，

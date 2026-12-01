@@ -170,6 +170,9 @@ def apply_reference(rt, c, rng):
     da, dt, qr, tau = device_factor(rt, a, c["lda"])
     qr, tau = qr[:, :k], tau[:k]
     q = device_q(rt, qr, tau, order, c["lda"])
+    # Same reflectors as evaluate_generate: Q applied by unmqr must be the one implied
+    # by the device factorization, otherwise a unitary error shared by ungqr/unmqr passes.
+    np.testing.assert_allclose(q, cpu_q(qr, tau, order), rtol=2e-4, atol=3e-5)
     ref, ref_tau = cpu_factor(a)
     ref, ref_tau = ref[:, :k], ref_tau[:k]
     ref_q = cpu_q(ref, ref_tau, order)
