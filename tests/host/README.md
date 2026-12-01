@@ -36,6 +36,7 @@
 | test_complex_divide_range.py | complex_solver_kernel/register 与 cgetrf kernel 的复数除法值域在 Host 逐字执行（需 g++ 与 CANN 头文件，环境缺失自动 skip） | complex-solver-range-host-tests | src/utils/complex_solver_kernel.hpp、complex_solver_register.hpp、src/cgetrf/cgetrf_kernel.cpp、测试自身 |
 | test_complex_pivot_range.py | complex_solver_kernel/register/row_register 与 cgetrf kernel 的主元评分路径在 CPU 线程交换下执行（-fsanitize=undefined；需 g++ 与 CANN 头文件，环境缺失自动 skip，#695） | complex-solver-range-host-tests | 同上 + src/utils/complex_solver_row_register.hpp、测试自身 |
 | test_getrs_cleanup.py | getrs Host 源码全量故障注入：copy/memset/enqueue/sync 失败路径逐一独占回收（需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
+| test_doc_line_references.py | docs/zh 返回值表 21 处「文件:行号」引用在 ±2 行容差内仍指向被引代码（#763） | doc-line-references-tests | complex_solver_host.h、real_lu_common.h、sgels/sorgqr/sormqr/xlarft host.cpp、docs/zh/*.md、测试自身 |
 | test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解/残差必须判 FAILED（-O0/-O2 双档，需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
 
 ## 运行方式
