@@ -1,4 +1,6 @@
-  --install                 Install ops_solver libraries (libops_solver.so, headers)
+  --install                 Install ops_solver libraries and headers (libops_solver.so;
+                            Ascend 950 builds also contain libcholesky_simt.so, which must be
+                            deployed together with libops_solver.so)
     --install-path=<path>    Specify installation path (default: /usr/local/Ascend for root, ~/Ascend for user)
                             Files will be installed to <path>/cann/lib64/ and <path>/cann/include/
     --quiet                  Quiet mode, skip confirmations

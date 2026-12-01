@@ -144,7 +144,7 @@ show_help() {
     cat "$(dirname "$0")/help.info"
   else
     echo "Usage: $0 [options]"
-    echo "  --install                 Install ops_solver libraries"
+    echo "  --install                 Install ops_solver libraries (and libcholesky_simt.so on Ascend 950 builds)"
     echo "  --install-path=<path>     Specify installation path (default: ${DEFAULT_INSTALL_PATH})"
     echo "  --uninstall               Uninstall ops_solver"
     echo "  --quiet                   Quiet mode"
