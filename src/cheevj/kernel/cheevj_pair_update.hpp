@@ -23,17 +23,15 @@
 #include "complex_vec.hpp"
 #include "kernel_operator.h"
 
-namespace Cheevj
-{
+namespace Cheevj {
 
 constexpr int CHEEVJ_PAIR_TILE_LENGTH = 256;
 
-class CheevjPairColumnUpdater
-{
-   public:
+class CheevjPairColumnUpdater {
+public:
     __aicore__ inline CheevjPairColumnUpdater() {}
 
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe)
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe)
     {
         pipe->InitBuffer(pRealBuf, CHEEVJ_PAIR_TILE_LENGTH * sizeof(float));
         pipe->InitBuffer(pImagBuf, CHEEVJ_PAIR_TILE_LENGTH * sizeof(float));
@@ -49,7 +47,7 @@ class CheevjPairColumnUpdater
         pipe->InitBuffer(rowStageImagNegBuf, CHEEVJ_PAIR_TILE_LENGTH * 8 * sizeof(float));
     }
 
-    __aicore__ inline void SetWorkspace(const CheevjPlanarWorkspace &planarWorkspace) { planar = planarWorkspace; }
+    __aicore__ inline void SetWorkspace(const CheevjPlanarWorkspace& planarWorkspace) { planar = planarWorkspace; }
 
     __aicore__ inline void RotateMatrixColumns(int p, int q, float c, float sReal, float sImag)
     {
@@ -63,8 +61,7 @@ class CheevjPairColumnUpdater
 
     __aicore__ inline void RotateMatrixTwoSidedSingleCore(int p, int q, float c, float sReal, float sImag)
     {
-        for (int rowOffset = 0; rowOffset < planar.layout.n; rowOffset += CHEEVJ_PAIR_TILE_LENGTH)
-        {
+        for (int rowOffset = 0; rowOffset < planar.layout.n; rowOffset += CHEEVJ_PAIR_TILE_LENGTH) {
             const int elems = MinInt(CHEEVJ_PAIR_TILE_LENGTH, planar.layout.n - rowOffset);
             RotateMatrixTwoSidedTile(p, q, rowOffset, elems, c, sReal, sImag);
         }
@@ -94,7 +91,7 @@ class CheevjPairColumnUpdater
         MirrorColumnToRowSingleCore(planar.aReal, planar.aImag, planar.aImagNeg, q);
     }
 
-   private:
+private:
     TBuf<TPosition::VECCALC> pRealBuf;
     TBuf<TPosition::VECCALC> pImagBuf;
     TBuf<TPosition::VECCALC> qRealBuf;
@@ -111,38 +108,36 @@ class CheevjPairColumnUpdater
 
     __aicore__ inline int ColumnOffset(int col, int rowOffset) const { return col * planar.layout.strideN + rowOffset; }
 
-    __aicore__ inline void RotateColumnPair(GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane,
-                                            GlobalTensor<float> imagNegPlane, int p, int q, float c, float sReal,
-                                            float sImag, bool updateImagNeg)
+    __aicore__ inline void RotateColumnPair(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, GlobalTensor<float> imagNegPlane, int p, int q,
+        float c, float sReal, float sImag, bool updateImagNeg)
     {
         const int workerCount = CheevjWorkspaceWorkerCount();
         const int rowsPerWorker = PairRowsPerWorker(workerCount);
         for (int rowOffset = GetBlockIdx() * rowsPerWorker; rowOffset < planar.layout.n;
-             rowOffset += workerCount * rowsPerWorker)
-        {
+             rowOffset += workerCount * rowsPerWorker) {
             const int elems = MinInt(rowsPerWorker, planar.layout.n - rowOffset);
-            RotateColumnTile(realPlane, imagPlane, imagNegPlane, p, q, rowOffset, elems, c, sReal, sImag,
-                             updateImagNeg);
+            RotateColumnTile(
+                realPlane, imagPlane, imagNegPlane, p, q, rowOffset, elems, c, sReal, sImag, updateImagNeg);
         }
         CheevjWorkspaceSync();
     }
 
-    __aicore__ inline void RotateColumnPairSingleCore(GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane,
-                                                      GlobalTensor<float> imagNegPlane, int p, int q, float c,
-                                                      float sReal, float sImag, bool updateImagNeg)
+    __aicore__ inline void RotateColumnPairSingleCore(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, GlobalTensor<float> imagNegPlane, int p, int q,
+        float c, float sReal, float sImag, bool updateImagNeg)
     {
-        for (int rowOffset = 0; rowOffset < planar.layout.n; rowOffset += CHEEVJ_PAIR_TILE_LENGTH)
-        {
+        for (int rowOffset = 0; rowOffset < planar.layout.n; rowOffset += CHEEVJ_PAIR_TILE_LENGTH) {
             const int elems = MinInt(CHEEVJ_PAIR_TILE_LENGTH, planar.layout.n - rowOffset);
-            RotateColumnTile(realPlane, imagPlane, imagNegPlane, p, q, rowOffset, elems, c, sReal, sImag,
-                             updateImagNeg);
+            RotateColumnTile(
+                realPlane, imagPlane, imagNegPlane, p, q, rowOffset, elems, c, sReal, sImag, updateImagNeg);
         }
         PipeBarrier<PIPE_ALL>();
     }
 
-    __aicore__ inline void RotateColumnTile(GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane,
-                                            GlobalTensor<float> imagNegPlane, int p, int q, int rowOffset, int elems,
-                                            float c, float sReal, float sImag, bool updateImagNeg)
+    __aicore__ inline void RotateColumnTile(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, GlobalTensor<float> imagNegPlane, int p, int q,
+        int rowOffset, int elems, float c, float sReal, float sImag, bool updateImagNeg)
     {
         LoadColumnPair(realPlane, imagPlane, p, q, rowOffset, elems);
         RotateLoadedPair(c, sReal, sImag, elems);
@@ -151,10 +146,9 @@ class CheevjPairColumnUpdater
         LocalTensor<float> outPImag = outPImagBuf.Get<float>();
         LocalTensor<float> outQImag = outQImagBuf.Get<float>();
         LocalTensor<float> scratch = scratchBuf.Get<float>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(elems * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float)), 0, 0, 0};
 
-        if (updateImagNeg)
-        {
+        if (updateImagNeg) {
             Muls(scratch, outPImag, -1.0f, elems);
             PipeBarrier<PIPE_V>();
             DataCopyPad(imagNegPlane[ColumnOffset(p, rowOffset)], scratch, copyParams);
@@ -164,8 +158,8 @@ class CheevjPairColumnUpdater
         }
     }
 
-    __aicore__ inline void RotateMatrixTwoSidedTile(int p, int q, int rowOffset, int elems, float c, float sReal,
-                                                    float sImag)
+    __aicore__ inline void RotateMatrixTwoSidedTile(
+        int p, int q, int rowOffset, int elems, float c, float sReal, float sImag)
     {
         LoadColumnPair(planar.aReal, planar.aImag, p, q, rowOffset, elems);
         RotateLoadedPair(c, sReal, sImag, elems);
@@ -176,7 +170,7 @@ class CheevjPairColumnUpdater
         LocalTensor<float> outQReal = outQRealBuf.Get<float>();
         LocalTensor<float> outQImag = outQImagBuf.Get<float>();
         LocalTensor<float> scratch = scratchBuf.Get<float>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(elems * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float)), 0, 0, 0};
 
         Muls(scratch, outPImag, -1.0f, elems);
         PipeBarrier<PIPE_V>();
@@ -185,8 +179,7 @@ class CheevjPairColumnUpdater
         PipeBarrier<PIPE_V>();
         DataCopyPad(planar.aImagNeg[ColumnOffset(q, rowOffset)], scratch, copyParams);
 
-        for (int idx = 0; idx < elems; ++idx)
-        {
+        for (int idx = 0; idx < elems; ++idx) {
             const int row = rowOffset + idx;
             const int rowP = row * planar.layout.strideN + p;
             planar.aReal.SetValue(rowP, outPReal.GetValue(idx));
@@ -200,14 +193,14 @@ class CheevjPairColumnUpdater
         }
     }
 
-    __aicore__ inline void LoadColumnPair(GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, int p, int q,
-                                          int rowOffset, int elems)
+    __aicore__ inline void LoadColumnPair(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, int p, int q, int rowOffset, int elems)
     {
         LocalTensor<float> pReal = pRealBuf.Get<float>();
         LocalTensor<float> pImag = pImagBuf.Get<float>();
         LocalTensor<float> qReal = qRealBuf.Get<float>();
         LocalTensor<float> qImag = qImagBuf.Get<float>();
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(elems * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float)), 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0.0f};
         DataCopyPad(pReal, realPlane[ColumnOffset(p, rowOffset)], copyParams, padParams);
         DataCopyPad(pImag, imagPlane[ColumnOffset(p, rowOffset)], copyParams, padParams);
@@ -219,39 +212,38 @@ class CheevjPairColumnUpdater
     __aicore__ inline void RotateLoadedPair(float c, float sReal, float sImag, int elems)
     {
         LocalTensor<float> scratch = scratchBuf.Get<float>();
-        ComplexRot2(outPRealBuf.Get<float>(), outPImagBuf.Get<float>(), outQRealBuf.Get<float>(),
-                    outQImagBuf.Get<float>(), pRealBuf.Get<float>(), pImagBuf.Get<float>(), qRealBuf.Get<float>(),
-                    qImagBuf.Get<float>(), c, sReal, sImag, scratch, scratch, scratch, scratch, elems);
+        ComplexRot2(
+            outPRealBuf.Get<float>(), outPImagBuf.Get<float>(), outQRealBuf.Get<float>(), outQImagBuf.Get<float>(),
+            pRealBuf.Get<float>(), pImagBuf.Get<float>(), qRealBuf.Get<float>(), qImagBuf.Get<float>(), c, sReal, sImag,
+            scratch, scratch, scratch, scratch, elems);
     }
 
-    __aicore__ inline void StoreColumnPair(GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, int p, int q,
-                                           int rowOffset, int elems)
+    __aicore__ inline void StoreColumnPair(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, int p, int q, int rowOffset, int elems)
     {
-        DataCopyExtParams copyParams{1, static_cast<uint32_t>(elems * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams copyParams{1, static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float)), 0, 0, 0};
         DataCopyPad(realPlane[ColumnOffset(p, rowOffset)], outPRealBuf.Get<float>(), copyParams);
         DataCopyPad(imagPlane[ColumnOffset(p, rowOffset)], outPImagBuf.Get<float>(), copyParams);
         DataCopyPad(realPlane[ColumnOffset(q, rowOffset)], outQRealBuf.Get<float>(), copyParams);
         DataCopyPad(imagPlane[ColumnOffset(q, rowOffset)], outQImagBuf.Get<float>(), copyParams);
     }
 
-    __aicore__ inline void MirrorColumnToRow(GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane,
-                                             GlobalTensor<float> imagNegPlane, int col)
+    __aicore__ inline void MirrorColumnToRow(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, GlobalTensor<float> imagNegPlane, int col)
     {
         const int workerCount = CheevjWorkspaceWorkerCount();
         const int rowsPerWorker = PairRowsPerWorker(workerCount);
         for (int offset = GetBlockIdx() * rowsPerWorker; offset < planar.layout.n;
-             offset += workerCount * rowsPerWorker)
-        {
+             offset += workerCount * rowsPerWorker) {
             const int elems = MinInt(rowsPerWorker, planar.layout.n - offset);
             MirrorColumnTile(realPlane, imagPlane, imagNegPlane, col, offset, elems);
         }
     }
 
-    __aicore__ inline void MirrorColumnToRowSingleCore(GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane,
-                                                       GlobalTensor<float> imagNegPlane, int col)
+    __aicore__ inline void MirrorColumnToRowSingleCore(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, GlobalTensor<float> imagNegPlane, int col)
     {
-        for (int offset = 0; offset < planar.layout.n; offset += CHEEVJ_PAIR_TILE_LENGTH)
-        {
+        for (int offset = 0; offset < planar.layout.n; offset += CHEEVJ_PAIR_TILE_LENGTH) {
             const int elems = MinInt(CHEEVJ_PAIR_TILE_LENGTH, planar.layout.n - offset);
             MirrorColumnTile(realPlane, imagPlane, imagNegPlane, col, offset, elems);
         }
@@ -267,14 +259,15 @@ class CheevjPairColumnUpdater
         return MinInt(CHEEVJ_PAIR_TILE_LENGTH, rows > 0 ? rows : 16);
     }
 
-    __aicore__ inline void MirrorColumnTile(GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane,
-                                            GlobalTensor<float> imagNegPlane, int col, int offset, int elems)
+    __aicore__ inline void MirrorColumnTile(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, GlobalTensor<float> imagNegPlane, int col,
+        int offset, int elems)
     {
         LocalTensor<float> realLocal = pRealBuf.Get<float>();
         LocalTensor<float> imagLocal = pImagBuf.Get<float>();
         LocalTensor<float> imagNegLocal = scratchBuf.Get<float>();
 
-        const uint32_t bytes = static_cast<uint32_t>(elems * sizeof(float));
+        const uint32_t bytes = static_cast<uint32_t>(static_cast<size_t>(elems) * sizeof(float));
         DataCopyExtParams colCopyParams{1, bytes, 0, 0, 0};
         DataCopyPadExtParams<float> padParams{false, 0, 0, 0.0f};
         DataCopyPad(realLocal, realPlane[ColumnOffset(col, offset)], colCopyParams, padParams);
@@ -289,9 +282,8 @@ class CheevjPairColumnUpdater
         DataCopyPad(imagPlane[rowOffset], rowStageImag, rowCopyParams);
         DataCopyPad(imagNegPlane[rowOffset], rowStageImagNeg, rowCopyParams);
     }
-
 };
 
-}  // namespace Cheevj
+} // namespace Cheevj
 
-#endif  // CHEEVJ_C64_PAIR_UPDATE_HPP
+#endif // CHEEVJ_C64_PAIR_UPDATE_HPP
