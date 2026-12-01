@@ -866,7 +866,9 @@ __aicore__ inline void FactorLower(
 {
     AscendC::TPipe pipe;
     AscendC::TBuf<AscendC::TPosition::VECCALC> matrixBuffer, infoBuffer;
-    pipe.InitBuffer(matrixBuffer, REGISTER_FACTOR_ORDER * COMPLEX_COMPONENTS * REGISTER_FACTOR_ORDER * sizeof(float));
+    pipe.InitBuffer(matrixBuffer, static_cast<size_t>(REGISTER_FACTOR_ORDER) *
+                                      static_cast<size_t>(COMPLEX_COMPONENTS) *
+                                      static_cast<size_t>(REGISTER_FACTOR_ORDER) * sizeof(float));
     pipe.InitBuffer(infoBuffer, DMA_ALIGNMENT_BYTES);
     auto matrix = matrixBuffer.Get<float>();
     auto localInfo = infoBuffer.Get<uint32_t>();
