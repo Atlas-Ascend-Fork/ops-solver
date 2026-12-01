@@ -47,6 +47,12 @@ def driver(tmp_path):
             (prefix / "ASC/ASCConfig.cmake").write_text(
                 "# File-discovery boundary; not an SDK.\n"
             )
+        if kind == "flat_prefix":
+            # CANN 8.x/9.x 实际布局：asc-config.cmake 直接位于 lib64/cmake，无 ASC/ 子目录
+            prefix.mkdir(parents=True)
+            (prefix / "asc-config.cmake").write_text(
+                "# File-discovery boundary; not an SDK.\n"
+            )
         tools = tmp_path / "tools"
         tools.mkdir()
         recorder = tools / "cmake"
@@ -84,7 +90,9 @@ def recorded_calls(env):
     )
 
 
-@pytest.mark.parametrize("kind", ["plain", "source", "sdk", "asc_dir", "prefix"])
+@pytest.mark.parametrize(
+    "kind", ["plain", "source", "sdk", "asc_dir", "prefix", "flat_prefix"]
+)
 @pytest.mark.parametrize("pack", [False, True])
 def test_complete_driver_preserves_paths_and_cmake_list(driver, kind, pack):
     repo, sdk, prefix, env = driver(kind)
@@ -114,7 +122,7 @@ def test_complete_driver_preserves_paths_and_cmake_list(driver, kind, pack):
     )
     if kind == "asc_dir":
         assert "-DASC_DIR=" + env.get("ASC_DIR") in configure
-    if kind == "prefix":
+    if kind in {"prefix", "flat_prefix"}:
         assert "-DCMAKE_PREFIX_PATH=" + str(prefix) in configure
     if pack:
         assert "-DCANN_3RD_LIB_PATH=" + str(repo / "build/third_party") in configure
@@ -145,8 +153,9 @@ def test_rejects_unknown_operator_before_cleaning_build(driver, ops):
     marker = build_dir / "existing-artifact"
     marker.touch()
     command = [bash_executable(), str(repo / "build.sh"), f"--ops={ops}"]
-    run = subprocess.run(command, cwd=repo.parent, env=env, text=True,
-                         capture_output=True, check=False)
+    run = subprocess.run(
+        command, cwd=repo.parent, env=env, text=True, capture_output=True, check=False
+    )
     assert marker.is_file()
     assert run.returncode == 1
     assert "TEST directory not found: unknown_operator" in run.stdout

@@ -204,11 +204,13 @@ mkdir -p "${BUILD_DIR}"
 
 CMAKE_OPTIONS=("-DSOC_VERSION=${SOC_VERSION}" "-DASCEND_CANN_PACKAGE_PATH=${ASCEND_HOME}")
 
-# 帮助 find_package(ASC) 定位 ASCConfig.cmake（CMake 查找 ASC/ASCConfig.cmake 或 ASC/asc-config.cmake）
+# 帮助 find_package(ASC) 定位配置文件：CANN 8.x/9.x 把 asc-config.cmake 直接放在 lib64/cmake 下
+# （无 ASC/ 子目录），旧布局为 ASC/ASCConfig.cmake 或 ASC/asc-config.cmake；两种布局都认
 if [ -z "${ASC_DIR}" ]; then
     for p in "${ASCEND_HOME}/lib64/cmake" "${ASCEND_HOME}/compiler/latest/lib64/cmake" \
              "${ASCEND_HOME}/ascendc/lib64/cmake"; do
-        if [ -f "${p}/ASC/ASCConfig.cmake" ] || [ -f "${p}/ASC/asc-config.cmake" ]; then
+        if [ -f "${p}/ASC/ASCConfig.cmake" ] || [ -f "${p}/ASC/asc-config.cmake" ] \
+            || [ -f "${p}/asc-config.cmake" ] || [ -f "${p}/ASCConfig.cmake" ]; then
             CMAKE_OPTIONS+=("-DCMAKE_PREFIX_PATH=${p}")
             break
         fi
