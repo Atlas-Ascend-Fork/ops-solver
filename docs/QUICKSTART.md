@@ -58,7 +58,8 @@ Self-extractable archive "cann-950-ops-solver_9.0.0_linux-x86_64.run" successful
 
 > **说明**：run包必须通过`--install`参数执行安装，不带参数仅显示帮助信息不会安装。可通过`--install-path=<路径>`指定安装目录，默认安装路径：root用户为`/usr/local/Ascend`，普通用户为`~/Ascend`。
 ```bash
-./build_out/cann-950-ops-solver_9.0.0_linux-x86_64.run --install --quiet
+ARCH=$(uname -m)
+./build_out/cann-950-ops-solver_9.0.0_linux-${ARCH}.run --install --quiet
 ```
 
 卸载使用同一 run 包的 `--uninstall` 参数，默认路径行为与安装一致（root 用户 `/usr/local/Ascend`、普通用户 `~/Ascend`），与上方安装示例配套时无需传参：
