@@ -301,6 +301,8 @@ def load_cases(args):
             'wanted <= {c["case_id"] for c in cases}',
         )
         cases = [c for c in cases if c["case_id"] in wanted]
+    # 空用例集（canonical 的 cases 为空）会让 main 以 0 用例、completed=True 退出 0
+    require(cases, "official package yielded zero cases")
     return gen, by_id, cases
 
 
