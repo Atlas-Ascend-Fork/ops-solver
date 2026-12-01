@@ -445,13 +445,13 @@ __aicore__ inline void SmallInverse::InitializeBuffers(TPipe &pipe, bool factor)
     pipe.InitBuffer(inIndexBuf, elements * sizeof(uint32_t));
     pipe.InitBuffer(outIndexBuf, elements * sizeof(uint32_t));
 #endif
-    pipe.InitBuffer(pivIndexBuf, n * lanes * sizeof(uint32_t));
+    pipe.InitBuffer(pivIndexBuf, static_cast<size_t>(n) * static_cast<size_t>(lanes) * sizeof(uint32_t));
     bool factorBroadcast = factor;
 #if (__NPU_ARCH__ == 3510) && defined(__DAV_VEC__)
     factorBroadcast = false;
 #endif
-    pipe.InitBuffer(broadcastBuf, factorBroadcast ? rowStride * sizeof(uint32_t) : 32);
-    pipe.InitBuffer(pivBuf, n * lanes * sizeof(float));
+    pipe.InitBuffer(broadcastBuf, factorBroadcast ? static_cast<size_t>(rowStride) * sizeof(uint32_t) : 32);
+    pipe.InitBuffer(pivBuf, static_cast<size_t>(n) * static_cast<size_t>(lanes) * sizeof(float));
     pipe.InitBuffer(tmpBuf, (2 * rowStride + 3 * lanes) * sizeof(float));
     maskBytes = ((rowStride + 255) / 256) * 32;
     pipe.InitBuffer(maskBuf, 2 * maskBytes);
