@@ -881,7 +881,7 @@ struct VectorInverseOperation
         colStride = Align(n);
         matrixStride = ((colStride * n / 8) | 1) * 8;
         auxiliaryElements = Align(n * group);
-        pipe.InitBuffer(luBuf, group * matrixStride * sizeof(float));
+        pipe.InitBuffer(luBuf, static_cast<size_t>(group) * static_cast<size_t>(matrixStride) * sizeof(float));
         pipe.InitBuffer(rhsBuf, n * 64 * sizeof(float));
         pipe.InitBuffer(stageBuf, colStride * 64 * sizeof(float));
         pipe.InitBuffer(pivotBuf, auxiliaryElements * sizeof(int32_t));
