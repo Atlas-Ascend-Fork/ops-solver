@@ -43,7 +43,7 @@ aclsolverStatus_t aclsolverCgetrf(
 | --- | --- | --- |
 | `handle` | Host，输入 | 已创建的 solver handle，使用其设置的 stream |
 | `m`、`n` | Host，输入 | `0 ≤ m ≤ 4096`，`0 ≤ n ≤ 8192`；超限时两个入口均返回 `ACLSOLVER_STATUS_INVALID_VALUE`（执行入口另写 `devInfo` 置 -1/-2，查询入口不写状态缓冲） |
-| `A` | Device，输入/输出 | 列主序矩阵，分配至少 `lda * n` 个复数元素 |
+| `A` | Device，输入/输出 | 列主序矩阵，分配至少 `lda * n` 个复数元素。查询入口 `aclsolverCgetrf_bufferSize` 不读 `A`（既不读内容也不读地址），允许传 `nullptr`；执行入口须为有效 Device 指针 |
 | `lda` | Host，输入 | `lda ≥ max(1, m)`，支持列尾 padding |
 | `Lwork` | Host，查询输出 | 工作空间的复数元素数；分配字节数为 `Lwork * sizeof(aclFloatComplex)` |
 | `Workspace` | Device，计算输入 | 按查询结果分配；查询结果为 0 时可传 `nullptr` |
@@ -76,7 +76,7 @@ aclsolverStatus_t aclsolverCgetrf(
 ## 调用步骤
 
 1. 分配 Device 矩阵、主元和 `devInfo`，将 Host 输入转换为列主序并复制到 Device。
-2. 调用 `aclsolverCgetrf_bufferSize`，分配对应的 Device 工作空间。
+2. 调用 `aclsolverCgetrf_bufferSize`，分配对应的 Device 工作空间。查询入口不读 `A`，可在分配 `A` 之前先查询（`A` 传 `nullptr`，与 `Cgetri` 的查询口径一致）。
 3. 调用 `aclsolverCgetrf`，同步 stream 后读取 LU、主元和 `devInfo`。
 4. `m == 0` 或 `n == 0` 时不计算矩阵，写 `devInfo = 0`；仍需满足 `lda` 和 `devInfo` 约束。
 
