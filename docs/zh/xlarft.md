@@ -162,9 +162,14 @@
         <td align="left">_bufferSize 时为输出、主入口时为输入；单位是<strong>字节</strong>（与其他四个接口按元素计不同）</td>
     </tr>
     <tr>
-        <td align="center">bufferOnHost / workspaceInBytesOnHost</td>
+        <td align="center">bufferOnHost</td>
         <td align="center">输入</td>
-        <td align="left">host 侧 workspace；本实现<strong>恒为 0 字节</strong>，指针可传 nullptr</td>
+        <td align="left">host 侧 workspace buffer；本实现不使用，指针可传 nullptr</td>
+    </tr>
+    <tr>
+        <td align="center">workspaceInBytesOnHost</td>
+        <td align="center">输入/输出</td>
+        <td align="left">_bufferSize 时为输出指针，必须非空，写入 0 字节；主入口时为输入值，本实现忽略</td>
     </tr>
     </table>
 
