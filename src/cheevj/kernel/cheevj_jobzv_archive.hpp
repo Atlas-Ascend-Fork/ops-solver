@@ -20,21 +20,20 @@
 
 #include "kernel_operator.h"
 
-namespace Cheevj
-{
+namespace Cheevj {
 
 template <int MatrixN, int PanelWidth, int PanelLeadingDimension, int GatherTile>
-class CheevjArchivePanelReflectors
-{
-   public:
-    __aicore__ inline void Init(AscendC::TPipe *pipe, GM_ADDR panelVReal, GM_ADDR panelVImag, GM_ADDR reflectorReal,
-                                GM_ADDR reflectorImag, int panelStart, int blockOffset = 0)
+class CheevjArchivePanelReflectors {
+public:
+    __aicore__ inline void Init(
+        AscendC::TPipe* pipe, GM_ADDR panelVReal, GM_ADDR panelVImag, GM_ADDR reflectorReal, GM_ADDR reflectorImag,
+        int panelStart, int blockOffset = 0)
     {
 #if defined(__DAV_C310_VEC__) || defined(__DAV_C220_VEC__) || defined(__DAV_310R6_VEC__)
-        panelVRealGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(panelVReal));
-        panelVImagGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(panelVImag));
-        reflectorRealGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(reflectorReal));
-        reflectorImagGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(reflectorImag));
+        panelVRealGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(panelVReal));
+        panelVImagGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(panelVImag));
+        reflectorRealGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(reflectorReal));
+        reflectorImagGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(reflectorImag));
         start = panelStart;
         archiveBlockOffset = blockOffset;
         pipe->InitBuffer(stridedBuf, GatherTile * 8 * sizeof(float));
@@ -56,20 +55,17 @@ class CheevjArchivePanelReflectors
 #if defined(__DAV_C310_VEC__) || defined(__DAV_C220_VEC__) || defined(__DAV_310R6_VEC__)
         const int localStep = static_cast<int>(AscendC::GetBlockIdx()) - archiveBlockOffset;
         if (AscendC::GetBlockNum() < archiveBlockOffset + PanelWidth || localStep < 0 || localStep >= PanelWidth ||
-            start < 0 || start >= MatrixN || (start % PanelWidth) != 0)
-        {
+            start < 0 || start >= MatrixN || (start % PanelWidth) != 0) {
             return;
         }
         const int globalStep = start + localStep;
-        if (globalStep >= MatrixN)
-        {
+        if (globalStep >= MatrixN) {
             return;
         }
         const int localBegin = localStep + 1;
         const int globalBegin = globalStep + 1;
         const int active = MatrixN - globalBegin;
-        if (active <= 0)
-        {
+        if (active <= 0) {
             return;
         }
         PrepareGatherIndex();
@@ -78,7 +74,7 @@ class CheevjArchivePanelReflectors
 #endif
     }
 
-   private:
+private:
     AscendC::GlobalTensor<float> panelVRealGlobal;
     AscendC::GlobalTensor<float> panelVImagGlobal;
     AscendC::GlobalTensor<float> reflectorRealGlobal;
@@ -99,27 +95,27 @@ class CheevjArchivePanelReflectors
         AscendC::PipeBarrier<PIPE_V>();
     }
 
-    __aicore__ inline void ArchiveOnePlane(const AscendC::GlobalTensor<float> &panel,
-                                           AscendC::GlobalTensor<float> archive, int localStep, int localBegin,
-                                           int globalStep, int globalBegin, int active)
+    __aicore__ inline void ArchiveOnePlane(
+        const AscendC::GlobalTensor<float>& panel, AscendC::GlobalTensor<float> archive, int localStep, int localBegin,
+        int globalStep, int globalBegin, int active)
     {
         auto strided = stridedBuf.Get<float>();
         auto dense = denseBuf.Get<float>();
         auto index = gatherIndexBuf.Get<uint32_t>();
         AscendC::DataCopyPadExtParams<float> noPad{false, 0, 0, 0.0f};
         const uint32_t sourceStride = static_cast<uint32_t>((PanelLeadingDimension - 1) * sizeof(float));
-        for (int tileBegin = 0; tileBegin < active; tileBegin += GatherTile)
-        {
+        for (int tileBegin = 0; tileBegin < active; tileBegin += GatherTile) {
             const int remaining = active - tileBegin;
             const int valid = remaining < GatherTile ? remaining : GatherTile;
-            AscendC::DataCopyExtParams gatherCopy{static_cast<uint16_t>(valid), static_cast<uint32_t>(sizeof(float)),
-                                                  sourceStride, 0, 0};
+            AscendC::DataCopyExtParams gatherCopy{
+                static_cast<uint16_t>(valid), static_cast<uint32_t>(sizeof(float)), sourceStride, 0, 0};
             const int panelOffset = (localBegin + tileBegin) * PanelLeadingDimension + localStep;
             AscendC::DataCopyPad(strided, panel[panelOffset], gatherCopy, noPad);
             AscendC::PipeBarrier<PIPE_ALL>();
             AscendC::Gather(dense, strided, index, 0, valid);
             AscendC::PipeBarrier<PIPE_ALL>();
-            AscendC::DataCopyExtParams storeCopy{1, static_cast<uint32_t>(valid * sizeof(float)), 0, 0, 0};
+            AscendC::DataCopyExtParams storeCopy{
+                1, static_cast<uint32_t>(static_cast<size_t>(valid) * sizeof(float)), 0, 0, 0};
             const int archiveOffset = globalStep * MatrixN + globalBegin + tileBegin;
             AscendC::DataCopyPad(archive[archiveOffset], dense, storeCopy);
             AscendC::PipeBarrier<PIPE_ALL>();
@@ -127,6 +123,6 @@ class CheevjArchivePanelReflectors
     }
 };
 
-}  // namespace Cheevj
+} // namespace Cheevj
 
-#endif  // CHEEVJ_C64_JOBZV_ARCHIVE_HPP
+#endif // CHEEVJ_C64_JOBZV_ARCHIVE_HPP
