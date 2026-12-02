@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <algorithm>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -26,16 +29,37 @@
 using namespace std::chrono;
 using namespace std;
 
-bool ParseOptions(int argc, char **argv, int &deviceId, int &M, int &N, char &uplo)
+namespace {
+bool ParseIntArg(const char* value, int& out)
 {
-    deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
-    M = (argc > 2) ? std::atoi(argv[2]) : 255;
-    N = (argc > 3) ? std::atoi(argv[3]) : 255;
+    if (value == nullptr || *value == '\0') {
+        return false;
+    }
+    errno = 0;
+    char* end = nullptr;
+    const long parsed = std::strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX) {
+        return false;
+    }
+    out = static_cast<int>(parsed);
+    return true;
+}
+} // namespace
+
+bool ParseOptions(int argc, char** argv, int& deviceId, int& M, int& N, char& uplo)
+{
+    deviceId = 0;
+    M = 255;
+    N = 255;
+    if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], M)) ||
+        (argc > 3 && !ParseIntArg(argv[3], N))) {
+        std::cerr << "Error: Invalid integer argument." << std::endl;
+        return false;
+    }
     uplo = (argc > 4) ? argv[4][0] : 'L';
     // 输入合法性检查
     if (deviceId < 0 || deviceId > 8192 || M < 1 || M > 8192 || N < 1 || N > 8192 || M != N ||
-        (uplo != 'L' && uplo != 'U'))
-    {
+        (uplo != 'L' && uplo != 'U')) {
         std::cerr << "Error: Invalid input. deviceId: 0-8192, M=N: 1-8192, uplo: 'L' or 'U'" << std::endl;
         return false;
     }
@@ -62,17 +86,17 @@ aclError CheckHandleStreamGuards(void)
     int32_t infoNeg = 0;
 
     auto nullCall = [&] { return aclsolverSpotrf(nullptr, 'L', negN, negN, aNeg, negN, &infoNeg); };
-    auto unboundCall = [&](aclsolverHandle_t handle)
-    { return aclsolverSpotrf(handle, 'L', negN, negN, aNeg, negN, &infoNeg); };
+    auto unboundCall = [&](aclsolverHandle_t handle) {
+        return aclsolverSpotrf(handle, 'L', negN, negN, aNeg, negN, &infoNeg);
+    };
     return CheckHandleStreamGuardsCommon(nullCall, unboundCall);
 }
 
-int main(int argc, char **argv)
+int main(int argc, char** argv)
 {
     int deviceId, M, N;
     char uplo;
-    if (!ParseOptions(argc, argv, deviceId, M, N, uplo))
-    {
+    if (!ParseOptions(argc, argv, deviceId, M, N, uplo)) {
         return 1;
     }
 
@@ -91,11 +115,10 @@ int main(int argc, char **argv)
     const size_t expectedMatrixFileSize = static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(float);
     size_t aMatrixFileSize = expectedMatrixFileSize;
 
-    float *A;
-    CHECK_ACL(aclrtMallocHost((void **)(&A), aMatrixFileSize));
+    float* A;
+    CHECK_ACL(aclrtMallocHost((void**)(&A), aMatrixFileSize));
     if (!ReadFile("./test/spotrf/data/input/A_gm.bin", aMatrixFileSize, A, aMatrixFileSize) ||
-        aMatrixFileSize != expectedMatrixFileSize)
-    {
+        aMatrixFileSize != expectedMatrixFileSize) {
         LOG_PRINT("Failed to read complete spotrf input.\n");
         (void)aclrtFreeHost(A);
         CleanupResources(stream, handle, deviceId);
@@ -103,19 +126,18 @@ int main(int argc, char **argv)
     }
 
     std::cout << "[Input] A:" << std::endl;
-    PrintPartOfMatrix<float>((uint8_t *)A, M, N, 8, 8);
+    PrintPartOfMatrix<float>((uint8_t*)A, M, N, 8, 8);
 
     int32_t infoVal = 0;
-    int32_t *info = &infoVal;
+    int32_t* info = &infoVal;
 
     auto ret = aclsolverSpotrf(handle, uplo, M, N, A, N, info);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverSpotrf failed. ERROR: %d\n", ret); (void)aclrtFreeHost(A);
               CleanupResources(stream, handle, deviceId); return ret);
 
-    PrintPartOfMatrix<float>((uint8_t *)A, M, N, 8, 8);
+    PrintPartOfMatrix<float>((uint8_t*)A, M, N, 8, 8);
 
-    if (!WriteFile("./test/spotrf/data/output/A_gm.bin", A, aMatrixFileSize))
-    {
+    if (!WriteFile("./test/spotrf/data/output/A_gm.bin", A, aMatrixFileSize)) {
         LOG_PRINT("Failed to write spotrf output.\n");
         (void)aclrtFreeHost(A);
         CleanupResources(stream, handle, deviceId);
