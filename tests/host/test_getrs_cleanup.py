@@ -6,6 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 """Fault injection against complete getrs Host sources; no device execution."""
+
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,7 +14,7 @@ import subprocess
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-ACL_STUB = r'''#pragma once
+ACL_STUB = r"""#pragma once
 #include <cstdlib>
 #include <cstring>
 #include <set>
@@ -62,10 +63,11 @@ inline int aclrtSynchronizeStream(aclrtStream) {
 inline int aclrtPeekAtLastError(int) {
     return failure == "enqueue" || failure == "enqueue_sync" ? 96 : ACL_SUCCESS;
 }
-'''
-DRIVER = r'''
+"""
+DRIVER = r"""
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t, aclrtStream* stream) {
-    *stream = nullptr;
+    static int streamToken = 0;
+    *stream = &streamToken;
     return ACLSOLVER_STATUS_SUCCESS;
 }
 void OPERATOR_kernel_do(int, int, int, int, int, int, uint8_t*, uint8_t*, uint8_t*, uint8_t*,
@@ -75,13 +77,14 @@ int main(int argc, char** argv) {
     failure = argv[1]; failureIndex = std::atoi(argv[2]);
     VALUE_TYPE a{}, b{};
     int32_t pivot = 1, info = -99;
-    auto status = API(nullptr, 0, 1, 1, &a, 1, &pivot, &b, 1, &info);
+    int handleToken = 0;
+    auto status = API(&handleToken, 0, 1, 1, &a, 1, &pivot, &b, 1, &info);
     std::cout << "RESULT " << status << " " << allocations << " " << frees << " " << duplicateFrees
               << " " << unsafeFrees << " " << live.size() << " " << info << std::endl;
     // Test teardown only: retained allocations are owned by this process, never a device.
     for (auto pointer : live) std::free(pointer);
 }
-'''
+"""
 
 
 @pytest.fixture(scope="module", params=["sgetrs", "cgetrs"])
@@ -97,30 +100,55 @@ def host_binary(request, tmp_path_factory):
     (stubs / "acl/acl.h").write_text(ACL_STUB)
     (stubs / "acl/acl_rt.h").write_text('#include "acl.h"\n')
     (stubs / "securec.h").write_text("#pragma once\n")
-    (stubs / "tiling/platform/platform_ascendc.h").write_text(r'''#pragma once
+    (stubs / "tiling/platform/platform_ascendc.h").write_text(r"""#pragma once
 namespace platform_ascendc {
 struct PlatformAscendCManager {
     static PlatformAscendCManager* GetInstance() { static PlatformAscendCManager instance; return &instance; }
     unsigned GetCoreNumAic() { return 2; }
 };
 }
-''')
+""")
     source = directory / "check.cpp"
-    body = DRIVER.replace("OPERATOR", operator).replace("API", "aclsolver" + operator.capitalize())
-    body = body.replace("VALUE_TYPE", "float" if operator == "sgetrs" else "aclFloatComplex")
-    body = body.replace("COMPLEX_ARGUMENT", "" if operator == "sgetrs" else ", uint8_t*")
+    body = DRIVER.replace("OPERATOR", operator).replace(
+        "API", "aclsolver" + operator.capitalize()
+    )
+    body = body.replace(
+        "VALUE_TYPE", "float" if operator == "sgetrs" else "aclFloatComplex"
+    )
+    body = body.replace(
+        "COMPLEX_ARGUMENT", "" if operator == "sgetrs" else ", uint8_t*"
+    )
     source.write_text(f'#include "src/{operator}/{operator}_host.cpp"\n' + body)
     binary = directory / "check"
-    subprocess.run([compiler, "-std=c++17", "-O2", "-I" + str(stubs), "-I" + str(ROOT / "include"),
-                    "-I" + str(ROOT), str(source), "-o", str(binary)], check=True)
+    subprocess.run(
+        [
+            compiler,
+            "-std=c++17",
+            "-O2",
+            "-I" + str(stubs),
+            "-I" + str(ROOT / "include"),
+            "-I" + str(ROOT),
+            str(source),
+            "-o",
+            str(binary),
+        ],
+        check=True,
+    )
     return operator, binary
 
 
-@pytest.mark.parametrize("failure,index", [
-    *[("allocation", i) for i in range(1, 9)],
-    *[("copy", i) for i in range(1, 6)],
-    ("memset", 1), ("enqueue", 1), ("sync", 1), ("enqueue_sync", 1), ("none", 0),
-])
+@pytest.mark.parametrize(
+    "failure,index",
+    [
+        *[("allocation", i) for i in range(1, 9)],
+        *[("copy", i) for i in range(1, 6)],
+        ("memset", 1),
+        ("enqueue", 1),
+        ("sync", 1),
+        ("enqueue_sync", 1),
+        ("none", 0),
+    ],
+)
 def test_cleanup_has_one_owner(host_binary, failure, index):
     operator, binary = host_binary
     total_allocations = 6 if operator == "sgetrs" else 8
@@ -128,11 +156,22 @@ def test_cleanup_has_one_owner(host_binary, failure, index):
     stage_limits = {"allocation": total_allocations, "copy": total_copies}
     if failure in stage_limits and index > stage_limits[failure]:
         pytest.skip("This allocation/copy stage exists only in Cgetrs")
-    run = subprocess.run([str(binary), failure, str(index)], capture_output=True, text=True, check=True)
+    run = subprocess.run(
+        [str(binary), failure, str(index)], capture_output=True, text=True, check=True
+    )
     line = next(line for line in run.stdout.splitlines() if line.startswith("RESULT "))
-    status, allocations, frees, duplicate, unsafe, live, info = map(int, line.split()[1:])
-    expected_status = {"allocation": 91, "copy": 94, "memset": 95, "enqueue": 96,
-                       "sync": 93, "enqueue_sync": 96, "none": 0}[failure]
+    status, allocations, frees, duplicate, unsafe, live, info = map(
+        int, line.split()[1:]
+    )
+    expected_status = {
+        "allocation": 91,
+        "copy": 94,
+        "memset": 95,
+        "enqueue": 96,
+        "sync": 93,
+        "enqueue_sync": 96,
+        "none": 0,
+    }[failure]
     assert status == expected_status, run.stdout + run.stderr
     assert duplicate == 0, line
     assert unsafe == 0, line
