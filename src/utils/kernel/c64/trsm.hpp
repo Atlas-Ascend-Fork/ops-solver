@@ -9,7 +9,7 @@
  */
 
 /*!
- * \file trsm.cpp
+ * \file trsm.hpp
  * \brief
  */
 
