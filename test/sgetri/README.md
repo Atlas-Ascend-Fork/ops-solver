@@ -126,6 +126,7 @@ Solver Sgetri算子实现。
   - 输入须为Sgetrf输出的LU和对应主元；前置分解的devInfo应为0。
   - devIpiv为nullptr时按不选主元的LU解释输入；非空主元的第k项须处于[k+1,n]。
   - 先调用aclsolverSgetri_bufferSize；Lwork以FLOAT32元素计，查询输出在Host，workspace在Device。
+  - 对n>0的aclsolverSgetri_bufferSize查询，A可传nullptr且不会读取矩阵内容；若传入非空A，则A须位于Device。
   - n=0时成功返回并写devInfo=0；devInfo仍须为有效Device INT32。
 
 - 调用实现

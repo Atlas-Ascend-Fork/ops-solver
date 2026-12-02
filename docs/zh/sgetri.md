@@ -129,6 +129,7 @@
   - 输入须为Sgetrf输出的LU和对应主元；前置分解的devInfo应为0。
   - devIpiv为nullptr时按不选主元的LU解释输入；非空主元的第k项须处于[k+1,n]。
   - 先调用aclsolverSgetri_bufferSize；Lwork以FLOAT32元素计，查询输出在Host，workspace在Device。
+  - 对n>0的aclsolverSgetri_bufferSize查询，A可传nullptr且不会读取矩阵内容；若传入非空A，则A须位于Device。
   - n=0时成功返回并写devInfo=0；devInfo仍须为有效Device INT32。
   - 有效矩阵元素要求为有限FLOAT32数；A、主元和INFO须满足各自类型的对齐与容量要求。
   - INFO为Device输出；返回码报告参数、资源或执行状态。读取INFO及数值结果前同步handle关联的stream，并同时检查返回码和INFO。
@@ -196,14 +197,14 @@
         // Column-major input for the matrix in the example above.
         std::vector<float> hostA = {4, 3, 2, 1, 3, 4, 3, 2,
                                     2, 3, 4, 3, 1, 2, 3, 4};
+        int inverseWork = 0;
+        Require(aclsolverSgetri_bufferSize(handle, n, nullptr, lda, &inverseWork)
+                == ACLSOLVER_STATUS_SUCCESS);
         const size_t bytes = hostA.size() * sizeof(float);
         DeviceBuffer a(bytes, stream), piv(n * sizeof(int), stream), info(sizeof(int), stream);
         Require(aclrtMemcpy(a.data, bytes, hostA.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS);
         int factorWork = 0;
         Require(aclsolverSgetrf_bufferSize(handle, n, n, a.As<float>(), lda, &factorWork)
-                == ACLSOLVER_STATUS_SUCCESS);
-        int inverseWork = 0;
-        Require(aclsolverSgetri_bufferSize(handle, n, a.As<float>(), lda, &inverseWork)
                 == ACLSOLVER_STATUS_SUCCESS);
         factorWork = std::max(factorWork, inverseWork);
         DeviceBuffer workspace(static_cast<size_t>(factorWork) * sizeof(float), stream);
