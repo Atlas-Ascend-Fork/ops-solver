@@ -340,7 +340,11 @@ bool RunEmpty(aclsolverHandle_t handle, int m, int n)
     uint8_t *info = nullptr;
     TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST));
     const int32_t poison = -999;
-    TEST_CHECK(aclrtMemcpy(info, sizeof(poison), &poison, sizeof(poison), ACL_MEMCPY_HOST_TO_DEVICE));
+    if (aclrtMemcpy(info, sizeof(poison), &poison, sizeof(poison), ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        aclrtFree(info);
+        return false;
+    }
     const aclsolverStatus_t st = aclsolverSgeqrf(handle, m, n, nullptr, std::max(m, 1), nullptr, nullptr, Lwork,
                                                  reinterpret_cast<int *>(info));
     int32_t got = -12345;
