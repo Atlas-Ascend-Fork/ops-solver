@@ -48,7 +48,7 @@ Solver Sgeqrf 算子实现（`aclsolverSgeqrf / aclsolverSgeqrf_bufferSize`）�
 
 ## 精度判据
 
-精度判据取任务书 §3.2.1-1（LAPACK **SQRT01**）：`ratio = ‖A − Q·R‖₁ / (m·‖A‖₁·ε)`，阈值 `max(5·ratio_cpu, 0.1)`。`ratio_cpu` 为同 case 同式的 CPU fp32 参考链路实测值。
+精度判据取任务书 §3.2.1-1（LAPACK **SQRT01**）：`ratio = ‖R − Qᵀ·A‖₁ / (m·‖A‖₁·ε)`，阈值 `max(5·ratio_cpu, 0.1)`。`ratio_cpu` 为同 case 同式的 CPU fp32 参考链路实测值。
 
 ## 编译运行
 
