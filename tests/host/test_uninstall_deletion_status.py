@@ -121,3 +121,51 @@ def test_absent_installation_remains_success(installation):
     run = run_uninstall(installation)
     assert run.returncode == 0
     assert "No installation found" in run.stdout
+
+
+def run_install(entry, cwd, arguments, env=None):
+    """以 cwd 为调用方目录运行 install.sh（参数原样传入，不做 shell 展开）。"""
+    executable = shutil.which("bash")
+    assert executable is not None
+    return subprocess.run(
+        [executable, str(entry), *arguments],
+        cwd=cwd,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+
+
+def test_install_path_other_user_home_is_rejected(installation, tmp_path):
+    """--install-path=~user 无法展开：须报参数错误，不得落到当前目录下（#869）。"""
+    entry, _, _ = installation
+    caller = tmp_path / "caller"
+    caller.mkdir()
+    run = run_install(
+        entry, caller, ["--install", "--quiet", "--install-path=~otheruser/ascend"]
+    )
+    combined = run.stdout + run.stderr
+    assert run.returncode == 1, combined
+    assert "cannot expand ~user" in combined
+    assert not (caller / "~otheruser").exists()
+
+
+def test_install_path_current_user_home_is_expanded(installation, tmp_path):
+    """对照：--install-path=~/... 仍展开为 $HOME 下的绝对路径。"""
+    entry, _, _ = installation
+    package = tmp_path / "package"
+    (package / "lib64").mkdir()
+    (package / "include").mkdir()
+    (package / "lib64" / "libops_solver.so").write_text("lib\n")
+    (package / "include" / "cann_ops_solver.h").write_text("header\n")
+    home = tmp_path / "home"
+    home.mkdir()
+    run = run_install(
+        entry,
+        tmp_path,
+        ["--install", "--quiet", "--install-path=~/ascend"],
+        env=dict(os.environ, HOME=str(home)),
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert (home / "ascend" / "cann" / "lib64" / "libops_solver.so").exists()

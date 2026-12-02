@@ -74,6 +74,13 @@ check_install_path() {
   if [[ "${TARGET_INSTALL_PATH}" == "~" || "${TARGET_INSTALL_PATH}" == "~/"* ]]; then
     TARGET_INSTALL_PATH="${TARGET_INSTALL_PATH/#\~/$HOME}"
   fi
+  # ~user 形式无法在此展开：此前被当作相对路径，落到调用方当前目录下的字面 "~user"
+  # 目录并报告安装成功（位置与用户意图不符），改为显式拒绝
+  if [[ "${TARGET_INSTALL_PATH}" == "~"* ]]; then
+    logandprint "[ERROR]: ERR_NO:${PARAM_INVALID}; --install-path only supports ~ or ~/... (cannot expand ~user), use an absolute path: ${TARGET_INSTALL_PATH}"
+    exitlog
+    exit 1
+  fi
   # 转换为绝对路径
   if [[ "${TARGET_INSTALL_PATH}" != /* ]]; then
     TARGET_INSTALL_PATH="$(cd "${USER_PWD:-.}" && pwd)/${TARGET_INSTALL_PATH}"
