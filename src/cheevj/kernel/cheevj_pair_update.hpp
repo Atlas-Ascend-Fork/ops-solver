@@ -277,7 +277,7 @@ private:
 #define CHEEVJ_JACOBI_COMMON_SECTION 6
 #include "cheevj_jacobi_common.inc"
 #undef CHEEVJ_JACOBI_COMMON_SECTION
-        const int rowOffset = offset * planar.layout.strideN + col;
+        const int64_t rowOffset = static_cast<int64_t>(offset) * planar.layout.strideN + col;
         DataCopyPad(realPlane[rowOffset], rowStageReal, rowCopyParams);
         DataCopyPad(imagPlane[rowOffset], rowStageImag, rowCopyParams);
         DataCopyPad(imagNegPlane[rowOffset], rowStageImagNeg, rowCopyParams);
