@@ -46,7 +46,7 @@
 | test_complex_pivot_range.py | complex_solver_kernel/register/row_register 与 cgetrf kernel 的主元评分路径在 CPU 线程交换下执行（-fsanitize=undefined；需 g++ 与 CANN 头文件，环境缺失自动 skip，#695） | complex-solver-range-host-tests | 同上 + src/utils/complex_solver_row_register.hpp、测试自身 |
 | test_getrs_cleanup.py | getrs Host 源码全量故障注入：copy/memset/enqueue/sync 失败路径逐一独占回收（需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
 | test_doc_line_references.py | docs/zh 返回值表 21 处「文件:行号」引用在 ±2 行容差内仍指向被引代码（#763） | doc-line-references-tests | complex_solver_host.h、real_lu_common.h、sgels/sorgqr/sormqr/xlarft host.cpp、docs/zh/*.md、测试自身 |
-| test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解/残差必须判 FAILED（-O0/-O2 双档，需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
+| test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解/残差必须判 FAILED（-O0/-O2 双档，需要 C++17 编译器和 UBSan 运行库） | —（未挂接，手动运行） | — |
 | test_residual_test_cli.py | residual_test 的 --limit 0/-N、--iterations 负值与空用例集在进入设备前拒绝（argparse 退出码 2），正数 limit 恰运行该数量用例（#784） | residual-test-cli-tests | test/complex_solver/residual_test.py、测试自身 |
 
 ## 运行方式
@@ -64,7 +64,7 @@ pre-commit run build-driver-contract-tests --all-files
 
 ## 环境前置
 
-`tests/host/` 默认不依赖 NPU 设备，但以下依赖项仅部分用例需要。未显式设置环境变量时，测试会自动探测本机 CANN 与 `PATH`；探测不到则以 `skip` 结束，不会把环境缺失误报为功能失败。显式设置但路径无效时仍会失败，并提示缺少的文件。
+`tests/host/` 默认不依赖 NPU 设备，但以下依赖项仅部分用例需要。未显式设置环境变量时，测试会自动探测本机 CANN 与 `PATH`；探测不到则以 `skip` 结束，不会把环境缺失误报为功能失败。显式设置但路径无效时仍会失败，并提示缺少的文件。SGELS 精度测试需要能够编译和链接 `-fsanitize=undefined` 的 C++17 工具链；缺少编译器或 UBSan 运行库时，这两项测试会失败。若 GCC 链接报 `cannot find -lubsan`，请补装与编译器版本匹配的 UBSan 运行库后重试。
 
 | 依赖 | 使用方 | 显式配置 | 自动探测 |
 |---|---|---|---|
@@ -101,4 +101,3 @@ export SOLVER_MAKESELF_PATH=/usr/local/Ascend/ascend-toolkit/latest/aarch64-linu
 | `toolkit_roots` | 自动探测 ACL 头文件与 makeself 位置（环境变量优先，无则 fallback 到常用安装路径） | test_cpack_run_registration.py 等 |
 
 新增需要探测外部工具路径的 Host 测试时优先复用 `toolkit_roots`，不要在各测试文件内重复探测逻辑。
-
