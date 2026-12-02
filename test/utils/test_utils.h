@@ -122,21 +122,31 @@ bool ReadFile(const std::string &filePath, size_t &fileSize, void *buffer, size_
     }
 
     std::filebuf *buf = file.rdbuf();
-    size_t size = buf->pubseekoff(0, std::ios::end, std::ios::in);
-    if (size == 0)
+    std::streamoff rawSize = buf->pubseekoff(0, std::ios::end, std::ios::in);
+    if (rawSize <= 0)
     {
-        ERROR_LOG("file size is 0: %s", filePath.c_str());
+        ERROR_LOG("invalid or empty file size: %s", filePath.c_str());
         return false;
     }
+    size_t size = static_cast<size_t>(rawSize);
     if (size > bufferSize)
     {
         ERROR_LOG("file size is larger than buffer size: %s", filePath.c_str());
         return false;
     }
-    buf->pubseekpos(0, std::ios::in);
-    fileSize = size;
-    buf->sgetn(static_cast<char *>(buffer), fileSize);
+    if (buf->pubseekpos(0, std::ios::in) < 0)
+    {
+        ERROR_LOG("seek file start failed: %s", filePath.c_str());
+        return false;
+    }
+    std::streamsize readBytes = buf->sgetn(static_cast<char *>(buffer), static_cast<std::streamsize>(size));
     file.close();
+    if (readBytes < 0 || static_cast<size_t>(readBytes) != size)
+    {
+        ERROR_LOG("short read on file: %s", filePath.c_str());
+        return false;
+    }
+    fileSize = size;
     return true;
 }
 
