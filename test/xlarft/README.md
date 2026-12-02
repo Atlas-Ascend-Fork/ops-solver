@@ -16,7 +16,7 @@ Solver Xlarft 算子实现（`aclsolverXlarft / aclsolverXlarft_bufferSize`）�
 │   ├── README.md            // 说明文档（本文件）
 │   ├── xlarft_test.cpp   // 算子调用样例与自测
 │   └── data                 // 测试数据目录
-│       └── data/README.md     // 说明：任务包里没有 xlarft 目录（无 cases.json / bench_result.json），
+│       └── README.md          // 说明：任务包里没有 xlarft 目录（无 cases.json / bench_result.json），
 │                             //       形状由测试自己列，性能只记录绝对耗时
 ```
 
