@@ -80,7 +80,7 @@ aclsolverStatus_t aclsolverCungqr(
 - 类型为 `aclsolverFloatComplex` / COMPLEX64；只接受列主序和有限的反射器、tau。
   反射器对角为隐含的 1，上三角不参与 Q 构造。
 - 任务保证 `1 <= m <= 4096` 内全部合法 n、k 及空问题。
-- `m=0` 或 `n=0` 时不访问矩阵并成功写入 info=0。非空且 k=0 时仍须提供可写 A。
+- `n=0`（包括 `m=n=0`）时不访问矩阵并成功写入 info=0；`m=0,n>0` 因不满足 `m >= n` 而返回参数错误。非空且 k=0 时仍须提供可写 A。
 - 非法维数、lda、指针、非有限有效输入或不足的 workspace 返回
   `ACLSOLVER_STATUS_INVALID_VALUE`；空 handle 返回 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`。
 - bufferSize 的 lwork 位于 Host；A、tau、work、devInfo 均位于 Device。
