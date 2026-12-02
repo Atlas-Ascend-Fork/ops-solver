@@ -259,7 +259,7 @@ bool GelsRunRepeats(aclsolverHandle_t handle, aclrtStream stream, int m, int n, 
             return false;
         }
         out->bestUs = std::min(out->bestUs, std::chrono::duration<double, std::micro>(t1 - t0).count());
-        (void)aclrtMemcpy(&out->info, sizeof(out->info), buf.info, sizeof(out->info), ACL_MEMCPY_DEVICE_TO_HOST);
+        TEST_CHECK(aclrtMemcpy(&out->info, sizeof(out->info), buf.info, sizeof(out->info), ACL_MEMCPY_DEVICE_TO_HOST));
         out->Xdev.assign(static_cast<size_t>(lddx) * nrhs, 0.0f);
         TEST_CHECK(aclrtMemcpy(out->Xdev.data(), xB, buf.X, xB, ACL_MEMCPY_DEVICE_TO_HOST));
         TEST_CHECK(aclrtMemcpy(out->Bback.data(), bB, buf.B, bB, ACL_MEMCPY_DEVICE_TO_HOST));
@@ -580,15 +580,20 @@ bool RunEmpty(aclsolverHandle_t handle, int m, int n, int nrhs)
     uint8_t *info = nullptr;
     TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST));
     const int32_t poison = -999;
-    TEST_CHECK(aclrtMemcpy(info, sizeof(poison), &poison, sizeof(poison), ACL_MEMCPY_HOST_TO_DEVICE));
+    if (aclrtMemcpy(info, sizeof(poison), &poison, sizeof(poison), ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        aclrtFree(info);
+        return false;
+    }
     int niter = -1;
     const aclsolverStatus_t st =
         aclsolverSSgels(handle, m, n, nrhs, nullptr, std::max(m, 1), nullptr, std::max(m, 1), nullptr, std::max(n, 1),
                         nullptr, 0, &niter, reinterpret_cast<int *>(info));
     int32_t got = -12345;
-    (void)aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
+    const aclError d2hRc = aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtFree(info);
-    const bool ok = (st == ACLSOLVER_STATUS_SUCCESS) && (wsBytes == 0) && (got == 0) && (niter == 0);
+    const bool ok =
+        (d2hRc == ACL_SUCCESS) && (st == ACLSOLVER_STATUS_SUCCESS) && (wsBytes == 0) && (got == 0) && (niter == 0);
     printf("  空问题 m=%d n=%d nrhs=%d: status=%d wsBytes=%zu info=%d niter=%d  %s\n", m, n, nrhs, (int)st, wsBytes,
            got, niter, ok ? "PASS" : "FAIL");
     return ok;
