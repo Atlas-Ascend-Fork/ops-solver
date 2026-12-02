@@ -220,6 +220,8 @@ bool ScenStreams(aclsolverHandle_t handle, aclrtStream original, int m, int n)
     aclrtStream s2 = nullptr;
     if (aclrtCreateStream(&s1) != ACL_SUCCESS || aclrtCreateStream(&s2) != ACL_SUCCESS)
     {
+        if (s1 != nullptr) aclrtDestroyStream(s1);
+        if (s2 != nullptr) aclrtDestroyStream(s2);
         printf("  场景6 建流失败\n");
         return false;
     }
