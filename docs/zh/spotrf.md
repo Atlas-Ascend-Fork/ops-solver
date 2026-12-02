@@ -205,8 +205,8 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
     </tr>
     <tr>
         <td align="center">info</td>
-        <td align="center">输出</td>
-        <td align="left">分解结果信息<br>数据类型支持int32_t</td>
+        <td align="center">保留（需非空）</td>
+        <td align="left">当前版本必须传入有效的int32_t指针，但不读取、不写入；不提供分解状态。</td>
     </tr>
     </table>
 
