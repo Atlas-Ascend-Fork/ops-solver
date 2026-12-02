@@ -355,6 +355,8 @@ aclsolverStatus_t aclsolverCpotrf(aclsolverHandle_t handle, aclsolverFillMode_t 
 
 先调用对应 bufferSize 查询，再分配 Lwork×sizeof(aclsolverFloatComplex) 字节；查询的 Lwork 为主机输出指针，计算的 Workspace 为设备地址。
 
+A、Workspace（按实际提供的 Lwork 个元素）和 devInfo 的有效 Device 存储范围必须互不重叠；相应缓冲区须保持有效，直到调用方 stream 完成。
+
 ### 调用说明
 
 原生入口：[test/cpotrf_950/cpotrf_950_test.cpp](../../test/cpotrf_950/cpotrf_950_test.cpp)。公开 C API 的完整调用流程由[共享 runner](../../test/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，包含 workspace 查询、stream 等待及输出读取。

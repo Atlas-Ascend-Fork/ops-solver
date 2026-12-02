@@ -146,6 +146,8 @@ extern "C"
      * @param Lwork Available workspace count in complex elements, at least the queried count.
      * @param devInfo Device scalar: zero on success; positive first non-positive pivot (one based);
      *                negative invalid argument index (excluding handle). Earlier columns are completed.
+     * @note The effective Device ranges of A, Workspace (Lwork elements), and devInfo must be disjoint.
+     *       Keep these buffers valid until the handle stream completes.
      * @return SUCCESS (including numerical failure reported in devInfo), INVALID_VALUE,
      *         NOT_INITIALIZED, or a handle/stream error. See the shared info validity contract.
      */
