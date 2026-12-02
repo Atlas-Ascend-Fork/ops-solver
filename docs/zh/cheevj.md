@@ -118,21 +118,28 @@ handle和内存约束；设备路径及设备执行后的Host回退可能包含A
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
 
-int64_t n = 8;
-std::vector<std::complex<float>> a(n * n);
-std::vector<float> w(n);
-int32_t info = 0;
+// handle 由 aclsolverCreate 创建，并已按需设置执行流。
+void RunCheevj(aclsolverHandle_t handle)
+{
+    int64_t n = 8;
+    std::vector<std::complex<float>> a(n * n);
+    std::vector<float> w(n);
+    int32_t info = 0;
 
-// 按 column-major 填充 a 的指定三角区域。
-aclError status = aclsolverCheevj(
-    handle,
-    ACLSOLVER_EIG_MODE_VECTOR,
-    ACLSOLVER_FILL_MODE_LOWER,
-    n,
-    a.data(),
-    n,
-    w.data(),
-    &info);
+    // 按 column-major 填充 a 的指定三角区域。
+    aclError status = aclsolverCheevj(
+        handle,
+        ACLSOLVER_EIG_MODE_VECTOR,
+        ACLSOLVER_FILL_MODE_LOWER,
+        n,
+        a.data(),
+        n,
+        w.data(),
+        &info);
+    if (status != ACL_SUCCESS || info != 0) {
+        return;
+    }
+}
 ```
 
 构建、契约测试、完整正确性门禁和性能测试命令见
