@@ -45,7 +45,7 @@ aclsolverStatus_t aclsolverCpotrsBatched(aclsolverHandle_t handle, aclsolverFill
 
 矩阵采用列主序。LOWER 使用 L，UPPER 使用 U；未选择的三角不参与数学计算。只对所选三角承诺计算结果，lda/ldb 填充区保持不变。
 
-计算在调用方 stream 上异步执行；查询接口不启动设备任务。调用方应等待 stream 完成后读取输出，并先销毁 handle，再销毁 stream。
+计算在调用方 stream 上异步执行；本接口没有公开 workspace 查询接口，内部工作区由 handle 管理。调用方应等待 stream 完成后读取输出，并先销毁 handle，再销毁 stream。
 
 返回值使用 aclsolverStatus_t，全集见[公共约定](cholesky.md#接口公共约定)。成功为 ACLSOLVER_STATUS_SUCCESS；句柄为空返回 ACLSOLVER_STATUS_NOT_INITIALIZED（复数族口径，区别于实数族的 HANDLE_IS_NULLPTR）；非 Ascend 950 构建返回 ACLSOLVER_STATUS_ARCH_MISMATCH；参数非法为 ACLSOLVER_STATUS_INVALID_VALUE；info 设备范围校验的指针属性/区间查询失败为 ACLSOLVER_STATUS_INTERNAL_ERROR（#670）；线程级启动错误为 ACLSOLVER_STATUS_EXECUTION_FAILED；内部工作区分配失败为 ACLSOLVER_STATUS_ALLOC_FAILED。失败路径提供主机 ERROR 日志。分配、初始化或执行失败时 info 未定义，不可用 info=0 判成功。
 
@@ -57,7 +57,7 @@ A 必须是有效的 Cholesky 因子。正定性由前置分解验证，求解�
 
 ## 调用说明
 
-原生入口：[test/cpotrs_batched/cpotrs_batched_test.cpp](../../test/cpotrs_batched/cpotrs_batched_test.cpp)。公开 C API 的完整调用流程由[共享 runner](../../test/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，包含 workspace 查询、stream 等待及输出读取。
+原生入口：[test/cpotrs_batched/cpotrs_batched_test.cpp](../../test/cpotrs_batched/cpotrs_batched_test.cpp)。公开 C API 的调用流程由[共享 runner](../../test/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，直接提交批量求解调用、等待 stream 完成并读取输出；本接口没有公开 workspace 查询 API。
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cpotrs_batched --run
