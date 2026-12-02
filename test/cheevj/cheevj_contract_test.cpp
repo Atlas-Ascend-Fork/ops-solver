@@ -394,6 +394,45 @@ void CheckRepeatedTwoByTwoOrthogonality(aclsolverHandle_t handle)
     }
 }
 
+struct ContractAclContext
+{
+    int device = 0;
+    bool initialized = false;
+    bool deviceSet = false;
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+
+    bool Cleanup()
+    {
+        bool ok = true;
+        if (handle != nullptr)
+        {
+            const aclsolverStatus_t st = aclsolverDestroy(handle);
+            handle = nullptr;
+            ok = (st == ACLSOLVER_STATUS_SUCCESS) && ok;
+        }
+        if (stream != nullptr)
+        {
+            const aclError err = aclrtDestroyStream(stream);
+            stream = nullptr;
+            ok = (err == ACL_SUCCESS) && ok;
+        }
+        if (deviceSet)
+        {
+            const aclError err = aclrtResetDevice(device);
+            deviceSet = false;
+            ok = (err == ACL_SUCCESS) && ok;
+        }
+        if (initialized)
+        {
+            const aclError err = aclFinalize();
+            initialized = false;
+            ok = (err == ACL_SUCCESS) && ok;
+        }
+        return ok;
+    }
+};
+
 }  // namespace
 
 int main(int argc, char **argv)
@@ -402,30 +441,37 @@ int main(int argc, char **argv)
 
     CheckInvalidParameters();
 
-    if (aclInit(nullptr) != ACL_SUCCESS || aclrtSetDevice(deviceId) != ACL_SUCCESS)
+    ContractAclContext ctx;
+    ctx.device = deviceId;
+    if (aclInit(nullptr) != ACL_SUCCESS)
     {
         std::cerr << "[FAIL] ACL initialization on device " << deviceId << '\n';
         return 1;
     }
+    ctx.initialized = true;
+    if (aclrtSetDevice(deviceId) != ACL_SUCCESS)
+    {
+        std::cerr << "[FAIL] ACL initialization on device " << deviceId << '\n';
+        (void)ctx.Cleanup();
+        return 1;
+    }
+    ctx.deviceSet = true;
 
-    aclrtStream stream = nullptr;
-    aclsolverHandle_t handle = nullptr;
-    if (aclrtCreateStream(&stream) != ACL_SUCCESS || aclsolverCreate(&handle) != ACLSOLVER_STATUS_SUCCESS ||
-        aclsolverSetStream(handle, stream) != ACLSOLVER_STATUS_SUCCESS)
+    if (aclrtCreateStream(&ctx.stream) != ACL_SUCCESS || aclsolverCreate(&ctx.handle) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSetStream(ctx.handle, ctx.stream) != ACLSOLVER_STATUS_SUCCESS)
     {
         std::cerr << "[FAIL] stream/solver handle initialization\n";
+        (void)ctx.Cleanup();
         return 1;
     }
 
-    CheckValidContracts(handle);
-    CheckComplexTwoByTwoScale(handle);
-    CheckRepeatedTwoByTwoOrthogonality(handle);
-    CheckNoArtificialSizeLimit(handle);
-    CheckDenseAboveFixedBackends(handle);
+    CheckValidContracts(ctx.handle);
+    CheckComplexTwoByTwoScale(ctx.handle);
+    CheckRepeatedTwoByTwoOrthogonality(ctx.handle);
+    CheckNoArtificialSizeLimit(ctx.handle);
+    CheckDenseAboveFixedBackends(ctx.handle);
 
-    const bool cleanupOk = aclsolverDestroy(handle) == ACLSOLVER_STATUS_SUCCESS &&
-                           aclrtDestroyStream(stream) == ACL_SUCCESS && aclrtResetDevice(deviceId) == ACL_SUCCESS &&
-                           aclFinalize() == ACL_SUCCESS;
+    const bool cleanupOk = ctx.Cleanup();
     Check("ACL cleanup", cleanupOk);
 
     std::cout << "Cheevj Contract Gate Summary\n"
