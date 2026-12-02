@@ -35,17 +35,25 @@ static aclError CheckUndersizedInfoSpan(aclsolverHandle_t handle)
     void* negA = nullptr;
     void* negWorkspace = nullptr;
     void* tinyInfo = nullptr;
-    CHECK_ACL(aclrtMalloc(&negA, (size_t)negN * negN * sizeof(aclFloatComplex), ACL_MEM_MALLOC_HIGHEST_FIRST));
-    CHECK_ACL(aclrtMalloc(&negWorkspace, (size_t)negN * negN * sizeof(aclFloatComplex), ACL_MEM_MALLOC_HIGHEST_FIRST));
-    CHECK_ACL(aclrtMalloc(&tinyInfo, 1, ACL_MEM_MALLOC_HIGHEST_FIRST));
+    auto releaseNeg = [&]() {
+        if (negA != nullptr) { (void)aclrtFree(negA); negA = nullptr; }
+        if (negWorkspace != nullptr) { (void)aclrtFree(negWorkspace); negWorkspace = nullptr; }
+        if (tinyInfo != nullptr) { (void)aclrtFree(tinyInfo); tinyInfo = nullptr; }
+    };
+    CHECK_RET(aclrtMalloc(&negA, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
+                          ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS,
+              releaseNeg(); return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(aclrtMalloc(&negWorkspace, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
+                          ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS,
+              releaseNeg(); return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(aclrtMalloc(&tinyInfo, 1, ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS,
+              releaseNeg(); return ACL_ERROR_INVALID_PARAM);
     auto negRet = aclsolverCpotrf(handle, ACLSOLVER_FILL_MODE_UPPER, negN, (aclFloatComplex*)negA, negN,
                                   (aclFloatComplex*)negWorkspace, negN * negN, (int32_t*)tinyInfo);
     CHECK_RET(negRet == ACLSOLVER_STATUS_INVALID_VALUE,
               LOG_PRINT("undersized info expected ACLSOLVER_STATUS_INVALID_VALUE, got %d\n", negRet);
-              aclrtFree(negA); aclrtFree(negWorkspace); aclrtFree(tinyInfo); return ACL_ERROR_INVALID_PARAM);
-    CHECK_ACL(aclrtFree(negA));
-    CHECK_ACL(aclrtFree(negWorkspace));
-    CHECK_ACL(aclrtFree(tinyInfo));
+              releaseNeg(); return ACL_ERROR_INVALID_PARAM);
+    releaseNeg();
     return ACL_SUCCESS;
 }
 
@@ -64,7 +72,7 @@ int main(int argc, char** argv)
     CHECK_ACL(aclsolverCreate(&handle));
     CHECK_ACL(aclsolverSetStream(handle, stream));
 
-    size_t aMatrixFileSize = 2 * N * N * sizeof(float);
+    size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(N) * 2U * sizeof(float);
 
     std::complex<float>* A = nullptr;
     auto cleanup = [&]() -> aclError
