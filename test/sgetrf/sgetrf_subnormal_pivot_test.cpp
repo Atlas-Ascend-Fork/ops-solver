@@ -10,13 +10,11 @@
 
 #include "real_lu_test_common.h"
 
-namespace
-{
+namespace {
 using real_lu_test::DeviceBuffer;
 using real_lu_test::Runtime;
 
-struct FactorizationData
-{
+struct FactorizationData {
     int32_t m, n;
     const std::vector<float>& input;
     std::vector<float> columnMajor, factors;
@@ -33,14 +31,12 @@ struct FactorizationData
           factors(values.size()),
           pivots(static_cast<size_t>(std::min(m, n)), 0),
           bytes(values.size() * sizeof(float))
-    {
-    }
+    {}
 };
 
 bool PrepareDevice(aclsolverHandle_t handle, FactorizationData& data, const char* name)
 {
-    if (aclsolverGetStream(handle, &data.stream) != ACLSOLVER_STATUS_SUCCESS)
-    {
+    if (aclsolverGetStream(handle, &data.stream) != ACLSOLVER_STATUS_SUCCESS) {
         std::cerr << name << ": get stream failed\n";
         return false;
     }
@@ -54,8 +50,7 @@ bool PrepareDevice(aclsolverHandle_t handle, FactorizationData& data, const char
         !data.workspace.TryAllocate(static_cast<size_t>(workElements) * sizeof(float), data.stream) ||
         aclrtMemcpy(data.matrix.value, data.bytes, data.columnMajor.data(), data.bytes, ACL_MEMCPY_HOST_TO_DEVICE) !=
             ACL_SUCCESS ||
-        aclrtMemset(data.deviceInfo.value, sizeof(int32_t), 0xA5, sizeof(int32_t)) != ACL_SUCCESS)
-    {
+        aclrtMemset(data.deviceInfo.value, sizeof(int32_t), 0xA5, sizeof(int32_t)) != ACL_SUCCESS) {
         std::cerr << name << ": Device input/workspace preparation failed\n";
         return false;
     }
@@ -64,15 +59,14 @@ bool PrepareDevice(aclsolverHandle_t handle, FactorizationData& data, const char
 
 bool ExecuteDevice(aclsolverHandle_t handle, FactorizationData& data, const char* name)
 {
-    const aclsolverStatus_t status =
-        aclsolverSgetrf(handle, data.m, data.n, data.matrix.As<float>(), data.m, data.workspace.As<float>(),
-                        data.devicePivots.As<int>(), data.deviceInfo.As<int>());
+    const aclsolverStatus_t status = aclsolverSgetrf(
+        handle, data.m, data.n, data.matrix.As<float>(), data.m, data.workspace.As<float>(),
+        data.devicePivots.As<int>(), data.deviceInfo.As<int>());
     int32_t info = -99;
     if (status != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(data.stream) != ACL_SUCCESS ||
         aclrtMemcpy(&info, sizeof(info), data.deviceInfo.value, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST) !=
             ACL_SUCCESS ||
-        info != 0)
-    {
+        info != 0) {
         std::cerr << name << ": API failed, status=" << status << " info=" << info << '\n';
         return false;
     }
@@ -85,14 +79,12 @@ bool ReadFactorization(FactorizationData& data, const char* name)
     if (aclrtMemcpy(data.columnMajor.data(), data.bytes, data.matrix.value, data.bytes, ACL_MEMCPY_DEVICE_TO_HOST) !=
             ACL_SUCCESS ||
         aclrtMemcpy(data.pivots.data(), pivotBytes, data.devicePivots.value, pivotBytes, ACL_MEMCPY_DEVICE_TO_HOST) !=
-            ACL_SUCCESS)
-    {
+            ACL_SUCCESS) {
         std::cerr << name << ": result readback failed\n";
         return false;
     }
     real_lu_test::RowMajor(data.columnMajor, data.factors, data.m, data.n, data.m);
-    if (!std::all_of(data.factors.begin(), data.factors.end(), [](float value) { return std::isfinite(value); }))
-    {
+    if (!std::all_of(data.factors.begin(), data.factors.end(), [](float value) { return std::isfinite(value); })) {
         std::cerr << name << ": non-finite factor output\n";
         return false;
     }
@@ -101,18 +93,16 @@ bool ReadFactorization(FactorizationData& data, const char* name)
 
 bool PermuteInput(const FactorizationData& data, std::vector<double>& permuted, const char* name)
 {
-    for (int32_t step = 0; step < std::min(data.m, data.n); ++step)
-    {
+    for (int32_t step = 0; step < std::min(data.m, data.n); ++step) {
         const int32_t pivotRow = data.pivots[static_cast<size_t>(step)] - 1;
-        if (pivotRow < step || pivotRow >= data.m)
-        {
+        if (pivotRow < step || pivotRow >= data.m) {
             std::cerr << name << ": invalid pivot " << pivotRow + 1 << '\n';
             return false;
         }
-        for (int32_t col = 0; col < data.n; ++col)
-        {
-            std::swap(permuted[static_cast<size_t>(step * data.n + col)],
-                      permuted[static_cast<size_t>(pivotRow * data.n + col)]);
+        for (int32_t col = 0; col < data.n; ++col) {
+            std::swap(
+                permuted[static_cast<size_t>(step * data.n + col)],
+                permuted[static_cast<size_t>(pivotRow * data.n + col)]);
         }
     }
     return true;
@@ -122,14 +112,11 @@ bool CheckResidual(const FactorizationData& data, const std::vector<double>& per
 {
     double maxInput = 0.0;
     double maxResidual = 0.0;
-    for (int32_t row = 0; row < data.m; ++row)
-    {
-        for (int32_t col = 0; col < data.n; ++col)
-        {
+    for (int32_t row = 0; row < data.m; ++row) {
+        for (int32_t col = 0; col < data.n; ++col) {
             const double reconstructed = real_lu_test::LuProduct(data.factors, 0, data.m, data.n, row, col);
             const double expected = permuted[static_cast<size_t>(row * data.n + col)];
-            if (!std::isfinite(reconstructed) || !std::isfinite(expected))
-            {
+            if (!std::isfinite(reconstructed) || !std::isfinite(expected)) {
                 std::cerr << name << ": non-finite factorization at (" << row << ", " << col << ")\n";
                 return false;
             }
@@ -142,12 +129,11 @@ bool CheckResidual(const FactorizationData& data, const std::vector<double>& per
     return std::isfinite(relativeResidual) && relativeResidual <= 1.0e-5;
 }
 
-bool CheckFactorization(aclsolverHandle_t handle, int32_t m, int32_t n, const std::vector<float>& input,
-                        const char* name)
+bool CheckFactorization(
+    aclsolverHandle_t handle, int32_t m, int32_t n, const std::vector<float>& input, const char* name)
 {
     FactorizationData data(m, n, input);
-    if (!PrepareDevice(handle, data, name) || !ExecuteDevice(handle, data, name) || !ReadFactorization(data, name))
-    {
+    if (!PrepareDevice(handle, data, name) || !ExecuteDevice(handle, data, name) || !ReadFactorization(data, name)) {
         return false;
     }
     std::vector<double> permuted(input.begin(), input.end());
@@ -157,8 +143,8 @@ bool CheckFactorization(aclsolverHandle_t handle, int32_t m, int32_t n, const st
 bool RunSubnormalCases(aclsolverHandle_t handle)
 {
     const float subnormalScale = 1.0e-39f;
-    const std::vector<float> subnormal2x2 = {2.0f * subnormalScale, subnormalScale, subnormalScale,
-                                             2.0f * subnormalScale};
+    const std::vector<float> subnormal2x2 = {
+        2.0f * subnormalScale, subnormalScale, subnormalScale, 2.0f * subnormalScale};
     const std::vector<float> normal2x2 = {4.0e-38f, 2.0e-38f, 2.0e-38f, 4.0e-38f};
     const std::vector<float> subnormal513x1(513, subnormalScale);
     bool passed = CheckFactorization(handle, 2, 2, subnormal2x2, "2x2 subnormal pivot");
@@ -166,29 +152,31 @@ bool RunSubnormalCases(aclsolverHandle_t handle)
     passed = CheckFactorization(handle, 513, 1, subnormal513x1, "513x1 subnormal pivot") && passed;
     return passed;
 }
-}  // namespace
+} // namespace
 
 int main(int argc, char* argv[])
 {
-    try
-    {
-        const int32_t deviceId = argc > 1 ? std::atoi(argv[1]) : 0;
+    try {
+        int32_t deviceId = 0;
+        if (argc > 1) {
+            const std::string text(argv[1]);
+            std::size_t consumed = 0;
+            deviceId = std::stoi(text, &consumed);
+            real_lu_test::Require(consumed == text.size(), "device_id must be an integer");
+        }
         real_lu_test::Require(argc <= 2, "usage: sgetrf_subnormal_pivot_test [device_id]");
         Runtime runtime;
         runtime.Init(deviceId);
         bool passed = RunSubnormalCases(runtime.handle);
         const bool closed = runtime.Close();
         passed = passed && closed;
-        if (!passed)
-        {
+        if (!passed) {
             std::cerr << "Sgetrf subnormal pivot regression failed\n";
             return 1;
         }
         std::cout << "Sgetrf subnormal pivot regression passed\n";
         return 0;
-    }
-    catch (const std::exception& error)
-    {
+    } catch (const std::exception& error) {
         std::cerr << "Sgetrf subnormal pivot regression failed: " << error.what() << '\n';
         return 1;
     }
