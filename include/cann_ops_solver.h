@@ -836,7 +836,7 @@ extern "C"
                                                  size_t* lwork_bytes);
 
     /**
-     * @brief Solve the least squares problem min ||A X - B|| for an m-by-n matrix with m >= n.
+     * @brief Solve the least squares problem min ||A X - B||_F for an m-by-n matrix with m >= n.
      *
      * The solution is computed by a QR factorization: A = Q R, then X = R^-1 (Q^T B)(1:n, :).
      *

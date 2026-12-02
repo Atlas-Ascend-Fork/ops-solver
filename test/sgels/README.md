@@ -23,7 +23,7 @@ Solver SSgels 算子实现（`aclsolverSSgels / aclsolverSSgels_bufferSize`）�
 ## 算子描述
 
 - 算子功能：
-    $$\min_X \lVert A X - B \rVert, \qquad A \in \mathbb{R}^{m \times n},\; m \ge n$$
+    $$\min_X \lVert A X - B \rVert_F, \qquad A \in \mathbb{R}^{m \times n},\; m \ge n$$
     实现为三段：`Sgeqrf(A)` → `Sormqr(LEFT, OP_T)` 把 $Q^{T}$ 作用到 B 的副本 → 上三角回代 $R X = (Q^{T}B)(1{:}n,:)$。
 
 - 算子规格：
@@ -119,4 +119,3 @@ cd build/test/sgels
 | 5 | **五个接口连续下发、中间完全不同步**，3 形状 × 3 趟，逐位一致（早期怀疑会挂死，实测不复现，保留为回归守卫）|
 | 6 | 非默认 stream，且中途换一条流 |
 | 7 | 确定性：A / tau / info **全部**逐位比对，×3 趟 |
-

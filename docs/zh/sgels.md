@@ -27,7 +27,7 @@
 
 - 计算公式
     $$
-    \min_X \lVert A X - B \rVert_2, \qquad A \in \mathbb{R}^{m \times n},\ m \ge n
+    \min_X \lVert A X - B \rVert_F, \qquad A \in \mathbb{R}^{m \times n},\ m \ge n
     $$
     解法为 QR 分解：$A = Q R$，再 $X = R^{-1} (Q^T B)(1{:}n, :)$。
 
