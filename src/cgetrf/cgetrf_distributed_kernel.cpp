@@ -48,6 +48,14 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void ReducePanelPivotVf(
     int row = 0x7fffffff;
     for (int index = first + threadIdx.x; index < count; index += blockDim.x) {
         float score = input[index * stride];
+        // NaN 分数与任何值比较恒假，row 会一直留在 0x7fffffff 哨兵上，随后经
+        // pivLocal/StorePivots 写入用户可见 devIpiv，并被行重排核当作行索引使用，
+        // 产生约 ±2^31 行号的设备越界读写（issue #896）。对齐缓存路径 PivotScore
+        // 的 "NaN has the inactive score" 口径，把 NaN 归一为无效分 -1.0f（合法分数
+        // 恒 >= 0 不会回退）：全 NaN 枢轴列退化为选首个候选行（对角），行号受控。
+        if (!(score >= 0.0f)) {
+            score = -1.0f;
+        }
         int candidate =
             stride == 1 ? rowBase + index : reinterpret_cast<__ubuf__ const int*>(input)[index * stride + 1];
         if (score > best || (score == best && candidate < row)) {

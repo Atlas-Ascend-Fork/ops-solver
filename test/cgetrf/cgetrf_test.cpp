@@ -8,11 +8,14 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cmath>
 #include <stdexcept>
 #include <string>
 #include <cstring>
 
 #include "../utils/complex_solver_test.h"
+
+using namespace ComplexSolverTest;
 
 // 查询/执行路径守卫用例（issue #810/#811，检视 #665）：_bufferSize 只做形状推导不
 // 消费流，未绑定流的 handle 查询 workspace 应保持成功（Context requireStream=false
@@ -35,6 +38,37 @@ void CheckQueryExecStreamGuard()
     Require(execRet == ACLSOLVER_STATUS_INVALID_VALUE, "exec entry must reject unbound-stream handle");
     Check(aclsolverDestroy(bareHandle), "aclsolverDestroy");
     std::cout << "[Success] cgetrf query/exec stream guard cases behaved as expected." << std::endl;
+}
+
+// 负向用例（issue #896）：全 NaN 枢轴列曾使分布式面板的枢轴归约停在 0x7fffffff
+// 哨兵行上，原样写入用户可见 devIpiv，并被行重排核当作行索引产生设备越界读写。
+// 修复后 NaN 分数按缓存路径 PivotScore 的 "NaN has the inactive score" 口径归一为
+// 无效分，全 NaN 枢轴列退化为主元行 = 对角行（自换位），devIpiv 落在合法 1-based
+// 行号域。分布式面板仅由 3510（Ascend950）的 SIMT VF 路径使用（m > 768 使能），
+// 其余 SoC 跳过。
+void CheckAllNanPivotColumn(const Session& session)
+{
+    const char* soc = aclrtGetSocName();
+    if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0) {
+        std::cout << "cgetrf all-NaN pivot column case skipped on " << (soc == nullptr ? "unknown" : soc)
+                  << std::endl;
+        return;
+    }
+    constexpr int m = 1024;  // > 768 使能分布式面板路径
+    constexpr int n = 16;
+    std::vector<aclFloatComplex> matrix(static_cast<size_t>(m) * n, aclFloatComplex{1.0f, 1.0f});
+    for (int row = 0; row < m; ++row) {
+        matrix[static_cast<size_t>(row)] = aclFloatComplex{std::nanf(""), 0.0f};
+    }
+    DeviceBuffer a(matrix.size() * sizeof(aclFloatComplex)), pivots(static_cast<size_t>(n) * sizeof(int)),
+        info(sizeof(int));
+    a.Upload(matrix.data(), matrix.size() * sizeof(aclFloatComplex));
+    Factor(session, m, n, a.As<aclFloatComplex>(), m, pivots.As<int>(), info.As<int>());
+    std::vector<int> values(n);
+    pivots.Download(values.data(), values.size() * sizeof(int));
+    Require(std::all_of(values.begin(), values.end(), [m](int value) { return value >= 1 && value <= m; }),
+            "all-NaN pivot column produced an out-of-range pivot row in devIpiv");
+    std::cout << "[Success] cgetrf all-NaN pivot column case behaved as expected." << std::endl;
 }
 
 namespace {
@@ -61,6 +95,7 @@ int main(int argc, char** argv)
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
         CheckQueryExecStreamGuard();
+        CheckAllNanPivotColumn(session);
         RunSingle(session, false, m, n, "cgetrf");
         return 0;
     } catch (const std::exception& error) {
