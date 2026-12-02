@@ -68,7 +68,7 @@ int main(int argc, char **argv)
     CHECK_ACL(aclsolverCreate(&handle));
     CHECK_ACL(aclsolverSetStream(handle, stream));
 
-    const size_t expectedMatrixFileSize = M * N * sizeof(float);
+    const size_t expectedMatrixFileSize = static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(float);
     size_t aMatrixFileSize = expectedMatrixFileSize;
 
     float *A;
@@ -89,7 +89,8 @@ int main(int argc, char **argv)
     int32_t *info = &infoVal;
 
     auto ret = aclsolverSpotrf(handle, uplo, M, N, A, N, info);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverSpotrf failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverSpotrf failed. ERROR: %d\n", ret); (void)aclrtFreeHost(A);
+              CleanupResources(stream, handle, deviceId); return ret);
 
     PrintPartOfMatrix<float>((uint8_t *)A, M, N, 8, 8);
 
