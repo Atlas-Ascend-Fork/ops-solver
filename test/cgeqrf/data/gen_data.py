@@ -78,6 +78,9 @@ def generate_test_matrix(m, n, zero_ratio=0.0):
         num_zero_cols = int(round(n * zero_ratio))
         if num_zero_cols == 0 and zero_ratio > 0:
             num_zero_cols = 1
+        # 至少保留一列非零：n=1（或 zero_ratio=1）时若把全部列置零，A≡0，verify 的
+        # DQRT01 分母为 0 直接返回 0.0 判过，用例什么都不校验
+        num_zero_cols = min(num_zero_cols, n - 1)
         zero_col_indices = np.random.choice(n, size=num_zero_cols, replace=False)
         input_matrix[:, zero_col_indices] = 0.0 + 0.0j
         logging.info(f"Zero columns set at indices: {zero_col_indices}")
@@ -119,9 +122,7 @@ def main():
     print_matrix_corner(r_matrix, "R")
 
     # 保存数据到文件（强制列主序）
-    input_matrix.astype(np.complex64).ravel(order="F").tofile(
-        f"{_D}input/A_gm.bin"
-    )
+    input_matrix.astype(np.complex64).ravel(order="F").tofile(f"{_D}input/A_gm.bin")
 
     logging.info(
         f"\nGenerated test matrix with shape ({m}, {n}), zero_ratio = {zero_ratio:.2f}"

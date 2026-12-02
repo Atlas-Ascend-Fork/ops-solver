@@ -96,6 +96,13 @@ repos:
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
         files: ^test/(cgetrf|sgetrf)/data/verify_result\.py$|^tests/host/test_getrf_verify_gemm\.py$
+      - id: cgeqrf-gen-data-tests
+        name: cgeqrf gen_data zero column Host tests
+        entry: python -m pytest -q tests/host/test_cgeqrf_gen_data.py
+        language: python
+        additional_dependencies: [numpy, pytest]
+        pass_filenames: false
+        files: ^test/cgeqrf/data/gen_data\.py$|^tests/host/test_cgeqrf_gen_data\.py$
       - id: nonfinite-verdict-tests
         name: Nonfinite accuracy verdict Host tests
         entry: python -m pytest -q tests/host/test_nonfinite_accuracy_verdict.py
