@@ -455,7 +455,11 @@ int Run(Operation operation, const char* name, int argc, char** argv)
         {
             throw std::runtime_error("expected at most one device ordinal");
         }
-        int device = argc == 2 ? std::stoi(argv[1]) : 0;
+        std::size_t consumed = 0;
+        int device = argc == 2 ? std::stoi(argv[1], &consumed) : 0;
+        if (argc == 2 && argv[1][consumed] != '\0') {
+            throw std::invalid_argument("device must be an integer");
+        }
         std::ifstream manifest(root + "/input/manifest.tsv");
         if (!manifest)
         {
