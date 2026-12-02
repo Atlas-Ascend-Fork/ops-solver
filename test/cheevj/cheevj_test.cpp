@@ -113,6 +113,8 @@ int32_t main(int32_t argc, char *argv[])
     // lambda 范式）：此前的错误路径直接 return 1，绕过 A（pinned host 内存）、
     // stream/handle/device/aclFinalize 清理，反复运行/多卡复用环境会放大成资源
     // 泄漏；所有错误路径统一 cleanup() 后返回
+    bool aclInitialized = false;
+    bool deviceSet = false;
     aclrtStream stream = nullptr;
     aclsolverHandle_t handle = nullptr;
     std::complex<float> *A = nullptr;
@@ -133,20 +135,44 @@ int32_t main(int32_t argc, char *argv[])
             (void)aclsolverDestroy(handle);
             handle = nullptr;
         }
-        (void)aclrtResetDevice(deviceId);
-        (void)aclFinalize();
+        if (deviceSet)
+        {
+            (void)aclrtResetDevice(deviceId);
+            deviceSet = false;
+        }
+        if (aclInitialized)
+        {
+            (void)aclFinalize();
+            aclInitialized = false;
+        }
     };
 
-    CHECK_ACL(aclInit(nullptr));
-    CHECK_ACL(aclrtSetDevice(deviceId));
-    CHECK_ACL(aclrtCreateStream(&stream));
+    aclError initRet = aclInit(nullptr);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", initRet); return initRet);
+    aclInitialized = true;
 
-    CHECK_ACL(aclsolverCreate(&handle));
-    CHECK_ACL(aclsolverSetStream(handle, stream));
+    initRet = aclrtSetDevice(deviceId);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
+    deviceSet = true;
+
+    initRet = aclrtCreateStream(&stream);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
+
+    initRet = aclsolverCreate(&handle);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverCreate failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
+
+    initRet = aclsolverSetStream(handle, stream);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverSetStream failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
 
     const size_t matrixElements = static_cast<size_t>(n) * static_cast<size_t>(n);
     const size_t aMatrixFileSize = matrixElements * sizeof(std::complex<float>);
-    CHECK_ACL(aclrtMallocHost(reinterpret_cast<void **>(&A), aMatrixFileSize));
+    initRet = aclrtMallocHost(reinterpret_cast<void **>(&A), aMatrixFileSize);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
     size_t readSize = aMatrixFileSize;
     CHECK_RET(ReadFile(INPUT_A_PATH, readSize, A, aMatrixFileSize),
               LOG_PRINT("Read input matrix failed: %s\n", INPUT_A_PATH);
