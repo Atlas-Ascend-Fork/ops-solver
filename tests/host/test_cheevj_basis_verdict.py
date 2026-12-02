@@ -156,6 +156,18 @@ def test_eigenvalue_diagnostics_report_effective_tolerance(tmp_path):
     assert float(match.group(1)) <= float(match.group(2))
 
 
+def test_small_scale_eigenvalues_are_checked_relative_to_scale(tmp_path):
+    # 特征值整体 1e-6 量级、输出整体放大 100 倍：固定 atol=5e-3 下判过（红），
+    # 绝对容差随 golden 量级缩放后必须拒绝
+    scale = 1e-6
+    eigenvalues = np.array([scale, 2 * scale], dtype=np.float32)
+    write_fixture(tmp_path, 2, np.eye(2, dtype=np.complex64), eigenvalues)
+    output = tmp_path / "test/cheevj/data/output/W_gm.bin"
+    output.write_bytes((eigenvalues * 100).astype(np.float32).tobytes())
+    result = actual_cli(tmp_path, 2, "diagonal")
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
 def test_nonfinite_basis_is_still_rejected(tmp_path):
     basis = np.eye(128, dtype=np.complex64)
     basis[0, 0] = np.nan
@@ -164,7 +176,7 @@ def test_nonfinite_basis_is_still_rejected(tmp_path):
     assert result.returncode == 1, result.stdout + result.stderr
 
 
-@pytest.mark.parametrize("scale", [1.0, 1e20])
+@pytest.mark.parametrize("scale", [1.0, 1e-6, 1e-20, 1e20])
 @pytest.mark.parametrize("angle,expected", [(0.0, 0), (0.05, 1)])
 def test_residual_verdict_is_scale_independent(tmp_path, scale, angle, expected):
     eigenvalues = np.array([scale, 2 * scale], dtype=np.float32)

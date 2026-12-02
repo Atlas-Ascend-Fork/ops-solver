@@ -194,16 +194,20 @@ def verify_result(n, jobz, uplo, matrix_kind):
     rel_error = abs_error / np.maximum(np.abs(golden_w), 1.0)
     max_abs_error = float(np.max(abs_error))
     max_rel_error = float(np.max(rel_error))
+    # 绝对容差随 golden 的整体量级缩放（min(1, scale)）：特征值整体为 1e-6 量级时固定的
+    # atol=5e-3 比特征值本身大三个数量级，任何输出都能通过
+    golden_scale = float(np.max(np.abs(golden_w)))
+    eigen_atol = EIGEN_ATOL * min(1.0, golden_scale)
     eigen_ok = bool(
         np.allclose(
-            output_w, golden_w, rtol=EIGEN_RTOL, atol=EIGEN_ATOL, equal_nan=False
+            output_w, golden_w, rtol=EIGEN_RTOL, atol=eigen_atol, equal_nan=False
         )
     )
 
     LOGGER.info(f"eigenvalues sorted ascending: {sorted_ok}")
     # 判据是逐元素 |out-gold| <= EIGEN_ATOL + EIGEN_RTOL*|gold|，打印的「允许值」是
     # 对应的整体上界；旧版固定打印 tolerance 5e-03，与 [Success] 并列自相矛盾
-    abs_allowed = EIGEN_ATOL + EIGEN_RTOL * float(np.max(np.abs(golden_w)))
+    abs_allowed = eigen_atol + EIGEN_RTOL * golden_scale
     LOGGER.info(
         "max eigenvalue abs error: %.9e, allowed: %.9e" % (max_abs_error, abs_allowed)
     )
@@ -220,9 +224,12 @@ def verify_result(n, jobz, uplo, matrix_kind):
         residual = apply_hermitian(
             matrix, output_v, matrix_kind
         ) - output_v * output_w.reshape(1, n)
+        # 残差按 ‖A‖_F 归一，仅零矩阵回落到 1：此前 max(‖A‖_F, 1.0) 在 ‖A‖_F<1 时把
+        # 容差放大 1/‖A‖_F（1e-6 量级的矩阵旋转 1.2 rad 的错误特征向量也能通过）
+        matrix_norm = float(np.linalg.norm(matrix.astype(np.complex128), ord="fro"))
         residual_norm = float(
             np.linalg.norm(residual.astype(np.complex128), ord="fro")
-            / max(float(np.linalg.norm(matrix.astype(np.complex128), ord="fro")), 1.0)
+            / (matrix_norm if matrix_norm > 0 else 1.0)
         )
         orthogonal_norm = orthogonality_error(output_v)
         residual_ok = residual_norm <= RESIDUAL_TOL
