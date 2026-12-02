@@ -8,7 +8,8 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
-#include <cstdlib>
+#include <stdexcept>
+#include <string>
 #include <cstring>
 
 #include "../utils/complex_solver_test.h"
@@ -20,8 +21,7 @@
 void CheckQueryExecStreamGuard()
 {
     const char* soc = aclrtGetSocName();
-    if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0)
-    {
+    if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0) {
         std::cout << "cgetrf query/exec stream guard cases skipped on " << (soc == nullptr ? "unknown" : soc)
                   << std::endl;
         return;
@@ -37,23 +37,33 @@ void CheckQueryExecStreamGuard()
     std::cout << "[Success] cgetrf query/exec stream guard cases behaved as expected." << std::endl;
 }
 
+namespace {
+int ParseIntArg(const char* value, const char* name)
+{
+    const std::string text(value);
+    std::size_t consumed = 0;
+    const int parsed = std::stoi(text, &consumed);
+    if (consumed != text.size()) {
+        throw std::invalid_argument(std::string("invalid integer argument for ") + name + ": " + text);
+    }
+    return parsed;
+}
+} // namespace
+
 int main(int argc, char** argv)
 {
     using namespace ComplexSolverTest;
-    try
-    {
-        int device = argc > 1 ? std::atoi(argv[1]) : 0;
-        int m = argc > 2 ? std::atoi(argv[2]) : 32;
-        int n = argc > 3 ? std::atoi(argv[3]) : 32;
+    try {
+        int device = argc > 1 ? ParseIntArg(argv[1], "device") : 0;
+        int m = argc > 2 ? ParseIntArg(argv[2], "m") : 32;
+        int n = argc > 3 ? ParseIntArg(argv[3], "n") : 32;
         int batch = 1;
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
         CheckQueryExecStreamGuard();
         RunSingle(session, false, m, n, "cgetrf");
         return 0;
-    }
-    catch (const std::exception& error)
-    {
+    } catch (const std::exception& error) {
         std::cerr << error.what() << std::endl;
         return 1;
     }
