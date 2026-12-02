@@ -160,6 +160,13 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^scripts/package/install\.sh$|^tests/host/test_uninstall_deletion_status\.py$
+      - id: quickstart-status-table-tests
+        name: QUICKSTART status code table consistency Host tests
+        entry: python -m pytest -q tests/host/test_quickstart_status_table.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^include/cann_ops_solver_common\.h$|^docs/QUICKSTART\.md$|^tests/host/test_quickstart_status_table\.py$
       - id: cholesky-readme-count-tests
         name: Cholesky README case count Host tests
         # test/cholesky/README.md 三处用例计数与 CMake/runner 参数、destroy 回归实际数的守卫（#760）

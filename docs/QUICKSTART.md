@@ -152,10 +152,14 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 | `ACLSOLVER_STATUS_NOT_INITIALIZED` | 1 | 句柄为空（复数 Cholesky 族）或库未初始化 | 检查 `aclsolverCreate` 与句柄生命周期 |
 | `ACLSOLVER_STATUS_ALLOC_FAILED` | 2 | 内部缓冲区/工作区分配失败 | 检查 Device/Host 内存与 workspace 查询结果 |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | 3 | 参数不满足约束，或 info 的设备范围校验未通过 | 对照算子文档「参数说明」「约束」；执行入口另看 info 负编号 |
+| `ACLSOLVER_STATUS_MAPPING_ERROR` | 4 | Host/Device 内存拷贝或设备内存访问失败 | 检查指针是否为可访问的 Device 内存、容量是否足够、是否已释放；打开 plog 查看设备侧根因 |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | 5 | 线程级启动错误 | 打开 plog 查看设备侧根因；确认输入满足算子约束 |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | 6 | 指针属性/区间查询等内部操作失败 | 检查指针是否为可访问的 Device 内存、容量是否足够 |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | 7 | 当前接口不支持所传的配置组合（形状、数据类型等） | 对照算子文档「约束」与「产品支持情况」，核对 shape/dtype 等取值 |
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | 8 | 当前库非 Ascend 950 构建，或 SoC 不匹配该接口 | 核对 `--soc` 与「各 SoC 的算子覆盖概览」 |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 9 | 句柄为空（实数族与 LU/QR 族） | 检查 `aclsolverCreate` 与句柄生命周期 |
+| `ACLSOLVER_STATUS_INVALID_ENUM` | 10 | 传入了不支持的枚举值（预留：当前实现未返回） | 核对 uplo/trans/jobz/side 等枚举参数取值 |
+| `ACLSOLVER_STATUS_UNKNOWN` | 11 | 后端返回了未定义的状态码（预留：当前实现未返回） | 打开 plog 查看设备侧根因，并附完整日志向社区反馈 |
 
 各接口的完整返回值见对应算子页「返回值」与 [Cholesky 公共约定](zh/cholesky.md#接口公共约定)。
 
