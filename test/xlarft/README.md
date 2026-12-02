@@ -93,7 +93,7 @@ make -j16
 ```bash
 export LD_LIBRARY_PATH=<build 目录>:$LD_LIBRARY_PATH
 cd build/test/xlarft
-./xlarft_test        # 功能 + 23 条参数校验 + 3 空问题 + 33 形状 x FORWARD/BACKWARD（共 70 条）
+./xlarft_test        # 1 条聚合参数校验（内含 23 项检查）+ 3 空问题 + 33 形状 x FORWARD/BACKWARD（共 70 条）
 ./xlarft_test perf   # 绝对耗时（任务书未提供 GPU 基线，**不做达标判定**），含 P-08 / P-09 两条
 ```
 
