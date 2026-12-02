@@ -284,8 +284,8 @@ class CheevjPanelUpdate
         {
             for (int col = 0; col < panelDim; ++col)
             {
-                const int srcOffset = row + col * unitaryStride;
-                const int dstOffset = row * panelDim + col;
+                const int64_t srcOffset = row + static_cast<int64_t>(col) * unitaryStride;
+                const int64_t dstOffset = static_cast<int64_t>(row) * panelDim + col;
                 const float imagValue = unitaryColumnMajorImagGlobal.GetValue(srcOffset);
                 unitaryRealGlobal.SetValue(dstOffset, unitaryColumnMajorRealGlobal.GetValue(srcOffset));
                 unitaryImagGlobal.SetValue(dstOffset, imagValue);
