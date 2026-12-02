@@ -98,15 +98,20 @@ bool OrgqrRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, i
         buf.Free();
         return false;
     }
-    if (k > 0)
+    if (k > 0 && aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
+                             ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
     {
-        TEST_CHECK(aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
-                               ACL_MEMCPY_HOST_TO_DEVICE));
+        buf.Free();
+        return false;
     }
     for (int rep = 0; rep < 2; ++rep)
     {
-        TEST_CHECK(aclrtMemcpy(buf.A, fac.size() * sizeof(float), fac.data(), fac.size() * sizeof(float),
-                               ACL_MEMCPY_HOST_TO_DEVICE));
+        if (aclrtMemcpy(buf.A, fac.size() * sizeof(float), fac.data(), fac.size() * sizeof(float),
+                        ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+        {
+            buf.Free();
+            return false;
+        }
         const aclsolverStatus_t st = aclsolverSorgqr(
             handle, m, n, k, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<const float *>(buf.tau),
             reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
@@ -116,11 +121,19 @@ bool OrgqrRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, i
             buf.Free();
             return false;
         }
-        TEST_CHECK(aclrtSynchronizeStream(stream));
+        if (aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+        {
+            buf.Free();
+            return false;
+        }
         out[rep].assign(fac.size(), 0.0f);
-        TEST_CHECK(aclrtMemcpy(out[rep].data(), out[rep].size() * sizeof(float), buf.A, out[rep].size() * sizeof(float),
-                               ACL_MEMCPY_DEVICE_TO_HOST));
-        TEST_CHECK(aclrtMemcpy(info, sizeof(*info), buf.info, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST));
+        if (aclrtMemcpy(out[rep].data(), out[rep].size() * sizeof(float), buf.A, out[rep].size() * sizeof(float),
+                        ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+            aclrtMemcpy(info, sizeof(*info), buf.info, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+        {
+            buf.Free();
+            return false;
+        }
     }
     buf.Free();
     return true;
@@ -321,17 +334,25 @@ bool RunKZero(aclsolverHandle_t handle, aclrtStream stream, int m, int n)
         buf.Free();
         return false;
     }
-    TEST_CHECK(
-        aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE));
+    if (aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        buf.Free();
+        return false;
+    }
     const aclsolverStatus_t st =
         aclsolverSorgqr(handle, m, n, 0, reinterpret_cast<float *>(buf.A), m, nullptr,
                         reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
     bool ok = (st == ACLSOLVER_STATUS_SUCCESS);
     if (ok)
     {
-        TEST_CHECK(aclrtSynchronizeStream(stream));
-        TEST_CHECK(aclrtMemcpy(Ah.data(), Ah.size() * sizeof(float), buf.A, Ah.size() * sizeof(float),
-                               ACL_MEMCPY_DEVICE_TO_HOST));
+        if (aclrtSynchronizeStream(stream) != ACL_SUCCESS ||
+            aclrtMemcpy(Ah.data(), Ah.size() * sizeof(float), buf.A, Ah.size() * sizeof(float),
+                        ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+        {
+            buf.Free();
+            return false;
+        }
         for (int c = 0; c < n && ok; ++c)
         {
             for (int r = 0; r < m; ++r)
