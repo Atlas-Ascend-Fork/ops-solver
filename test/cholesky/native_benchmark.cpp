@@ -38,14 +38,36 @@ struct Context
     aclsolverHandle_t handle = nullptr;
     Context()
     {
-        Status(aclrtCreateStream(&stream));
-        Status(aclsolverCreate(&handle));
-        Status(aclsolverSetStream(handle, stream));
+        try
+        {
+            Status(aclrtCreateStream(&stream));
+            Status(aclsolverCreate(&handle));
+            Status(aclsolverSetStream(handle, stream));
+        }
+        catch (...)
+        {
+            Cleanup();
+            throw;
+        }
     }
     ~Context()
     {
-        if (handle) aclsolverDestroy(handle);
-        if (stream) aclrtDestroyStream(stream);
+        Cleanup();
+    }
+
+private:
+    void Cleanup() noexcept
+    {
+        if (handle)
+        {
+            (void)aclsolverDestroy(handle);
+            handle = nullptr;
+        }
+        if (stream)
+        {
+            (void)aclrtDestroyStream(stream);
+            stream = nullptr;
+        }
     }
 };
 struct Buffer
