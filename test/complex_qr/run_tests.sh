@@ -13,7 +13,12 @@ build_dir=${1:?Usage: run_tests.sh BUILD_DIR}
 device=${NPU_DEVICE_ID:-0}
 python_bin=${PYTHON:-python3}
 library="${build_dir}/libops_solver.so"
-export LD_LIBRARY_PATH="${build_dir}:${LD_LIBRARY_PATH:-}"
+# LD_LIBRARY_PATH 未设置时不追加空项：加载器把空项解释为当前目录，可能从调用方目录加载同名库
+if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+    export LD_LIBRARY_PATH="${build_dir}:${LD_LIBRARY_PATH}"
+else
+    export LD_LIBRARY_PATH="${build_dir}"
+fi
 
 if [ -x "${build_dir}/test/complex_qr/complex_qr_arch_mismatch" ]; then
     exec "${build_dir}/test/complex_qr/complex_qr_arch_mismatch"

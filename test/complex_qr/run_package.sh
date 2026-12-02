@@ -19,7 +19,12 @@ results=${COMPLEX_QR_RESULTS:-$build_dir/package-results}
 python_bin=${PYTHON:-python3}
 adapter_dir="$build_dir/test/$op"
 if [ ! -f "$adapter_dir/lib${op}_adapter.so" ]; then adapter_dir="$build_dir/test/complex_qr"; fi
-export LD_LIBRARY_PATH="$build_dir:${LD_LIBRARY_PATH:-}"
+# LD_LIBRARY_PATH 未设置时不追加空项：加载器把空项解释为当前目录，可能从调用方目录加载同名库
+if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+    export LD_LIBRARY_PATH="${build_dir}:${LD_LIBRARY_PATH}"
+else
+    export LD_LIBRARY_PATH="${build_dir}"
+fi
 if [ -x "$build_dir/test/$op/${op}_arch_mismatch" ]; then
     exec "$build_dir/test/$op/${op}_arch_mismatch"
 fi

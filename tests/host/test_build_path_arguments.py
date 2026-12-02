@@ -290,3 +290,123 @@ def test_ops_list_of_only_empty_items_is_rejected_before_cleaning_build(driver):
     assert "Invalid --ops value" in run.stdout + run.stderr
     assert marker.is_file()
     assert recorded_calls(env) == []
+
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+RECORDER_BINARY = '#!/bin/bash\nprintf %s "$LD_LIBRARY_PATH" > "$0.ldpath"\n'
+PATH_PRESETS = [(None, ""), ("/pre/existing", ":/pre/existing")]
+
+
+def library_path_recorder(path):
+    """写出把自身 $LD_LIBRARY_PATH 记到 <path>.ldpath 的 bash 脚本并赋执行权限。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(RECORDER_BINARY)
+    path.chmod(0o755)
+    return Path(str(path) + ".ldpath")
+
+
+def cmake_recorder_creating_binary(tools, repo, operator):
+    """替换 fixture 的 cmake 记录器：--build 时在 build/test/<op>/ 下生成记录 LD_LIBRARY_PATH 的假二进制。"""
+    binary = repo / "build" / "test" / operator / (operator + "_test")
+    lines = [
+        "#!" + str(Path(sys.executable).resolve()),
+        "import json, os, sys",
+        'with open(os.environ["ARGV_LOG"], "a") as handle:',
+        '    handle.write(json.dumps(sys.argv[1:]) + "\\n")',
+        "if '--build' in sys.argv:",
+        "    binary = " + repr(str(binary)),
+        "    os.makedirs(os.path.dirname(binary), exist_ok=True)",
+        "    with open(binary, 'w') as handle:",
+        "        handle.write(" + repr(RECORDER_BINARY) + ")",
+        "    os.chmod(binary, 0o755)",
+    ]
+    recorder = tools / "cmake"
+    recorder.write_text("\n".join(lines) + "\n")
+    recorder.chmod(0o755)
+    return Path(str(binary) + ".ldpath")
+
+
+def preset_library_path(env, preset):
+    if preset is None:
+        env.pop("LD_LIBRARY_PATH", None)
+    else:
+        env["LD_LIBRARY_PATH"] = preset
+    return env
+
+
+@pytest.mark.parametrize("preset,suffix", PATH_PRESETS)
+def test_run_passes_library_path_without_trailing_empty_entry(
+    driver, tmp_path, preset, suffix
+):
+    """--run 运行测试二进制时 LD_LIBRARY_PATH 前置 build 目录，未设置时不留尾随空项（#865）。"""
+    repo, _, _, env = driver("plain")
+    tools = Path(env["PATH"].split(os.pathsep)[0])
+    recorded = cmake_recorder_creating_binary(tools, repo, "cgetrf")
+    data = repo / "test" / "cgetrf" / "data"
+    data.mkdir()
+    (data / "gen_data.py").write_text("pass\n")
+    (data / "verify_result.py").write_text("pass\n")
+    command = [
+        bash_executable(),
+        str(repo / "build.sh"),
+        "--soc=ascend950",
+        "--ops=cgetrf",
+        "--run",
+    ]
+    run = subprocess.run(
+        command,
+        cwd=repo.parent,
+        env=preset_library_path(env, preset),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert recorded.read_text() == str(repo / "build") + suffix
+
+
+@pytest.mark.parametrize("preset,suffix", PATH_PRESETS)
+def test_complex_qr_run_tests_exports_library_path_without_empty_entry(
+    tmp_path, preset, suffix
+):
+    """test/complex_qr/run_tests.sh 导出的 LD_LIBRARY_PATH 不含尾随空项（#865）。"""
+    build = tmp_path / "build with spaces"
+    recorded = library_path_recorder(build / "test/complex_qr/complex_qr_public_abi")
+    script = REPO_ROOT / "test" / "complex_qr" / "run_tests.sh"
+    env = preset_library_path(dict(os.environ, PYTHON="/bin/true"), preset)
+    run = subprocess.run(
+        [bash_executable(), str(script), str(build)],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert recorded.read_text() == str(build) + suffix
+
+
+@pytest.mark.parametrize("preset,suffix", PATH_PRESETS)
+def test_complex_qr_run_package_exports_library_path_without_empty_entry(
+    tmp_path, preset, suffix
+):
+    """test/complex_qr/run_package.sh 导出的 LD_LIBRARY_PATH 不含尾随空项（#865）。"""
+    build = tmp_path / "build"
+    build.mkdir()
+    python_stub = tmp_path / "python-stub"
+    python_stub.write_text(
+        '#!/bin/bash\nprintf %s "$LD_LIBRARY_PATH" > "'
+        + str(tmp_path / "ldpath.txt")
+        + '"\n'
+    )
+    python_stub.chmod(0o755)
+    script = REPO_ROOT / "test" / "complex_qr" / "run_package.sh"
+    env = preset_library_path(dict(os.environ, PYTHON=str(python_stub)), preset)
+    run = subprocess.run(
+        [bash_executable(), str(script), "cgeqrf", str(build)],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert (tmp_path / "ldpath.txt").read_text() == str(build) + suffix

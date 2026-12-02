@@ -257,6 +257,13 @@ if [ "${RUN_TEST}" == "ON" ]; then
     FAILED_OPS=()
     PASSED_OPS=()
     SKIPPED_OPS=()
+    # 测试二进制统一前置构建目录以加载本地编译的 ops_solver 库；LD_LIBRARY_PATH 未设置时
+    # 不留尾随空项——glibc 把空项解释为当前目录，会从调用方目录加载同名库
+    if [ -n "${LD_LIBRARY_PATH:-}" ]; then
+        TEST_LD_LIBRARY_PATH="${BUILD_PATH}:${LD_LIBRARY_PATH}"
+    else
+        TEST_LD_LIBRARY_PATH="${BUILD_PATH}"
+    fi
 
     for op in "${OP_ARRAY[@]}"; do
         # Some test suites drive several public interfaces through one runner.
@@ -300,11 +307,11 @@ if [ "${RUN_TEST}" == "ON" ]; then
         # project against the supplied package and fixed adapter libraries.
         case "${op}" in
             sgetrf|sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
-                if LD_LIBRARY_PATH="${BUILD_PATH}:${LD_LIBRARY_PATH}" "${TEST_BIN}"; then
+                if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${TEST_BIN}"; then
                     if [ "${op}" == "sgetrf" ]; then
                         SUBNORMAL_TEST_BIN="${BUILD_DIR}/test/sgetrf/sgetrf_subnormal_pivot_test"
                         if [ ! -x "${SUBNORMAL_TEST_BIN}" ] ||
-                           ! LD_LIBRARY_PATH="${BUILD_PATH}:${LD_LIBRARY_PATH}" "${SUBNORMAL_TEST_BIN}"; then
+                           ! LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${SUBNORMAL_TEST_BIN}"; then
                             echo "[FAIL] sgetrf_subnormal_pivot_test"
                             FAILED_OPS+=("${op}")
                             continue
@@ -340,7 +347,7 @@ if [ "${RUN_TEST}" == "ON" ]; then
         # 临时禁用 errexit 以捕获测试退出码
         set +e
         # 优先加载本地编译的 ops_solver 库，避免与系统安装的版本冲突
-        LD_LIBRARY_PATH="${BUILD_PATH}:${LD_LIBRARY_PATH}" "${TEST_BIN}"
+        LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${TEST_BIN}"
         exit_code=$?
         set -e
 

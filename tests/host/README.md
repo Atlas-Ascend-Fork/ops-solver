@@ -14,7 +14,7 @@
 
 | 测试文件 | 覆盖面 | pre-commit hook | 触发锚（files） |
 |---|---|---|---|
-| test_build_path_arguments.py | build.sh 驱动契约：路径含空格的参数保真、CMake 选项 argv 边界、三阶段退出码透传（#214/#445）；test/*/CMakeLists.txt 的 SoC 门控消息格式与 build.sh Skipped 正则互匹配、门控条件与消息 SoC 族一致（#745） | build-driver-contract-tests | build.sh、test/*/CMakeLists.txt、测试自身 |
+| test_build_path_arguments.py | build.sh 驱动契约：路径含空格的参数保真、CMake 选项 argv 边界、三阶段退出码透传（#214/#445）；test/*/CMakeLists.txt 的 SoC 门控消息格式与 build.sh Skipped 正则互匹配、门控条件与消息 SoC 族一致（#745）；--run 与 complex_qr 两个 run 脚本导出的 LD_LIBRARY_PATH 前置构建目录且不留尾随空项（#865） | build-driver-contract-tests | build.sh、test/complex_qr/run_tests.sh、run_package.sh、test/*/CMakeLists.txt、测试自身 |
 | test_cheevj_2x2_vector_host.py | cheevj host 数值块（2x2 向量差分） | cheevj-host-block-tests | src/cheevj/cheevj_host.cpp、测试自身 |
 | test_cgeqrf_gen_data.py | cgeqrf gen_data 的零列注入至少保留一列非零：n=1 不再生成全零矩阵、zero_ratio=1 保留一列、默认比例恰一列（#854） | cgeqrf-gen-data-tests | test/cgeqrf/data/gen_data.py、测试自身 |
 | test_cheevj_basis_verdict.py | cheevj verify 的正交基接受/非正交基拒绝/非有限基拒绝语义，以及判定文本的 stdout 路由（#665） | cheevj-basis-verdict-tests | test/cheevj/data/verify_result.py、测试自身 |
