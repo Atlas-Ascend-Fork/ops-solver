@@ -298,7 +298,13 @@ def compare_and_report(x_ref: np.ndarray, x: np.ndarray, n: int, nrhs: int) -> b
                 rel_err[i, j],
             )
     logging.info("Wrong Indices: %d, ratio: %.4f", cnt, cnt / (n * nrhs))
-    logging.info("l1norm diff: %.8f", l1norm(x_ref - x) / l1norm(x_ref))
+    reference_norm = l1norm(x_ref)
+    difference_norm = l1norm(x_ref - x)
+    if reference_norm > 0:
+        logging.info("l1norm diff: %.8f", difference_norm / reference_norm)
+    else:
+        # 全零参考解（零右端项）时 0/0 会触发 RuntimeWarning 并打印 nan，改为给出绝对差
+        logging.info("l1norm diff (zero reference, absolute): %.8f", difference_norm)
 
     return cnt / (n * nrhs) <= ERROR_TOL
 

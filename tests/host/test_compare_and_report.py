@@ -9,6 +9,7 @@
 """Host 单测：lu_verify_utils.compare_and_report 的 eps 双条件比对（issue #639）。"""
 
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -97,6 +98,15 @@ def test_small_magnitude_solution_rejects_same_relative_garbage():
     assert compare_and_report(small * 0.9, small, 4, 3) is False
     unit = np.ones((4, 3), dtype=np.float32)
     assert compare_and_report(unit * 0.9, unit, 4, 3) is False
+
+
+def test_zero_reference_reports_no_division_warning():
+    """全零参考解（零右端项）不再触发除零 RuntimeWarning：相对差无意义时打印绝对差。"""
+    zero = np.zeros((4, 3), dtype=np.float32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        assert compare_and_report(zero, zero.copy(), 4, 3) is True
+        assert compare_and_report(zero, zero + 1e-2, 4, 3) is False
 
 
 def test_finite_complex_solution_above_float32_magnitude():
