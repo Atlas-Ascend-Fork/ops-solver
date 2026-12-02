@@ -118,8 +118,7 @@ aclError AllocAndUploadCgetrs(CgetrsBuffers &buf, int N, int NRHS, int lda, int 
     size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(lda) * sizeof(float) * 2U;
     size_t bMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(ldb) * sizeof(float) * 2U;
     size_t wFileSize = static_cast<size_t>(N) * sizeof(int);
-    size_t resizedAMatrixFileSize =
-        static_cast<size_t>(resizedN) * static_cast<size_t>(strideN) * sizeof(float) * 2U;
+    size_t resizedAMatrixFileSize = static_cast<size_t>(resizedN) * static_cast<size_t>(strideN) * sizeof(float) * 2U;
     size_t resizedBMatrixFileSize =
         static_cast<size_t>(resizedN) * static_cast<size_t>(strideNRHS) * sizeof(float) * 3U;
     size_t gatherSize = GATHER_SEG_LEN * 2 * sizeof(uint32_t);
@@ -167,15 +166,16 @@ aclError aclsolverCgetrs(aclsolverHandle_t handle, const uint64_t trans, const i
         return check;
     }
 
+    SOLVER_ECHECK(handle != nullptr, "aclsolverCgetrs invalid param: handle is nullptr.", ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
-    if (handle != nullptr)
-    {
-        // GetStream 失败被吞时 stream 落 nullptr，kernel 同步静默改用默认流，破坏调用方
-        // 流语义（issue #311）；这里校验返回值并透传底层错误码，对齐 cheevj GetCheevjStream
-        // 的 #255 修复口径。
-        const aclError streamRet = aclsolverGetStream(handle, &stream);
-        SOLVER_ECHECK(streamRet == ACL_SUCCESS, "aclsolverCgetrs failed to get stream from handle.", streamRet);
-    }
+    // GetStream 失败被吞时 stream 落 nullptr，kernel 同步静默改用默认流，破坏调用方
+    // 流语义（issue #311）；这里校验返回值并透传底层错误码，对齐 cheevj GetCheevjStream
+    // 的 #255 修复口径；空流守卫对齐 cgeqrf 家族双段校验口径（issue #810/#811），
+    // 绑定空流或未绑定流的 handle 一律拒绝，不再静默改跑默认流。
+    const aclError streamRet = aclsolverGetStream(handle, &stream);
+    SOLVER_ECHECK(streamRet == ACL_SUCCESS, "aclsolverCgetrs failed to get stream from handle.", streamRet);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverCgetrs invalid param: handle has no bound stream.",
+                  ACL_ERROR_INVALID_PARAM);
 
     // 核数防护对齐 cgeqrf/cpotrf 家族口径（issue #362）：平台实例获取失败与核数为 0
     // 都以 0 返回，统一在下方 SOLVER_ECHECK 拦截，避免 blockDim=0 直接下发 kernel。

@@ -58,6 +58,22 @@ static aclError CheckUndersizedInfoSpan(aclsolverHandle_t handle)
     return ACL_SUCCESS;
 }
 
+// 负向用例（issue #810/#811）：nullptr handle 与未绑定流的 handle 必须在 host 入口
+// 被确定性拒绝，不再静默改跑默认流；入口守卫先于任何设备侧动作，传入占位 host
+// 参数即可验证守卫本身，不产生设备侧行为；公共骨架收敛至 test_utils.h 的
+// CheckHandleStreamGuardsCommon（检视 #665）。
+static aclError CheckHandleStreamGuards(void)
+{
+    constexpr int64_t negN = 4;
+    std::complex<float> negA[negN * negN] = {};
+    int32_t infoNeg = 0;
+
+    auto nullCall = [&] { return aclsolverCpotrf(nullptr, 'L', negN, negA, negN, &infoNeg); };
+    auto unboundCall = [&](aclsolverHandle_t handle)
+    { return aclsolverCpotrf(handle, 'L', negN, negA, negN, &infoNeg); };
+    return CheckHandleStreamGuardsCommon(nullCall, unboundCall);
+}
+
 int main(int argc, char** argv)
 {
     int deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
@@ -143,6 +159,10 @@ int main(int argc, char** argv)
     auto negSpanRet = CheckUndersizedInfoSpan(handle);
     CHECK_RET(negSpanRet == ACL_SUCCESS, LOG_PRINT("undersized info span negative case failed: %d\n", negSpanRet);
               cleanup(); return negSpanRet);
+
+    auto negGuardRet = CheckHandleStreamGuards();
+    CHECK_RET(negGuardRet == ACL_SUCCESS, LOG_PRINT("handle/stream guard negative case failed: %d\n", negGuardRet);
+              cleanup(); return negGuardRet);
 
     std::cout << "[Input] A:" << std::endl;
     PrintPartOfMatrix<float>((uint8_t*)A, N, 2 * N, 8, 8);

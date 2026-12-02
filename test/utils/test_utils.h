@@ -25,6 +25,7 @@
 #include <complex>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -400,5 +401,94 @@ aclError RunGetrsTransSweep(ApiFn apiCall, const int *transList, int transCount,
                   return ACL_ERROR_INVALID_PARAM);
     }
     return ACL_SUCCESS;
+}
+
+// issue #810/#811 流守卫负向骨架（getrs/cheevj 负向 argv 模式共享，检视 #665 后收敛
+// 至此消除跨测试文件重复块）：统一承担 acl 生命周期与断言输出，算子调用经回调注入。
+// nullCall 以 nullptr handle 调算子；unboundCall 以 Create 后未绑定流的 handle 调算子；
+// 预期语义：两处均被入口以 ACL_ERROR_INVALID_PARAM 拒绝，源点 SetStream(nullptr)
+// 返回 ACLSOLVER_STATUS_INVALID_VALUE。
+template <typename NullCall, typename UnboundCall>
+inline int RunHandleStreamGuardNeg(int deviceId, NullCall nullCall, UnboundCall unboundCall)
+{
+    CHECK_ACL(aclInit(nullptr));
+    CHECK_ACL(aclrtSetDevice(deviceId));
+
+    const int nullHandleRet = nullCall();
+    std::cout << "nullptr handle -> ret=" << nullHandleRet << std::endl;
+
+    aclsolverHandle_t bareHandle = nullptr;
+    CHECK_ACL(aclsolverCreate(&bareHandle));
+    const int unboundRet = unboundCall(bareHandle);
+    std::cout << "unbound-stream handle -> ret=" << unboundRet << std::endl;
+
+    // 源点层（issue #811）：SetStream 注入空流须被拒绝，handle 原绑定不变。
+    const int setNullRet = aclsolverSetStream(bareHandle, nullptr);
+    std::cout << "SetStream(nullptr) -> ret=" << setNullRet << std::endl;
+
+    CHECK_ACL(aclsolverDestroy(bareHandle));
+    CHECK_ACL(aclrtResetDevice(deviceId));
+    CHECK_ACL(aclFinalize());
+
+    const bool negPass = nullHandleRet == ACL_ERROR_INVALID_PARAM && unboundRet == ACL_ERROR_INVALID_PARAM &&
+                         setNullRet == ACLSOLVER_STATUS_INVALID_VALUE;
+    std::cout << (negPass ? "[Success] stream guard negative cases rejected as expected."
+                          : "[Failed] stream guard negative cases not rejected.")
+              << std::endl;
+    return negPass ? 0 : 1;
+}
+
+// getrs 系流守卫负向用例统一入口（issue #810/#811，检视 #665 CodeCheck 重复代码收敛）：
+// sgetrs/cgetrs 测试共享的 "neg" argv 分发与守卫断言骨架。argv[1]=="neg" 时构造 n=4
+// 的合法 host 参数（ipiv 取 1..n 序列），委托 RunHandleStreamGuardNeg 断言 nullptr
+// handle 与未绑定流 handle 两类场景（预期均被入口确定性拒绝），返回其进程退出码；
+// 非 neg 模式返回 -1，主流程继续正常回归。apiCall 注入算子差异（aclsolverSgetrs 与
+// aclsolverCgetrs 原型同构，可直接传函数指针），T 为入参元素类型（sgetrs 为 float、
+// cgetrs 为 aclFloatComplex）。
+template <typename T, typename ApiFn>
+int RunGetrsStreamGuardNegCase(int argc, char **argv, ApiFn apiCall)
+{
+    if (argc <= 1 || std::string(argv[1]) != "neg")
+    {
+        return -1;
+    }
+
+    constexpr int64_t negN = 4;
+    constexpr int64_t negNRHS = 1;
+    T aNeg[negN * negN] = {};
+    T bNeg[negN * negNRHS] = {};
+    int32_t pivNeg[negN] = {1, 2, 3, 4};
+    int32_t infoNeg = 0;
+
+    auto nullCall = [&] { return apiCall(nullptr, 0, negN, negNRHS, aNeg, negN, pivNeg, bNeg, negNRHS, &infoNeg); };
+    auto unboundCall = [&](aclsolverHandle_t handle)
+    { return apiCall(handle, 0, negN, negNRHS, aNeg, negN, pivNeg, bNeg, negNRHS, &infoNeg); };
+    return RunHandleStreamGuardNeg((argc > 2) ? std::atoi(argv[2]) : 0, nullCall, unboundCall);
+}
+
+// issue #810/#811 流守卫负向骨架（spotrf/cpotrf 无条件负向段共享，检视 #665 后收敛
+// 至此消除跨测试文件重复块）：复用主流程的 acl 上下文，不重复 aclInit/Finalize。
+// 回调语义与 RunHandleStreamGuardNeg 一致；返回 ACL_SUCCESS 表示全部按预期拒绝。
+template <typename NullCall, typename UnboundCall>
+inline aclError CheckHandleStreamGuardsCommon(NullCall nullCall, UnboundCall unboundCall)
+{
+    const int nullHandleRet = nullCall();
+    LOG_PRINT("nullptr handle -> ret=%d\n", nullHandleRet);
+
+    aclsolverHandle_t bareHandle = nullptr;
+    CHECK_ACL(aclsolverCreate(&bareHandle));
+    const int unboundRet = unboundCall(bareHandle);
+    LOG_PRINT("unbound-stream handle -> ret=%d\n", unboundRet);
+
+    // 源点层（issue #811）：SetStream 注入空流须被拒绝，handle 原绑定不变。
+    const int setNullRet = aclsolverSetStream(bareHandle, nullptr);
+    LOG_PRINT("SetStream(nullptr) -> ret=%d\n", setNullRet);
+
+    CHECK_ACL(aclsolverDestroy(bareHandle));
+    const bool negPass = nullHandleRet == ACL_ERROR_INVALID_PARAM && unboundRet == ACL_ERROR_INVALID_PARAM &&
+                         setNullRet == ACLSOLVER_STATUS_INVALID_VALUE;
+    LOG_PRINT("%s\n", negPass ? "[Success] stream guard negative cases rejected as expected."
+                              : "[Failed] stream guard negative cases not rejected.");
+    return negPass ? ACL_SUCCESS : ACL_ERROR_INVALID_PARAM;
 }
 #endif  // TEST_UTILS_H

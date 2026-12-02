@@ -253,6 +253,25 @@ inline void CheckInvalid(Runtime& runtime, int (*call)(aclsolverHandle_t, int*))
     Require(passed, "invalid dimension status/INFO mismatch");
 }
 
+// 流守卫负向覆盖（issue #810/#811，检视 #665）：nullptr handle 与未绑定流的 handle
+// 必须被入口拒绝（HANDLE_IS_NULLPTR / INVALID_VALUE），守卫先于参数校验与 SoC
+// 检查；复用 InvalidOperation 的算子调用形态，info 未被触碰（守卫先于任何写回）。
+inline void CheckStreamGuard(void)
+{
+    aclsolverHandle_t bareHandle = nullptr;
+    Require(aclsolverCreate(&bareHandle) == ACLSOLVER_STATUS_SUCCESS, "create bare handle failed");
+    for (aclsolverHandle_t handle : {static_cast<aclsolverHandle_t>(nullptr), bareHandle})
+    {
+        int info = -1;
+        const aclsolverStatus_t status = InvalidOperation(handle, &info);
+        const aclsolverStatus_t expected =
+            handle == nullptr ? ACLSOLVER_STATUS_HANDLE_IS_NULLPTR : ACLSOLVER_STATUS_INVALID_VALUE;
+        Require(status == expected && info == -1,
+                std::string("stream guard rejected the call unexpectedly: status=") + std::to_string(status));
+    }
+    Require(aclsolverDestroy(bareHandle) == ACLSOLVER_STATUS_SUCCESS, "destroy bare handle failed");
+}
+
 }  // namespace real_lu_test
 }  // namespace
 
@@ -320,6 +339,7 @@ inline void RunBasicCases(Runtime& runtime)
         RunCase(runtime, MODE, 1, 1, 0, true, false);
     }
     CheckInvalid(runtime, InvalidOperation);
+    CheckStreamGuard();
 }
 
 struct Arguments

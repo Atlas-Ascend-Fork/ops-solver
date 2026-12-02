@@ -33,7 +33,8 @@ constexpr int MAX_BATCH = 1000000;
 // cmatinv_batched.md 文档口径一致）；cgetri_batched 维持 MAX_BATCH（文档口径 1000000）。issue #329。
 constexpr int MAX_BATCH_MATINV = 10000000;
 
-inline aclsolverStatus_t Context(aclsolverHandle_t handle, aclrtStream& stream, uint32_t& blocks, const char* op)
+inline aclsolverStatus_t Context(aclsolverHandle_t handle, aclrtStream& stream, uint32_t& blocks, const char* op,
+                                 bool requireStream = true)
 {
     if (handle == nullptr)
     {
@@ -45,6 +46,16 @@ inline aclsolverStatus_t Context(aclsolverHandle_t handle, aclrtStream& stream, 
     {
         OP_LOGE(op, "GetStream failed: %d", status);
         return status;
+    }
+    if (requireStream && stream == nullptr)
+    {
+        // 空流守卫（issue #811）：绑定空流或未绑定流的 handle 静默改跑默认流会
+        // 破坏调用方流语义，对齐 cgeqrf 家族双段校验口径在消费点拒绝。守卫仅在
+        // 消费流的执行路径生效（requireStream=true）；_bufferSize 查询入口传 false
+        // 放行——查询只做形状推导不下发 kernel，未绑定流的 handle 查询 workspace
+        // 保持可用（对齐 real_lu 家族 bufferSize 不设守卫的口径，检视 #665）。
+        OP_LOGE(op, "handle has no bound stream");
+        return ACLSOLVER_STATUS_INVALID_VALUE;
     }
     const char* soc = aclrtGetSocName();
     if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0)

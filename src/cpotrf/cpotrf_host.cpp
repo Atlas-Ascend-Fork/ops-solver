@@ -242,7 +242,8 @@ aclError AllocAndUploadMatrix(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t
                                    2 * N * sizeof(float), N, ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 ReleaseCpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMalloc((void**)&buf.aDeviceWork, workSize, ACL_MEM_MALLOC_HUGE_FIRST), {
-        if (aclrtSynchronizeStream(stream) == ACL_SUCCESS) {
+        if (aclrtSynchronizeStream(stream) == ACL_SUCCESS)
+        {
             ReleaseCpotrfBuffers(buf);
         }
     });
@@ -337,6 +338,7 @@ aclError LaunchCpotrf(CpotrfBuffers& buf, bool transpose, int64_t N, int64_t lda
 aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_t n, std::complex<float>* A,
                          const int64_t lda, int32_t* info)
 {
+    SOLVER_ECHECK(handle != nullptr, "aclsolverCpotrf invalid param: handle is nullptr.", ACL_ERROR_INVALID_PARAM);
     // 参数契约对齐同族 aclsolverSpotrf（spotrf_host.cpp）：n 取 [1, 8192]（与
     // aclsolverSgetrf 文档口径一致）、lda <= 16384（kernel 行间隙 uint16 计数约束）。
     // n 上界同时保证 GEMM 发单表偏移恒在 32 位内（issue #308）。
@@ -346,14 +348,14 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
                   "or A, info is nullptr.",
                   ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
-    if (handle != nullptr)
-    {
-        // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
-        // getrs/cheevj 家族的修复口径一致（issue #326）。
-        const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
-        SOLVER_ECHECK(streamRet == ACLSOLVER_STATUS_SUCCESS, "aclsolverCpotrf: failed to get stream from handle.",
-                      streamRet);
-    }
+    // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
+    // getrs/cheevj 家族的修复口径一致（issue #326）；空流守卫对齐 cgeqrf 家族双段校验
+    // 口径（issue #810/#811），绑定空流或未绑定流的 handle 一律拒绝，不再静默改跑默认流。
+    const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
+    SOLVER_ECHECK(streamRet == ACLSOLVER_STATUS_SUCCESS, "aclsolverCpotrf: failed to get stream from handle.",
+                  streamRet);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverCpotrf invalid param: handle has no bound stream.",
+                  ACL_ERROR_INVALID_PARAM);
     auto ascendcPlatform = platform_ascendc::PlatformAscendCManager::GetInstance();
     uint32_t numBlocks = 0;
     if (ascendcPlatform != nullptr)

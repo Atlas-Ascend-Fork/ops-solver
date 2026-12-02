@@ -314,6 +314,7 @@ static aclError LaunchSpotrf(SpotrfBuffers &buf, int m, int n, int blockM, int b
 aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_t m, const int64_t n, float *A,
                          const int64_t lda, int32_t *info)
 {
+    SOLVER_ECHECK(handle != nullptr, "aclsolverSpotrf invalid param: handle is nullptr.", ACL_ERROR_INVALID_PARAM);
     // Cholesky 分解要求 A 为 n 阶方阵，m 必须等于 n（issue #267）；n 上界与 aclsolverSgetrf
     // 的文档口径（valid range [1, 8192]）保持一致。
     // kernel 内以 uint16_t 承载 DataCopyExtParams 行间隙字节数。uplo == 'U' 时成员列数逐轮
@@ -325,14 +326,14 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
                   "lda > 16384, or A, info is nullptr.",
                   ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
-    if (handle != nullptr)
-    {
-        // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
-        // getrs/cheevj 家族的修复口径一致（issue #326）。
-        const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
-        SOLVER_ECHECK(streamRet == ACLSOLVER_STATUS_SUCCESS, "aclsolverSpotrf: failed to get stream from handle.",
-                      streamRet);
-    }
+    // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
+    // getrs/cheevj 家族的修复口径一致（issue #326）；空流守卫对齐 cgeqrf 家族双段校验
+    // 口径（issue #810/#811），绑定空流或未绑定流的 handle 一律拒绝，不再静默改跑默认流。
+    const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
+    SOLVER_ECHECK(streamRet == ACLSOLVER_STATUS_SUCCESS, "aclsolverSpotrf: failed to get stream from handle.",
+                  streamRet);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverSpotrf invalid param: handle has no bound stream.",
+                  ACL_ERROR_INVALID_PARAM);
     bool isTranse = false;
     if (uplo == 'L')
     {
@@ -353,8 +354,7 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
         offsetSize = static_cast<size_t>(k) * sizeof(int);
     }
     const size_t padN = static_cast<size_t>((N + blocksize - 1) / blocksize) * static_cast<size_t>(blocksize);
-    const size_t padLda =
-        static_cast<size_t>((lda + blocksize - 1) / blocksize) * static_cast<size_t>(blocksize);
+    const size_t padLda = static_cast<size_t>((lda + blocksize - 1) / blocksize) * static_cast<size_t>(blocksize);
     size_t aMatrixWorkSize = padN * padLda * sizeof(float);
 
     SpotrfBuffers buf;

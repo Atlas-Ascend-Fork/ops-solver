@@ -87,10 +87,12 @@ aclsolverStatus_t aclsolverSgetriBatched(aclsolverHandle_t handle, int n, const 
                                          const int *PivotArray, float *const Carray[], int ldc, int *infoArray,
                                          int batchSize)
 {
-    if (handle == nullptr)
-    {
-        return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
-    }
+    // handle 判空对齐 950 家族契约；空流守卫（issue #811，检视 #665）：经共享
+    // GuardStream 显式区分未绑定流与流查询失败，绑定空流或未绑定流的 handle
+    // 静默改跑默认流会破坏调用方流语义，在消费点拒绝执行。
+    aclrtStream stream = nullptr;
+    const aclsolverStatus_t guard = real_lu::GuardStream(handle, stream);
+    if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
     int arg = real_lu::BatchedArgument(n, Aarray, lda, PivotArray, Carray, ldc, infoArray, batchSize, false);
     if (arg)
     {

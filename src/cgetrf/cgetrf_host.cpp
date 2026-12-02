@@ -35,7 +35,9 @@ aclsolverStatus_t aclsolverCgetrf_bufferSize(aclsolverHandle_t handle, int m, in
 {
     aclrtStream stream = nullptr;
     uint32_t blocks = 0;
-    auto status = ComplexSolver::Context(handle, stream, blocks, OP_NAME);
+    // 查询入口不消费流（requireStream=false，检视 #665）：未绑定流的 handle 查询
+    // workspace 保持可用，与 real_lu 家族 bufferSize 不设空流守卫的口径一致。
+    auto status = ComplexSolver::Context(handle, stream, blocks, OP_NAME, false);
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     int bad = InvalidShape(m, n, lda);
     if (bad != 0) return ComplexSolver::Reject(OP_NAME, bad, nullptr, 0, stream, blocks);

@@ -1484,7 +1484,9 @@ aclrtStream GetCheevjStream(aclsolverHandle_t handle)
         // GetStream 返回值校验（issue #255，对齐 closed #4/#36 口径）：失败被吞时
         // 内核静默落在默认流并按 nullptr 同步，破坏调用方流语义且真实错误被掩盖；
         // 本函数返回 aclrtStream 无法用 SOLVER_ECHECK 上抛错误码，改为抛出运行时
-        // 异常，由公共入口 aclsolverCheevj 的 try/catch 统一翻译为错误码
+        // 异常，由公共入口 aclsolverCheevj 的 try/catch 统一翻译为错误码。
+        // #810/#811 的 handle 判空与空流判空上移至公共入口（检视 #665：异常通道
+        // 不承载参数契约，入口显式守卫先于 n==0 快速返回，helper 保持单调用点）。
         const aclError streamRet = aclsolverGetStream(handle, &stream);
         if (streamRet != ACL_SUCCESS)
         {
@@ -1936,6 +1938,15 @@ aclError aclsolverCheevj(aclsolverHandle_t handle, aclsolverEigMode_t jobz, acls
     {
         return validationStatus;
     }
+    // handle 判空与空流守卫（issue #810/#811，检视 #665）：对齐 cgeqrf 家族双段
+    // 校验口径，置于 n==0 快速返回之前——nullptr handle 在任何 n（含 n==0）下都
+    // 返回 ACL_ERROR_INVALID_PARAM；GetStream 失败透传底层错误码（issue #255 口径）。
+    SOLVER_ECHECK(handle != nullptr, "aclsolverCheevj invalid param: handle is nullptr.", ACL_ERROR_INVALID_PARAM);
+    aclrtStream stream = nullptr;
+    const aclError streamRet = aclsolverGetStream(handle, &stream);
+    SOLVER_ECHECK(streamRet == ACL_SUCCESS, "aclsolverCheevj failed to get stream from handle.", streamRet);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverCheevj invalid param: handle has no bound stream.",
+                  ACL_ERROR_INVALID_PARAM);
     if (n == 0)
     {
         return ACL_SUCCESS;

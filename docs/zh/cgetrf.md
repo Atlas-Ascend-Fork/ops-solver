@@ -69,14 +69,14 @@ aclsolverStatus_t aclsolverCgetrf(
 | `ACLSOLVER_STATUS_SUCCESS` | 查询返回 Lwork 或分解已提交；不代表矩阵非奇异（stream 同步后读取 devInfo） |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | handle 为 nullptr（complex_solver_host.h 的 Context 统一判定） |
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | 非 Ascend950 SoC（aclrtGetSocName 检查，同 Context） |
-| `ACLSOLVER_STATUS_INTERNAL_ERROR` | 平台 AIV 核数查询失败（核数为 0），或 Device 指针属性/区间查询失败（`DevicePointer` 的 `aclrtPointerGetAttributes`/`aclrtGetDevice` 失败，complex_solver_host.h:77/:84；`DeviceSpan` 的 `aclrtMemGetAddressRange` 失败，:105） |
+| `ACLSOLVER_STATUS_INTERNAL_ERROR` | 平台 AIV 核数查询失败（核数为 0），或 Device 指针属性/区间查询失败（`DevicePointer` 的 `aclrtPointerGetAttributes`/`aclrtGetDevice` 失败，complex_solver_host.h:88/:95；`DeviceSpan` 的 `aclrtMemGetAddressRange` 失败，:116） |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（InvalidShape/查询 Lwork 为空等；执行入口另写 `devInfo = -i`，查询入口不写状态缓冲） |
-| `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误（:81 LaunchStatus；`_bufferSize` 只走 Context 与 Reject，不下发 kernel） |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误（:130 LaunchStatus；`_bufferSize` 只走 Context 与 Reject，不下发 kernel） |
 
 ## 调用步骤
 
 1. 分配 Device 矩阵、主元和 `devInfo`，将 Host 输入转换为列主序并复制到 Device。
-2. 调用 `aclsolverCgetrf_bufferSize`，分配对应的 Device 工作空间。查询入口不读 `A`，可在分配 `A` 之前先查询（`A` 传 `nullptr`，与 `Cgetri` 的查询口径一致）。
+2. 调用 `aclsolverCgetrf_bufferSize`，分配对应的 Device 工作空间。查询入口不读 `A`，可在分配 `A` 之前先查询（`A` 传 `nullptr`，与 `Cgetri` 的查询口径一致）。查询入口不消费流：handle 尚未通过 `aclsolverSetStream` 绑定流时仍可查询 workspace，之后再绑定流执行；执行入口 `aclsolverCgetrf` 则要求 handle 已绑定非空流，否则返回 `ACLSOLVER_STATUS_INVALID_VALUE`（issue #811）。
 3. 调用 `aclsolverCgetrf`，同步 stream 后读取 LU、主元和 `devInfo`。
 4. `m == 0` 或 `n == 0` 时不计算矩阵，写 `devInfo = 0`；仍需满足 `lda` 和 `devInfo` 约束。
 

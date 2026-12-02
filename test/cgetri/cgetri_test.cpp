@@ -9,8 +9,33 @@
  */
 
 #include <cstdlib>
+#include <cstring>
 
 #include "../utils/complex_solver_test.h"
+
+// 查询/执行路径守卫用例（issue #810/#811，检视 #665）：_bufferSize 只做形状推导不
+// 消费流，未绑定流的 handle 查询 workspace 应保持成功（Context requireStream=false
+// 放行）；执行入口对未绑定流返回 INVALID_VALUE。守卫语义仅在 Ascend950 上可观测
+// （Context 的 SoC 门控先于守卫返回），其余 SoC 跳过。
+void CheckQueryExecStreamGuard()
+{
+    const char* soc = aclrtGetSocName();
+    if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0)
+    {
+        std::cout << "cgetri query/exec stream guard cases skipped on " << (soc == nullptr ? "unknown" : soc)
+                  << std::endl;
+        return;
+    }
+    aclsolverHandle_t bareHandle = nullptr;
+    Check(aclsolverCreate(&bareHandle), "aclsolverCreate");
+    int lwork = 0;
+    Check(aclsolverCgetri_bufferSize(bareHandle, 32, nullptr, 32, &lwork), "bufferSize on unbound-stream handle");
+    Require(lwork > 0, "bufferSize produced no workspace size");
+    const int execRet = aclsolverCgetri(bareHandle, 32, nullptr, 32, nullptr, nullptr, 0, nullptr);
+    Require(execRet == ACLSOLVER_STATUS_INVALID_VALUE, "exec entry must reject unbound-stream handle");
+    Check(aclsolverDestroy(bareHandle), "aclsolverDestroy");
+    std::cout << "[Success] cgetri query/exec stream guard cases behaved as expected." << std::endl;
+}
 
 int main(int argc, char** argv)
 {
@@ -23,6 +48,7 @@ int main(int argc, char** argv)
         int batch = 1;
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
+        CheckQueryExecStreamGuard();
         RunSingle(session, true, m, n, "cgetri");
         return 0;
     }

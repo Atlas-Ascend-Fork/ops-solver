@@ -237,6 +237,13 @@ extern "C"
         {
             return Cholesky::ReportError(ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, "solver handle is null");
         }
+        if (stream == nullptr)
+        {
+            // 空流注入守卫（issue #811，与各算子入口的消费点守卫构成双层口径）：
+            // 绑定空流后 GetStream 成功但返回 nullptr，kernel 会静默改跑默认流，
+            // 破坏调用方流语义，故在源点直接拒绝。
+            return Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "invalid stream: nullptr is not allowed");
+        }
 
         auto* h = ToInternal(handle);
         h->stream = stream;

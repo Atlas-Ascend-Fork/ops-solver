@@ -43,6 +43,27 @@ extern "C" int real_lu_blocked_inverse_do(const void *a, const void *c, const vo
 namespace real_lu
 {
 inline aclrtStream Stream(aclsolverHandle_t handle) { return static_cast<_aclsolver_handle *>(handle)->stream; }
+// handle 判空 + GetStream 返回值校验 + 空流判空（issue #810/#811，检视 #665）：显式走
+// aclsolverGetStream 以区分"未绑定流"（INVALID_VALUE）与"流查询失败"（透传底层错误码），
+// 对齐 sgetrs/cgeqrf 家族双段守卫口径；bufferSize 查询类入口不消费流，不接入本守卫。
+// 消费流的入口统一调用本 helper 后再使用 Stream(handle)，供 kernel 下发使用。
+inline aclsolverStatus_t GuardStream(aclsolverHandle_t handle, aclrtStream &stream)
+{
+    if (handle == nullptr)
+    {
+        return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+    }
+    const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
+    if (streamRet != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return streamRet;
+    }
+    if (stream == nullptr)
+    {
+        return ACLSOLVER_STATUS_INVALID_VALUE;
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
+}
 inline bool Device(const void *pointer)
 {
     if (pointer == nullptr)

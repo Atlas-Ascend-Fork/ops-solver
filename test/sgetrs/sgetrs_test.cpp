@@ -31,7 +31,6 @@ namespace
 // trans 档清单（issue #637）：接口文档承诺 0（AX=B）、1（A^T·X=B）两档，逐档回归
 const int TRANS_LIST[] = {0, 1};
 const int TRANS_COUNT = static_cast<int>(sizeof(TRANS_LIST) / sizeof(TRANS_LIST[0]));
-
 }  // namespace
 
 int main(int argc, char **argv)
@@ -40,6 +39,14 @@ int main(int argc, char **argv)
     deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
     N = (argc > 2) ? std::atoi(argv[2]) : 32;
     NRHS = (argc > 3) ? std::atoi(argv[3]) : 32;
+
+    // 负向守卫用例（issue #810/#811）经 test_utils.h 的 RunGetrsStreamGuardNegCase
+    // 共享骨架执行；返回 >=0 表示已按 neg 模式完成（返回值即退出码），-1 继续正常回归。
+    const int negRet = RunGetrsStreamGuardNegCase<float>(argc, argv, &aclsolverSgetrs);
+    if (negRet >= 0)
+    {
+        return negRet;
+    }
 
     aclrtStream stream = nullptr;
     aclsolverHandle_t handle = nullptr;

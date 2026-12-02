@@ -128,8 +128,10 @@ static aclError LaunchSgetrs(SgetrsBuffers &buf, int n, int nrhs, uint64_t trans
     return ACL_SUCCESS;
 }
 
-aclError aclsolverSgetrs(aclsolverHandle_t handle, const uint64_t trans, const int64_t n, const int64_t nrhs, float *A,
-                         const int64_t lda, int32_t *ipiv, float *B, const int64_t ldb, int32_t *info)
+// 参数校验（口径与 aclsolverCgetrs 的 CheckCgetrsArgs 对齐，检视 #665 后为控制入口
+// 圈复杂度抽出）：维度/步长契约、trans 枚举与 ipiv 内容校验，全部通过返回 ACL_SUCCESS
+static aclError CheckSgetrsArgs(const uint64_t trans, const int64_t n, const int64_t nrhs, const int64_t lda,
+                                const int64_t ldb, float *A, float *B, int32_t *ipiv, int32_t *info)
 {
     // n > 8192 会使 kernel pad.hpp 中 linesPerIter = TILE_LENGTH / alignedN 变为 0 并除零（issue #265），
     // nrhs > 8192 会使 pad/restore 按 nrhs 行宽搬运超出 TILE_LENGTH 的 UB buffer（issue #266 检视），
@@ -149,16 +151,28 @@ aclError aclsolverSgetrs(aclsolverHandle_t handle, const uint64_t trans, const i
     {
         return ACL_ERROR_INVALID_PARAM;
     }
+    return ACL_SUCCESS;
+}
 
-    aclrtStream stream = nullptr;
-    if (handle != nullptr)
+aclError aclsolverSgetrs(aclsolverHandle_t handle, const uint64_t trans, const int64_t n, const int64_t nrhs, float *A,
+                         const int64_t lda, int32_t *ipiv, float *B, const int64_t ldb, int32_t *info)
+{
+    const aclError check = CheckSgetrsArgs(trans, n, nrhs, lda, ldb, A, B, ipiv, info);
+    if (check != ACL_SUCCESS)
     {
-        // GetStream 失败被吞时 stream 落 nullptr，kernel 同步静默改用默认流，破坏调用方
-        // 流语义（issue #311）；这里校验返回值并透传底层错误码，对齐 cheevj GetCheevjStream
-        // 的 #255 修复口径。
-        const aclError streamRet = aclsolverGetStream(handle, &stream);
-        SOLVER_ECHECK(streamRet == ACL_SUCCESS, "aclsolverSgetrs failed to get stream from handle.", streamRet);
+        return check;
     }
+
+    SOLVER_ECHECK(handle != nullptr, "aclsolverSgetrs invalid param: handle is nullptr.", ACL_ERROR_INVALID_PARAM);
+    aclrtStream stream = nullptr;
+    // GetStream 失败被吞时 stream 落 nullptr，kernel 同步静默改用默认流，破坏调用方
+    // 流语义（issue #311）；这里校验返回值并透传底层错误码，对齐 cheevj GetCheevjStream
+    // 的 #255 修复口径；空流守卫对齐 cgeqrf 家族双段校验口径（issue #810/#811），
+    // 绑定空流或未绑定流的 handle 一律拒绝，不再静默改跑默认流。
+    const aclError streamRet = aclsolverGetStream(handle, &stream);
+    SOLVER_ECHECK(streamRet == ACL_SUCCESS, "aclsolverSgetrs failed to get stream from handle.", streamRet);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverSgetrs invalid param: handle has no bound stream.",
+                  ACL_ERROR_INVALID_PARAM);
 
     // 核数防护对齐 cgeqrf/cpotrf 家族口径（issue #362）：平台实例获取失败与核数为 0
     // 都以 0 返回，统一在下方 SOLVER_ECHECK 拦截，避免 blockDim=0 直接下发 kernel。

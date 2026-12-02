@@ -50,6 +50,23 @@ void CleanupResources(aclrtStream stream, aclsolverHandle_t handle, int deviceId
     (void)aclFinalize();
 }
 
+// 负向用例（issue #810/#811）：nullptr handle 与未绑定流的 handle 必须在 host 入口
+// 被确定性拒绝，不再静默改跑默认流；入口守卫先于任何设备侧动作，传入占位 host
+// 参数即可验证守卫本身，不产生设备侧行为。复用主流程的 acl 上下文，对齐 cpotrf
+// 负向用例（CheckUndersizedInfoSpan）的无条件执行口径；公共骨架收敛至
+// test_utils.h 的 CheckHandleStreamGuardsCommon（检视 #665）。
+aclError CheckHandleStreamGuards(void)
+{
+    constexpr int64_t negN = 4;
+    float aNeg[negN * negN] = {};
+    int32_t infoNeg = 0;
+
+    auto nullCall = [&] { return aclsolverSpotrf(nullptr, 'L', negN, negN, aNeg, negN, &infoNeg); };
+    auto unboundCall = [&](aclsolverHandle_t handle)
+    { return aclsolverSpotrf(handle, 'L', negN, negN, aNeg, negN, &infoNeg); };
+    return CheckHandleStreamGuardsCommon(nullCall, unboundCall);
+}
+
 int main(int argc, char **argv)
 {
     int deviceId, M, N;
@@ -67,6 +84,9 @@ int main(int argc, char **argv)
     aclsolverHandle_t handle = nullptr;
     CHECK_ACL(aclsolverCreate(&handle));
     CHECK_ACL(aclsolverSetStream(handle, stream));
+
+    auto negGuardRet = CheckHandleStreamGuards();
+    CHECK_RET(negGuardRet == ACL_SUCCESS, CleanupResources(stream, handle, deviceId); return negGuardRet);
 
     const size_t expectedMatrixFileSize = static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(float);
     size_t aMatrixFileSize = expectedMatrixFileSize;

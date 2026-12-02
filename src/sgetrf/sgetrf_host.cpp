@@ -96,10 +96,12 @@ aclsolverStatus_t LaunchFactor(aclsolverHandle_t handle, int m, int n, float *a,
 aclsolverStatus_t aclsolverSgetrf(aclsolverHandle_t handle, int m, int n, float *A, int lda, float *Workspace,
                                   int *devIpiv, int *devInfo)
 {
-    if (handle == nullptr)
-    {
-        return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
-    }
+    // handle 判空对齐 950 家族契约；空流守卫（issue #811，检视 #665）：经共享
+    // GuardStream 显式区分未绑定流与流查询失败，绑定空流或未绑定流的 handle
+    // 静默改跑默认流会破坏调用方流语义，在消费点拒绝执行。
+    aclrtStream stream = nullptr;
+    const aclsolverStatus_t guard = real_lu::GuardStream(handle, stream);
+    if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
     int arg = FactorArgument(m, n, A, lda, Workspace, devIpiv, devInfo);
     if (arg)
     {
