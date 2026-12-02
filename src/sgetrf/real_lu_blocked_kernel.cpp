@@ -612,16 +612,18 @@ class FactorPanel
         // readable padding in every column; masked stores retain the LU prefix.
         rows = m - first;
         stride = (rows + 63) / 64 * 64;
+        const size_t strideBytes = static_cast<size_t>(stride);
+        const size_t widthBytes = static_cast<size_t>(width);
 #if defined(REAL_LU_REGISTER_LAYOUT_950)
-        int panelBytes = (stride * (width + 2) + Align(width) + 8) * sizeof(float);
+        size_t panelBytes = (strideBytes * (widthBytes + 2) + static_cast<size_t>(Align(width)) + 8) * sizeof(float);
         inLocal = panelBytes <= PANEL_950_LOCAL_BYTES;
 #else
-        inLocal = stride * width <= 32768;
+        inLocal = strideBytes * widthBytes <= 32768;
 #endif
-        pipe.InitBuffer(panelBuf, inLocal ? static_cast<size_t>(stride) * static_cast<size_t>(width) * sizeof(float) : 32);
-        pipe.InitBuffer(columnBuf, stride * sizeof(float));
-        pipe.InitBuffer(scratchBuf, (stride > 16 ? stride : 16) * sizeof(float));
-        pipe.InitBuffer(pivotBuf, Align(width) * sizeof(int));
+        pipe.InitBuffer(panelBuf, inLocal ? strideBytes * widthBytes * sizeof(float) : 32);
+        pipe.InitBuffer(columnBuf, strideBytes * sizeof(float));
+        pipe.InitBuffer(scratchBuf, static_cast<size_t>(stride > 16 ? stride : 16) * sizeof(float));
+        pipe.InitBuffer(pivotBuf, static_cast<size_t>(Align(width)) * sizeof(int));
         pipe.InitBuffer(resultBuf, 32);
         panel = panelBuf.Get<float>();
         column = columnBuf.Get<float>();
