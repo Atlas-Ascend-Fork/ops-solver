@@ -140,6 +140,8 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
     $$
     其中$A$为$n \times n$阶实数正定对称矩阵，$L$为下三角矩阵，$L^T$为上三角矩阵。
 
+    当`uplo='L'`时，分解结果$L$存储在A的下三角；当`uplo='U'`时，按$A = U^T \cdot U$分解（$U = L^T$为上三角矩阵），分解结果$U$存储在A的上三角。
+
 - 示例 \
     输入"A"为：
     ```
@@ -150,12 +152,19 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
     ```
     输入"n"为： 4\
     调用"aclsolverSpotrf"算子后，\
-    输出"A"为L^T存储：
+    `uplo='U'`时，输出"A"为上三角矩阵$U$（即$L^T$）：
     ```
     [1.000000 0.109793 -2.551319 -1.269791
      0.000000 9.000000 0.873105 1.385317
      0.000000 0.000000 5.000000 -0.155655
      0.000000 0.000000 0.000000 10.000000]
+    ```
+    `uplo='L'`时，输出"A"为下三角矩阵$L$：
+    ```
+    [1.000000 0.000000 0.000000 0.000000
+     0.109793 9.000000 0.000000 0.000000
+     -2.551319 0.873105 5.000000 0.000000
+     -1.269791 1.385317 -0.155655 10.000000]
     ```
 
 
@@ -184,6 +193,11 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
         <td align="left">solver handle，通过aclsolverCreate创建</td>
     </tr>
     <tr>
+        <td align="center">uplo</td>
+        <td align="center">输入</td>
+        <td align="left">指定分解结果存储的三角：'L'（A = LLᵀ，结果L存储在A的下三角）或'U'（A = UᵀU，结果U存储在A的上三角），其他取值返回ACL_ERROR_INVALID_PARAM</td>
+    </tr>
+    <tr>
         <td align="center">m</td>
         <td align="center">输入</td>
         <td align="left">矩阵A的行数，当前约束为m == n（Cholesky要求方阵）</td>
@@ -196,7 +210,7 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
     <tr>
         <td align="center">A</td>
         <td align="center">输入/输出</td>
-        <td align="left">输入为矩阵A，输出为L^T矩阵<br>数据类型仅支持FLOAT32，数据格式支持ND，shape为[n, n]</td>
+        <td align="left">输入为矩阵A；输出为分解结果：uplo='L'时为下三角矩阵L，存储在A的下三角，uplo='U'时为上三角矩阵U（即L^T），存储在A的上三角<br>数据类型仅支持FLOAT32，数据格式支持ND，shape为[n, n]</td>
     </tr>
     <tr>
         <td align="center">lda</td>

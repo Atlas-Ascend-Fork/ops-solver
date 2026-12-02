@@ -27,6 +27,7 @@ Solver Spotrf算子实现。
     Spotrf算子对实数矩阵进行cholesky分解，对应的数学表达式为：
     $$A = L \cdot L^T$$
     其中$A$为$n \times n$阶实数对称正定矩阵，$L$为对角元为正的下三角矩阵，$L^T$为上三角矩阵。
+    当`uplo='L'`时，分解结果$L$存储在A的下三角；当`uplo='U'`时，按$A = U^T \cdot U$分解（$U = L^T$），分解结果$U$存储在A的上三角。
 
 - 算子规格：
     <table>
@@ -68,7 +69,7 @@ Solver Spotrf算子实现。
         <td align="center">A</td>
         <td align="center">[n, n]</td>
         <td align="center">FLOAT32</td>
-        <td align="left">输出L^T矩阵，L^T存储在A的上三角</td>
+        <td align="left">输出分解结果：uplo='L'时为下三角矩阵L，存储在A的下三角；uplo='U'时为上三角矩阵U（即$L^T$），存储在A的上三角</td>
         <td align="center">ND</td>
     </tr>
     <tr>

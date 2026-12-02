@@ -7,6 +7,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """Host-only regression for the sample data and verifier."""
 
+import itertools
 from pathlib import Path
 import shutil
 import subprocess
@@ -16,55 +17,97 @@ import unittest
 
 import numpy as np
 
+DEFAULT_N = 255
+
+
+def triangle_masks(n):
+    lower = np.tril(np.ones((n, n), dtype=bool))
+    upper = ~np.tril(np.ones((n, n), dtype=bool), -1)
+    return lower, upper
+
+
+def operator_output(matrix, uplo, other_triangle="zeros"):
+    lower, upper = triangle_masks(len(matrix))
+    factor = np.linalg.cholesky(matrix).astype(np.float32)
+    mask, factor = (lower, factor) if uplo == "L" else (upper, factor.T)
+    result = np.zeros_like(matrix)
+    if other_triangle == "untouched input":
+        result[~mask] = matrix[~mask]
+    result[mask] = factor[mask]
+    return result
+
 
 class SpotrfSampleVerificationTest(unittest.TestCase):
-    def test_custom_size_and_both_triangle_modes(self):
+    def setUp(self):
         source = Path(__file__).resolve().parent
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for name in ("gen_data.py", "verify_result.py"):
-                shutil.copyfile(source / name, root / name)
-            subprocess.run([sys.executable, str(root / "gen_data.py"), "--n", "7"], check=True)
-            matrix = np.fromfile(root / "input/A_gm.bin", dtype=np.float32).reshape(7, 7)
-            lower = np.linalg.cholesky(matrix).astype(np.float32)
-            output = root / "output/A_gm.bin"
-            for mode, factor in (("L", lower.T), ("U", lower)):
-                with self.subTest(mode=mode):
-                    factor.tofile(output)
-                    command = [sys.executable, str(root / "verify_result.py"), "--n", "7", "--uplo", mode]
-                    self.assertEqual(subprocess.run(command).returncode, 0)
-                    wrong = factor.copy()
-                    wrong[0, 0] += 0.5  # still finite and positive, but no longer reconstructs A
-                    wrong.tofile(output)
-                    self.assertNotEqual(subprocess.run(command).returncode, 0)
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        # Mirror the repository layout: verify_result.py imports test/utils/verify_utils.py
+        # relative to its own location.
+        self.root = Path(tmp.name) / "test" / "spotrf" / "data"
+        self.root.mkdir(parents=True)
+        utils = self.root.parents[1] / "utils"
+        utils.mkdir()
+        for name in ("gen_data.py", "verify_result.py"):
+            shutil.copyfile(source / name, self.root / name)
+        source_utils = source.parents[1] / "utils" / "verify_utils.py"
+        shutil.copyfile(source_utils, utils / "verify_utils.py")
+        self.output = self.root / "output/A_gm.bin"
 
-    def test_correct_and_corrupt_results(self):
-        source = Path(__file__).resolve().parent
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            for name in ("gen_data.py", "verify_result.py"):
-                shutil.copyfile(source / name, root / name)
-            subprocess.run([sys.executable, str(root / "gen_data.py")], check=True)
-            matrix = np.fromfile(root / "input/A_gm.bin", dtype=np.float32).reshape(
-                255, 255
-            )
-            upper = np.linalg.cholesky(matrix).T.astype(np.float32)
-            output = root / "output/A_gm.bin"
-            for label, value, expected in (
-                ("correct", upper, 0),
-                ("wrong", np.zeros_like(upper), 1),
-                ("negative diagonal", -upper, 1),
-                ("nonfinite", np.full_like(upper, np.nan), 1),
-            ):
-                with self.subTest(case=label):
-                    value.tofile(output)
-                    result = subprocess.run(
-                        [sys.executable, str(root / "verify_result.py")]
-                    )
-                    self.assertEqual(result.returncode, expected)
-            output.write_bytes(b"bad")
-            result = subprocess.run([sys.executable, str(root / "verify_result.py")])
-            self.assertNotEqual(result.returncode, 0)
+    def generate(self, n=None):
+        command = [sys.executable, str(self.root / "gen_data.py")]
+        if n is not None:
+            command += ["--n", str(n)]
+        subprocess.run(command, check=True)
+        size = DEFAULT_N if n is None else n
+        return np.fromfile(self.root / "input/A_gm.bin", dtype=np.float32).reshape(
+            size, size
+        )
+
+    def verify(self, n, uplo=None):
+        command = [sys.executable, str(self.root / "verify_result.py"), "--n", str(n)]
+        if uplo is not None:
+            command += ["--uplo", uplo]
+        return subprocess.run(command).returncode
+
+    def test_factor_in_matching_triangle_passes(self):
+        # LAPACK layout: uplo=L keeps L in the lower triangle, uplo=U keeps U in the upper
+        # triangle. The other triangle is not part of the result; the operator leaves the
+        # untouched input there, so both that and zeros must verify.
+        for n, uplo, other_triangle in itertools.product(
+            (7, DEFAULT_N), ("L", "U"), ("zeros", "untouched input")
+        ):
+            with self.subTest(n=n, uplo=uplo, other_triangle=other_triangle):
+                matrix = self.generate(n)
+                operator_output(matrix, uplo, other_triangle).tofile(self.output)
+                self.assertEqual(self.verify(n, uplo), 0)
+
+    def test_factor_in_other_triangle_is_rejected(self):
+        # The verifier must not accept the factor read from the triangle that uplo does not
+        # select (the former "L^T in the upper triangle for uplo=L" assumption).
+        n = 7
+        matrix = self.generate(n)
+        for uplo, factor_uplo in (("L", "U"), ("U", "L")):
+            with self.subTest(uplo=uplo):
+                operator_output(matrix, factor_uplo).tofile(self.output)
+                self.assertNotEqual(self.verify(n, uplo), 0)
+
+    def test_corrupt_results_are_rejected(self):
+        matrix = self.generate()
+        correct = operator_output(matrix, "L")
+        modified = correct.copy()
+        modified[0, 0] += 0.5  # still finite and positive, but no longer reconstructs A
+        for label, value in (
+            ("modified diagonal", modified),
+            ("zeros", np.zeros_like(correct)),
+            ("negative diagonal", -correct),
+            ("nonfinite", np.full_like(correct, np.nan)),
+        ):
+            with self.subTest(case=label):
+                value.tofile(self.output)
+                self.assertNotEqual(self.verify(DEFAULT_N), 0)
+        self.output.write_bytes(b"bad")
+        self.assertNotEqual(self.verify(DEFAULT_N), 0)
 
 
 if __name__ == "__main__":

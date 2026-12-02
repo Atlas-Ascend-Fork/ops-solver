@@ -5,7 +5,7 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""Verify the default legacy spotrf sample by reconstructing its input."""
+"""Verify the default spotrf sample by reconstructing its input from the Cholesky factor."""
 
 import argparse
 import logging
@@ -28,7 +28,10 @@ def main():
         "--n", type=int, default=255, help="matrix dimension (default: 255)"
     )
     parser.add_argument(
-        "--uplo", choices=("L", "U"), default="L", help="factor mode (default: L)"
+        "--uplo",
+        choices=("L", "U"),
+        default="L",
+        help="triangle of A that holds the factor, matching the operator's uplo (default: L)",
     )
     args = parser.parse_args()
     if not 1 <= args.n <= 8192:
@@ -37,11 +40,19 @@ def main():
     n = args.n
     matrix = read_matrix(root / "input" / "A_gm.bin", n)
     result = read_matrix(root / "output" / "A_gm.bin", n)
-    # The legacy A2/A3 interface stores L^T in the upper triangle for uplo=L.
-    factor = np.triu(result) if args.uplo == "L" else np.tril(result)
-    reconstructed = factor.T @ factor if args.uplo == "L" else factor @ factor.T
+    # Same layout as LAPACK spotrf: uplo=L leaves L in the lower triangle of A (A = L @ L.T),
+    # uplo=U leaves U in the upper triangle (A = U.T @ U). The other triangle is not part of
+    # the result and is ignored.
+    if args.uplo == "L":
+        factor = np.tril(result)
+        reconstructed = factor @ factor.T
+    else:
+        factor = np.triu(result)
+        reconstructed = factor.T @ factor
     residual = np.abs(reconstructed - matrix)
-    max_residual = float(np.max(residual)) if np.isfinite(residual).all() else float("inf")
+    max_residual = (
+        float(np.max(residual)) if np.isfinite(residual).all() else float("inf")
+    )
     if (
         not np.isfinite(result).all()
         or np.any(np.diag(factor) <= 0)
