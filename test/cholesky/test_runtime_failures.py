@@ -16,7 +16,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-# 本文件由 test/cholesky/run_tests.sh 在 NPU 设备环境运行；顶层 import torch
+# 本文件由 CTest cholesky_runtime_failures（见 test/cholesky/CMakeLists.txt）在 NPU
+# 设备环境运行；顶层 import torch
 # 在无 NPU 环境（标准开发容器/CI 纯 Host 阶段）会令 pytest 对整个 test/ 的
 # 收集中断（Interrupted: 1 error during collection，其余测试全不执行）。
 # torch 的 device 后端自动加载机制（TORCH_DEVICE_BACKEND_AUTOLOAD）在缺

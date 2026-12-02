@@ -41,6 +41,8 @@ cholesky/
 ├── contracts.py            # 参数、info、存储隔离和缓冲区生命周期回归
 ├── lapack_residual.py      # FP64 残差运算及配对 FP32 LAPACK 参考
 ├── test_lapack_residual.py # 残差计算与批量覆盖回归
+├── test_data_verify.py     # data/verify_result.py 判定行为的 Host 回归
+├── conftest.py             # 把本目录加入 sys.path，使同名模块可被测试直接 import
 └── data/
     ├── gen_data.py
     └── verify_result.py
