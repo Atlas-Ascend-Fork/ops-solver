@@ -17,11 +17,16 @@ import sys
 import numpy as np
 
 # 日志流显式声明（issue #662）：verify_utils 不再在导入期 basicConfig，
-# 本脚本的输出流由自身决定（默认 stderr，与既有行为一致）。
-logging.basicConfig(level=logging.INFO, format="%(message)s")
+# 本脚本的输出流为 stdout：失配明细经 getrf_verify_utils 的 logging 输出，须与 print 的
+# 判定文本同流（issue #665 口径）。
+logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils")
+)
+from getrf_verify_utils import (  # noqa: E402
+    format_complex_parts,
+    report_mismatches,
 )
 from verify_utils import read_binary_strict  # noqa: E402
 
@@ -48,13 +53,6 @@ def l1norm(a):
     return np.max(np.sum(np.abs(a), axis=0))
 
 
-def error_ratio(reference, actual):
-    """相对误差；参考值为 0 时相对差无定义，退化为绝对误差（issue #703）"""
-    error = np.abs(reference - actual)
-    scale = np.abs(reference)
-    return error / scale if scale > 0 else error
-
-
 def main():
     m = int(sys.argv[1]) if len(sys.argv) > 1 else 32
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 32
@@ -77,16 +75,17 @@ def main():
         print("Non-finite input or LU output cannot pass accuracy verification.")
         return False
 
-    # 根据 pivot 数组进行行交换
-    for j in range(n):
-        for i in range(t):
-            pivot = int(w[i])
-            if not (i + 1 <= pivot <= m):
-                raise ValueError(
-                    f"invalid pivot at index {i}: {pivot}, expected [{i + 1}, {m}]"
-                )
-            p = pivot - 1  # convert 1-based to 0-based
-            a[[i, p], j] = a[[p, i], j]
+    # 根据 pivot 数组进行行交换：各列的交换序列相同，先在行置换上顺序交换再一次性
+    # 取行（与逐列 a[[i, p], j] = a[[p, i], j] 等价），去掉 O(n·t) 的 Python 循环
+    permutation = np.arange(m)
+    for i in range(t):
+        pivot = int(w[i])
+        if not (i + 1 <= pivot <= m):
+            raise ValueError(
+                f"invalid pivot at index {i}: {pivot}, expected [{i + 1}, {m}]"
+            )
+        permutation[[i, pivot - 1]] = permutation[[pivot - 1, i]]
+    a = a[permutation]
 
     # 计算 expected 结果
     b = gemm(x)
@@ -98,23 +97,8 @@ def main():
     a = a.astype(np.complex128)
     b = b.astype(np.complex128)
     print("-------------------------------------------------------")
-    cnt = 0
-    for j in range(n):
-        for i in range(m):
-            ratio = error_ratio(a[i, j], b[i, j])
-            if (
-                ratio > eps
-                or np.isnan(b[i, j].real)
-                or np.isnan(b[i, j].imag)
-                or np.isinf(b[i, j].real)
-                or np.isinf(b[i, j].imag)
-            ):
-                cnt += 1
-                if cnt <= 32:
-                    print(
-                        f"index: {i}, {j}, golden: {a[i, j].real:.4f}, {a[i, j].imag:.4f}, "
-                        f"actual: {b[i, j].real:.4f}, {b[i, j].imag:.4f}, ratio: {ratio:.4f}"
-                    )
+    # 失配明细与计数由 getrf_verify_utils 统一（与 sgetrf 同口径）
+    cnt = report_mismatches(a, b, eps, format_complex_parts)
 
     print(f"Wrong Indices: {cnt}, ratio: {cnt / (m * n):.4f}")
     print(f"l1norm diff: {l1norm(a - b) / l1norm(a):.8f}")

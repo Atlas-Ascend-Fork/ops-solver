@@ -17,11 +17,16 @@ import sys
 import numpy as np
 
 # 日志流显式声明（issue #662）：verify_utils 不再在导入期 basicConfig，
-# 本脚本的输出流由自身决定（默认 stderr，与既有行为一致）。
-logging.basicConfig(level=logging.INFO, format="%(message)s")
+# 本脚本的输出流为 stdout：失配明细经 getrf_verify_utils 的 logging 输出，须与 print 的
+# 判定文本同流（issue #665 口径）。
+logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
 
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils")
+)
+from getrf_verify_utils import (  # noqa: E402
+    format_real,
+    report_mismatches,
 )
 from verify_utils import read_binary_strict  # noqa: E402
 
@@ -72,15 +77,17 @@ def main():
 
     # 根据 pivot 数组进行行交换；内容校验对齐同族 cgetrf 的 ValueError 形态
     # （issue #459）：此前裸 assert 在 python -O 下静默跳过且无上下文。
-    for j in range(n):
-        for i in range(t):
-            pivot = int(w[i])
-            if not (i + 1 <= pivot <= m):
-                raise ValueError(
-                    f"invalid pivot at index {i}: {pivot}, expected [{i + 1}, {m}]"
-                )
-            p = pivot - 1  # convert 1-based to 0-based
-            a[[i, p], j] = a[[p, i], j]
+    # 逐列交换的序列对每列相同：先在行置换上顺序交换，再一次性取行（与逐列
+    # a[[i, p], j] = a[[p, i], j] 等价），去掉 O(n·t) 的 Python 循环
+    permutation = np.arange(m)
+    for i in range(t):
+        pivot = int(w[i])
+        if not (i + 1 <= pivot <= m):
+            raise ValueError(
+                f"invalid pivot at index {i}: {pivot}, expected [{i + 1}, {m}]"
+            )
+        permutation[[i, pivot - 1]] = permutation[[pivot - 1, i]]
+    a = a[permutation]
 
     # 计算 expected 结果
     b = gemm(x)
@@ -89,21 +96,8 @@ def main():
         return False
 
     print("-------------------------------------------------------")
-    cnt = 0
-    for j in range(n):
-        for i in range(m):
-            denom = np.abs(a[i, j])
-            ratio = (
-                np.abs(a[i, j] - b[i, j]) / denom
-                if denom > 0
-                else np.abs(a[i, j] - b[i, j])
-            )
-            if ratio > eps or np.isnan(b[i, j]) or np.isinf(b[i, j]):
-                cnt += 1
-                if cnt <= 32:
-                    print(
-                        f"index: {i}, {j}, golden: {a[i, j]:.4f}, actual: {b[i, j]:.4f}, ratio: {ratio:.4f}"
-                    )
+    # 失配明细与计数由 getrf_verify_utils 统一（与 cgetrf 同口径）
+    cnt = report_mismatches(a, b, eps, format_real)
 
     print(f"Wrong Indices: {cnt}, ratio: {cnt / (m * n):.4f}")
     print(f"l1norm diff: {l1norm(a - b) / l1norm(a):.8f}")

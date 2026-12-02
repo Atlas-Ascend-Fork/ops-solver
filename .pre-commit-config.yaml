@@ -90,12 +90,12 @@ repos:
         pass_filenames: false
         files: ^test/cgeqrf/data/verify_result\.py$
       - id: getrf-verify-gemm-tests
-        name: getrf verify gemm equivalence Host tests
+        name: getrf verify gemm equivalence, shared compare helpers and main behaviour Host tests
         entry: python -m pytest -q tests/host/test_getrf_verify_gemm.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/(cgetrf|sgetrf)/data/verify_result\.py$|^tests/host/test_getrf_verify_gemm\.py$
+        files: ^test/(cgetrf|sgetrf)/data/verify_result\.py$|^test/utils/getrf_verify_utils\.py$|^tests/host/test_getrf_verify_gemm\.py$
       - id: cgeqrf-gen-data-tests
         name: cgeqrf gen_data zero column Host tests
         entry: python -m pytest -q tests/host/test_cgeqrf_gen_data.py

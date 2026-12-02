@@ -18,6 +18,7 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 | lu_verify_utils.py | `contract_warning(n, nrhs, limit, doc)`——超出文档契约规模时提示（不中断） | sgetrs/cgetrs |
 | lu_verify_utils.py | `l1norm(a)`——列绝对值和的最大值，作参考解误差分母 | sgetrf/cgetrf |
 | lu_verify_utils.py | `run_cli(main_fn)`——CLI 退出码语义（True→0 / False 或异常→1） | sgetrs/cgetrs |
+| getrf_verify_utils.py | `error_ratio`——相对误差（参考为 0 时退化为绝对误差，#703）；`report_mismatches`——失配统计与明细输出（j 外层 i 内层顺序、32 条限流）；`format_complex_parts` / `format_real`——cgetrf 与 sgetrf 两族日志格式 | cgetrf/sgetrf |
 
 ## C++ 工具
 
