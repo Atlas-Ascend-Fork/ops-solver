@@ -141,7 +141,8 @@ inline void Larfg(int n, T& alpha, T* x2, T& tau)
 
 /**
  * 面板的非分块 QR（对齐 LAPACK sgeqr2）。
- * A 为 m x nb 列主序（ld = lda）；返回时上三角为 R、严格下三角为 v（v0 隐含为 1），tau 长度 min(m, nb)。
+ * A 为 m x nb 列主序（ld = lda）；返回时行索引不大于列索引的区域为 R、严格下三角为 v
+ * （v0 隐含为 1），tau 长度 min(m, nb)。
  */
 template <class T>
 inline void Geqr2(int m, int nb, T* A, int lda, T* tau)

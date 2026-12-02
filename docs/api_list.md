@@ -59,7 +59,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>单精度矩阵QR分解，计算单精度矩阵A的QR分解，A = Q * R，其中Q为正交矩阵，R为上三角矩阵。</td>
+    <td>单精度矩阵QR分解，计算单精度矩阵A的QR分解，A = Q * R，其中Q为正交矩阵，R为上梯形矩阵（方阵时为上三角矩阵）。</td>
   </tr>
   <tr>
     <td>solver</td>

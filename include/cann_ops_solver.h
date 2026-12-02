@@ -582,10 +582,12 @@ extern "C"
     /**
      * @brief QR factorization of a general single-precision real matrix, A = Q * R.
      *
-     * A uses column-major storage and any lda >= max(1, m) is accepted. On return the upper
-     * triangle of A holds R and the elements below the diagonal hold the Householder vectors,
-     * with TAU[i] the scalar of the i-th reflector. The sign convention follows LAPACK
-     * sgeqrf, so repeated runs on the same input are bit-wise identical.
+     * A uses column-major storage and any lda >= max(1, m) is accepted. R is an m-by-n upper
+     * trapezoidal matrix (upper triangular when m == n). On return, entries whose row index
+     * is no greater than their column index hold R, while entries below the diagonal hold the
+     * Householder vector tails, with TAU[i] the scalar of the i-th reflector. The sign
+     * convention follows LAPACK sgeqrf, so repeated runs on the same input are bit-wise
+     * identical.
      *
      * @param handle Solver handle created by aclsolverCreate. The computation runs on the
      *               stream bound to the handle.

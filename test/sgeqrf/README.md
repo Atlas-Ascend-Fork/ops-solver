@@ -25,8 +25,8 @@ Solver Sgeqrf 算子实现（`aclsolverSgeqrf / aclsolverSgeqrf_bufferSize`）�
 
 - 算子功能：
     $$A = Q \cdot R$$
-    其中 $A$ 为 $m \times n$ 实数矩阵，$Q$ 为 $m \times m$ 正交矩阵，$R$ 为上三角矩阵。
-    返回时 $A$ 的上三角存 $R$、对角以下存 Householder 向量，`TAU` 存各反射子的系数。
+    其中 $A$ 为 $m \times n$ 实数矩阵，$Q$ 为 $m \times m$ 正交矩阵，$R$ 为 $m \times n$ 上梯形矩阵（$m=n$ 时为上三角矩阵）。
+    返回时 $A$ 中行索引不大于列索引的元素存 $R$、对角以下存 Householder 向量，`TAU` 存各反射子的系数；当 $m<n$ 时，第 $m$ 列之后的列全部属于 $R$。
 
 - 算子规格：
 
@@ -34,7 +34,7 @@ Solver Sgeqrf 算子实现（`aclsolverSgeqrf / aclsolverSgeqrf_bufferSize`）�
     |---|---|---|---|---|
     | 输入 | m | [1] | int | A 的行数，m >= 0 |
     | 输入 | n | [1] | int | A 的列数，n >= 0 |
-    | 输入/输出 | A | [lda, n] | FLOAT32 | 列主序 ND；返回时上三角为 R、对角以下为 V |
+    | 输入/输出 | A | [lda, n] | FLOAT32 | 列主序 ND；返回时行索引不大于列索引的区域为 R、对角以下为 V |
     | 输入 | lda | [1] | int | A 的 leading dimension，lda >= max(1, m) |
     | 输出 | TAU | [min(m,n)] | FLOAT32 | 各 Householder 反射子的系数 |
     | 输入 | Workspace / Lwork | [Lwork] | FLOAT32 | device workspace，单位是**元素个数**，由 _bufferSize 查询 |
