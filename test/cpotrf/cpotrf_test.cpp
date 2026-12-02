@@ -20,6 +20,7 @@
 #include <cstring>
 #include <iostream>
 #include <iterator>
+#include <limits>
 #include <vector>
 
 #include "../utils/test_utils.h"
@@ -59,41 +60,82 @@ static aclError CheckUndersizedInfoSpan(aclsolverHandle_t handle)
 
 int main(int argc, char** argv)
 {
-    int deviceId, N;
-    deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
-    N = (argc > 2) ? std::atoi(argv[2]) : 128;
+    int deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
+    int N = (argc > 2) ? std::atoi(argv[2]) : 128;
+    CHECK_RET(N > 0, LOG_PRINT("cpotrf_test requires N > 0, got %d.\n", N); return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(static_cast<uint64_t>(N) <=
+                  std::numeric_limits<size_t>::max() / static_cast<uint64_t>(N) / (2U * sizeof(float)),
+              LOG_PRINT("Matrix byte size overflows size_t for N=%d.\n", N);
+              return ACL_ERROR_INVALID_PARAM);
 
-    CHECK_ACL(aclInit(nullptr));
-    CHECK_ACL(aclrtSetDevice(deviceId));
+    const size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(N) * 2U * sizeof(float);
+    bool aclInitialized = false;
+    bool deviceSet = false;
     aclrtStream stream = nullptr;
-    CHECK_ACL(aclrtCreateStream(&stream));
-
     aclsolverHandle_t handle = nullptr;
-    CHECK_ACL(aclsolverCreate(&handle));
-    CHECK_ACL(aclsolverSetStream(handle, stream));
-
-    size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(N) * 2U * sizeof(float);
-
     std::complex<float>* A = nullptr;
     auto cleanup = [&]() -> aclError
     {
+        aclError firstErr = ACL_SUCCESS;
+        auto recordErr = [&](aclError err)
+        {
+            if (err != ACL_SUCCESS && firstErr == ACL_SUCCESS)
+            {
+                firstErr = err;
+            }
+        };
         if (A != nullptr)
         {
-            CHECK_ACL(aclrtFreeHost(A));
+            recordErr(aclrtFreeHost(A));
             A = nullptr;
         }
-        CHECK_ACL(aclrtDestroyStream(stream));
+        if (stream != nullptr)
+        {
+            recordErr(aclrtDestroyStream(stream));
+            stream = nullptr;
+        }
         if (handle != nullptr)
         {
-            CHECK_ACL(aclsolverDestroy(handle));
+            recordErr(aclsolverDestroy(handle));
             handle = nullptr;
         }
-        CHECK_ACL(aclrtResetDevice(deviceId));
-        CHECK_ACL(aclFinalize());
-        return ACL_SUCCESS;
+        if (deviceSet)
+        {
+            recordErr(aclrtResetDevice(deviceId));
+            deviceSet = false;
+        }
+        if (aclInitialized)
+        {
+            recordErr(aclFinalize());
+            aclInitialized = false;
+        }
+        return firstErr;
     };
 
-    CHECK_ACL(aclrtMallocHost((void**)(&A), aMatrixFileSize));
+    aclError initRet = aclInit(nullptr);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", initRet); return initRet);
+    aclInitialized = true;
+
+    initRet = aclrtSetDevice(deviceId);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
+    deviceSet = true;
+
+    initRet = aclrtCreateStream(&stream);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
+
+    initRet = aclsolverCreate(&handle);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverCreate failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
+
+    initRet = aclsolverSetStream(handle, stream);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverSetStream failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
+
+    initRet = aclrtMallocHost((void**)(&A), aMatrixFileSize);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", initRet); cleanup();
+              return initRet);
     CHECK_RET(ReadFile("./test/cpotrf/data/input/A_gm.bin", aMatrixFileSize, A, aMatrixFileSize),
               LOG_PRINT("ReadFile A_gm.bin failed.\n");
               cleanup(); return ACL_ERROR_INVALID_PARAM);
