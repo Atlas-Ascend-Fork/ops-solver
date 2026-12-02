@@ -24,8 +24,9 @@ Solver Cgetrs算子实现。
 ## 算子描述
 
 * 算子功能：
-  Cgetrs算子利用Cgetrf算子计算得到的LU分解结果求解线性方程组，对应的数学表达式为：
+  Cgetrs算子利用匹配的packed LU与主元序列求解线性方程组。`trans=0`时对应的数学表达式为：
   $$A \cdot X = B$$
+  `trans=1`时求解$A^T \cdot X = B$，`trans=2`时求解$A^H \cdot X = B$。
   其中$A$为方阵（$n \times n$阶），$B$为右手边矩阵（$n \times nrhs$阶），$X$为解矩阵。
 
 * 算子规格：
@@ -47,7 +48,7 @@ Solver Cgetrs算子实现。
             <td align="center">trans</td>
             <td align="center">[1]</td>
             <td align="center">INT32</td>
-            <td align="left">指定求解类型（0: AX=B, 1: AᵀX=B）</td>
+            <td align="left">指定求解类型（0: AX=B，1: AᵀX=B，2: AᴴX=B）</td>
             <td align="center">\</td>
         </tr>
         <tr>
@@ -104,7 +105,7 @@ Solver Cgetrs算子实现。
             <td align="center">X</td>
             <td align="center">[n, nrhs]</td>
             <td align="center">COMPLEX64</td>
-            <td align="left">方程AX=B的解（结果覆盖B）</td>
+            <td align="left">方程op(A)X=B的解（结果覆盖B，op(A)由trans指定）</td>
             <td align="center">ND</td>
         </tr>
         <tr>
