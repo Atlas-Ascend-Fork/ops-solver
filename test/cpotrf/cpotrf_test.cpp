@@ -14,6 +14,9 @@
  */
 
 #include <algorithm>
+#include <cerrno>
+#include <climits>
+#include <cstdlib>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -37,20 +40,34 @@ static aclError CheckUndersizedInfoSpan(aclsolverHandle_t handle)
     void* negWorkspace = nullptr;
     void* tinyInfo = nullptr;
     auto releaseNeg = [&]() {
-        if (negA != nullptr) { (void)aclrtFree(negA); negA = nullptr; }
-        if (negWorkspace != nullptr) { (void)aclrtFree(negWorkspace); negWorkspace = nullptr; }
-        if (tinyInfo != nullptr) { (void)aclrtFree(tinyInfo); tinyInfo = nullptr; }
+        if (negA != nullptr) {
+            (void)aclrtFree(negA);
+            negA = nullptr;
+        }
+        if (negWorkspace != nullptr) {
+            (void)aclrtFree(negWorkspace);
+            negWorkspace = nullptr;
+        }
+        if (tinyInfo != nullptr) {
+            (void)aclrtFree(tinyInfo);
+            tinyInfo = nullptr;
+        }
     };
-    CHECK_RET(aclrtMalloc(&negA, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
-                          ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS,
-              releaseNeg(); return ACL_ERROR_INVALID_PARAM);
-    CHECK_RET(aclrtMalloc(&negWorkspace, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
-                          ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS,
-              releaseNeg(); return ACL_ERROR_INVALID_PARAM);
-    CHECK_RET(aclrtMalloc(&tinyInfo, 1, ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS,
-              releaseNeg(); return ACL_ERROR_INVALID_PARAM);
-    auto negRet = aclsolverCpotrf(handle, ACLSOLVER_FILL_MODE_UPPER, negN, (aclFloatComplex*)negA, negN,
-                                  (aclFloatComplex*)negWorkspace, negN * negN, (int32_t*)tinyInfo);
+    CHECK_RET(
+        aclrtMalloc(&negA, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex), ACL_MEM_MALLOC_HIGHEST_FIRST) ==
+            ACL_SUCCESS,
+        releaseNeg();
+        return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(aclrtMalloc(
+                  &negWorkspace, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
+                  ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS,
+              releaseNeg();
+              return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(aclrtMalloc(&tinyInfo, 1, ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS, releaseNeg();
+              return ACL_ERROR_INVALID_PARAM);
+    auto negRet = aclsolverCpotrf(
+        handle, ACLSOLVER_FILL_MODE_UPPER, negN, (aclFloatComplex*)negA, negN, (aclFloatComplex*)negWorkspace,
+        negN * negN, (int32_t*)tinyInfo);
     CHECK_RET(negRet == ACLSOLVER_STATUS_INVALID_VALUE,
               LOG_PRINT("undersized info expected ACLSOLVER_STATUS_INVALID_VALUE, got %d\n", negRet);
               releaseNeg(); return ACL_ERROR_INVALID_PARAM);
@@ -69,15 +86,37 @@ static aclError CheckHandleStreamGuards(void)
     int32_t infoNeg = 0;
 
     auto nullCall = [&] { return aclsolverCpotrf(nullptr, 'L', negN, negA, negN, &infoNeg); };
-    auto unboundCall = [&](aclsolverHandle_t handle)
-    { return aclsolverCpotrf(handle, 'L', negN, negA, negN, &infoNeg); };
+    auto unboundCall = [&](aclsolverHandle_t handle) {
+        return aclsolverCpotrf(handle, 'L', negN, negA, negN, &infoNeg);
+    };
     return CheckHandleStreamGuardsCommon(nullCall, unboundCall);
 }
 
+namespace {
+bool ParseIntArg(const char* value, int& out)
+{
+    if (value == nullptr || *value == '\0') {
+        return false;
+    }
+    errno = 0;
+    char* end = nullptr;
+    const long parsed = std::strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX) {
+        return false;
+    }
+    out = static_cast<int>(parsed);
+    return true;
+}
+} // namespace
+
 int main(int argc, char** argv)
 {
-    int deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
-    int N = (argc > 2) ? std::atoi(argv[2]) : 128;
+    int deviceId = 0;
+    int N = 128;
+    if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], N))) {
+        LOG_PRINT("cpotrf_test requires valid integer arguments for deviceId and N.\n");
+        return ACL_ERROR_INVALID_PARAM;
+    }
     CHECK_RET(N > 0, LOG_PRINT("cpotrf_test requires N > 0, got %d.\n", N); return ACL_ERROR_INVALID_PARAM);
     CHECK_RET(static_cast<uint64_t>(N) <=
                   std::numeric_limits<size_t>::max() / static_cast<uint64_t>(N) / (2U * sizeof(float)),
@@ -90,38 +129,30 @@ int main(int argc, char** argv)
     aclrtStream stream = nullptr;
     aclsolverHandle_t handle = nullptr;
     std::complex<float>* A = nullptr;
-    auto cleanup = [&]() -> aclError
-    {
+    auto cleanup = [&]() -> aclError {
         aclError firstErr = ACL_SUCCESS;
-        auto recordErr = [&](aclError err)
-        {
-            if (err != ACL_SUCCESS && firstErr == ACL_SUCCESS)
-            {
+        auto recordErr = [&](aclError err) {
+            if (err != ACL_SUCCESS && firstErr == ACL_SUCCESS) {
                 firstErr = err;
             }
         };
-        if (A != nullptr)
-        {
+        if (A != nullptr) {
             recordErr(aclrtFreeHost(A));
             A = nullptr;
         }
-        if (stream != nullptr)
-        {
+        if (stream != nullptr) {
             recordErr(aclrtDestroyStream(stream));
             stream = nullptr;
         }
-        if (handle != nullptr)
-        {
+        if (handle != nullptr) {
             recordErr(aclsolverDestroy(handle));
             handle = nullptr;
         }
-        if (deviceSet)
-        {
+        if (deviceSet) {
             recordErr(aclrtResetDevice(deviceId));
             deviceSet = false;
         }
-        if (aclInitialized)
-        {
+        if (aclInitialized) {
             recordErr(aclFinalize());
             aclInitialized = false;
         }
