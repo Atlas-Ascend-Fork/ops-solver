@@ -123,7 +123,7 @@ repos:
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/cheevj/data/verify_result\.py$|^tests/host/test_cheevj_basis_verdict\.py$
+        files: ^test/cheevj/(README\.md|data/verify_result\.py)$|^tests/host/test_cheevj_basis_verdict\.py$
       - id: complex-qr-package-accuracy-tests
         name: Complex QR package accuracy loader Host tests
         entry: python -m pytest -q tests/host/test_complex_qr_package_accuracy.py

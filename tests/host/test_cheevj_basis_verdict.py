@@ -187,3 +187,16 @@ def test_residual_verdict_is_scale_independent(tmp_path, scale, angle, expected)
     write_fixture(tmp_path, 2, basis, eigenvalues)
     result = actual_cli(tmp_path, 2, "diagonal")
     assert result.returncode == expected, result.stdout + result.stderr
+
+
+def test_readme_tolerance_table_lists_every_tolerance_constant():
+    """README 容差表须列出 verify_result.py 定义的全部容差常量（口径调整时同步更新）。"""
+    readme = (ROOT / "test" / "cheevj" / "README.md").read_text(encoding="utf-8")
+    constants = re.findall(
+        r"^([A-Z_]+_(?:TOL|ATOL|RTOL)) = ", VERIFIER.read_text(encoding="utf-8"), re.M
+    )
+    missing = []
+    for name in constants:
+        if f"`{name}`" not in readme:
+            missing.append(name)
+    assert constants and not missing, f"test/cheevj/README.md 容差表缺少：{missing}"
