@@ -60,3 +60,19 @@ def test_gemm_matches_elementwise_reference(operator, complex_values, shape):
     assert actual.dtype == expected.dtype
     # 求和次序不同带来的 float32/complex64 舍入差异，远低于 verify 的 eps=1e-3
     np.testing.assert_allclose(actual, expected, rtol=2e-5, atol=2e-6)
+
+
+def test_cgetrf_large_finite_reference_rejects_zero(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    data = tmp_path / "test/cgetrf/data"
+    for name in ("input", "output"):
+        (data / name).mkdir(parents=True)
+    reference = np.array([3e38 + 3e38j], dtype=np.complex64)
+    reference.tofile(data / "input/A_gm.bin")
+    np.array([1], dtype=np.uint32).tofile(data / "output/W_gm.bin")
+    module = runpy.run_path(str(ROOT / "test/cgetrf/data/verify_result.py"))
+    monkeypatch.setattr(sys, "argv", ["verify_result.py", "1", "1"])
+    reference.tofile(data / "output/A_gm.bin")
+    assert module["main"]()
+    np.zeros_like(reference).tofile(data / "output/A_gm.bin")
+    assert not module["main"]()

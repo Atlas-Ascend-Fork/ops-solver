@@ -94,6 +94,9 @@ def main():
         print("Non-finite LU product cannot pass accuracy verification.")
         return False
 
+    # Finite complex64 components can have a magnitude above FLT_MAX.
+    a = a.astype(np.complex128)
+    b = b.astype(np.complex128)
     print("-------------------------------------------------------")
     cnt = 0
     for j in range(n):
