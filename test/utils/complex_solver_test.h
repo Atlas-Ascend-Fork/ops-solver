@@ -70,25 +70,54 @@ class Session
    public:
     explicit Session(int device) : device_(device)
     {
-        Check(aclInit(nullptr), "aclInit");
-        Check(aclrtSetDevice(device), "aclrtSetDevice");
-        Check(aclrtCreateStream(&stream), "aclrtCreateStream");
-        Check(aclsolverCreate(&handle), "aclsolverCreate");
-        Check(aclsolverSetStream(handle, stream), "aclsolverSetStream");
+        try
+        {
+            Check(aclInit(nullptr), "aclInit");
+            initialized_ = true;
+            Check(aclrtSetDevice(device), "aclrtSetDevice");
+            deviceSet_ = true;
+            Check(aclrtCreateStream(&stream), "aclrtCreateStream");
+            Check(aclsolverCreate(&handle), "aclsolverCreate");
+            Check(aclsolverSetStream(handle, stream), "aclsolverSetStream");
+        }
+        catch (...)
+        {
+            Cleanup();
+            throw;
+        }
     }
-    ~Session()
-    {
-        aclsolverDestroy(handle);
-        aclrtDestroyStream(stream);
-        aclrtResetDevice(device_);
-        aclFinalize();
-    }
+    ~Session() { Cleanup(); }
     void Sync() const { Check(aclrtSynchronizeStream(stream), "stream synchronize"); }
     aclsolverHandle_t handle = nullptr;
     aclrtStream stream = nullptr;
 
    private:
+    void Cleanup() noexcept
+    {
+        if (handle != nullptr)
+        {
+            (void)aclsolverDestroy(handle);
+            handle = nullptr;
+        }
+        if (stream != nullptr)
+        {
+            (void)aclrtDestroyStream(stream);
+            stream = nullptr;
+        }
+        if (deviceSet_)
+        {
+            (void)aclrtResetDevice(device_);
+            deviceSet_ = false;
+        }
+        if (initialized_)
+        {
+            (void)aclFinalize();
+            initialized_ = false;
+        }
+    }
     int device_;
+    bool initialized_ = false;
+    bool deviceSet_ = false;
 };
 
 inline std::vector<aclFloatComplex> ReadMatrix(const std::string& path, int m, int n, int batch)
