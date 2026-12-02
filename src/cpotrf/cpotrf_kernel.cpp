@@ -457,8 +457,8 @@ __aicore__ inline void CpotrfCholeskyStage(CpotrfTensors& t, TBufPool<TPosition:
     int tempLocalSize = 3 * 8 * CPOTRF_BLOCK_N * sizeof(float);
     LLCustom<float> opLL;
     TQue<QuePosition::VECIN, 1> inQueueSrc1, inQueueSrc2;
-    tbufPool.InitBuffer(inQueueSrc2, 1, tempLocalSize * sizeof(float));
-    tbufPool.InitBuffer(inQueueSrc1, 1, CPOTRF_BLOCK_N * dataBlockNum * sizeof(float));
+    tbufPool.InitBuffer(inQueueSrc2, 1, static_cast<size_t>(tempLocalSize) * sizeof(float));
+    tbufPool.InitBuffer(inQueueSrc1, 1, static_cast<size_t>(CPOTRF_BLOCK_N) * static_cast<size_t>(dataBlockNum) * sizeof(float));
     CrossCoreWaitFlag(0x0);
 
     opLL.Init(inQueueSrc1, inQueueSrc2, t.aReal, t.aImag, t.aRealNeg, t.aImagNeg, orgN, strideN, blockNum, strideN);
