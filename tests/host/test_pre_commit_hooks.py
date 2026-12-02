@@ -73,7 +73,7 @@ def test_hook_files_regex_matches_at_least_one_file():
     for hook in _hooks():
         pattern = hook.get("files")
         if pattern and not any(
-            re.search(pattern, str(path.relative_to(ROOT))) for path in repo_files
+            re.search(pattern, path.relative_to(ROOT).as_posix()) for path in repo_files
         ):
             stale.append((hook["id"], pattern))
     assert not stale, f"hook files 正则匹配不到任何文件（锚漂移）：{stale}"
