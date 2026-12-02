@@ -42,7 +42,7 @@ extern "C"
         ACLSOLVER_STATUS_MAPPING_ERROR = 4,     /**< access to memory space failed */
         ACLSOLVER_STATUS_EXECUTION_FAILED = 5,  /**< program failed to execute */
         ACLSOLVER_STATUS_INTERNAL_ERROR = 6,    /**< an internal aclsolver operation failed */
-        ACLSOLVER_STATUS_NOT_SUPPORTED = 7,     /**< function not implemented */
+        ACLSOLVER_STATUS_NOT_SUPPORTED = 7,     /**< function or requested input configuration is not supported */
         ACLSOLVER_STATUS_ARCH_MISMATCH = 8,     /**< architecture mismatch */
         ACLSOLVER_STATUS_HANDLE_IS_NULLPTR = 9, /**< aclsolver handle is null pointer */
         ACLSOLVER_STATUS_INVALID_ENUM = 10,     /**< unsupported enum value was passed to function */
