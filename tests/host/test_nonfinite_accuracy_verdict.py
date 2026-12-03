@@ -112,6 +112,15 @@ def run_comparison(operator, n, batch, directory):
     )
 
 
+@pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
+def test_exact_batched_inverse_with_cancellation(operator, tmp_path):
+    n = 8192
+    a = np.array([[[n, n - 1], [n + 1, n]]], dtype=np.complex64)
+    inverse = np.array([[[n, 1 - n], [-1 - n, n]]], dtype=np.complex64)
+    write_inputs(operator, a, inverse, tmp_path)
+    assert run_comparison(operator, 2, 1, tmp_path).returncode == 0
+
+
 @pytest.mark.parametrize("operator", OPERATORS)
 @pytest.mark.parametrize("case", CASES)
 def test_nonfinite_accuracy_is_not_a_tolerated_error(operator, case, tmp_path):

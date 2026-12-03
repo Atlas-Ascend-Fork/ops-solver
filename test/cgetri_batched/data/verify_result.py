@@ -23,7 +23,7 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils")
 )
-from verify_utils import read_binary_strict  # noqa: E402
+from verify_utils import inverse_product, read_binary_strict  # noqa: E402
 
 relative_tol = 5e-3
 absolute_tol = 5e-3
@@ -41,7 +41,9 @@ def describe_difference(expected, actual):
 
 def verify_result(A, invA, batchSize, N):
     A = read_binary_strict(A, np.complex64, batchSize * N * N).reshape(batchSize, N, N)
-    invA = read_binary_strict(invA, np.complex64, batchSize * N * N).reshape(batchSize, N, N)
+    invA = read_binary_strict(invA, np.complex64, batchSize * N * N).reshape(
+        batchSize, N, N
+    )
 
     if not np.isfinite(A).all() or not np.isfinite(invA).all():
         print("Non-finite input or inverse output cannot pass accuracy verification.")
@@ -51,7 +53,7 @@ def verify_result(A, invA, batchSize, N):
     total_different = 0
 
     for b in range(batchSize):
-        output = np.dot(A[b], invA[b]).reshape(-1)
+        output = inverse_product(A[b], invA[b]).reshape(-1)
         if not np.isfinite(output).all():
             print("Non-finite inverse product cannot pass accuracy verification.")
             return False

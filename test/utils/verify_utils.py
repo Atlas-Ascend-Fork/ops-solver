@@ -57,6 +57,14 @@ def read_binary_strict(path, dtype, expected_count=None):
     return data
 
 
+def inverse_product(a, inv_a):
+    """Accumulate the inverse check before rounding for the output range check."""
+    reference_dtype = np.result_type(a.dtype, np.float64)
+    product = a.astype(reference_dtype) @ inv_a.astype(reference_dtype)
+    with np.errstate(over="ignore"):
+        return product.astype(a.dtype)
+
+
 def verify_inverse(input_path, inv_path, order, dtype, format_mismatch):
     """校验 inv_path 矩阵是否为 input_path 矩阵的逆（A @ Ainv ≈ I）。
 
@@ -72,11 +80,7 @@ def verify_inverse(input_path, inv_path, order, dtype, format_mismatch):
             "Non-finite input or inverse output cannot pass accuracy verification."
         )
         return False
-    # Accumulate before rounding to the input precision for the range check.
-    reference_dtype = np.result_type(a.dtype, np.float64)
-    product = a.astype(reference_dtype) @ inv_a.astype(reference_dtype)
-    with np.errstate(over="ignore"):
-        output = product.astype(dtype).reshape(-1)
+    output = inverse_product(a, inv_a).reshape(-1)
     if not np.isfinite(output).all():
         logging.info("Non-finite inverse product cannot pass accuracy verification.")
         return False
