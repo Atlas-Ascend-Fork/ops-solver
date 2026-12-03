@@ -41,6 +41,7 @@ add_custom_target(gen_ops_solver_version_info ALL
     "${ASCEND_INSTALL_DIR}"
     "${CMAKE_BINARY_DIR}"
     "${OPS_SOLVER_RUN_VERSION}"
+  VERBATIM
   BYPRODUCTS "${OPS_SOLVER_VERSION_INFO}"
   COMMENT "Generating version.info for ops_solver run package"
 )
