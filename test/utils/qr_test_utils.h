@@ -52,14 +52,33 @@ constexpr double kEpsF32 = 5.9604644775390625e-08;
 inline bool InitAcl(aclrtStream* stream, aclsolverHandle_t* handle)
 {
     TEST_CHECK(aclInit(nullptr));
-    TEST_CHECK(aclrtSetDevice(0));
-    TEST_CHECK(aclrtCreateStream(stream));
+    if (aclrtSetDevice(0) != ACL_SUCCESS) {
+        printf("aclrtSetDevice 失败\n");
+        (void)aclFinalize();
+        return false;
+    }
+    if (aclrtCreateStream(stream) != ACL_SUCCESS) {
+        printf("aclrtCreateStream 失败\n");
+        (void)aclrtResetDevice(0);
+        (void)aclFinalize();
+        return false;
+    }
     if (aclsolverCreate(handle) != ACLSOLVER_STATUS_SUCCESS) {
         printf("aclsolverCreate 失败\n");
+        (void)aclrtDestroyStream(*stream);
+        *stream = nullptr;
+        (void)aclrtResetDevice(0);
+        (void)aclFinalize();
         return false;
     }
     if (aclsolverSetStream(*handle, *stream) != ACLSOLVER_STATUS_SUCCESS) {
         printf("aclsolverSetStream 失败\n");
+        (void)aclsolverDestroy(*handle);
+        *handle = nullptr;
+        (void)aclrtDestroyStream(*stream);
+        *stream = nullptr;
+        (void)aclrtResetDevice(0);
+        (void)aclFinalize();
         return false;
     }
     return true;
