@@ -10,8 +10,8 @@
 
 /*!
  * \file trsm_column_ops.hpp
- * \brief cgetrs trsm 两份实现（trsm_custom 与 trsm_upper_custom）共用的面板载入、对角行缩放
- * 逻辑与列拆分计算（单一来源），消除跨文件重复代码块（!155 CodeCheck 整改）。
+ * \brief cgetrs trsm 两份实现（trsm_custom 与 trsm_upper_custom）共用的面板载入、单行消元、面板写回、
+ * 对角行缩放逻辑与列拆分计算（单一来源），消除跨文件重复代码块（!155 CodeCheck 整改）。
  * 注意：本头文件不得依赖包含方的 using 声明，所有 AscendC 符号显式限定命名空间。
  */
 
@@ -23,7 +23,8 @@
 
 // 对角行缩放：unit == 1 时单位对角直接取负；否则按复数标量 (sReal, sImag) 求 1/s 并以
 // (tempScalarReal, tempScalarImag) 缩放实虚行，结果回写 matA 对角行。
-// 原实现中 if (trans) 与 if (trans == 0) 两个分支体逐字相同且互补覆盖，故此处不再按 trans 分叉。
+// 缩放体本身与 trans 无关，但调用位置与 trans 有关：trans != 0 时在列消元（ApplyColumnUpdates）之前调用，
+// trans == 0 时必须在列消元之后调用，否则会破坏 MulAddDst 只加不减所依赖的取负存储约定。
 template <typename T>
 __aicore__ inline void TrsmScaleDiagRow(int rowIdx, int blockN, int blockM, int unit,
                                         AscendC::LocalTensor<T> &triangularLocalReal,
@@ -72,8 +73,10 @@ __aicore__ inline void SplitTrsmColumns(int n, int blockNum, int coreIdx, int &t
     realBlockN = calcNum * CACHE_LINE_SIZE_FP32;
 }
 
-// trsm 面板处理的公共基类：成员状态、Init、CopyIn 与对角行缩放为两份实现完全一致的部位
-template <typename T>
+// trsm 面板处理的公共基类：成员状态、Init、CopyIn、单行消元、写回与对角行缩放为两份实现完全一致的部位。
+// 单行消元中取邻行的方式（下三角取 rowIdx 之前、上三角取 rowIdx 之后）因实现而异，设备侧不支持虚函数，
+// 故以 CRTP 方式回调派生类的 ApplyColumnUpdates。
+template <typename T, typename Derived>
 class TrsmPanelBase
 {
    protected:
@@ -151,6 +154,58 @@ class TrsmPanelBase
         triangularQueue.EnQue(triangularLocalImag);
         matAQueue.EnQue(matALocalReal);
         matAQueue.EnQue(matALocalImag);
+    }
+
+    // 单行消元：缩放与列消元的先后由 trans 决定（见 TrsmScaleDiagRow 的说明）
+    __aicore__ inline void SolveRow(int rowIdx, AscendC::LocalTensor<T> &triangularLocalReal,
+                                    AscendC::LocalTensor<T> &triangularLocalImag,
+                                    AscendC::LocalTensor<T> &matALocalReal, AscendC::LocalTensor<T> &matALocalImag,
+                                    AscendC::LocalTensor<T> &matALocalImagNeg)
+    {
+        AscendC::LocalTensor<T> tmpLocalReal = calcBuf.template Get<T>();
+        auto tmpLocalImag = tmpLocalReal[blockM * elementsPerBlock];
+        auto tmpLocalImagNeg = tmpLocalImag[blockM * elementsPerBlock];
+
+        Brcb(tmpLocalReal, triangularLocalReal[rowIdx * blockM], blockM / 8, {1, 8});
+        Brcb(tmpLocalImag, triangularLocalImag[rowIdx * blockM], blockM / 8, {1, 8});
+        Muls(tmpLocalImagNeg, tmpLocalImag, T(-1), blockM * elementsPerBlock);
+        if (trans != 0)
+        {
+            ScaleDiagRow(rowIdx, triangularLocalReal, triangularLocalImag, matALocalReal, matALocalImag,
+                         matALocalImagNeg);
+        }
+        static_cast<Derived *>(this)->ApplyColumnUpdates(rowIdx, triangularLocalReal, triangularLocalImag,
+                                                         matALocalReal, matALocalImag, matALocalImagNeg,
+                                                         tmpLocalReal, tmpLocalImag, tmpLocalImagNeg);
+        if (trans == 0)
+        {
+            ScaleDiagRow(rowIdx, triangularLocalReal, triangularLocalImag, matALocalReal, matALocalImag,
+                         matALocalImagNeg);
+        }
+    }
+
+    __aicore__ inline void CopyOutPanel(uint64_t matABlockOffset, AscendC::LocalTensor<T> &triangularLocalReal,
+                                        AscendC::LocalTensor<T> &triangularLocalImag,
+                                        AscendC::LocalTensor<T> &matALocalReal, AscendC::LocalTensor<T> &matALocalImag,
+                                        AscendC::LocalTensor<T> &matALocalImagNeg)
+    {
+        Muls(matALocalImagNeg, matALocalImag, -1.f, blockM * blockN);
+
+        triangularQueue.FreeTensor(triangularLocalReal);
+        triangularQueue.FreeTensor(triangularLocalImag);
+
+        int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
+        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+
+        DataCopyParams copyParamsMatOut{static_cast<uint16_t>(blockM), static_cast<uint16_t>(blockN / elementsPerBlock),
+                                        0, static_cast<uint16_t>((n - blockN) / elementsPerBlock)};
+        DataCopy(xGlobalReal[matABlockOffset], matALocalReal, copyParamsMatOut);
+        DataCopy(xGlobalImag[matABlockOffset], matALocalImag, copyParamsMatOut);
+        DataCopy(xGlobalImagNeg[matABlockOffset], matALocalImagNeg, copyParamsMatOut);
+        matAQueue.FreeTensor(matALocalReal);
+        matAQueue.FreeTensor(matALocalImag);
+        matAQueue.FreeTensor(matALocalImagNeg);
     }
 
     // 对角行缩放（原 if (trans) / if (trans == 0) 两个互补分支的公共体）

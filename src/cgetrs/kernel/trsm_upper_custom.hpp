@@ -25,30 +25,33 @@ using namespace AscendC;
 using namespace matmul;
 
 template <typename T>
-class SolveTrsmUpper : public TrsmPanelBase<T>
+class SolveTrsmUpper : public TrsmPanelBase<T, SolveTrsmUpper<T>>
 {
    public:
+    using Base = TrsmPanelBase<T, SolveTrsmUpper<T>>;
     __aicore__ inline SolveTrsmUpper() {}
-    using TrsmPanelBase<T>::aGlobalReal;
-    using TrsmPanelBase<T>::aGlobalImag;
-    using TrsmPanelBase<T>::lGlobalReal;
-    using TrsmPanelBase<T>::lGlobalImag;
-    using TrsmPanelBase<T>::xGlobalReal;
-    using TrsmPanelBase<T>::xGlobalImag;
-    using TrsmPanelBase<T>::xGlobalImagNeg;
-    using TrsmPanelBase<T>::triangularQueue;
-    using TrsmPanelBase<T>::matAQueue;
-    using TrsmPanelBase<T>::calcBuf;
-    using TrsmPanelBase<T>::elementsPerBlock;
-    using TrsmPanelBase<T>::m;
-    using TrsmPanelBase<T>::resizedM;
-    using TrsmPanelBase<T>::n;
-    using TrsmPanelBase<T>::blockM;
-    using TrsmPanelBase<T>::blockN;
-    using TrsmPanelBase<T>::trans;
-    using TrsmPanelBase<T>::unit;
-    using TrsmPanelBase<T>::CopyInPanel;
-    using TrsmPanelBase<T>::ScaleDiagRow;
+    using Base::aGlobalReal;
+    using Base::aGlobalImag;
+    using Base::lGlobalReal;
+    using Base::lGlobalImag;
+    using Base::xGlobalReal;
+    using Base::xGlobalImag;
+    using Base::xGlobalImagNeg;
+    using Base::triangularQueue;
+    using Base::matAQueue;
+    using Base::calcBuf;
+    using Base::elementsPerBlock;
+    using Base::m;
+    using Base::resizedM;
+    using Base::n;
+    using Base::blockM;
+    using Base::blockN;
+    using Base::trans;
+    using Base::unit;
+    using Base::CopyInPanel;
+    using Base::ScaleDiagRow;
+    using Base::SolveRow;
+    using Base::CopyOutPanel;
 
     // 列方向消元更新（上三角：trans==0 取 rowIdx+1 邻行，trans 分支反向写对角上侧）
     __aicore__ inline void ApplyColumnUpdates(int rowIdx, LocalTensor<T> &triangularLocalReal,
@@ -88,6 +91,7 @@ class SolveTrsmUpper : public TrsmPanelBase<T>
         }
     }
 
+    // mask 及以后的行只清零
     __aicore__ inline void Process(int offsetM, int mask)
     {
         uint64_t matABlockOffset = static_cast<uint64_t>(offsetM) * static_cast<uint64_t>(n);
@@ -96,15 +100,11 @@ class SolveTrsmUpper : public TrsmPanelBase<T>
 
         CopyInPanel(matABlockOffset, matLBlockOffset);
 
-        // Compute
         LocalTensor<T> triangularLocalReal = triangularQueue.template DeQue<T>();
         LocalTensor<T> triangularLocalImag = triangularQueue.template DeQue<T>();
         LocalTensor<T> matALocalReal = matAQueue.template DeQue<T>();
         LocalTensor<T> matALocalImag = matAQueue.template DeQue<T>();
         LocalTensor<T> matALocalImagNeg = matAQueue.template AllocTensor<T>();
-        LocalTensor<T> tmpLocalReal = calcBuf.template Get<T>();
-        auto tmpLocalImag = tmpLocalReal[blockM * elementsPerBlock];
-        auto tmpLocalImagNeg = tmpLocalImag[blockM * elementsPerBlock];
 
         for (int rowIdx = blockM - 1; rowIdx >= 0; --rowIdx)
         {
@@ -114,33 +114,12 @@ class SolveTrsmUpper : public TrsmPanelBase<T>
                 Duplicate(matALocalImag[blockN * rowIdx], 0.f, blockN);
                 continue;
             }
-            Brcb(tmpLocalReal, triangularLocalReal[rowIdx * blockM], blockM / 8, {1, 8});
-            Brcb(tmpLocalImag, triangularLocalImag[rowIdx * blockM], blockM / 8, {1, 8});
-            Muls(tmpLocalImagNeg, tmpLocalImag, T(-1), blockM * elementsPerBlock);
-            ScaleDiagRow(rowIdx, triangularLocalReal, triangularLocalImag, matALocalReal, matALocalImag,
-                         matALocalImagNeg);
-            ApplyColumnUpdates(rowIdx, triangularLocalReal, triangularLocalImag, matALocalReal, matALocalImag,
-                               matALocalImagNeg, tmpLocalReal, tmpLocalImag, tmpLocalImagNeg);
+            SolveRow(rowIdx, triangularLocalReal, triangularLocalImag, matALocalReal, matALocalImag,
+                     matALocalImagNeg);
         }
 
-        Muls(matALocalImagNeg, matALocalImag, -1.f, blockM * blockN);
-
-        triangularQueue.FreeTensor(triangularLocalReal);
-        triangularQueue.FreeTensor(triangularLocalImag);
-
-        int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
-
-        // CopyOut
-        DataCopyParams copyParamsMatOut{static_cast<uint16_t>(blockM), static_cast<uint16_t>(blockN / elementsPerBlock),
-                                        0, static_cast<uint16_t>((n - blockN) / elementsPerBlock)};
-        DataCopy(xGlobalReal[matABlockOffset], matALocalReal, copyParamsMatOut);
-        DataCopy(xGlobalImag[matABlockOffset], matALocalImag, copyParamsMatOut);
-        DataCopy(xGlobalImagNeg[matABlockOffset], matALocalImagNeg, copyParamsMatOut);
-        matAQueue.FreeTensor(matALocalReal);
-        matAQueue.FreeTensor(matALocalImag);
-        matAQueue.FreeTensor(matALocalImagNeg);
+        CopyOutPanel(matABlockOffset, triangularLocalReal, triangularLocalImag, matALocalReal, matALocalImag,
+                     matALocalImagNeg);
     }
 };
 
