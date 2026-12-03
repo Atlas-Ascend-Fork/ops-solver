@@ -53,3 +53,30 @@ def format_complex_parts(value):
 def format_real(value):
     """实数单值输出，与 sgetrf verify 的既有日志格式一致。"""
     return f"{value:.4f}"
+
+
+def gemm(a):
+    """矩阵乘法,用于验证 LU 分解结果：L（严格下三角+单位对角）@ U（上三角），交由 BLAS 计算
+
+    逐元素三重循环与下方逐元素比对叠加为 O(n³) 的 Python 级开销，1024² 需约 150s，
+    大阶数校验不可用；矩阵乘本身等价，改用分块 BLAS。
+    """
+    m, n = a.shape
+    k = min(m, n)
+    lower = np.tril(a[:, :k], -1)
+    diagonal = np.arange(k)
+    lower[diagonal, diagonal] = 1.0
+    return lower @ np.triu(a[:k, :])
+
+
+def report_norm_difference(reference, actual):
+    """Print the relative matrix 1-norm error, or its absolute value at zero scale."""
+    dtype = np.result_type(reference.dtype, actual.dtype, np.float64)
+    reference = reference.astype(dtype, copy=False)
+    actual = actual.astype(dtype, copy=False)
+    scale = np.linalg.norm(reference, ord=1)
+    difference = np.linalg.norm(reference - actual, ord=1)
+    if scale == 0:
+        LOGGER.info("l1norm diff (zero reference, absolute): %.8f", difference)
+    else:
+        LOGGER.info("l1norm diff: %.8f", difference / scale)

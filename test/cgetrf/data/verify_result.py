@@ -26,31 +26,15 @@ sys.path.insert(
 )
 from getrf_verify_utils import (  # noqa: E402
     format_complex_parts,
+    gemm,
     report_mismatches,
+    report_norm_difference,
 )
+from lu_verify_utils import run_cli  # noqa: E402
 from verify_utils import read_binary_strict  # noqa: E402
 
 eps = 1e-3
 error_tol = 1e-4
-
-
-def gemm(a):
-    """矩阵乘法,用于验证 LU 分解结果：L（严格下三角+单位对角）@ U（上三角），交由 BLAS 计算
-
-    逐元素三重循环与下方逐元素比对叠加为 O(n³) 的 Python 级开销，1024² 需约 150s，
-    大阶数校验不可用；矩阵乘本身等价，改用分块 BLAS。
-    """
-    m, n = a.shape
-    k = min(m, n)
-    lower = np.tril(a[:, :k], -1)
-    diagonal = np.arange(k)
-    lower[diagonal, diagonal] = 1.0
-    return lower @ np.triu(a[:k, :])
-
-
-def l1norm(a):
-    """计算矩阵的 L1 范数"""
-    return np.max(np.sum(np.abs(a), axis=0))
 
 
 def main():
@@ -101,21 +85,11 @@ def main():
     cnt = report_mismatches(a, b, eps, format_complex_parts)
 
     print(f"Wrong Indices: {cnt}, ratio: {cnt / (m * n):.4f}")
-    print(f"l1norm diff: {l1norm(a - b) / l1norm(a):.8f}")
+    report_norm_difference(a, b)
 
     return cnt / (m * n) <= error_tol
 
 
 # 数据定位保持 cwd 相对路径（host 测试以 tmp_path 为 cwd 构造数据并运行，issue #448 口径）。
 if __name__ == "__main__":
-    try:
-        res = main()
-        if not res:
-            print("[Failed] Case accuracy verification failed.")
-            sys.exit(1)
-        else:
-            print("[Success] Case accuracy verification passed.")
-            sys.exit(0)
-    except Exception as e:
-        print(e)
-        sys.exit(1)
+    sys.exit(run_cli(main))
