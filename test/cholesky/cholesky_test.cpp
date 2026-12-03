@@ -12,6 +12,7 @@
 #include <cmath>
 #include <fstream>
 #include <iostream>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -48,9 +49,21 @@ class Device
    public:
     T *data = nullptr;
     size_t count;
-    explicit Device(size_t size) : count(size)
+    size_t bytes;
+    static size_t ByteSize(size_t elements)
     {
-        Check(aclrtMalloc(reinterpret_cast<void **>(&data), size * sizeof(T), ACL_MEM_MALLOC_HUGE_FIRST));
+        if (elements > std::numeric_limits<size_t>::max() / sizeof(T))
+        {
+            throw std::overflow_error("device buffer byte size overflow");
+        }
+        return elements * sizeof(T);
+    }
+    explicit Device(size_t size) : count(size), bytes(ByteSize(size))
+    {
+        if (bytes > 0)
+        {
+            Check(aclrtMalloc(reinterpret_cast<void **>(&data), bytes, ACL_MEM_MALLOC_HUGE_FIRST));
+        }
     }
     Device(const Device &) = delete;
     Device &operator=(const Device &) = delete;
@@ -61,12 +74,18 @@ class Device
     void Put(const std::vector<T> &source)
     {
         Require(source.size() == count);
-        Check(aclrtMemcpy(data, count * sizeof(T), source.data(), count * sizeof(T), ACL_MEMCPY_HOST_TO_DEVICE));
+        if (bytes > 0)
+        {
+            Check(aclrtMemcpy(data, bytes, source.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE));
+        }
     }
     std::vector<T> Get() const
     {
         std::vector<T> result(count);
-        Check(aclrtMemcpy(result.data(), count * sizeof(T), data, count * sizeof(T), ACL_MEMCPY_DEVICE_TO_HOST));
+        if (bytes > 0)
+        {
+            Check(aclrtMemcpy(result.data(), bytes, data, bytes, ACL_MEMCPY_DEVICE_TO_HOST));
+        }
         return result;
     }
 };
