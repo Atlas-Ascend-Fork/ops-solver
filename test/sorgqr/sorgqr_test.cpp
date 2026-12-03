@@ -29,7 +29,7 @@
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
 #include "../utils/qr_test_utils.h"
-
+#include "../utils/test_utils.h"
 namespace
 {
 // A / tau / workspace / devInfo 这组缓冲与 sgeqrf 完全一样，用共享头里的那份
@@ -222,6 +222,13 @@ void CheckArgPositions(aclsolverHandle_t handle, aclrtStream stream, const Buffe
                  ok);
     ExpectStatus("handle=nullptr", aclsolverSorgqr(nullptr, kBpM, kBpN, kBpK, A, kBpLda, tau, WS, lwork, INFO),
                  ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, ok);
+    // issue #897：未绑定流的 handle 在入口被第二段守卫拒绝，不再静默改跑默认流
+    if (!ExpectUnboundStreamReject(
+            "aclsolverSorgqr", [&](aclsolverHandle_t bare)
+            { return aclsolverSorgqr(bare, kBpM, kBpN, kBpK, A, kBpLda, tau, WS, lwork, INFO); }))
+    {
+        *ok = false;
+    }
     ExpectInfo(stream, buf.info, "m<0 -> info=-1",
                aclsolverSorgqr(handle, -1, kBpN, kBpK, A, kBpLda, tau, WS, lwork, INFO), bad, -1, ok);
     ExpectInfo(stream, buf.info, "n>m -> info=-2",

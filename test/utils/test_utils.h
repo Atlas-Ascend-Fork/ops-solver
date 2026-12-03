@@ -438,6 +438,29 @@ inline int RunHandleStreamGuardNeg(int deviceId, NullCall nullCall, UnboundCall 
     return negPass ? 0 : 1;
 }
 
+// issue #897 未绑定流守卫断言骨架（8 处 arch35 入口负向用例共享，避免跨测试文件重复块）：
+// 在已有 acl 会话内创建未绑定流的 handle 调用被测入口，断言第二段守卫以
+// ACLSOLVER_STATUS_INVALID_VALUE 确定性地拒绝执行（不再静默改跑默认流），随后销毁。
+// unboundCall 以 bare handle 调用被测入口，入参用占位 host 参数即可——守卫先于任何
+// 设备侧动作。仅适于返回 aclsolverStatus_t 的入口；调用方自行把 false 并入 ok 统计。
+template <typename UnboundCall>
+inline bool ExpectUnboundStreamReject(const char *label, UnboundCall unboundCall)
+{
+    aclsolverHandle_t bareHandle = nullptr;
+    if (aclsolverCreate(&bareHandle) != ACLSOLVER_STATUS_SUCCESS)
+    {
+        LOG_PRINT("%s: aclsolverCreate failed.\n", label);
+        return false;
+    }
+    const aclsolverStatus_t unboundRet = unboundCall(bareHandle);
+    LOG_PRINT("%s: unbound-stream handle -> ret=%d\n", label, static_cast<int>(unboundRet));
+    (void)aclsolverDestroy(bareHandle);
+    const bool pass = unboundRet == ACLSOLVER_STATUS_INVALID_VALUE;
+    LOG_PRINT("%s\n", pass ? "[Success] unbound-stream handle rejected as expected."
+                           : "[Failed] unbound-stream handle not rejected.");
+    return pass;
+}
+
 // getrs 系流守卫负向用例统一入口（issue #810/#811，检视 #665 CodeCheck 重复代码收敛）：
 // sgetrs/cgetrs 测试共享的 "neg" argv 分发与守卫断言骨架。argv[1]=="neg" 时构造 n=4
 // 的合法 host 参数（ipiv 取 1..n 序列），委托 RunHandleStreamGuardNeg 断言 nullptr

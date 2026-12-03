@@ -14,6 +14,7 @@
 #include <limits>
 
 #include "../../complex_solver_host.h"
+#include "../../host_common.h"
 
 namespace
 {
@@ -126,7 +127,10 @@ aclsolverStatus_t ComplexQrRun(const ComplexQrPolicy& policy, aclsolverHandle_t 
         return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
     }
     aclrtStream stream = nullptr;
-    const auto streamStatus = aclsolverGetStream(handle, &stream);
+    // 双段空流守卫（issue #897，对齐 complex_solver_host.h Context 的 #811 口径）：
+    // GetStream 失败透传底层错误码，未绑定流的 handle 在消费点拒绝执行，不再静默
+    // 改跑默认流。
+    const auto streamStatus = ResolveEntryStream(handle, stream);
     if (streamStatus != ACLSOLVER_STATUS_SUCCESS)
     {
         return streamStatus;

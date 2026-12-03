@@ -38,6 +38,7 @@
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
 #include "../utils/qr_test_utils.h"
+#include "../utils/test_utils.h"
 
 namespace
 {
@@ -306,6 +307,16 @@ void CheckHandleAndModes(aclsolverHandle_t handle, const Buffers &buf, size_t de
                  CallXlarft(buf, nullptr, nullptr, kFwd, kColw, kBpN, kBpK, kR32, kBpLdv, kR32, kR32, kBpLdt, kR32,
                             buf.ws, devBytes),
                  ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, ok);
+    // issue #897：未绑定流的 handle 在入口被第二段守卫拒绝，不再静默改跑默认流
+    if (!ExpectUnboundStreamReject("aclsolverXlarft",
+                                   [&](aclsolverHandle_t bare)
+                                   {
+                                       return CallXlarft(buf, bare, nullptr, kFwd, kColw, kBpN, kBpK, kR32, kBpLdv,
+                                                         kR32, kR32, kBpLdt, kR32, buf.ws, devBytes);
+                                   }))
+    {
+        *ok = false;
+    }
     ExpectStatus("params 非 nullptr",
                  CallXlarft(buf, handle, reinterpret_cast<aclsolverParams_t>(0x1), kFwd, kColw, kBpN, kBpK, kR32,
                             kBpLdv, kR32, kR32, kBpLdt, kR32, buf.ws, devBytes),

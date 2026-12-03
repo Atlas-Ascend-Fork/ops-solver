@@ -229,8 +229,10 @@ aclsolverStatus_t aclsolverSorgqr(aclsolverHandle_t handle, int m, int n, int k,
                   ACLSOLVER_STATUS_INVALID_VALUE);
 
     aclrtStream stream = nullptr;
-    const aclsolverStatus_t stRt = aclsolverGetStream(handle, &stream);
-    SOLVER_ECHECK(stRt == ACLSOLVER_STATUS_SUCCESS, "aclsolverSorgqr: aclsolverGetStream 失败。", stRt);
+    // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，
+    // 未绑定流的 handle 在消费点拒绝执行，不再静默改跑默认流。
+    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverSorgqr: aclsolverGetStream 失败或 handle 未绑定流。", stRt);
 
     // 成功路径上 devInfo 置 0 **交给 kernel 自己写**，不在 host 侧下 aclrtMemsetAsync：
     // 那是流上一条独立任务，实测 min 8.9 us，而小形状的整体地板只有 25 us（36% 都是它）。

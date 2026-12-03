@@ -43,6 +43,7 @@
 #include <complex>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <string>
@@ -179,20 +180,36 @@ int RunNegativeCases(int deviceId)
 
     complex64 dummy = {};
     int32_t negInfo = 0;
-    auto ret1 = aclsolverCgeqrf(ctx.handle, static_cast<int64_t>(1) << 24, 128, &dummy,
-                                static_cast<int64_t>(1) << 24, &dummy, &negInfo);
+    auto ret1 = aclsolverCgeqrf(ctx.handle, static_cast<int64_t>(1) << 24, 128, &dummy, static_cast<int64_t>(1) << 24,
+                                &dummy, &negInfo);
     std::cout << "m=2^24, n=128 -> ret=" << ret1 << std::endl;
     auto ret2 = aclsolverCgeqrf(ctx.handle, INT32_MAX, 1, &dummy, INT32_MAX, &dummy, &negInfo);
     std::cout << "m=INT32_MAX, n=1 -> ret=" << ret2 << std::endl;
     auto ret3 = aclsolverCgeqrf(ctx.handle, 128, INT32_MAX, &dummy, 128, &dummy, &negInfo);
     std::cout << "m=128, n=INT32_MAX -> ret=" << ret3 << std::endl;
 
-    bool negPass = (ret1 == ACL_ERROR_INVALID_PARAM) &&
-                   (ret2 == ACL_ERROR_INVALID_PARAM) &&
-                   (ret3 == ACL_ERROR_INVALID_PARAM);
-    std::cout << (negPass ? "[Success] negative cases rejected as expected."
-                          : "[Failed] negative cases not rejected.")
+    bool negPass =
+        (ret1 == ACL_ERROR_INVALID_PARAM) && (ret2 == ACL_ERROR_INVALID_PARAM) && (ret3 == ACL_ERROR_INVALID_PARAM);
+    std::cout << (negPass ? "[Success] negative cases rejected as expected." : "[Failed] negative cases not rejected.")
               << std::endl;
+
+    // 负向用例（issue #897）：C-ABI（950 复数 QR 族）未绑定流的 handle 须被
+    // ComplexQrRun 的空流守卫拒绝。守卫语义仅在 Ascend950 上可观测（其余 SoC 该
+    // 入口按 unsupported ABI 先返回 ARCH_MISMATCH，早于守卫），其余 SoC 跳过。
+    const char* socName = aclrtGetSocName();
+    if (socName != nullptr && std::strncmp(socName, "Ascend950", 9) == 0)
+    {
+        const bool capiPass = ExpectUnboundStreamReject(
+            "aclsolverCgeqrf", [&](aclsolverHandle_t bare)
+            { return aclsolverCgeqrf(bare, 0, 0, nullptr, 0, nullptr, nullptr, 0, nullptr); });
+        negPass = negPass && capiPass;
+    }
+    else
+    {
+        std::cout << "cgeqrf C-ABI unbound-stream guard case skipped on " << (socName == nullptr ? "unknown" : socName)
+                  << std::endl;
+    }
+
     CHECK_ACL(ctx.Cleanup());
     return negPass ? 0 : 1;
 }
@@ -224,8 +241,7 @@ int main(int argc, char** argv)
     CHECK_ACL(ctx.Init(deviceId));
 
     aclError mallocRet = aclrtMallocHost(reinterpret_cast<void**>(&ctx.aHost), aMatrixFileSize);
-    CHECK_RET(mallocRet == ACL_SUCCESS,
-              LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", mallocRet);
+    CHECK_RET(mallocRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", mallocRet);
               (void)ctx.Cleanup(); return mallocRet);
     CHECK_RET(ReadFile("./test/cgeqrf/data/input/A_gm.bin", aMatrixFileSize, ctx.aHost, aMatrixFileSize),
               LOG_PRINT("ReadFile A_gm.bin failed.\n");
@@ -235,15 +251,13 @@ int main(int argc, char** argv)
     PrintPartOfComplexMatrix(ctx.aHost, M, N, 8, 8);
 
     mallocRet = aclrtMallocHost(reinterpret_cast<void**>(&ctx.tauHost), tauFileSize);
-    CHECK_RET(mallocRet == ACL_SUCCESS,
-              LOG_PRINT("aclrtMallocHost tau failed. ERROR: %d\n", mallocRet);
+    CHECK_RET(mallocRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost tau failed. ERROR: %d\n", mallocRet);
               (void)ctx.Cleanup(); return mallocRet);
 
     int32_t infoVal = 0;
     auto ret = aclsolverCgeqrf(ctx.handle, M, N, ctx.aHost, M, ctx.tauHost, &infoVal);
-    CHECK_RET(ret == ACL_SUCCESS,
-              LOG_PRINT("aclsolverCgeqrf failed. ERROR: %d\n", ret);
-              (void)ctx.Cleanup(); return ret);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCgeqrf failed. ERROR: %d\n", ret); (void)ctx.Cleanup();
+              return ret);
 
     std::cout << "[Output] A (QR):" << std::endl;
     PrintPartOfComplexMatrix(ctx.aHost, M, N, 8, 8);

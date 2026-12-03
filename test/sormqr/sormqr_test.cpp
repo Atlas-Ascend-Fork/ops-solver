@@ -34,9 +34,11 @@
 
 // acl/acl.h、cann_ops_solver.h 以及 algorithm / chrono / random / string / vector
 // 这批都由 qr_test_utils.h 统一提供，这里只列本文件额外要的。
-#include "../utils/qr_test_utils.h"
 #include <cmath>
+
 #include "../../src/sgeqrf/kernel/householder.hpp"
+#include "../utils/qr_test_utils.h"
+#include "../utils/test_utils.h"
 
 namespace
 {
@@ -296,24 +298,12 @@ struct MCase
     aclsolverOperation_t trans;
     int m, n, k, lda, ldc;
 
-    bool IsLeft() const
-    {
-        return side == ACLSOLVER_SIDE_LEFT;
-    }
-    bool IsTrans() const
-    {
-        return trans != ACLSOLVER_OP_N;
-    }
+    bool IsLeft() const { return side == ACLSOLVER_SIDE_LEFT; }
+    bool IsTrans() const { return trans != ACLSOLVER_OP_N; }
     /// op(Q) 的边长：LEFT 时是 m，RIGHT 时是 n
-    int Nq() const
-    {
-        return IsLeft() ? m : n;
-    }
+    int Nq() const { return IsLeft() ? m : n; }
     /// k == 0 时 op(Q) = I，不需要造显式 Q
-    bool NeedQ() const
-    {
-        return k > 0 && Nq() > 0;
-    }
+    bool NeedQ() const { return k > 0 && Nq() > 0; }
 };
 
 /// 查两个 workspace 大小。op2 需要显式 Q（nq x nq），用 aclsolverSorgqr 生成；
@@ -322,15 +312,13 @@ struct MCase
 bool OrmqrQueryLwork(aclsolverHandle_t handle, const MCase &c, int *lwork, int *lworkQ)
 {
     if (aclsolverSormqr_bufferSize(handle, c.side, c.trans, c.m, c.n, c.k, nullptr, c.lda, nullptr, nullptr, c.ldc,
-                                   lwork)
-        != ACLSOLVER_STATUS_SUCCESS)
+                                   lwork) != ACLSOLVER_STATUS_SUCCESS)
     {
         printf("  bufferSize 失败\n");
         return false;
     }
-    if (c.NeedQ()
-        && aclsolverSorgqr_bufferSize(handle, c.Nq(), c.Nq(), c.k, nullptr, c.Nq(), nullptr, lworkQ)
-               != ACLSOLVER_STATUS_SUCCESS)
+    if (c.NeedQ() && aclsolverSorgqr_bufferSize(handle, c.Nq(), c.Nq(), c.k, nullptr, c.Nq(), nullptr, lworkQ) !=
+                         ACLSOLVER_STATUS_SUCCESS)
     {
         printf("  sorgqr_bufferSize 失败\n");
         return false;
@@ -340,8 +328,8 @@ bool OrmqrQueryLwork(aclsolverHandle_t handle, const MCase &c, int *lwork, int *
 
 /// 连跑 runs 次 Sormqr，比跨次 bit-wise 一致，带回最后一次的输出与 devInfo
 bool OrmqrRunRepeats(aclsolverHandle_t handle, aclrtStream stream, const MCase &c, const Buffers &buf, int lwork,
-                     const std::vector<float> &A, const std::vector<float> &tau, const std::vector<float> &C0,
-                     int runs, std::vector<float> *op1, int32_t *info)
+                     const std::vector<float> &A, const std::vector<float> &tau, const std::vector<float> &C0, int runs,
+                     std::vector<float> *op1, int32_t *info)
 {
     const size_t aBytes = A.size() * sizeof(float);
     const size_t cBytes = C0.size() * sizeof(float);
@@ -409,10 +397,9 @@ bool OrmqrBuildQ(aclsolverHandle_t handle, aclrtStream stream, const MCase &c, c
     {
         return false;
     }
-    const aclsolverStatus_t stQ =
-        aclsolverSorgqr(handle, nq, nq, c.k, reinterpret_cast<float *>(buf.Q), nq,
-                        reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.ws), lworkQ,
-                        reinterpret_cast<int *>(buf.info));
+    const aclsolverStatus_t stQ = aclsolverSorgqr(
+        handle, nq, nq, c.k, reinterpret_cast<float *>(buf.Q), nq, reinterpret_cast<const float *>(buf.tau),
+        reinterpret_cast<float *>(buf.ws), lworkQ, reinterpret_cast<int *>(buf.info));
     if (stQ != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
     {
         printf("  sorgqr status=%d\n", (int)stQ);
@@ -459,19 +446,17 @@ bool OrmqrReport(const MCase &c, int32_t info, double ratio, double ratioCpu, bo
     if (verbose)
     {
         const char *sideName = c.IsLeft() ? "L" : "R";
-        const char *transName =
-            (c.trans == ACLSOLVER_OP_N) ? "N" : ((c.trans == ACLSOLVER_OP_T) ? "T" : "C");
-        printf("  m=%-5d n=%-5d k=%-5d %s/%s lda=%-5d ldc=%-5d info=%d ratio=%.4f ratio_cpu=%.4f th=%.4f %s %s\n",
-               c.m, c.n, c.k, sideName, transName, c.lda, c.ldc, info, ratio, ratioCpu, th,
-               exact ? "精确" : "抽样下界", pass ? "PASS" : "**FAIL**");
+        const char *transName = (c.trans == ACLSOLVER_OP_N) ? "N" : ((c.trans == ACLSOLVER_OP_T) ? "T" : "C");
+        printf("  m=%-5d n=%-5d k=%-5d %s/%s lda=%-5d ldc=%-5d info=%d ratio=%.4f ratio_cpu=%.4f th=%.4f %s %s\n", c.m,
+               c.n, c.k, sideName, transName, c.lda, c.ldc, info, ratio, ratioCpu, th, exact ? "精确" : "抽样下界",
+               pass ? "PASS" : "**FAIL**");
     }
     return pass;
 }
 
 /// 查两段 workspace 并把设备缓冲分好
-bool OrmqrSetup(aclsolverHandle_t handle, const MCase &c, const std::vector<float> &A,
-                const std::vector<float> &tau, const std::vector<float> &C0, Buffers *buf, int *lwork,
-                int *lworkQ)
+bool OrmqrSetup(aclsolverHandle_t handle, const MCase &c, const std::vector<float> &A, const std::vector<float> &tau,
+                const std::vector<float> &C0, Buffers *buf, int *lwork, int *lworkQ)
 {
     if (!OrmqrQueryLwork(handle, c, lwork, lworkQ))
     {
@@ -484,8 +469,8 @@ bool OrmqrSetup(aclsolverHandle_t handle, const MCase &c, const std::vector<floa
 /// 算判据并打一行明细。k == 0 时 op(Q) = I，改为直接核对 C 没被动过。
 /// 返回是否通过；ratio 回写给调用方（perf 模式要用）。
 bool OrmqrJudge(const MCase &c, const std::vector<float> &A, const std::vector<float> &tau,
-                const std::vector<float> &C0, const std::vector<float> &op1, const std::vector<float> &Q,
-                int maxCols, int32_t info, bool verbose, double *ratio)
+                const std::vector<float> &C0, const std::vector<float> &op1, const std::vector<float> &Q, int maxCols,
+                int32_t info, bool verbose, double *ratio)
 {
     bool exact = true;
     double ratioCpu = 0.0;
@@ -588,6 +573,16 @@ void CheckNullHandleAndInfo(const MBadFixture &fx, bool *ok)
                  aclsolverSormqr(nullptr, kLeft, kOpN, kBpM, kBpN, kBpK, fx.A, kBpLda, fx.tau, fx.C, kBpLdc, fx.WS,
                                  fx.lwork, fx.INFO),
                  ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, ok);
+    // issue #897：未绑定流的 handle 在入口被第二段守卫拒绝，不再静默改跑默认流
+    if (!ExpectUnboundStreamReject("aclsolverSormqr",
+                                   [&](aclsolverHandle_t bare)
+                                   {
+                                       return aclsolverSormqr(bare, kLeft, kOpN, kBpM, kBpN, kBpK, fx.A, kBpLda, fx.tau,
+                                                              fx.C, kBpLdc, fx.WS, fx.lwork, fx.INFO);
+                                   }))
+    {
+        *ok = false;
+    }
 }
 
 /// 枚举与形状：side / trans / m / n / k（k 的上界随 side 变）
@@ -599,8 +594,8 @@ void CheckModeAndShapeArgs(const MBadFixture &fx, bool *ok)
                                fx.tau, fx.C, kBpLdc, fx.WS, fx.lwork, fx.INFO),
                bad, -1, ok);
     ExpectInfo(fx.stream, fx.devInfo, "trans 非法 -> info=-2",
-               aclsolverSormqr(fx.handle, kLeft, static_cast<aclsolverOperation_t>(9), kBpM, kBpN, kBpK, fx.A,
-                               kBpLda, fx.tau, fx.C, kBpLdc, fx.WS, fx.lwork, fx.INFO),
+               aclsolverSormqr(fx.handle, kLeft, static_cast<aclsolverOperation_t>(9), kBpM, kBpN, kBpK, fx.A, kBpLda,
+                               fx.tau, fx.C, kBpLdc, fx.WS, fx.lwork, fx.INFO),
                bad, -2, ok);
     ExpectInfo(fx.stream, fx.devInfo, "m<0 -> info=-3",
                aclsolverSormqr(fx.handle, kLeft, kOpN, -1, kBpN, kBpK, fx.A, kBpLda, fx.tau, fx.C, kBpLdc, fx.WS,
@@ -611,13 +606,13 @@ void CheckModeAndShapeArgs(const MBadFixture &fx, bool *ok)
                                fx.lwork, fx.INFO),
                bad, -4, ok);
     ExpectInfo(fx.stream, fx.devInfo, "k>nq -> info=-5",
-               aclsolverSormqr(fx.handle, kLeft, kOpN, kBpM, kBpN, kBpM + 1, fx.A, kBpLda, fx.tau, fx.C, kBpLdc,
-                               fx.WS, fx.lwork, fx.INFO),
+               aclsolverSormqr(fx.handle, kLeft, kOpN, kBpM, kBpN, kBpM + 1, fx.A, kBpLda, fx.tau, fx.C, kBpLdc, fx.WS,
+                               fx.lwork, fx.INFO),
                bad, -5, ok);
     // side=RIGHT 时 nq = n，k 的上界也跟着变（这条曾经容易写成恒用 m）
     ExpectInfo(fx.stream, fx.devInfo, "k>n (RIGHT) -> info=-5",
-               aclsolverSormqr(fx.handle, ACLSOLVER_SIDE_RIGHT, kOpN, kBpM, kBpN, kBpN + 1, fx.A, kBpLda, fx.tau,
-                               fx.C, kBpLdc, fx.WS, fx.lwork, fx.INFO),
+               aclsolverSormqr(fx.handle, ACLSOLVER_SIDE_RIGHT, kOpN, kBpM, kBpN, kBpN + 1, fx.A, kBpLda, fx.tau, fx.C,
+                               kBpLdc, fx.WS, fx.lwork, fx.INFO),
                bad, -5, ok);
     // issue #385：nq 超 kernel 上限的形状须按 NOT_SUPPORTED 拒绝（LEFT 时 nq = m -> info=-3；
     // RIGHT 时 nq = n -> info=-4）
@@ -626,8 +621,8 @@ void CheckModeAndShapeArgs(const MBadFixture &fx, bool *ok)
                                fx.WS, fx.lwork, fx.INFO),
                ACLSOLVER_STATUS_NOT_SUPPORTED, -3, ok);
     ExpectInfo(fx.stream, fx.devInfo, "nq 超上限 (RIGHT, n=INT32_MAX) -> info=-4",
-               aclsolverSormqr(fx.handle, ACLSOLVER_SIDE_RIGHT, kOpN, 1, 2147483647, 1, fx.A, 2147483647, fx.tau,
-                               fx.C, kBpLdc, fx.WS, fx.lwork, fx.INFO),
+               aclsolverSormqr(fx.handle, ACLSOLVER_SIDE_RIGHT, kOpN, 1, 2147483647, 1, fx.A, 2147483647, fx.tau, fx.C,
+                               kBpLdc, fx.WS, fx.lwork, fx.INFO),
                ACLSOLVER_STATUS_NOT_SUPPORTED, -4, ok);
 }
 
@@ -636,8 +631,8 @@ void CheckPointerAndLdArgs(const MBadFixture &fx, bool *ok)
 {
     const auto bad = ACLSOLVER_STATUS_INVALID_VALUE;
     ExpectInfo(fx.stream, fx.devInfo, "A=nullptr -> info=-6",
-               aclsolverSormqr(fx.handle, kLeft, kOpN, kBpM, kBpN, kBpK, nullptr, kBpLda, fx.tau, fx.C, kBpLdc,
-                               fx.WS, fx.lwork, fx.INFO),
+               aclsolverSormqr(fx.handle, kLeft, kOpN, kBpM, kBpN, kBpK, nullptr, kBpLda, fx.tau, fx.C, kBpLdc, fx.WS,
+                               fx.lwork, fx.INFO),
                bad, -6, ok);
     ExpectInfo(fx.stream, fx.devInfo, "lda<nq -> info=-7",
                aclsolverSormqr(fx.handle, kLeft, kOpN, kBpM, kBpN, kBpK, fx.A, kBpM - 1, fx.tau, fx.C, kBpLdc, fx.WS,
@@ -648,8 +643,8 @@ void CheckPointerAndLdArgs(const MBadFixture &fx, bool *ok)
                                fx.lwork, fx.INFO),
                bad, -8, ok);
     ExpectInfo(fx.stream, fx.devInfo, "C=nullptr -> info=-9",
-               aclsolverSormqr(fx.handle, kLeft, kOpN, kBpM, kBpN, kBpK, fx.A, kBpLda, fx.tau, nullptr, kBpLdc,
-                               fx.WS, fx.lwork, fx.INFO),
+               aclsolverSormqr(fx.handle, kLeft, kOpN, kBpM, kBpN, kBpK, fx.A, kBpLda, fx.tau, nullptr, kBpLdc, fx.WS,
+                               fx.lwork, fx.INFO),
                bad, -9, ok);
     ExpectInfo(fx.stream, fx.devInfo, "ldc<m -> info=-10",
                aclsolverSormqr(fx.handle, kLeft, kOpN, kBpM, kBpN, kBpK, fx.A, kBpLda, fx.tau, fx.C, kBpM - 1, fx.WS,
@@ -679,8 +674,8 @@ void CheckBufferSizeArgs(aclsolverHandle_t handle, bool *ok)
                                             kBpLdc, nullptr),
                  bad, ok);
     ExpectStatus("bufferSize lda<nq",
-                 aclsolverSormqr_bufferSize(handle, kLeft, kOpN, kBpM, kBpN, kBpK, nullptr, kBpM - 1, nullptr,
-                                            nullptr, kBpLdc, &lw),
+                 aclsolverSormqr_bufferSize(handle, kLeft, kOpN, kBpM, kBpN, kBpK, nullptr, kBpM - 1, nullptr, nullptr,
+                                            kBpLdc, &lw),
                  bad, ok);
     // issue #385：极端大 nq（m 接近 INT32_MAX）的 bufferSize 查询不得返回 SUCCESS 加垃圾值，
     // 须与执行入口同口径返回 NOT_SUPPORTED（修复前 ldy 的 int32 截断回绕会绕过 total 闸门）
@@ -695,8 +690,7 @@ bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
 {
     int lwork = 0;
     if (aclsolverSormqr_bufferSize(handle, kLeft, kOpN, kBpM, kBpN, kBpK, nullptr, kBpLda, nullptr, nullptr, kBpLdc,
-                                   &lwork)
-        != ACLSOLVER_STATUS_SUCCESS)
+                                   &lwork) != ACLSOLVER_STATUS_SUCCESS)
     {
         printf("  bufferSize 失败\n");
         return false;
@@ -742,8 +736,8 @@ bool RunEmpty(aclsolverHandle_t handle, int m, int n, int k)
     const int32_t poison = -999;
     TEST_CHECK(aclrtMemcpy(info, sizeof(poison), &poison, sizeof(poison), ACL_MEMCPY_HOST_TO_DEVICE));
     const aclsolverStatus_t st =
-        aclsolverSormqr(handle, L, ACLSOLVER_OP_N, m, n, k, nullptr, std::max(m, 1), nullptr, nullptr,
-                        std::max(m, 1), nullptr, lwork, reinterpret_cast<int *>(info));
+        aclsolverSormqr(handle, L, ACLSOLVER_OP_N, m, n, k, nullptr, std::max(m, 1), nullptr, nullptr, std::max(m, 1),
+                        nullptr, lwork, reinterpret_cast<int *>(info));
     int32_t got = -12345;
     (void)aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtFree(info);
@@ -782,10 +776,10 @@ bool RunTransCEqualsT(aclsolverHandle_t handle, aclrtStream stream, aclsolverSid
         TEST_CHECK(aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
                                ACL_MEMCPY_HOST_TO_DEVICE));
         TEST_CHECK(aclrtMemcpy(buf.C, cBytes, C0.data(), cBytes, ACL_MEMCPY_HOST_TO_DEVICE));
-        const aclsolverStatus_t st = aclsolverSormqr(
-            handle, side, ops[i], m, n, k, reinterpret_cast<const float *>(buf.A), lda,
-            reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), ldc,
-            reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
+        const aclsolverStatus_t st =
+            aclsolverSormqr(handle, side, ops[i], m, n, k, reinterpret_cast<const float *>(buf.A), lda,
+                            reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), ldc,
+                            reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
         if (st != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
         {
             buf.Free();
@@ -809,16 +803,18 @@ struct Case
 
 bool LoadCases(const char *path, std::vector<Case> &out)
 {
-    return LoadCaseList(path, 8, out, [](const std::vector<double> &row, Case *c) {
-        c->m = RowInt(row, 0, 0);
-        c->n = RowInt(row, 1, 0);
-        c->k = RowInt(row, 2, 0);
-        c->side = RowInt(row, 3, 0);
-        c->trans = RowInt(row, 4, 0);
-        c->lda = RowInt(row, 5, 0);
-        c->ldc = RowInt(row, 6, 0);
-        c->gpuUs = row[7];
-    });
+    return LoadCaseList(path, 8, out,
+                        [](const std::vector<double> &row, Case *c)
+                        {
+                            c->m = RowInt(row, 0, 0);
+                            c->n = RowInt(row, 1, 0);
+                            c->k = RowInt(row, 2, 0);
+                            c->side = RowInt(row, 3, 0);
+                            c->trans = RowInt(row, 4, 0);
+                            c->lda = RowInt(row, 5, 0);
+                            c->ldc = RowInt(row, 6, 0);
+                            c->gpuUs = row[7];
+                        });
 }
 
 int RunSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path, int maxCols, int ldExtra)
@@ -828,15 +824,17 @@ int RunSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path, int
     {
         return 1;
     }
-    return SweepCases(cases, [&](const Case &c, int idx) {
-        const aclsolverSideMode_t side = (c.side == 0) ? ACLSOLVER_SIDE_LEFT : ACLSOLVER_SIDE_RIGHT;
-        const aclsolverOperation_t trans =
-            (c.trans == 0) ? ACLSOLVER_OP_N : ((c.trans == 1) ? ACLSOLVER_OP_T : ACLSOLVER_OP_C);
-        // 每例跑两遍比 bit-wise，确定性和精度一起验
-        // ldExtra：在清单给的最小合法 lda/ldc 上再加一档 padding（§3.5 要求 +8 / +32 两档）
-        return RunShape(handle, stream, idx, side, trans, c.m, c.n, c.k, c.lda + ldExtra, c.ldc + ldExtra, maxCols,
-                        2, true, nullptr);
-    });
+    return SweepCases(cases,
+                      [&](const Case &c, int idx)
+                      {
+                          const aclsolverSideMode_t side = (c.side == 0) ? ACLSOLVER_SIDE_LEFT : ACLSOLVER_SIDE_RIGHT;
+                          const aclsolverOperation_t trans =
+                              (c.trans == 0) ? ACLSOLVER_OP_N : ((c.trans == 1) ? ACLSOLVER_OP_T : ACLSOLVER_OP_C);
+                          // 每例跑两遍比 bit-wise，确定性和精度一起验
+                          // ldExtra：在清单给的最小合法 lda/ldc 上再加一档 padding（§3.5 要求 +8 / +32 两档）
+                          return RunShape(handle, stream, idx, side, trans, c.m, c.n, c.k, c.lda + ldExtra,
+                                          c.ldc + ldExtra, maxCols, 2, true, nullptr);
+                      });
 }
 
 /// 测一条用例的稳态耗时：先热一趟（首趟芯片没提频），再取 3 趟的最小值。
@@ -851,8 +849,7 @@ bool OrmqrTimeCase(aclsolverHandle_t handle, aclrtStream stream, const Case &c, 
     MakeInput(side == ACLSOLVER_SIDE_LEFT, c.m, c.n, c.k, c.lda, c.ldc, idx, A, tau, C0);
     int lwork = 0;
     if (aclsolverSormqr_bufferSize(handle, side, trans, c.m, c.n, c.k, nullptr, c.lda, nullptr, nullptr, c.ldc,
-                                   &lwork)
-        != ACLSOLVER_STATUS_SUCCESS)
+                                   &lwork) != ACLSOLVER_STATUS_SUCCESS)
     {
         printf("  bufferSize 失败\n");
         return false;
@@ -867,10 +864,9 @@ bool OrmqrTimeCase(aclsolverHandle_t handle, aclrtStream stream, const Case &c, 
     (void)aclrtMemcpy(buf.A, aBytes, A.data(), aBytes, ACL_MEMCPY_HOST_TO_DEVICE);
     (void)aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
                       ACL_MEMCPY_HOST_TO_DEVICE);
-    auto reload = [&]() {
-        (void)aclrtMemcpy(buf.C, cBytes, C0.data(), cBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    };
-    auto once = [&]() {
+    auto reload = [&]() { (void)aclrtMemcpy(buf.C, cBytes, C0.data(), cBytes, ACL_MEMCPY_HOST_TO_DEVICE); };
+    auto once = [&]()
+    {
         return aclsolverSormqr(handle, side, trans, c.m, c.n, c.k, reinterpret_cast<const float *>(buf.A), c.lda,
                                reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), c.ldc,
                                reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
@@ -917,8 +913,8 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path)
             worstCase = c;
         }
     }
-    printf("\n性能扫描：%d / %zu PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d k=%d %s/%s\n", pass,
-           cases.size(), worst, worstCase.m, worstCase.n, worstCase.k, (worstCase.side == 0) ? "L" : "R",
+    printf("\n性能扫描：%d / %zu PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d k=%d %s/%s\n", pass, cases.size(),
+           worst, worstCase.m, worstCase.n, worstCase.k, (worstCase.side == 0) ? "L" : "R",
            (worstCase.trans == 0) ? "N" : "T");
     return (pass == static_cast<int>(cases.size())) ? 0 : 1;
 }
@@ -956,10 +952,12 @@ int MeasureLaunchFloor(aclrtStream stream)
         return 1;
     }
     const double tSync = TimeRepeat("空同步", 200, [&]() { (void)aclrtSynchronizeStream(stream); });
-    const double tMemset = TimeRepeat("aclrtMemsetAsync(4B) + 同步", 200, [&]() {
-        (void)aclrtMemsetAsync(info, sizeof(int32_t), 0, sizeof(int32_t), stream);
-        (void)aclrtSynchronizeStream(stream);
-    });
+    const double tMemset = TimeRepeat("aclrtMemsetAsync(4B) + 同步", 200,
+                                      [&]()
+                                      {
+                                          (void)aclrtMemsetAsync(info, sizeof(int32_t), 0, sizeof(int32_t), stream);
+                                          (void)aclrtSynchronizeStream(stream);
+                                      });
     printf("  => memsetAsync 这一条流上任务约 %.3f us\n", tMemset - tSync);
     aclrtFree(info);
     return 0;
@@ -968,7 +966,13 @@ int MeasureLaunchFloor(aclrtStream stream)
 /// 判据边缘的小形状各测 30 趟（同口径重测，别拿单点样本下结论）
 int MeasureTinyCases(aclsolverHandle_t handle, aclrtStream stream)
 {
-    struct Tiny { int m, n, k; int side; int trans; double gpuUs; };
+    struct Tiny
+    {
+        int m, n, k;
+        int side;
+        int trans;
+        double gpuUs;
+    };
     const Tiny tiny[] = {{4, 4, 4, 1, 1, 9.3}, {32, 4, 4, 1, 1, 8.3}, {2, 2, 2, 0, 0, 9.0}};
     for (const auto &t : tiny)
     {
@@ -995,12 +999,15 @@ int MeasureTinyCases(aclsolverHandle_t handle, aclrtStream stream)
         const std::string name = "sormqr m=" + std::to_string(t.m) + " n=" + std::to_string(t.n) +
                                  " k=" + std::to_string(t.k) + " " + (isLeft ? "L" : "R") + "/" +
                                  ((t.trans == 0) ? "N" : "T");
-        const double best = TimeRepeat(name.c_str(), 30, [&]() {
-            (void)aclsolverSormqr(handle, side, trans, t.m, t.n, t.k, reinterpret_cast<const float *>(buf.A), nq,
-                                  reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), t.m,
-                                  reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
-            (void)aclrtSynchronizeStream(stream);
-        });
+        const double best = TimeRepeat(
+            name.c_str(), 30,
+            [&]()
+            {
+                (void)aclsolverSormqr(handle, side, trans, t.m, t.n, t.k, reinterpret_cast<const float *>(buf.A), nq,
+                                      reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), t.m,
+                                      reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
+                (void)aclrtSynchronizeStream(stream);
+            });
         printf("      预算=%.2f us（GPU %.1f / 0.35）=> %s\n", t.gpuUs / 0.35, t.gpuUs,
                (best <= t.gpuUs / 0.35) ? "过" : "不过");
         buf.Free();
@@ -1042,11 +1049,11 @@ struct ChainBufs
 bool ChainAlloc(ChainBufs *d, size_t aBytes, size_t bBytes, int n, int lwMax)
 {
     if (aclrtMalloc(reinterpret_cast<void **>(&d->A), aBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
-        aclrtMalloc(reinterpret_cast<void **>(&d->tau), static_cast<size_t>(n) * 4, ACL_MEM_MALLOC_HUGE_FIRST)
-            != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&d->tau), static_cast<size_t>(n) * 4, ACL_MEM_MALLOC_HUGE_FIRST) !=
+            ACL_SUCCESS ||
         aclrtMalloc(reinterpret_cast<void **>(&d->B), bBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
-        aclrtMalloc(reinterpret_cast<void **>(&d->ws), static_cast<size_t>(lwMax) * 4, ACL_MEM_MALLOC_HUGE_FIRST)
-            != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&d->ws), static_cast<size_t>(lwMax) * 4, ACL_MEM_MALLOC_HUGE_FIRST) !=
+            ACL_SUCCESS ||
         aclrtMalloc(reinterpret_cast<void **>(&d->info), 4, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS)
     {
         printf("  分配失败\n");
@@ -1073,10 +1080,9 @@ bool ChainOneRep(aclsolverHandle_t handle, aclrtStream stream, const ChainBufs &
         (void)aclrtSynchronizeStream(stream);
     }
     const aclsolverStatus_t s2 =
-        aclsolverSormqr(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n,
-                        reinterpret_cast<const float *>(d.A), lda, reinterpret_cast<const float *>(d.tau),
-                        reinterpret_cast<float *>(d.B), ldb, reinterpret_cast<float *>(d.ws), lwM,
-                        reinterpret_cast<int *>(d.info));
+        aclsolverSormqr(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n, reinterpret_cast<const float *>(d.A),
+                        lda, reinterpret_cast<const float *>(d.tau), reinterpret_cast<float *>(d.B), ldb,
+                        reinterpret_cast<float *>(d.ws), lwM, reinterpret_cast<int *>(d.info));
     const aclError sync = aclrtSynchronizeStream(stream);
     const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
     if (s1 != ACLSOLVER_STATUS_SUCCESS || s2 != ACLSOLVER_STATUS_SUCCESS || sync != ACL_SUCCESS)
@@ -1129,7 +1135,6 @@ int RunChain(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int nrh
     d.Free();
     return rc;
 }
-
 
 /// chain 模式：geqrf -> ormqr 连续下发探测
 int RunChainMode(int argc, char **argv)
@@ -1200,8 +1205,8 @@ void RunShapeMatrix(aclsolverHandle_t handle, aclrtStream stream, int *pass, int
         int m, n, k, ldaExtra, ldcExtra;
     };
     const Shape shapes[] = {
-        {2, 2, 2, 0, 0},     {4, 4, 4, 0, 0},      {8, 8, 8, 0, 0},      {16, 16, 8, 0, 0},
-        {37, 29, 11, 3, 5},  {64, 64, 64, 0, 0},   {65, 33, 17, 7, 7},   {128, 64, 32, 0, 0},
+        {2, 2, 2, 0, 0},       {4, 4, 4, 0, 0},      {8, 8, 8, 0, 0},        {16, 16, 8, 0, 0},
+        {37, 29, 11, 3, 5},    {64, 64, 64, 0, 0},   {65, 33, 17, 7, 7},     {128, 64, 32, 0, 0},
         {129, 129, 129, 7, 3}, {256, 128, 64, 0, 0}, {256, 100, 100, 32, 8}, {512, 512, 512, 0, 0},
     };
     int idx = 0;
@@ -1218,8 +1223,8 @@ void RunShapeMatrix(aclsolverHandle_t handle, aclrtStream stream, int *pass, int
                 }
                 ++idx;
                 ++(*total);
-                *pass += RunShape(handle, stream, idx, side, trans, s.m, s.n, s.k, nq + s.ldaExtra,
-                                  s.m + s.ldcExtra, 1 << 30, 2, true, nullptr)
+                *pass += RunShape(handle, stream, idx, side, trans, s.m, s.n, s.k, nq + s.ldaExtra, s.m + s.ldcExtra,
+                                  1 << 30, 2, true, nullptr)
                              ? 1
                              : 0;
             }
@@ -1227,7 +1232,7 @@ void RunShapeMatrix(aclsolverHandle_t handle, aclrtStream stream, int *pass, int
     }
 }
 
-} // namespace
+}  // namespace
 
 int main(int argc, char **argv)
 {

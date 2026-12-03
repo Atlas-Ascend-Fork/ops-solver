@@ -165,8 +165,10 @@ aclsolverStatus_t XlarftLaunch(aclsolverHandle_t handle, aclsolverDirectMode_t d
                                const WsLayout &ws)
 {
     aclrtStream stream = nullptr;
-    const aclsolverStatus_t stRt = aclsolverGetStream(handle, &stream);
-    SOLVER_ECHECK(stRt == ACLSOLVER_STATUS_SUCCESS, "aclsolverXlarft: aclsolverGetStream 失败。", stRt);
+    // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，
+    // 未绑定流的 handle 在消费点拒绝执行，不再静默改跑默认流。
+    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverXlarft: aclsolverGetStream 失败或 handle 未绑定流。", stRt);
 
     const auto platform = platform_ascendc::PlatformAscendCManager::GetInstance();
     SOLVER_ECHECK(platform != nullptr, "aclsolverXlarft: 取平台信息失败。", ACLSOLVER_STATUS_INTERNAL_ERROR);

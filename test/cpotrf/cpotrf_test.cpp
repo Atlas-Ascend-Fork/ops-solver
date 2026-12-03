@@ -16,10 +16,10 @@
 #include <algorithm>
 #include <cerrno>
 #include <climits>
-#include <cstdlib>
 #include <cmath>
 #include <complex>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <iostream>
 #include <iterator>
@@ -30,48 +30,50 @@
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
 
+// 负向用例 Device 缓冲组 RAII（issue #670/#897 两个负向函数共用）：三块 Device 缓冲
+// 的释放收敛到一个结构，析构时逐块判空回收，消除负向函数间重复的 malloc/free
+// 脚手架（CodeCheck 重复代码整改）；缓冲区分配仍由各用例按自身语义执行。
+struct NegDeviceBuffers
+{
+    void* negA = nullptr;
+    void* negWorkspace = nullptr;
+    void* negInfo = nullptr;
+    ~NegDeviceBuffers()
+    {
+        if (negA != nullptr)
+        {
+            (void)aclrtFree(negA);
+        }
+        if (negWorkspace != nullptr)
+        {
+            (void)aclrtFree(negWorkspace);
+        }
+        if (negInfo != nullptr)
+        {
+            (void)aclrtFree(negInfo);
+        }
+    }
+};
+
 // 负向用例（issue #670）：info 容量不足（1 字节 < sizeof(int)）时必须在任何设备写
 // 之前拒绝并返回 INVALID_VALUE；对齐实数 spotrfBatched 的 CheckInfoSpan 设备范围
 // 校验口径，正常 Device info 的错误回写行为不变。
 static aclError CheckUndersizedInfoSpan(aclsolverHandle_t handle)
 {
     const int negN = 64;
-    void* negA = nullptr;
-    void* negWorkspace = nullptr;
-    void* tinyInfo = nullptr;
-    auto releaseNeg = [&]() {
-        if (negA != nullptr) {
-            (void)aclrtFree(negA);
-            negA = nullptr;
-        }
-        if (negWorkspace != nullptr) {
-            (void)aclrtFree(negWorkspace);
-            negWorkspace = nullptr;
-        }
-        if (tinyInfo != nullptr) {
-            (void)aclrtFree(tinyInfo);
-            tinyInfo = nullptr;
-        }
-    };
-    CHECK_RET(
-        aclrtMalloc(&negA, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex), ACL_MEM_MALLOC_HIGHEST_FIRST) ==
-            ACL_SUCCESS,
-        releaseNeg();
-        return ACL_ERROR_INVALID_PARAM);
-    CHECK_RET(aclrtMalloc(
-                  &negWorkspace, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
-                  ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS,
-              releaseNeg();
+    NegDeviceBuffers neg;
+    CHECK_RET(aclrtMalloc(&neg.negA, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
+                          ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
               return ACL_ERROR_INVALID_PARAM);
-    CHECK_RET(aclrtMalloc(&tinyInfo, 1, ACL_MEM_MALLOC_HIGHEST_FIRST) == ACL_SUCCESS, releaseNeg();
+    CHECK_RET(aclrtMalloc(&neg.negWorkspace, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
+                          ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
               return ACL_ERROR_INVALID_PARAM);
-    auto negRet = aclsolverCpotrf(
-        handle, ACLSOLVER_FILL_MODE_UPPER, negN, (aclFloatComplex*)negA, negN, (aclFloatComplex*)negWorkspace,
-        negN * negN, (int32_t*)tinyInfo);
+    CHECK_RET(aclrtMalloc(&neg.negInfo, 1, ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS, return ACL_ERROR_INVALID_PARAM);
+    auto negRet = aclsolverCpotrf(handle, ACLSOLVER_FILL_MODE_UPPER, negN, (aclsolverFloatComplex*)neg.negA, negN,
+                                  (aclsolverFloatComplex*)neg.negWorkspace, negN * negN, (int32_t*)neg.negInfo);
     CHECK_RET(negRet == ACLSOLVER_STATUS_INVALID_VALUE,
               LOG_PRINT("undersized info expected ACLSOLVER_STATUS_INVALID_VALUE, got %d\n", negRet);
-              releaseNeg(); return ACL_ERROR_INVALID_PARAM);
-    releaseNeg();
+              return ACL_ERROR_INVALID_PARAM);
     return ACL_SUCCESS;
 }
 
@@ -86,34 +88,63 @@ static aclError CheckHandleStreamGuards(void)
     int32_t infoNeg = 0;
 
     auto nullCall = [&] { return aclsolverCpotrf(nullptr, 'L', negN, negA, negN, &infoNeg); };
-    auto unboundCall = [&](aclsolverHandle_t handle) {
-        return aclsolverCpotrf(handle, 'L', negN, negA, negN, &infoNeg);
-    };
+    auto unboundCall = [&](aclsolverHandle_t handle)
+    { return aclsolverCpotrf(handle, 'L', negN, negA, negN, &infoNeg); };
     return CheckHandleStreamGuardsCommon(nullCall, unboundCall);
 }
 
-namespace {
+// 负向用例（issue #897）：未绑定流的 handle 调 C-ABI 执行入口须被 GetStream 之后的
+// 空流守卫以 INVALID_VALUE 拒绝，不再静默改跑默认流。参数全部合法（设备
+// A/workspace/info，足以穿透 FactorArg 与 DeviceSpan 校验直达守卫），守卫先于任何
+// 分解 kernel 下发；骨架复用 test_utils.h 的 ExpectUnboundStreamReject。
+static aclError CheckUnboundStreamGuardCapi(void)
+{
+    constexpr int negN = 64;
+    NegDeviceBuffers neg;
+    CHECK_RET(aclrtMalloc(&neg.negA, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
+                          ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
+              return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(aclrtMalloc(&neg.negWorkspace, static_cast<size_t>(negN) * negN * sizeof(aclFloatComplex),
+                          ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
+              return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(aclrtMalloc(&neg.negInfo, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST) == ACL_SUCCESS,
+              return ACL_ERROR_INVALID_PARAM);
+    const bool negPass = ExpectUnboundStreamReject(
+        "aclsolverCpotrf",
+        [&](aclsolverHandle_t bare)
+        {
+            return aclsolverCpotrf(bare, ACLSOLVER_FILL_MODE_UPPER, negN, (aclsolverFloatComplex*)neg.negA, negN,
+                                   (aclsolverFloatComplex*)neg.negWorkspace, negN * negN, (int32_t*)neg.negInfo);
+        });
+    return negPass ? ACL_SUCCESS : ACL_ERROR_INVALID_PARAM;
+}
+
+namespace
+{
 bool ParseIntArg(const char* value, int& out)
 {
-    if (value == nullptr || *value == '\0') {
+    if (value == nullptr || *value == '\0')
+    {
         return false;
     }
     errno = 0;
     char* end = nullptr;
     const long parsed = std::strtol(value, &end, 10);
-    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX) {
+    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX)
+    {
         return false;
     }
     out = static_cast<int>(parsed);
     return true;
 }
-} // namespace
+}  // namespace
 
 int main(int argc, char** argv)
 {
     int deviceId = 0;
     int N = 128;
-    if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], N))) {
+    if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], N)))
+    {
         LOG_PRINT("cpotrf_test requires valid integer arguments for deviceId and N.\n");
         return ACL_ERROR_INVALID_PARAM;
     }
@@ -123,36 +154,45 @@ int main(int argc, char** argv)
               LOG_PRINT("Matrix byte size overflows size_t for N=%d.\n", N);
               return ACL_ERROR_INVALID_PARAM);
 
-    const size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(N) * 2U * sizeof(float);
+    // aMatrixFileSize 以非 const 传递：ReadFile 的 fileSize 形参为 size_t&，用于回写实际读入长度。
+    size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(N) * 2U * sizeof(float);
     bool aclInitialized = false;
     bool deviceSet = false;
     aclrtStream stream = nullptr;
     aclsolverHandle_t handle = nullptr;
     std::complex<float>* A = nullptr;
-    auto cleanup = [&]() -> aclError {
+    auto cleanup = [&]() -> aclError
+    {
         aclError firstErr = ACL_SUCCESS;
-        auto recordErr = [&](aclError err) {
-            if (err != ACL_SUCCESS && firstErr == ACL_SUCCESS) {
+        auto recordErr = [&](aclError err)
+        {
+            if (err != ACL_SUCCESS && firstErr == ACL_SUCCESS)
+            {
                 firstErr = err;
             }
         };
-        if (A != nullptr) {
+        if (A != nullptr)
+        {
             recordErr(aclrtFreeHost(A));
             A = nullptr;
         }
-        if (stream != nullptr) {
+        if (stream != nullptr)
+        {
             recordErr(aclrtDestroyStream(stream));
             stream = nullptr;
         }
-        if (handle != nullptr) {
+        if (handle != nullptr)
+        {
             recordErr(aclsolverDestroy(handle));
             handle = nullptr;
         }
-        if (deviceSet) {
+        if (deviceSet)
+        {
             recordErr(aclrtResetDevice(deviceId));
             deviceSet = false;
         }
-        if (aclInitialized) {
+        if (aclInitialized)
+        {
             recordErr(aclFinalize());
             aclInitialized = false;
         }
@@ -194,6 +234,11 @@ int main(int argc, char** argv)
     auto negGuardRet = CheckHandleStreamGuards();
     CHECK_RET(negGuardRet == ACL_SUCCESS, LOG_PRINT("handle/stream guard negative case failed: %d\n", negGuardRet);
               cleanup(); return negGuardRet);
+
+    auto negUnboundCapiRet = CheckUnboundStreamGuardCapi();
+    CHECK_RET(negUnboundCapiRet == ACL_SUCCESS,
+              LOG_PRINT("unbound-stream C-ABI guard negative case failed: %d\n", negUnboundCapiRet);
+              cleanup(); return negUnboundCapiRet);
 
     std::cout << "[Input] A:" << std::endl;
     PrintPartOfMatrix<float>((uint8_t*)A, N, 2 * N, 8, 8);

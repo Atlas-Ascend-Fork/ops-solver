@@ -37,6 +37,16 @@ namespace
 {
 using Handle = _aclsolver_handle;
 int Pitch(int n) { return (n + 15) / 16 * 16; }
+// 空流守卫（issue #897，对齐 real_lu::GuardStream 双段口径，!665 沉淀范式）：GetStream
+// 失败透传底层错误码；未绑定流的 handle 静默改跑默认流会破坏调用方流语义，入口即拒绝。
+aclsolverStatus_t GuardStream(aclsolverHandle_t handle, aclrtStream &stream)
+{
+    if (handle == nullptr) return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+    const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
+    if (streamRet != ACLSOLVER_STATUS_SUCCESS) return streamRet;
+    if (stream == nullptr) return ACLSOLVER_STATUS_INVALID_VALUE;
+    return ACLSOLVER_STATUS_SUCCESS;
+}
 int Required(int n, bool inverse)
 {
     return n == 0 || (!inverse && n <= PANEL) ? 0 : 127 + (inverse ? 3 : 2) * Pitch(n) * Pitch(n);
@@ -239,15 +249,28 @@ aclsolverStatus_t GuardInfoSpan(const int *info, const char *op, int argument)
     if (!info) return ACLSOLVER_STATUS_SUCCESS;
     return CheckInfoSpan(info, 1, op, argument);
 }
+// 执行入口入参校验错误码（1..4 见 MatrixError；5=workspace 缺失、6=lwork 不足、
+// 7=info 缺失）。独立成函数保持 Compute 圈复杂度在阈值内（同 !201 BatchedErrorCount
+// 整改口径），校验顺序与错误码语义保持不变；首段错误码非零时立即透传，
+// 与原实现的 !error 短路语义一致。
+int ComputeError(int u, int n, const float *a, int ld, const float *w, int lw, const int *info, bool inverse)
+{
+    int error = MatrixError(u, n, a, ld, n > 0);
+    if (error != 0) return error;
+    if (n > 0 && n <= 4096 && (Required(n, inverse) || lw > 0) && !w) return 5;
+    if (lw < 0 || lw < Required(n, inverse)) return 6;
+    if (!info) return 7;
+    return 0;
+}
 aclsolverStatus_t Compute(aclsolverHandle_t handle, int u, int n, float *a, int ld, float *w, int lw, int *info,
                           bool inverse)
 {
     if (!handle) return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+    aclrtStream stream = nullptr;
+    const aclsolverStatus_t guard = GuardStream(handle, stream);
+    if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
     auto *h = static_cast<Handle *>(handle);
-    int error = MatrixError(u, n, a, ld, n > 0);
-    if (!error && n > 0 && n <= 4096 && (Required(n, inverse) || lw > 0) && !w) error = 5;
-    if (!error && (lw < 0 || lw < Required(n, inverse))) error = 6;
-    if (!error && !info) error = 7;
+    int error = ComputeError(u, n, a, ld, w, lw, info, inverse);
     // info 回写前校验设备范围（issue #690，对齐 cpotrf/#670 复数单矩阵口径）：Error()/
     // SetInfo 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会产生设备侧越界
     // 写；校验失败直接返回，不下发设备写。空问题与正常路径的回写同被此校验覆盖。
@@ -256,19 +279,30 @@ aclsolverStatus_t Compute(aclsolverHandle_t handle, int u, int n, float *a, int 
     if (error) return Error(h, info, error);
     if (!n)
     {
-        SetInfo(info, 0, 1, h->stream);
+        SetInfo(info, 0, 1, stream);
         return LaunchStatus();
     }
     MatrixBatch batch{a, nullptr, n, ld, u, 0, 1};
     if (inverse)
-        Invert(batch, Align(w), Pitch(n), info, h->stream);
+        Invert(batch, Align(w), Pitch(n), info, stream);
     else
-        Factor(batch, w ? Align(w) : nullptr, info, h->stream);
+        Factor(batch, w ? Align(w) : nullptr, info, stream);
     return LaunchStatus();
 }
 // batched 入口校验失败时 Error() 的 info 回写条数：count>0 按批量全量、count<0 视为
 // 首条、0 不回写。提取为独立函数保持入口圈复杂度在阈值内（!201 codecheck 整改）。
 int BatchedErrorCount(int count) { return count > 0 ? count : count < 0 ? 1 : 0; }
+// batched 执行入口入参校验错误码（1..4 见 MatrixError；5=info 缺失、6=count<0）。
+// 独立成函数保持 aclsolverSpotrfBatched 圈复杂度在阈值内（同 !201 整改口径）；
+// 首段错误码非零时立即透传，与原实现的 !error 短路语义一致。
+int BatchedError(int u, int n, const float *const *a, int ld, const int *info, int count)
+{
+    int error = MatrixError(u, n, a, ld, n > 0 && count > 0);
+    if (error != 0) return error;
+    if (count > 0 && !info) return 5;
+    if (count < 0) return 6;
+    return 0;
+}
 }  // namespace
 }  // namespace Cholesky
 
@@ -300,10 +334,11 @@ extern "C"
     {
         using namespace Cholesky;
         if (!handle) return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+        aclrtStream stream = nullptr;
+        const aclsolverStatus_t guard = GuardStream(handle, stream);
+        if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
         auto *h = static_cast<_aclsolver_handle *>(handle);
-        int error = MatrixError(u, n, a, ld, n > 0 && count > 0);
-        if (!error && count > 0 && !info) error = 5;
-        if (!error && count < 0) error = 6;
+        int error = BatchedError(u, n, a, ld, info, count);
         // infoArray 设备范围校验前置到任何 info 回写之前（issue #493）：非法参数错误路径
         // 经 Error()/BatchedErrorCount 同样按 count 全量回写 info，若 info 分配小于
         // count*sizeof(int) 会造成设备越界写；info 为空时 Error() 本身不写，无需校验，
@@ -316,13 +351,13 @@ extern "C"
         if (error) return Error(h, info, error, BatchedErrorCount(count));
         if (!n || !count)
         {
-            if (count) SetInfo(info, 0, count, h->stream);
+            if (count) SetInfo(info, 0, count, stream);
             return count ? LaunchStatus() : ACLSOLVER_STATUS_SUCCESS;
         }
         MatrixBatch batch{nullptr, a, n, ld, int(u), 0, count};
         if (n <= PANEL)
         {
-            SmallFactor(batch, info, h->stream);
+            SmallFactor(batch, info, stream);
             return LaunchStatus();
         }
         size_t one = n <= 128 ? size_t(Pitch(n - PANEL)) * Pitch(n - PANEL) * sizeof(float)
@@ -338,7 +373,7 @@ extern "C"
         {
             batch.first = int(first);
             batch.count = std::min(wave, count - int(first));
-            Factor(batch, buffer->ptr, info + first, h->stream);
+            Factor(batch, buffer->ptr, info + first, stream);
         }
         return Finish(h, buffer);
     }
@@ -348,6 +383,9 @@ extern "C"
     {
         using namespace Cholesky;
         if (!handle) return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+        aclrtStream stream = nullptr;
+        const aclsolverStatus_t guard = GuardStream(handle, stream);
+        if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
         auto *h = static_cast<_aclsolver_handle *>(handle);
         int error = !ValidUplo(u)            ? 1
                     : n < 0 || n > 4096      ? 2
@@ -364,19 +402,19 @@ extern "C"
         auto span = GuardInfoSpan(info, "aclsolverSpotrs", 8);
         if (span != ACLSOLVER_STATUS_SUCCESS) return span;
         if (error) return Error(h, info, error);
-        SetInfo(info, 0, 1, h->stream);
+        SetInfo(info, 0, 1, stream);
         if (n > 128 && nrhs > 1)
         {
             int pitch = Pitch(n);
             Buffer *buffer = Acquire(h, size_t(pitch) * nrhs * sizeof(float));
             if (!buffer) return ACLSOLVER_STATUS_ALLOC_FAILED;
             Solve({const_cast<float *>(a), nullptr, n, lda, int(u), 0, 1}, {b, nullptr, n, ldb, 0, 0, 1}, nrhs, info,
-                  h->stream, buffer->ptr, pitch);
+                  stream, buffer->ptr, pitch);
             return Finish(h, buffer);
         }
         if (n && nrhs)
             Solve({const_cast<float *>(a), nullptr, n, lda, int(u), 0, 1}, {b, nullptr, n, ldb, 0, 0, 1}, nrhs, info,
-                  h->stream);
+                  stream);
         return LaunchStatus();
     }
 
@@ -385,6 +423,9 @@ extern "C"
     {
         using namespace Cholesky;
         if (!handle) return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+        aclrtStream stream = nullptr;
+        const aclsolverStatus_t guard = GuardStream(handle, stream);
+        if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
         auto *h = static_cast<_aclsolver_handle *>(handle);
         bool used = n > 0 && count > 0;
         int error = !ValidUplo(u)                     ? 1
@@ -417,13 +458,13 @@ extern "C"
             auto span = ComplexSolver::DeviceSpan(info, static_cast<uint64_t>(count) * sizeof(int), alignof(int),
                                                   "aclsolverSpotrsBatched", 8);
             if (span != ACLSOLVER_STATUS_SUCCESS) return span;
-            SetSolveInfo(info, a, b, count, h->stream);
+            SetSolveInfo(info, a, b, count, stream);
         }
         else
         {
-            SetInfo(info, 0, 1, h->stream);
+            SetInfo(info, 0, 1, stream);
         }
-        if (used) Solve({nullptr, a, n, lda, int(u), 0, count}, {nullptr, b, n, ldb, 0, 0, count}, 1, info, h->stream);
+        if (used) Solve({nullptr, a, n, lda, int(u), 0, count}, {nullptr, b, n, ldb, 0, 0, count}, 1, info, stream);
         return LaunchStatus();
     }
 }

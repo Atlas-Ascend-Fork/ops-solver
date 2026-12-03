@@ -10,27 +10,38 @@
 
 #include "../../utils/cholesky/cholesky.h"
 #include "../../utils/complex_solver_host.h"
+#include "../../utils/host_common.h"
 
 namespace Cholesky
 {
+// 执行入口入参校验错误码（FactorArg 非零直通；5=workspace 缺失、6=lwork 不足、
+// 7=info 缺失）。独立成函数保持 RunInPlace 圈复杂度在阈值内（同 !201 整改口径）；
+// FactorArg 非零时立即透传，与原实现的 !arg 短路语义一致。
+int InPlaceError(aclsolverFillMode_t uplo, int n, const aclsolverFloatComplex* a, int lda,
+                 const aclsolverFloatComplex* work, int lwork, const int* info, bool inverse)
+{
+    int arg = FactorArg(uplo, n, a, lda);
+    if (arg != 0) return arg;
+    int required = inverse ? InverseWorkspace(n) : FactorWorkspace(n);
+    bool needsWork = inverse ? n > 0 : lwork > 0 || required > 0;
+    if (!work && needsWork)
+    {
+        return 5;
+    }
+    if (lwork < required)
+    {
+        return 6;
+    }
+    if (!info)
+    {
+        return 7;
+    }
+    return 0;
+}
 aclsolverStatus_t RunInPlace(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n, aclsolverFloatComplex* a,
                              int lda, aclsolverFloatComplex* work, int lwork, int* info, bool inverse)
 {
-    int arg = FactorArg(uplo, n, a, lda);
-    int required = arg ? 0 : (inverse ? InverseWorkspace(n) : FactorWorkspace(n));
-    bool needsWork = inverse ? n > 0 : lwork > 0 || required > 0;
-    if (!arg && !work && needsWork)
-    {
-        arg = 5;
-    }
-    if (!arg && lwork < required)
-    {
-        arg = 6;
-    }
-    if (!arg && !info)
-    {
-        arg = 7;
-    }
+    int arg = InPlaceError(uplo, n, a, lda, work, lwork, info, inverse);
     // info 回写前校验设备范围（issue #670，对齐实数 spotrfBatched 的 CheckInfoSpan
     // 口径）：Finish 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会
     // 产生设备侧越界写；校验失败直接返回，不再下发设备写。
@@ -49,10 +60,13 @@ aclsolverStatus_t RunInPlace(aclsolverHandle_t handle, aclsolverFillMode_t uplo,
         return status;
     }
     aclrtStream stream = nullptr;
-    status = aclsolverGetStream(handle, &stream);
+    // 双段空流守卫（issue #897，对齐 #811/#665 双段校验口径）：GetStream 失败透传底层
+    // 错误码，未绑定流的 handle 在消费点拒绝执行，不再静默改跑默认流。
+    status = ResolveEntryStream(handle, stream);
     if (status != ACLSOLVER_STATUS_SUCCESS)
     {
-        return ReportError(status, "cannot obtain Cholesky stream");
+        return ReportError(status, status == ACLSOLVER_STATUS_INVALID_VALUE ? "Cholesky handle has no bound stream"
+                                                                            : "cannot obtain Cholesky stream");
     }
     if (inverse)
     {

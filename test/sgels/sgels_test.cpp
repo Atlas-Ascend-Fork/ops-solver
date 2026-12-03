@@ -38,6 +38,7 @@
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
 #include "../utils/qr_test_utils.h"
+#include "../utils/test_utils.h"
 
 namespace
 {
@@ -418,6 +419,16 @@ void CheckNullHandleAndInfo(const GBadFixture &fx, bool *ok)
                  aclsolverSSgels(nullptr, kBpM, kBpN, kBpNrhs, fx.A, kBpLda, fx.B, kBpLdb, fx.X, kBpLdx, fx.ws,
                                  fx.wsBytes, fx.niter, fx.INFO),
                  ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, ok);
+    // issue #897：未绑定流的 handle 在入口被第二段守卫拒绝，不再静默改跑默认流
+    if (!ExpectUnboundStreamReject("aclsolverSSgels",
+                                   [&](aclsolverHandle_t bare)
+                                   {
+                                       return aclsolverSSgels(bare, kBpM, kBpN, kBpNrhs, fx.A, kBpLda, fx.B, kBpLdb,
+                                                              fx.X, kBpLdx, fx.ws, fx.wsBytes, fx.niter, fx.INFO);
+                                   }))
+    {
+        *ok = false;
+    }
 }
 
 /// 形状位：m / n / nrhs（m < n 也走 info=-1）

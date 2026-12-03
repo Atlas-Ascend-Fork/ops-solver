@@ -20,9 +20,11 @@
 
 // acl/acl.h、cann_ops_solver.h 以及 algorithm / chrono / random / string / vector
 // 这批都由 qr_test_utils.h 统一提供，这里只列本文件额外要的。
-#include "../utils/qr_test_utils.h"
 #include <cmath>
+
 #include "../../src/sgeqrf/kernel/householder.hpp"
+#include "../utils/qr_test_utils.h"
+#include "../utils/test_utils.h"
 
 namespace
 {
@@ -103,8 +105,8 @@ using Buffers = QrBuffers;
 bool GeqrfAlloc(Buffers *buf, size_t aElems, int k, int Lwork)
 {
     TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->A), aElems * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->tau), std::max(k, 1) * sizeof(float),
-                           ACL_MEM_MALLOC_HUGE_FIRST));
+    TEST_CHECK(
+        aclrtMalloc(reinterpret_cast<void **>(&buf->tau), std::max(k, 1) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST));
     if (Lwork > 0)
     {
         TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->ws), static_cast<size_t>(Lwork) * sizeof(float),
@@ -115,7 +117,7 @@ bool GeqrfAlloc(Buffers *buf, size_t aElems, int k, int Lwork)
 }
 
 /// 设备与 CPU 参考的最大逐元素差（A 只看被写的 m x n 区域，lda padding 不算）
-void GeqrfMaxDiff(int m, int n, int lda, int k, const std::vector<float> &Aout, const std::vector<float> &tauOut,
+void GeqrfMaxDiff(int m, int n, int lda, int k, const std::vector<float> &aOutData, const std::vector<float> &tauOut,
                   const std::vector<float> &Aref, const std::vector<float> &tauRef, double *dA, double *dT)
 {
     *dA = 0.0;
@@ -125,7 +127,7 @@ void GeqrfMaxDiff(int m, int n, int lda, int k, const std::vector<float> &Aout, 
         for (int r = 0; r < m; ++r)
         {
             const size_t idx = static_cast<size_t>(c) * lda + r;
-            *dA = std::max(*dA, std::fabs(static_cast<double>(Aout[idx]) - Aref[idx]));
+            *dA = std::max(*dA, std::fabs(static_cast<double>(aOutData[idx]) - Aref[idx]));
         }
     }
     for (int t = 0; t < k; ++t)
@@ -135,16 +137,15 @@ void GeqrfMaxDiff(int m, int n, int lda, int k, const std::vector<float> &Aout, 
 }
 
 /// 逐元素把设备值与 CPU 参考值并排打出来
-void GeqrfDumpValues(int m, int n, int lda, int k, const std::vector<float> &Aout,
-                     const std::vector<float> &tauOut, const std::vector<float> &Aref,
-                     const std::vector<float> &tauRef)
+void GeqrfDumpValues(int m, int n, int lda, int k, const std::vector<float> &aOutData, const std::vector<float> &tauOut,
+                     const std::vector<float> &Aref, const std::vector<float> &tauRef)
 {
     for (int c = 0; c < n; ++c)
     {
         for (int r = 0; r < m; ++r)
         {
             const size_t idx = static_cast<size_t>(c) * lda + r;
-            printf("         A[%d][%d] dev=%.9e cpu=%.9e\n", r, c, static_cast<double>(Aout[idx]),
+            printf("         A[%d][%d] dev=%.9e cpu=%.9e\n", r, c, static_cast<double>(aOutData[idx]),
                    static_cast<double>(Aref[idx]));
         }
     }
@@ -157,14 +158,14 @@ void GeqrfDumpValues(int m, int n, int lda, int k, const std::vector<float> &Aou
 
 /// 小形状上判据非常敏感（分母含 m），超阈值时把设备与 CPU 的逐元素值打出来，
 /// 用来区分「舍入路径差一两个 ulp」和「真算错」。
-void GeqrfDumpSmallDiff(int m, int n, int lda, int k, const std::vector<float> &Aout,
+void GeqrfDumpSmallDiff(int m, int n, int lda, int k, const std::vector<float> &aOutData,
                         const std::vector<float> &tauOut, const std::vector<float> &Aref,
                         const std::vector<float> &tauRef)
 {
     double dA = 0.0, dT = 0.0;
-    GeqrfMaxDiff(m, n, lda, k, Aout, tauOut, Aref, tauRef, &dA, &dT);
+    GeqrfMaxDiff(m, n, lda, k, aOutData, tauOut, Aref, tauRef, &dA, &dT);
     printf("         max|dA|=%.3e  max|dtau|=%.3e\n", dA, dT);
-    GeqrfDumpValues(m, n, lda, k, Aout, tauOut, Aref, tauRef);
+    GeqrfDumpValues(m, n, lda, k, aOutData, tauOut, Aref, tauRef);
 }
 
 /// RunShape 一趟之间要共享的量。first 存第 1 趟的 (A, tau) 拼接，用于比 bit-wise。
@@ -175,15 +176,14 @@ struct GeqrfRepState
 };
 
 /// 把 A 与 tau 从设备回读
-bool GeqrfReadBack(const Buffers &buf, size_t aElems, int k, std::vector<float> *Aout,
-                   std::vector<float> *tauOut)
+bool GeqrfReadBack(const Buffers &buf, size_t aElems, int k, std::vector<float> *aOutData, std::vector<float> *tauOut)
 {
-    Aout->assign(aElems, 0.0f);
+    aOutData->assign(aElems, 0.0f);
     tauOut->assign(std::max(k, 1), 0.0f);
-    TEST_CHECK(aclrtMemcpy(Aout->data(), Aout->size() * sizeof(float), buf.A, Aout->size() * sizeof(float),
+    TEST_CHECK(aclrtMemcpy(aOutData->data(), aOutData->size() * sizeof(float), buf.A, aOutData->size() * sizeof(float),
                            ACL_MEMCPY_DEVICE_TO_HOST));
-    TEST_CHECK(aclrtMemcpy(tauOut->data(), tauOut->size() * sizeof(float), buf.tau,
-                           tauOut->size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST));
+    TEST_CHECK(aclrtMemcpy(tauOut->data(), tauOut->size() * sizeof(float), buf.tau, tauOut->size() * sizeof(float),
+                           ACL_MEMCPY_DEVICE_TO_HOST));
     return true;
 }
 
@@ -202,14 +202,13 @@ bool GeqrfAllFinite(const std::vector<float> &v)
 
 /// 一趟的判定：判据 ratio（SQRT01）+ 与第 1 趟的 bit-wise 一致。
 /// 小形状超阈值时额外打逐元素差，用来区分舍入与算错。
-void GeqrfJudgeRep(int m, int n, int lda, int k, const std::vector<double> &Aorig,
-                   const std::vector<float> &Aout, const std::vector<float> &tauOut,
-                   const std::vector<float> &Aref, const std::vector<float> &tauRef, double thresh, int rep,
-                   GeqrfRepState *state, bool *ok)
+void GeqrfJudgeRep(int m, int n, int lda, int k, const std::vector<double> &Aorig, const std::vector<float> &aOutData,
+                   const std::vector<float> &tauOut, const std::vector<float> &Aref, const std::vector<float> &tauRef,
+                   double thresh, int rep, GeqrfRepState *state, bool *ok)
 {
-    std::vector<float> cur(Aout.begin(), Aout.end());
+    std::vector<float> cur(aOutData.begin(), aOutData.end());
     cur.insert(cur.end(), tauOut.begin(), tauOut.end());
-    const double ratio = Sqrt01(m, n, lda, Aorig, Aout, tauOut);
+    const double ratio = Sqrt01(m, n, lda, Aorig, aOutData, tauOut);
     if (rep == 0)
     {
         state->ratio0 = ratio;
@@ -226,7 +225,7 @@ void GeqrfJudgeRep(int m, int n, int lda, int k, const std::vector<double> &Aori
         *ok = false;
         if (rep == 0 && m <= 8 && n <= 8)
         {
-            GeqrfDumpSmallDiff(m, n, lda, k, Aout, tauOut, Aref, tauRef);
+            GeqrfDumpSmallDiff(m, n, lda, k, aOutData, tauOut, Aref, tauRef);
         }
     }
 }
@@ -238,8 +237,8 @@ bool GeqrfOneRep(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int
                  const std::vector<float> &Aref, const std::vector<float> &tauRef, double thresh, int rep,
                  GeqrfRepState *state, bool *ok)
 {
-    TEST_CHECK(aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
-                           ACL_MEMCPY_HOST_TO_DEVICE));
+    TEST_CHECK(
+        aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE));
     const aclsolverStatus_t st =
         aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<float *>(buf.tau),
                         reinterpret_cast<float *>(buf.ws), Lwork, reinterpret_cast<int *>(buf.info));
@@ -258,17 +257,17 @@ bool GeqrfOneRep(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int
         *ok = false;
     }
 
-    std::vector<float> Aout, tauOut;
-    if (!GeqrfReadBack(buf, Ah.size(), k, &Aout, &tauOut))
+    std::vector<float> aOutData, tauOut;
+    if (!GeqrfReadBack(buf, Ah.size(), k, &aOutData, &tauOut))
     {
         return false;
     }
-    if (!GeqrfAllFinite(Aout))
+    if (!GeqrfAllFinite(aOutData))
     {
         printf("  [FAIL] 输出含非有限值\n");
         *ok = false;
     }
-    GeqrfJudgeRep(m, n, lda, k, Aorig, Aout, tauOut, Aref, tauRef, thresh, rep, state, ok);
+    GeqrfJudgeRep(m, n, lda, k, Aorig, aOutData, tauOut, Aref, tauRef, thresh, rep, state, ok);
     return true;
 }
 
@@ -315,8 +314,7 @@ bool RunShape(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int pa
     bool ok = true;
     for (int rep = 0; rep < 3; ++rep)
     {
-        if (!GeqrfOneRep(handle, stream, m, n, lda, k, Lwork, buf, Ah, Aorig, Aref, tauRef, thresh, rep, &state,
-                         &ok))
+        if (!GeqrfOneRep(handle, stream, m, n, lda, k, Lwork, buf, Ah, Aorig, Aref, tauRef, thresh, rep, &state, &ok))
         {
             buf.Free();
             return false;
@@ -345,8 +343,8 @@ bool RunEmpty(aclsolverHandle_t handle, int m, int n)
         aclrtFree(info);
         return false;
     }
-    const aclsolverStatus_t st = aclsolverSgeqrf(handle, m, n, nullptr, std::max(m, 1), nullptr, nullptr, Lwork,
-                                                 reinterpret_cast<int *>(info));
+    const aclsolverStatus_t st =
+        aclsolverSgeqrf(handle, m, n, nullptr, std::max(m, 1), nullptr, nullptr, Lwork, reinterpret_cast<int *>(info));
     int32_t got = -12345;
     (void)aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtFree(info);
@@ -370,14 +368,19 @@ void CheckArgPositions(aclsolverHandle_t handle, aclrtStream stream, const Buffe
     int *INFO = reinterpret_cast<int *>(buf.info);
     const auto bad = ACLSOLVER_STATUS_INVALID_VALUE;
     // 这两条接口还没走到写 devInfo 那步（devInfo 本身为空 / handle 为空），只看返回码
-    ExpectStatus("devInfo=nullptr", aclsolverSgeqrf(handle, kBpM, kBpN, A, kBpLda, TAU, WS, Lwork, nullptr), bad,
-                 ok);
+    ExpectStatus("devInfo=nullptr", aclsolverSgeqrf(handle, kBpM, kBpN, A, kBpLda, TAU, WS, Lwork, nullptr), bad, ok);
     ExpectStatus("handle=nullptr", aclsolverSgeqrf(nullptr, kBpM, kBpN, A, kBpLda, TAU, WS, Lwork, INFO),
                  ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, ok);
-    ExpectInfo(stream, buf.info, "m<0 -> info=-1",
-               aclsolverSgeqrf(handle, -1, kBpN, A, kBpLda, TAU, WS, Lwork, INFO), bad, -1, ok);
-    ExpectInfo(stream, buf.info, "n<0 -> info=-2",
-               aclsolverSgeqrf(handle, kBpM, -1, A, kBpLda, TAU, WS, Lwork, INFO), bad, -2, ok);
+    // issue #897：未绑定流的 handle 在入口被第二段守卫拒绝，不再静默改跑默认流
+    if (!ExpectUnboundStreamReject("aclsolverSgeqrf", [&](aclsolverHandle_t bare)
+                                   { return aclsolverSgeqrf(bare, kBpM, kBpN, A, kBpLda, TAU, WS, Lwork, INFO); }))
+    {
+        *ok = false;
+    }
+    ExpectInfo(stream, buf.info, "m<0 -> info=-1", aclsolverSgeqrf(handle, -1, kBpN, A, kBpLda, TAU, WS, Lwork, INFO),
+               bad, -1, ok);
+    ExpectInfo(stream, buf.info, "n<0 -> info=-2", aclsolverSgeqrf(handle, kBpM, -1, A, kBpLda, TAU, WS, Lwork, INFO),
+               bad, -2, ok);
     ExpectInfo(stream, buf.info, "A=nullptr -> info=-3",
                aclsolverSgeqrf(handle, kBpM, kBpN, nullptr, kBpLda, TAU, WS, Lwork, INFO), bad, -3, ok);
     ExpectInfo(stream, buf.info, "lda<m -> info=-4",
@@ -394,8 +397,7 @@ void CheckArgPositions(aclsolverHandle_t handle, aclrtStream stream, const Buffe
                aclsolverSgeqrf(handle, 2147483647, 1, A, 2147483647, TAU, WS, Lwork, INFO),
                ACLSOLVER_STATUS_NOT_SUPPORTED, -1, ok);
     // lda > m 必须被接受（任务书明文禁止要求 lda == m）
-    ExpectInfo(stream, buf.info, "lda>m 合法",
-               aclsolverSgeqrf(handle, kBpM, kBpN, A, kBpLda + 7, TAU, WS, Lwork, INFO),
+    ExpectInfo(stream, buf.info, "lda>m 合法", aclsolverSgeqrf(handle, kBpM, kBpN, A, kBpLda + 7, TAU, WS, Lwork, INFO),
                ACLSOLVER_STATUS_SUCCESS, 0, ok);
 }
 
@@ -404,10 +406,9 @@ void CheckBufferSizeArgs(aclsolverHandle_t handle, bool *ok)
 {
     const auto bad = ACLSOLVER_STATUS_INVALID_VALUE;
     int Lw = -1;
-    ExpectStatus("bufferSize Lwork=nullptr",
-                 aclsolverSgeqrf_bufferSize(handle, kBpM, kBpN, nullptr, kBpLda, nullptr), bad, ok);
-    ExpectStatus("bufferSize lda<m", aclsolverSgeqrf_bufferSize(handle, kBpM, kBpN, nullptr, kBpM - 1, &Lw), bad,
-                 ok);
+    ExpectStatus("bufferSize Lwork=nullptr", aclsolverSgeqrf_bufferSize(handle, kBpM, kBpN, nullptr, kBpLda, nullptr),
+                 bad, ok);
+    ExpectStatus("bufferSize lda<m", aclsolverSgeqrf_bufferSize(handle, kBpM, kBpN, nullptr, kBpM - 1, &Lw), bad, ok);
     // issue #386：极端大 m（接近 INT32_MAX）的 bufferSize 查询不得返回 SUCCESS 加垃圾值，
     // 须与执行入口同口径返回 NOT_SUPPORTED
     ExpectStatus("bufferSize m 超上限 (INT32_MAX)",
@@ -436,7 +437,6 @@ bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
     return ok;
 }
 
-
 /// 性能模式：只跑一个形状、重复 iters 次、不做任何 host 校验。
 /// 任务书 §3.3 要求"采集时收敛到单条用例，避免多条用例的 kernel 在统计中混叠"，
 /// 所以性能采集必须用这个模式，不能直接 profile 上面的功能测试。
@@ -450,10 +450,10 @@ bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
 void GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int lda, int Lwork,
                       const Buffers &buf, int iters)
 {
-    auto once = [&]() {
-        return aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda,
-                               reinterpret_cast<float *>(buf.tau), reinterpret_cast<float *>(buf.ws), Lwork,
-                               reinterpret_cast<int *>(buf.info));
+    auto once = [&]()
+    {
+        return aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<float *>(buf.tau),
+                               reinterpret_cast<float *>(buf.ws), Lwork, reinterpret_cast<int *>(buf.info));
     };
     for (int i = 0; i < 3; ++i)
     {
@@ -560,12 +560,13 @@ bool GeqrfTimeOne(aclsolverHandle_t handle, aclrtStream stream, int m, int n, in
         buf.Free();
         return false;
     }
-    auto once = [&]() {
-        return aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda,
-                               reinterpret_cast<float *>(buf.tau), reinterpret_cast<float *>(buf.ws), Lwork,
-                               reinterpret_cast<int *>(buf.info));
+    auto once = [&]()
+    {
+        return aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<float *>(buf.tau),
+                               reinterpret_cast<float *>(buf.ws), Lwork, reinterpret_cast<int *>(buf.info));
     };
-    auto reload = [&]() {
+    auto reload = [&]()
+    {
         (void)aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
                           ACL_MEMCPY_HOST_TO_DEVICE);
     };
@@ -640,16 +641,15 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
             worstN = n;
         }
     }
-    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d；%d 例无基线\n", pass,
-           total, worstRatio, worstM, worstN, noBase);
+    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d；%d 例无基线\n", pass, total,
+           worstRatio, worstM, worstN, noBase);
     return (pass == total) ? 0 : 1;
 }
 
 /// 连跑两次，两次的 (A, tau) 都带回来用于比 bit-wise。
 /// 返回 false 表示这条没跑成（原因已打印）。
 bool GeqrfRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int lda, int k, int Lwork,
-                   const std::vector<float> &Ah, std::vector<float> *outA, std::vector<float> *outTau,
-                   int32_t *info)
+                   const std::vector<float> &Ah, std::vector<float> *outA, std::vector<float> *outTau, int32_t *info)
 {
     Buffers buf;
     if (!GeqrfAlloc(&buf, Ah.size(), k, Lwork))
@@ -664,9 +664,8 @@ bool GeqrfRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, i
     {
         (void)aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
                           ACL_MEMCPY_HOST_TO_DEVICE);
-        st = aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda,
-                             reinterpret_cast<float *>(buf.tau), reinterpret_cast<float *>(buf.ws), Lwork,
-                             reinterpret_cast<int *>(buf.info));
+        st = aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<float *>(buf.tau),
+                             reinterpret_cast<float *>(buf.ws), Lwork, reinterpret_cast<int *>(buf.info));
         if (st != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
         {
             rcOk = false;
@@ -674,8 +673,8 @@ bool GeqrfRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, i
         }
         outA[rep].assign(Ah.size(), 0.0f);
         outTau[rep].assign(std::max(k, 1), 0.0f);
-        (void)aclrtMemcpy(outA[rep].data(), outA[rep].size() * sizeof(float), buf.A,
-                          outA[rep].size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
+        (void)aclrtMemcpy(outA[rep].data(), outA[rep].size() * sizeof(float), buf.A, outA[rep].size() * sizeof(float),
+                          ACL_MEMCPY_DEVICE_TO_HOST);
         (void)aclrtMemcpy(outTau[rep].data(), outTau[rep].size() * sizeof(float), buf.tau,
                           outTau[rep].size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
         (void)aclrtMemcpy(info, sizeof(*info), buf.info, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST);
@@ -712,8 +711,7 @@ bool GeqrfSweepVerify(int m, int n, int lda, int k, int maxCols, const std::vect
     const double thresh = std::max(5.0 * ratioCpu, 0.1);
     const bool ok = (info == 0) && nanFree && deterministic && (ratio <= thresh);
     printf("  m=%-5d n=%-5d lda=%-5d info=%d det=%d ratio=%.4f ratio_cpu=%.4f th=%.4f %s %s\n", m, n, lda, info,
-           deterministic ? 1 : 0, ratio, ratioCpu, thresh, *exact ? "精确" : "抽样下界",
-           ok ? "PASS" : "**FAIL**");
+           deterministic ? 1 : 0, ratio, ratioCpu, thresh, *exact ? "精确" : "抽样下界", ok ? "PASS" : "**FAIL**");
     fflush(stdout);
     return ok;
 }
@@ -725,35 +723,38 @@ int RunSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path, int
     int pass = 0;
     int total = 0;
     int sampled = 0;
-    const bool loaded = ForEachCaseRow(path, 3, [&](const std::vector<double> &row, int caseIdx) {
-        const int m = RowInt(row, 0, 0);
-        const int n = RowInt(row, 1, 0);
-        const int lda = std::max(RowInt(row, 2, 0), m) + ldaExtra;
-        ++total;
-
-        int Lwork = 0;
-        if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &Lwork) != ACLSOLVER_STATUS_SUCCESS)
+    const bool loaded = ForEachCaseRow(
+        path, 3,
+        [&](const std::vector<double> &row, int caseIdx)
         {
-            printf("  m=%-5d n=%-5d lda=%-5d  bufferSize 失败\n", m, n, lda);
-            return;
-        }
-        const int k = std::min(m, n);
-        std::vector<float> Ah(static_cast<size_t>(lda) * n);
-        FillMatrix(Ah, 20261015u + static_cast<uint32_t>(caseIdx), caseIdx);
-        const std::vector<double> Aorig(Ah.begin(), Ah.end());
+            const int m = RowInt(row, 0, 0);
+            const int n = RowInt(row, 1, 0);
+            const int lda = std::max(RowInt(row, 2, 0), m) + ldaExtra;
+            ++total;
 
-        std::vector<float> outA[2];
-        std::vector<float> outTau[2];
-        int32_t info = -1;
-        if (!GeqrfRunTwice(handle, stream, m, n, lda, k, Lwork, Ah, outA, outTau, &info))
-        {
-            return;
-        }
-        bool exact = true;
-        const bool ok = GeqrfSweepVerify(m, n, lda, k, maxCols, Ah, Aorig, outA, outTau, info, &exact);
-        pass += ok ? 1 : 0;
-        sampled += exact ? 0 : 1;
-    });
+            int Lwork = 0;
+            if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &Lwork) != ACLSOLVER_STATUS_SUCCESS)
+            {
+                printf("  m=%-5d n=%-5d lda=%-5d  bufferSize 失败\n", m, n, lda);
+                return;
+            }
+            const int k = std::min(m, n);
+            std::vector<float> Ah(static_cast<size_t>(lda) * n);
+            FillMatrix(Ah, 20261015u + static_cast<uint32_t>(caseIdx), caseIdx);
+            const std::vector<double> Aorig(Ah.begin(), Ah.end());
+
+            std::vector<float> outA[2];
+            std::vector<float> outTau[2];
+            int32_t info = -1;
+            if (!GeqrfRunTwice(handle, stream, m, n, lda, k, Lwork, Ah, outA, outTau, &info))
+            {
+                return;
+            }
+            bool exact = true;
+            const bool ok = GeqrfSweepVerify(m, n, lda, k, maxCols, Ah, Aorig, outA, outTau, info, &exact);
+            pass += ok ? 1 : 0;
+            sampled += exact ? 0 : 1;
+        });
     if (!loaded)
     {
         return 1;
@@ -761,7 +762,6 @@ int RunSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path, int
     printf("\n全量扫描：%d / %d PASS（其中 %d 例判据为抽样下界，未抽到的列未验）\n", pass, total, sampled);
     return (pass == total) ? 0 : 1;
 }
-
 
 /// 全量清单模式：sweep 跑精度、perfsweep 跑性能，两者共用同一份用例清单
 int RunSweepMode(const std::string &mode, int argc, char **argv)
@@ -801,14 +801,33 @@ void RunShapeCases(aclsolverHandle_t handle, aclrtStream stream, int *pass, int 
         int m, n, pad;
     };
     const Shape shapes[] = {
-        {2, 2, 0},     {4, 4, 0},    {8, 8, 0},    {16, 16, 0},  {18, 8, 0},    {22, 22, 0},
-        {32, 4, 0},    {57, 57, 0},  {64, 64, 0},  {88, 88, 0},  {100, 18, 0},  {128, 128, 0},
-        {135, 135, 0}, {161, 86, 0}, {205, 100, 0}, {256, 256, 0}, {332, 66, 0}, {512, 512, 0},
+        {2, 2, 0},
+        {4, 4, 0},
+        {8, 8, 0},
+        {16, 16, 0},
+        {18, 8, 0},
+        {22, 22, 0},
+        {32, 4, 0},
+        {57, 57, 0},
+        {64, 64, 0},
+        {88, 88, 0},
+        {100, 18, 0},
+        {128, 128, 0},
+        {135, 135, 0},
+        {161, 86, 0},
+        {205, 100, 0},
+        {256, 256, 0},
+        {332, 66, 0},
+        {512, 512, 0},
         // lda > m：任务包里全是 lda == m，这里额外压一遍非紧凑排布
-        {128, 64, 7},  {256, 100, 32},
+        {128, 64, 7},
+        {256, 100, 32},
         // m < n：§3.5 明确要求 geqrf 覆盖（任务包的 cases.json 里一条都没有，
         // 只在 sgeqrf_cases_pow2.txt 里有 6 条）。默认套里也放几个，验收人一跑就能看到。
-        {8, 128, 0},   {64, 128, 0},  {37, 100, 3},  {128, 512, 0},
+        {8, 128, 0},
+        {64, 128, 0},
+        {37, 100, 3},
+        {128, 512, 0},
     };
     for (const auto &s : shapes)
     {
@@ -816,7 +835,7 @@ void RunShapeCases(aclsolverHandle_t handle, aclrtStream stream, int *pass, int 
     }
 }
 
-} // namespace
+}  // namespace
 
 int main(int argc, char **argv)
 {

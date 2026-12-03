@@ -54,6 +54,22 @@ inline aclError WriteInfoSync(int32_t *devInfo, int32_t value)
         }                                                                \
     } while (0)
 
+/// Issue #897: unified stream-resolution exit for the arch35 execute entries, aligned
+/// with the cgeqrf-family two-stage check convention: pass through the underlying
+/// error code when aclsolverGetStream fails; return INVALID_VALUE for a handle with
+/// no bound stream. Callers then log via SOLVER_ECHECK(stream != nullptr, ..., stRt)
+/// with their own op prefix and reject the call, instead of silently running on the
+/// default stream and breaking the caller's stream semantics.
+inline aclsolverStatus_t ResolveEntryStream(aclsolverHandle_t handle, aclrtStream &stream)
+{
+    const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
+    if (streamRet != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return streamRet;
+    }
+    return stream == nullptr ? ACLSOLVER_STATUS_INVALID_VALUE : ACLSOLVER_STATUS_SUCCESS;
+}
+
 /// QR / 最小二乘五算子共用的设备指针归属与范围校验（issue #495）。
 ///
 /// 对齐 complex 家族的 DeviceSpan（cgetrf/cgetri 同款）与 real LU CheckSingle 的口径：
