@@ -120,6 +120,18 @@ kernel 性能统计应包含检查 kernel；仅统计主计算会低估成本。
 Host 等待和 D2H 回读的全部开销，不能据此宣称端到端延迟相同。
 当前不提供跳过检查的开关，以保持非有限输入的错误返回契约。
 
+## 返回值
+
+`aclsolverCCgels` 与 `aclsolverCCgels_bufferSize` 均返回 `aclsolverStatus_t`：
+
+| 返回 | 含义 |
+| --- | --- |
+| `ACLSOLVER_STATUS_SUCCESS` | 调用成功；数值分解/回代是否成功由 `dinfo` 报告 |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | handle 之外的参数、缓冲区、workspace 或范围非法；执行入口写对应的 `dinfo` 负值 |
+| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | handle 为空 |
+| `ACLSOLVER_STATUS_ARCH_MISMATCH` | 非 Ascend 950 平台 |
+| handle/stream 相关错误 | 由底层 handle 或 stream 状态返回 |
+
 ## 调用与测试
 
 查询 `lwork_bytes`，分配相应字节的 Device 工作区；niter 在 Host 分配，dinfo 在 Device
