@@ -45,16 +45,18 @@ def main():
     # the result and is ignored.
     if args.uplo == "L":
         factor = np.tril(result)
-        reconstructed = factor @ factor.T
+        matrix = np.tril(matrix)
+        reconstructed = np.tril(factor @ factor.T)
     else:
         factor = np.triu(result)
-        reconstructed = factor.T @ factor
+        matrix = np.triu(matrix)
+        reconstructed = np.triu(factor.T @ factor)
     residual = np.abs(reconstructed - matrix)
     max_residual = (
         float(np.max(residual)) if np.isfinite(residual).all() else float("inf")
     )
     if (
-        not np.isfinite(result).all()
+        not np.isfinite(residual).all()
         or np.any(np.diag(factor) <= 0)
         or not np.allclose(reconstructed, matrix, rtol=5e-3, atol=5e-3)
     ):

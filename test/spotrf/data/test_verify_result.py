@@ -92,6 +92,18 @@ class SpotrfSampleVerificationTest(unittest.TestCase):
                 operator_output(matrix, factor_uplo).tofile(self.output)
                 self.assertNotEqual(self.verify(n, uplo), 0)
 
+    def test_only_selected_triangle_is_required(self):
+        n = 7
+        for uplo in ("L", "U"):
+            matrix = self.generate(n)
+            result = operator_output(matrix, uplo)
+            unused = np.triu_indices(n, 1) if uplo == "L" else np.tril_indices(n, -1)
+            matrix[unused] = np.nan
+            result[unused] = np.nan
+            matrix.tofile(self.root / "input/A_gm.bin")
+            result.tofile(self.output)
+            self.assertEqual(self.verify(n, uplo), 0)
+
     def test_corrupt_results_are_rejected(self):
         matrix = self.generate()
         correct = operator_output(matrix, "L")
