@@ -158,6 +158,13 @@
 
     使用内核调用符<<<>>>调用核函数。
 
+## 返回值
+
+| 返回 | 含义 |
+| --- | --- |
+| `ACL_SUCCESS` | 调用成功；`info` 写入 0，`ipiv` 越界时写入 -4 |
+| `ACL_ERROR_INVALID_PARAM` | handle、trans、n、nrhs、lda、ldb、`ipiv` 或 `info` 等参数非法；除 `ipiv` 越界外不修改 `info` |
+
 ## 调用示例
 
 - 完整代码示例：[aclsolverSgetrs线性方程组求解示例](../../test/sgetrs/sgetrs_test.cpp)
