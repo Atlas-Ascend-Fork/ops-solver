@@ -82,128 +82,182 @@ void PrintPartialVector(const complex64* data, int count)
     }
     std::cout << std::endl;
 }
+
+struct CgeqrfAclContext
+{
+    int deviceId = 0;
+    bool initialized = false;
+    bool deviceSet = false;
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+    complex64* aHost = nullptr;
+    complex64* tauHost = nullptr;
+
+    static void RecordFirstError(aclError& firstErr, aclError err)
+    {
+        if (firstErr == ACL_SUCCESS && err != ACL_SUCCESS)
+        {
+            firstErr = err;
+        }
+    }
+
+    aclError Cleanup()
+    {
+        aclError firstErr = ACL_SUCCESS;
+        if (aHost != nullptr)
+        {
+            RecordFirstError(firstErr, aclrtFreeHost(aHost));
+            aHost = nullptr;
+        }
+        if (tauHost != nullptr)
+        {
+            RecordFirstError(firstErr, aclrtFreeHost(tauHost));
+            tauHost = nullptr;
+        }
+        if (handle != nullptr)
+        {
+            RecordFirstError(firstErr, static_cast<aclError>(aclsolverDestroy(handle)));
+            handle = nullptr;
+        }
+        if (stream != nullptr)
+        {
+            RecordFirstError(firstErr, aclrtDestroyStream(stream));
+            stream = nullptr;
+        }
+        if (deviceSet)
+        {
+            RecordFirstError(firstErr, aclrtResetDevice(deviceId));
+            deviceSet = false;
+        }
+        if (initialized)
+        {
+            RecordFirstError(firstErr, aclFinalize());
+            initialized = false;
+        }
+        return firstErr;
+    }
+
+    aclError Init(int devId)
+    {
+        deviceId = devId;
+        aclError err = aclInit(nullptr);
+        if (err != ACL_SUCCESS)
+        {
+            return err;
+        }
+        initialized = true;
+        err = aclrtSetDevice(deviceId);
+        if (err == ACL_SUCCESS)
+        {
+            deviceSet = true;
+            err = aclrtCreateStream(&stream);
+        }
+        if (err == ACL_SUCCESS)
+        {
+            err = static_cast<aclError>(aclsolverCreate(&handle));
+        }
+        if (err == ACL_SUCCESS)
+        {
+            err = static_cast<aclError>(aclsolverSetStream(handle, stream));
+        }
+        if (err != ACL_SUCCESS)
+        {
+            (void)Cleanup();
+        }
+        return err;
+    }
+};
+
+int RunNegativeCases(int deviceId)
+{
+    // 负向用例（issue #609/#610）：超出 A2/A3 内核 int32 安全域的组合须在 host 入口
+    // 被 ACL_ERROR_INVALID_PARAM 确定性拒绝；入口守卫先于任何分配与读写，
+    // 传入占位指针即可验证，不产生设备侧行为。
+    std::cout << "negative case: align128(m) * align128(n) > INT32_MAX" << std::endl;
+    CgeqrfAclContext ctx;
+    CHECK_ACL(ctx.Init(deviceId));
+
+    complex64 dummy = {};
+    int32_t negInfo = 0;
+    auto ret1 = aclsolverCgeqrf(ctx.handle, static_cast<int64_t>(1) << 24, 128, &dummy,
+                                static_cast<int64_t>(1) << 24, &dummy, &negInfo);
+    std::cout << "m=2^24, n=128 -> ret=" << ret1 << std::endl;
+    auto ret2 = aclsolverCgeqrf(ctx.handle, INT32_MAX, 1, &dummy, INT32_MAX, &dummy, &negInfo);
+    std::cout << "m=INT32_MAX, n=1 -> ret=" << ret2 << std::endl;
+    auto ret3 = aclsolverCgeqrf(ctx.handle, 128, INT32_MAX, &dummy, 128, &dummy, &negInfo);
+    std::cout << "m=128, n=INT32_MAX -> ret=" << ret3 << std::endl;
+
+    bool negPass = (ret1 == ACL_ERROR_INVALID_PARAM) &&
+                   (ret2 == ACL_ERROR_INVALID_PARAM) &&
+                   (ret3 == ACL_ERROR_INVALID_PARAM);
+    std::cout << (negPass ? "[Success] negative cases rejected as expected."
+                          : "[Failed] negative cases not rejected.")
+              << std::endl;
+    CHECK_ACL(ctx.Cleanup());
+    return negPass ? 0 : 1;
+}
 }  // namespace
 
 int main(int argc, char** argv)
 {
-    int deviceId, M, N;
-    deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
-    M = (argc > 2) ? std::atoi(argv[2]) : 1024;
+    int deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
+    int M = (argc > 2) ? std::atoi(argv[2]) : 1024;
     bool negCase = (argc > 3 && std::string(argv[3]) == "neg");
-    N = negCase ? 1 : ((argc > 3) ? std::atoi(argv[3]) : 256);
-    int minMN = std::min(M, N);
-    size_t aMatrixFileSize = M * N * sizeof(complex64);
-    size_t tauFileSize = minMN * sizeof(complex64);
-
     if (negCase)
     {
-        // 负向用例（issue #609/#610）：超出 A2/A3 内核 int32 安全域的组合须在 host 入口
-        // 被 ACL_ERROR_INVALID_PARAM 确定性拒绝；入口守卫先于任何分配与读写，
-        // 传入占位指针即可验证，不产生设备侧行为。
-        std::cout << "negative case: align128(m) * align128(n) > INT32_MAX" << std::endl;
-        CHECK_ACL(aclInit(nullptr));
-        CHECK_ACL(aclrtSetDevice(deviceId));
-        aclrtStream stream = nullptr;
-        CHECK_ACL(aclrtCreateStream(&stream));
-        aclsolverHandle_t handle = nullptr;
-        CHECK_ACL(aclsolverCreate(&handle));
-        CHECK_ACL(aclsolverSetStream(handle, stream));
-
-        complex64 dummy = {};
-        int32_t negInfo = 0;
-        auto ret1 = aclsolverCgeqrf(handle, static_cast<int64_t>(1) << 24, 128, &dummy, static_cast<int64_t>(1) << 24,
-                                    &dummy, &negInfo);
-        std::cout << "m=2^24, n=128 -> ret=" << ret1 << std::endl;
-        auto ret2 = aclsolverCgeqrf(handle, INT32_MAX, 1, &dummy, INT32_MAX, &dummy, &negInfo);
-        std::cout << "m=INT32_MAX, n=1 -> ret=" << ret2 << std::endl;
-        auto ret3 = aclsolverCgeqrf(handle, 128, INT32_MAX, &dummy, 128, &dummy, &negInfo);
-        std::cout << "m=128, n=INT32_MAX -> ret=" << ret3 << std::endl;
-
-        bool negPass =
-            (ret1 == ACL_ERROR_INVALID_PARAM) && (ret2 == ACL_ERROR_INVALID_PARAM) && (ret3 == ACL_ERROR_INVALID_PARAM);
-        std::cout << (negPass ? "[Success] negative cases rejected as expected."
-                              : "[Failed] negative cases not rejected.")
-                  << std::endl;
-        CHECK_ACL(aclrtDestroyStream(stream));
-        CHECK_ACL(aclsolverDestroy(handle));
-        CHECK_ACL(aclrtResetDevice(deviceId));
-        CHECK_ACL(aclFinalize());
-        return negPass ? 0 : 1;
+        return RunNegativeCases(deviceId);
     }
 
+    int N = (argc > 3) ? std::atoi(argv[3]) : 256;
     if (M <= 0 || N <= 0)
     {
         LOG_PRINT("Invalid M, N. M = %d, N = %d\n", M, N);
         return ACL_ERROR_INVALID_PARAM;
     }
 
+    int minMN = std::min(M, N);
+    size_t aMatrixFileSize = static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(complex64);
+    size_t tauFileSize = static_cast<size_t>(minMN) * sizeof(complex64);
     std::cout << "deviceId = " << deviceId << ", M = " << M << ", N = " << N << std::endl;
 
-    CHECK_ACL(aclInit(nullptr));
-    CHECK_ACL(aclrtSetDevice(deviceId));
-    aclrtStream stream = nullptr;
-    CHECK_ACL(aclrtCreateStream(&stream));
+    CgeqrfAclContext ctx;
+    CHECK_ACL(ctx.Init(deviceId));
 
-    aclsolverHandle_t handle = nullptr;
-    CHECK_ACL(aclsolverCreate(&handle));
-    CHECK_ACL(aclsolverSetStream(handle, stream));
-
-    complex64* A = nullptr;
-    complex64* tau = nullptr;
-    auto cleanup = [&]() -> aclError
-    {
-        if (A != nullptr)
-        {
-            CHECK_ACL(aclrtFreeHost(A));
-        }
-        if (tau != nullptr)
-        {
-            CHECK_ACL(aclrtFreeHost(tau));
-        }
-        CHECK_ACL(aclrtDestroyStream(stream));
-        if (handle != nullptr)
-        {
-            CHECK_ACL(aclsolverDestroy(handle));
-        }
-        CHECK_ACL(aclrtResetDevice(deviceId));
-        CHECK_ACL(aclFinalize());
-        return ACL_SUCCESS;
-    };
-
-    aclError mallocRet = aclrtMallocHost((void**)(&A), aMatrixFileSize);
-    CHECK_RET(mallocRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", mallocRet); cleanup();
-              return mallocRet);
-    CHECK_RET(ReadFile("./test/cgeqrf/data/input/A_gm.bin", aMatrixFileSize, A, aMatrixFileSize),
+    aclError mallocRet = aclrtMallocHost(reinterpret_cast<void**>(&ctx.aHost), aMatrixFileSize);
+    CHECK_RET(mallocRet == ACL_SUCCESS,
+              LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", mallocRet);
+              (void)ctx.Cleanup(); return mallocRet);
+    CHECK_RET(ReadFile("./test/cgeqrf/data/input/A_gm.bin", aMatrixFileSize, ctx.aHost, aMatrixFileSize),
               LOG_PRINT("ReadFile A_gm.bin failed.\n");
-              cleanup(); return ACL_ERROR_INVALID_PARAM);
+              (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
 
     std::cout << "[Input] A:" << std::endl;
-    PrintPartOfComplexMatrix(A, M, N, 8, 8);
+    PrintPartOfComplexMatrix(ctx.aHost, M, N, 8, 8);
 
-    mallocRet = aclrtMallocHost((void**)(&tau), tauFileSize);
-    CHECK_RET(mallocRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost tau failed. ERROR: %d\n", mallocRet); cleanup();
-              return mallocRet);
+    mallocRet = aclrtMallocHost(reinterpret_cast<void**>(&ctx.tauHost), tauFileSize);
+    CHECK_RET(mallocRet == ACL_SUCCESS,
+              LOG_PRINT("aclrtMallocHost tau failed. ERROR: %d\n", mallocRet);
+              (void)ctx.Cleanup(); return mallocRet);
 
     int32_t infoVal = 0;
-    int32_t* info = &infoVal;
-
-    auto ret = aclsolverCgeqrf(handle, M, N, A, M, tau, info);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCgeqrf failed. ERROR: %d\n", ret); cleanup(); return ret);
+    auto ret = aclsolverCgeqrf(ctx.handle, M, N, ctx.aHost, M, ctx.tauHost, &infoVal);
+    CHECK_RET(ret == ACL_SUCCESS,
+              LOG_PRINT("aclsolverCgeqrf failed. ERROR: %d\n", ret);
+              (void)ctx.Cleanup(); return ret);
 
     std::cout << "[Output] A (QR):" << std::endl;
-    PrintPartOfComplexMatrix(A, M, N, 8, 8);
+    PrintPartOfComplexMatrix(ctx.aHost, M, N, 8, 8);
     std::cout << "[Output] tau:" << std::endl;
-    PrintPartialVector(tau, minMN);
+    PrintPartialVector(ctx.tauHost, minMN);
 
-    CHECK_RET(WriteFile("./test/cgeqrf/data/output/R_gm.bin", A, aMatrixFileSize),
+    CHECK_RET(WriteFile("./test/cgeqrf/data/output/R_gm.bin", ctx.aHost, aMatrixFileSize),
               LOG_PRINT("WriteFile R_gm.bin failed.\n");
-              cleanup(); return ACL_ERROR_INVALID_PARAM);
-    CHECK_RET(WriteFile("./test/cgeqrf/data/output/tau.bin", tau, tauFileSize),
+              (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(WriteFile("./test/cgeqrf/data/output/tau.bin", ctx.tauHost, tauFileSize),
               LOG_PRINT("WriteFile tau.bin failed.\n");
-              cleanup(); return ACL_ERROR_INVALID_PARAM);
+              (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
 
-    auto cleanupRet = cleanup();
+    aclError cleanupRet = ctx.Cleanup();
     CHECK_RET(cleanupRet == ACL_SUCCESS, return cleanupRet);
-
     return 0;
 }
