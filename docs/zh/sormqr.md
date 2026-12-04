@@ -176,6 +176,7 @@
 | `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（`lwork` 为 nullptr、`CheckShape` 形状不满足、lwork 小于查询值等；主入口另写 `devInfo = -i`，handle 不计入编号）；主入口另含 handle 未绑定 stream |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | 仅主入口：平台资源查询失败（核数为 0 等） |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误 |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | 两入口同口径：`nq > 4096`，在尺寸推导前早退 |
 | `ACLSOLVER_STATUS_MAPPING_ERROR` | 仅主入口：WriteInfo 写 device info 失败 |
 
 `_bufferSize` 显式 `(void)handle`（尺寸查询与 handle/stream 无关，sormqr_host.cpp:153），handle 为空仍可查询成功；其无 devInfo 参数，参数错误仅以返回码表达。
