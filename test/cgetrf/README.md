@@ -26,7 +26,7 @@ Solver Cgetrf算子实现。
 
 - 算子功能：
     Cgetrf算子对复数矩阵进行LU分解，对应的数学表达式为：
-    $$A = P \cdot L \cdot U$$
+    $$P \cdot A = L \cdot U$$
     其中$A$为$m \times n$阶复数矩阵，$P$为置换矩阵，$L$为单位下三角矩阵，$U$为上三角矩阵。
 
 - 算子规格：
@@ -46,14 +46,14 @@ Solver Cgetrf算子实现。
     <tr>
         <td align="center">m</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
+        <td align="center">INT32</td>
         <td align="left">矩阵A的行数</td>
         <td align="center">\</td>
     </tr>
     <tr>
         <td align="center">n</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
+        <td align="center">INT32</td>
         <td align="left">矩阵A的列数</td>
         <td align="center">\</td>
     </tr>
@@ -61,14 +61,14 @@ Solver Cgetrf算子实现。
         <td align="center">A</td>
         <td align="center">[m, n]</td>
         <td align="center">COMPLEX64</td>
-        <td align="left">输入矩阵A，行主序</td>
+        <td align="left">输入矩阵A，列主序（Device 内存）</td>
         <td align="center">ND</td>
     </tr>
     <tr>
         <td align="center">lda</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
-        <td align="left">A同一列中相邻两行元素间的内存地址偏移量（leading dimension）（当前约束为N）</td>
+        <td align="center">INT32</td>
+        <td align="left">A同一列中相邻两行元素间的偏移量（leading dimension），需满足 lda &gt;= max(1, m)，支持列尾 padding</td>
         <td align="center">\</td>
     </tr>
     <tr>

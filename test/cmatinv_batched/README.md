@@ -47,7 +47,7 @@ Solver CmatinvBatched算子实现。
     <tr>
         <td align="center">n</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
+        <td align="center">INT32</td>
         <td align="left">单个矩阵A的行数</td>
         <td align="center">\</td>
     </tr>
@@ -55,21 +55,21 @@ Solver CmatinvBatched算子实现。
         <td align="center">A</td>
         <td align="center">[batchSize, n, n]</td>
         <td align="center">COMPLEX64</td>
-        <td align="left">公式中的矩阵A，行主序</td>
+        <td align="left">公式中的矩阵A，列主序（Device 内存）</td>
         <td align="center">ND</td>
     </tr>
     <tr>
         <td align="center">lda</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
-        <td align="left">A同一列中相邻两行元素间的内存地址偏移量（leading dimension）（当前约束为n）</td>
+        <td align="center">INT32</td>
+        <td align="left">A同一列中相邻两行元素间的偏移量（leading dimension），需满足 lda &gt;= max(1, n)，支持 padding</td>
         <td align="center">\</td>
     </tr>
     <tr>
         <td align="center">lda_inv</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
-        <td align="left">输出的逆矩阵同一列中相邻两行元素间的内存地址偏移量（leading dimension）（当前约束为n）</td>
+        <td align="center">INT32</td>
+        <td align="left">输出的逆矩阵同一列中相邻两行元素间的偏移量（leading dimension），需满足 lda_inv &gt;= max(1, n)</td>
         <td align="center">\</td>
     </tr>
     <tr>
@@ -82,7 +82,7 @@ Solver CmatinvBatched算子实现。
     <tr>
         <td align="center">batchSize</td>
         <td align="center">[1]</td>
-        <td align="center">INT64</td>
+        <td align="center">INT32</td>
         <td align="left">复数矩阵求逆中的矩阵数量</td>
         <td align="center">\</td>
     </tr>
