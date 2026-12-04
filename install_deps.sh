@@ -315,7 +315,9 @@ install_gcc() {
 
 install_cmake() {
     echo -e "\n==== Checking CMake ===="
-    local req_ver="3.16.0"
+    # Ascend 950 构建（含仅编译库）经 catlass-fetch.cmake 使用 FetchContent 的 SOURCE_SUBDIR，
+    # sgetrf/sgetri/sgetri_batched/smatinv_batched 测试也要求 3.18，见 docs/zh/install/quick_install.md
+    local req_ver="3.18.0"
     local curr_ver=""
     if command -v cmake &> /dev/null; then
         curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
