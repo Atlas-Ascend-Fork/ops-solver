@@ -95,8 +95,8 @@ REFERENCES = [
         292,
         "aclsolverSSgels: handle is nullptr",
     ),
-    ("docs/zh/sgetrf.md", "src/utils/real_lu_common.h", 64, "AlignedFits(ranges, info"),
-    ("docs/zh/sgetri.md", "src/utils/real_lu_common.h", 64, "AlignedFits(ranges, info"),
+    ("docs/zh/sgetrf.md", "src/sgetrf/sgetrf_host.cpp", 72, "real_lu::Device(info) ? 0 : 7"),
+    ("docs/zh/sgetri.md", "src/sgetri/sgetri_host.cpp", 57, "real_lu::Device(info) ? 0 : 7"),
     (
         "docs/zh/sgetri_batched.md",
         "src/utils/real_lu_common.h",
