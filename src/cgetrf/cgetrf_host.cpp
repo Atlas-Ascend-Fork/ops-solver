@@ -28,6 +28,30 @@ int InvalidShape(int m, int n, int lda)
     if (lda < std::max(1, m)) return 4;
     return 0;
 }
+
+// 四视图两两重叠校验（对齐 cgetri_host.cpp #370 与实数 LU 族 real_lu::CheckViewOverlaps 口径）：
+// {A(3), Workspace(5), devIpiv(6), devInfo(7)}；与 devInfo 重叠时其区间本身不可信，
+// 不再回写 info、直接返回 INVALID_VALUE。
+aclsolverStatus_t CheckBufferOverlaps(const ComplexSolver::ExtraView* views, size_t count, int* info,
+                                      aclrtStream stream, uint32_t blocks)
+{
+    for (size_t i = 0; i < count; ++i)
+    {
+        for (size_t j = i + 1; j < count; ++j)
+        {
+            if (views[i].bytes != 0 && views[j].bytes != 0 &&
+                ComplexSolver::Overlap(views[i].data, views[i].bytes, views[j].data, views[j].bytes))
+            {
+                if (views[j].argument == 7)
+                {
+                    return ACLSOLVER_STATUS_INVALID_VALUE;
+                }
+                return ComplexSolver::Reject(OP_NAME, views[j].argument, info, 1, stream, blocks);
+            }
+        }
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
+}
 }  // namespace
 
 aclsolverStatus_t aclsolverCgetrf_bufferSize(aclsolverHandle_t handle, int m, int n, aclFloatComplex* A, int lda,
@@ -63,16 +87,26 @@ aclsolverStatus_t aclsolverCgetrf(aclsolverHandle_t handle, int m, int n, aclFlo
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     if (m > 0 && n > 0)
     {
-        status = ComplexSolver::PointerArgument(A, false, OP_NAME, 3, devInfo, 1, stream, blocks,
-                                                static_cast<uint64_t>(lda) * n * sizeof(*A), alignof(aclFloatComplex));
+        const uint64_t aBytes = static_cast<uint64_t>(lda) * n * sizeof(*A);
+        const uint64_t pivotBytes = static_cast<uint64_t>(std::min(m, n)) * sizeof(int);
+        status = ComplexSolver::PointerArgument(A, false, OP_NAME, 3, devInfo, 1, stream, blocks, aBytes,
+                                                alignof(aclFloatComplex));
         if (status != ACLSOLVER_STATUS_SUCCESS) return status;
-        status = ComplexSolver::PointerArgument(devIpiv, true, OP_NAME, 6, devInfo, 1, stream, blocks,
-                                                static_cast<uint64_t>(std::min(m, n)) * sizeof(int), alignof(int));
+        status = ComplexSolver::PointerArgument(devIpiv, true, OP_NAME, 6, devInfo, 1, stream, blocks, pivotBytes,
+                                                alignof(int));
         if (status != ACLSOLVER_STATUS_SUCCESS) return status;
         int work = ComplexSolverGetrfWorkspace(m, n);
+        const uint64_t workBytes = static_cast<uint64_t>(work) * sizeof(aclFloatComplex);
         status = ComplexSolver::PointerArgument(Workspace, work == 0, OP_NAME, 5, devInfo, 1, stream, blocks,
-                                                static_cast<uint64_t>(work) * sizeof(aclFloatComplex),
-                                                alignof(aclFloatComplex));
+                                                workBytes, alignof(aclFloatComplex));
+        if (status != ACLSOLVER_STATUS_SUCCESS) return status;
+        const ComplexSolver::ExtraView views[] = {
+            {A, aBytes, 3},
+            {Workspace, Workspace == nullptr ? 0 : workBytes, 5},
+            {devIpiv, devIpiv == nullptr ? 0 : pivotBytes, 6},
+            {devInfo, sizeof(int), 7},
+        };
+        status = CheckBufferOverlaps(views, 4, devInfo, stream, blocks);
         if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     }
     ComplexSolverFillInfo(devInfo, 1, 0, 1, stream);
