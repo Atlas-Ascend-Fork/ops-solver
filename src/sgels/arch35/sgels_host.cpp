@@ -57,7 +57,9 @@ struct WsLayout
     int64_t offBw = 0;     // B 的副本：lddb x nrhs（dB 只读，不能原地做）
     int64_t offPhase = 0;  // geqrf / ormqr / 回代 三段**复用**同一块（它们在流上串行）
     int64_t phase = 0;     // 这块的容量（元素）
-    int64_t offW = 0;      // 回代的 W：nb x nrhs（相对 workspace 起点）
+    int64_t offW = 0;      // 回代的 W：rows x nrhs 列主序 ld=rows（rows 为当前分块行数，<= nb；
+                           // 与 TrsmPlanW 的 gp.ldd = rows 及 kernel 内 W[j * rows] 访问一致，
+                           // 分配容量见 offP 的 nbAligned * nrhs）
     int64_t offP = 0;      // 回代的分 K partial 区
     int64_t capP = 0;
     int64_t total = 0;

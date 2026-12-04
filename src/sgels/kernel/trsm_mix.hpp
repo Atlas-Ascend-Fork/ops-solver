@@ -14,14 +14,14 @@
  *
  * 分块回代（块宽 nb，从后往前）：
  *   vec : X <- C（之后原地回代；C 不被破坏、X 是独立输出）
- *   cube: W(nb x nrhs) = R(rows, tail) * X(tail, :)（按 K 分核）
+ *   cube: W(rows x nrhs) = R(rows, tail) * X(tail, :)（按 K 分核）
  *   vec : X(rows,:) -= W，再做块内 nb 步回代，**按 nrhs 列分核**；
  *         列内每步是 1 次标量除 + 2 个向量指令（长度 <= nb），不是 nb^2/2 次标量 FMA
  *         —— AIV 上一次标量 FMA 约 45 周期，nb=64 时两者差约 17 倍。
  *
  * 行主序视图的小技巧：列主序 (R x C, ld) 的内存 == 行主序 (C x R, ld) 的内存，于是
- *   Wt~(nrhs x nb) = X~(nrhs x |tail|) * R~(|tail| x nb)
- * 两个操作数都是行主序（复用 MmadRR），输出 Wt 的内存正好是列主序的 W(nb x nrhs, ld=nb)。
+ *   Wt~(nrhs x rows) = X~(nrhs x |tail|) * R~(|tail| x rows)
+ * 两个操作数都是行主序（复用 MmadRR），输出 Wt 的内存正好是列主序的 W(rows x nrhs, ld=rows)。
  *
  */
 
@@ -39,7 +39,7 @@ struct TrsmParams
     GM_ADDR A;    // n x n 列主序 ld=lda，用它的上三角
     GM_ADDR C;    // n x nrhs 列主序 ld=ldc（只读）
     GM_ADDR X;    // n x nrhs 列主序 ld=ldx（输出）
-    GM_ADDR wsW;  // nb x nrhs 列主序 ld=nb
+    GM_ADDR wsW;  // rows x nrhs 列主序 ld=rows（rows 为当前分块行数，<= nb；W[j * rows] 访问）
     GM_ADDR wsP;  // 分 K 的 partial 区
     uint32_t n;
     uint32_t nrhs;
