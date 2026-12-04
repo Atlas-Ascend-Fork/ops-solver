@@ -99,7 +99,7 @@
     <tr>
         <td align="center">m</td>
         <td align="center">输入</td>
-        <td align="left">矩阵 A 的行数，需满足 m >= 0；_bufferSize 仅按形状计算 workspace，m > 8192 仍可能返回尺寸；执行接口受 UB 容量约束，当前配置支持 m <= 8192，超限返回 ACLSOLVER_STATUS_NOT_SUPPORTED</td>
+        <td align="left">矩阵 A 的行数，需满足 m >= 0；两个入口均受 UB 容量约束，当前配置支持 m <= 8192，m > 8192 时 `_bufferSize` 与执行接口同口径返回 ACLSOLVER_STATUS_NOT_SUPPORTED（执行接口另写 `devInfo = -1`）</td>
     </tr>
     <tr>
         <td align="center">n</td>

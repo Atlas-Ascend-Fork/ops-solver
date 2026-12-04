@@ -570,17 +570,15 @@ extern "C"
      * before allocating A.
      *
      * @param handle Solver handle created by aclsolverCreate. Unused by the query.
-     * @param m Number of rows of A; must be non-negative. This query only validates the
-     *          shape and computes workspace, so it may return a size when m exceeds 8192.
-     *          The execution entry is limited to at most 8192 rows by the kernel
-     *          (see MaxRowsSupported) and rejects a larger m with
-     *          ACLSOLVER_STATUS_NOT_SUPPORTED.
+     * @param m Number of rows of A; must be non-negative. Both this query and the execution
+     *          entry are limited to at most 8192 rows by the kernel (see MaxRowsSupported)
+     *          and reject a larger m with ACLSOLVER_STATUS_NOT_SUPPORTED.
      * @param n Number of columns of A; must be non-negative.
      * @param A Input matrix in column-major storage. Not read by this query.
      * @param lda Leading dimension of A; must be at least max(1, m).
      * @param Lwork Output workspace size counted in float elements. 0 when m or n is 0.
      * @return ACLSOLVER_STATUS_SUCCESS on success, ACLSOLVER_STATUS_INVALID_VALUE on an
-     *         invalid argument.
+     *         invalid argument, ACLSOLVER_STATUS_NOT_SUPPORTED when m exceeds 8192.
      */
     aclsolverStatus_t aclsolverSgeqrf_bufferSize(aclsolverHandle_t handle, int m, int n, float* A, int lda, int* Lwork);
 
