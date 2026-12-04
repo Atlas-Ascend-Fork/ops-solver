@@ -45,3 +45,51 @@ int aclrtSetDevice(int);
 int aclrtResetDevice(int);
 int aclrtCreateStream(aclrtStream*);
 int aclrtDestroyStream(aclrtStream);
+// Error codes follow the public acl_base_rt.h so the fixture can tell parameter failures from allocation failures
+constexpr int ACL_ERROR_INVALID_PARAM = 100000;
+constexpr int ACL_ERROR_BAD_ALLOC = 200000;
+// sgels_test.cpp pulls in test_utils.h (Host memory helpers and FP16 print helpers)
+struct aclFloat16 {
+    unsigned short val;
+};
+inline float aclFloat16ToFloat(aclFloat16 value)
+{
+    const unsigned int sign = static_cast<unsigned int>(value.val >> 15) << 31;
+    const unsigned int exponent = (value.val >> 10) & 0x1F;
+    unsigned int mantissa = value.val & 0x3FF;
+    unsigned int bits = 0;
+    if (exponent == 0) {
+        if (mantissa == 0) {
+            // keep the sign bit so that -0.0 stays negative
+            bits = sign;
+        } else {
+            // subnormal: normalise the implicit leading bit
+            int shift = 0;
+            while ((mantissa & 0x400) == 0) {
+                mantissa <<= 1;
+                ++shift;
+            }
+            // subnormal value is mantissa * 2^-24; after normalising, the biased exponent is -14 - shift + 127
+            bits = sign | ((127 - 14 - shift) << 23) | ((mantissa & 0x3FF) << 13);
+        }
+    } else if (exponent == 31) {
+        bits = sign | 0x7F800000 | (mantissa << 13);
+    } else {
+        bits = sign | ((exponent - 15 + 127) << 23) | (mantissa << 13);
+    }
+    float result = 0.0f;
+    std::copy_n(reinterpret_cast<const unsigned char*>(&bits), sizeof(result),
+                reinterpret_cast<unsigned char*>(&result));
+    return result;
+}
+inline int aclrtMallocHost(void** p, size_t n)
+{
+    *p = std::malloc(n ? n : 1);
+    return *p ? 0 : ACL_ERROR_BAD_ALLOC;
+}
+inline int aclrtFreeHost(void* p)
+{
+    std::free(p);
+    return 0;
+}
+inline const char* aclGetRecentErrMsg() { return nullptr; }
