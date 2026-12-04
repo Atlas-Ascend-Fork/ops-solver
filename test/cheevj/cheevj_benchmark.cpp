@@ -156,6 +156,40 @@ int32_t RunTimedCalls(aclsolverHandle_t handle, const BenchmarkConfig &config, s
     }
     return 0;
 }
+
+struct BenchmarkRuntime
+{
+    int32_t deviceId = 0;
+    bool initialized = false;
+    bool deviceSet = false;
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+    std::complex<float> *matrix = nullptr;
+
+    ~BenchmarkRuntime()
+    {
+        if (matrix != nullptr && aclrtFreeHost(matrix) != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtFreeHost failed\n");
+        }
+        if (handle != nullptr && aclsolverDestroy(handle) != ACLSOLVER_STATUS_SUCCESS)
+        {
+            LOG_PRINT("aclsolverDestroy failed\n");
+        }
+        if (stream != nullptr && aclrtDestroyStream(stream) != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtDestroyStream failed\n");
+        }
+        if (deviceSet && aclrtResetDevice(deviceId) != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtResetDevice failed\n");
+        }
+        if (initialized && aclFinalize() != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclFinalize failed\n");
+        }
+    }
+};
 }  // namespace
 
 int32_t main(int32_t argc, char *argv[])
@@ -170,27 +204,28 @@ int32_t main(int32_t argc, char *argv[])
     // Runtime setup, input file I/O, and all host allocations are deliberately
     // outside the timed region. The public API currently synchronizes its
     // stream internally, so the interval below covers one complete API call.
+    BenchmarkRuntime runtime{config.deviceId};
     CHECK_ACL(aclInit(nullptr));
+    runtime.initialized = true;
     CHECK_ACL(aclrtSetDevice(config.deviceId));
-    aclrtStream stream = nullptr;
-    CHECK_ACL(aclrtCreateStream(&stream));
+    runtime.deviceSet = true;
+    CHECK_ACL(aclrtCreateStream(&runtime.stream));
 
-    aclsolverHandle_t handle = nullptr;
-    CHECK_ACL(aclsolverCreate(&handle));
-    CHECK_ACL(aclsolverSetStream(handle, stream));
+    CHECK_ACL(aclsolverCreate(&runtime.handle));
+    CHECK_ACL(aclsolverSetStream(runtime.handle, runtime.stream));
 
-    std::complex<float> *matrix = nullptr;
-    CHECK_ACL(aclrtMallocHost(reinterpret_cast<void **>(&matrix), config.matrixBytes));
+    CHECK_ACL(aclrtMallocHost(reinterpret_cast<void **>(&runtime.matrix), config.matrixBytes));
     size_t readSize = config.matrixBytes;
-    CHECK_RET(ReadFile(INPUT_A_PATH, readSize, matrix, config.matrixBytes) && readSize == config.matrixBytes,
+    CHECK_RET(ReadFile(INPUT_A_PATH, readSize, runtime.matrix, config.matrixBytes) && readSize == config.matrixBytes,
               LOG_PRINT("Read input matrix failed: %s\n", INPUT_A_PATH);
               return 1);
 
-    const std::vector<std::complex<float>> originalMatrix(matrix, matrix + config.matrixElements);
+    const std::vector<std::complex<float>> originalMatrix(runtime.matrix, runtime.matrix + config.matrixElements);
     std::vector<float> eigenvalues(static_cast<size_t>(config.n), 0.0f);
     std::vector<double> samples;
     samples.reserve(static_cast<size_t>(config.repeat));
-    const int32_t runStatus = RunTimedCalls(handle, config, matrix, originalMatrix, &eigenvalues, &samples);
+    const int32_t runStatus =
+        RunTimedCalls(runtime.handle, config, runtime.matrix, originalMatrix, &eigenvalues, &samples);
     CHECK_RET(runStatus == 0, return runStatus > 0 ? runStatus : 1);
 
     const double medianMs = Median(samples);
@@ -198,11 +233,5 @@ int32_t main(int32_t argc, char *argv[])
     std::cout << "[SUMMARY] n=" << config.n << " jobz=" << config.jobz << " uplo=" << config.uplo
               << " warmup=" << config.warmup << " repeat=" << config.repeat << " median_ms=" << std::fixed
               << std::setprecision(6) << medianMs << " min_ms=" << minMs << std::endl;
-
-    CHECK_ACL(aclrtFreeHost(matrix));
-    CHECK_ACL(aclsolverDestroy(handle));
-    CHECK_ACL(aclrtDestroyStream(stream));
-    CHECK_ACL(aclrtResetDevice(config.deviceId));
-    CHECK_ACL(aclFinalize());
     return 0;
 }
