@@ -33,7 +33,14 @@ constexpr int PANEL_IO_THREADS = 512;
 constexpr int RHS_WARPS = THREADS / WARP_SIZE;
 int VectorBlocks(int64_t tasks)
 {
-    int cores = platform_ascendc::PlatformAscendCManager::GetInstance()->GetCoreNumAiv();
+    auto* platform = platform_ascendc::PlatformAscendCManager::GetInstance();
+    int cores = platform == nullptr ? 1 : platform->GetCoreNumAiv();
+    if (cores <= 0) {
+        cores = 1;
+    }
+    if (tasks <= 0) {
+        tasks = 1;
+    }
     return tasks < cores ? static_cast<int>(tasks) : cores;
 }
 
