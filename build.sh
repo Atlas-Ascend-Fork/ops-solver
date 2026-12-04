@@ -338,6 +338,8 @@ if [ "${RUN_TEST}" == "ON" ]; then
         if ! python3 "${GEN_SCRIPT}"; then
             echo "[FAIL] ${op}_test (test data generation failed)"
             FAILED_OPS+=("${op}")
+            # 生成中途失败（如磁盘写满）时清理半成品数据，避免在源码树残留大量输入文件
+            rm -rf "${BASE_PATH}/test/${op}/data/input" "${BASE_PATH}/test/${op}/data/output" "${BASE_PATH}/test/${op}/data/golden"
             continue
         fi
 
