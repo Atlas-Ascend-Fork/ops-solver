@@ -33,5 +33,5 @@ FetchContent_MakeAvailable(catlass)
 
 add_library(ops_solver_catlass_headers INTERFACE)
 add_library(OPS_SOLVER::catlass ALIAS ops_solver_catlass_headers)
-target_include_directories(ops_solver_catlass_headers INTERFACE "${CATLASS_PATH}/include")
+target_include_directories(ops_solver_catlass_headers INTERFACE "${catlass_SOURCE_DIR}/include")
 target_compile_definitions(ops_solver_catlass_headers INTERFACE CATLASS_ARCH=3510)
