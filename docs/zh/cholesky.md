@@ -53,8 +53,8 @@ Destroy 不能与其他线程对该 handle 的任何访问重叠，也不能继�
 
 分解和求逆前分别调用 `aclsolverCpotrf_bufferSize`、`aclsolverCpotri_bufferSize`，
 返回的 lwork 以复数元素计数，调用方分配 lwork×sizeof(aclsolverFloatComplex) 字节。
-查询不启动设备任务。非批量求解、批量分解和批量求解的内部工作区按 handle、stream 复用；扩容保留旧缓冲区，
-由 `aclsolverDestroy` 等待相关任务并释放。调用方应先销毁 handle，再销毁其 stream。
+查询不启动设备任务。非批量求解、批量分解和批量求解的内部工作区按 handle、stream 复用；扩容时先同步该 stream 并释放旧缓冲区，再按不小于 2 倍旧容量（且不小于本次请求）重新分配，
+仅当该同步失败时旧缓冲区才留给 `aclsolverDestroy` 等待相关任务后释放。调用方应先销毁 handle，再销毁其 stream。
 Destroy 记录首个错误并继续回收其他已确认不再使用的块；stream 同步失败时尝试 Device 同步。
 不能确认已完成或释放失败的块仍由 handle 持有，不进行未同步释放。
 有效 handle 在失败返回后仍由调用方持有，仅供在 Runtime 错误解除后重试 Destroy，不能继续提交计算；

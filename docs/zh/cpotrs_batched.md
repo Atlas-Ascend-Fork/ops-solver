@@ -53,7 +53,7 @@ aclsolverStatus_t aclsolverCpotrsBatched(aclsolverHandle_t handle, aclsolverFill
 
 A 必须是有效的 Cholesky 因子。正定性由前置分解验证，求解接口不重新执行分解。
 
-指针数组及非空矩阵必须是可访问的设备内存。空规模仍需合法枚举、尺寸、leading dimension 和可写 info；空批量允许矩阵指针数组为空。内部工作区按 handle、stream 复用，扩容保留旧块至 handle 销毁。
+指针数组及非空矩阵必须是可访问的设备内存。空规模仍需合法枚举、尺寸、leading dimension 和可写 info；空批量允许矩阵指针数组为空。内部工作区按 handle、stream 复用；扩容时先同步该 stream 并释放旧块，再按不小于 2 倍旧容量重新分配（仅同步失败时旧块留待 handle 销毁回收）。
 
 ## 调用说明
 

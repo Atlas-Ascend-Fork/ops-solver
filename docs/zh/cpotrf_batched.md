@@ -82,7 +82,7 @@ Destroy 不能与任何其他线程访问同一 handle 重叠。不同 handle �
 
 先检查 host 返回状态；SUCCESS 且 stream 成功完成后，info=0 表示成功；非法参数且 handle、stream、info 有效时，负值为错误参数的一基位置，不计 handle。分解时正值为最早失败主子式索引；求逆时为第一个零实部对角索引；求解仅报告参数错误。
 
-指针数组及非空矩阵必须是可访问的设备内存。空规模仍需合法枚举、尺寸、leading dimension 和可写 info；空批量允许矩阵指针数组为空。内部工作区按 handle、stream 复用，扩容保留旧块至 handle 销毁。
+指针数组及非空矩阵必须是可访问的设备内存。空规模仍需合法枚举、尺寸、leading dimension 和可写 info；空批量允许矩阵指针数组为空。内部工作区按 handle、stream 复用；扩容时先同步该 stream 并释放旧块，再按不小于 2 倍旧容量重新分配（仅同步失败时旧块留待 handle 销毁回收）。
 
 `n` 和 `batchSize` 的上限独立，不保证大阶数与最大 batch 的组合可执行。
 输入、工作区及其他存活分配的总量必须适合实际 HBM；容量公式和 128 GiB 设备示例见
