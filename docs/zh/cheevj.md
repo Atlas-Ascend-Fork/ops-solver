@@ -68,7 +68,7 @@ aclError aclsolverCheevj(
 - `ACL_ERROR_INTERNAL_ERROR`：Host 分配失败（`info = -10`）、其他宿主侧异常（`info = -11`）
   或设备资源查询/执行内部错误。
 
-返回成功不代表特征分解数值成功，须同步 stream 后读取 `info` 判定；反之 `info = 0` 也不代表调用成功（如 handle 未绑定 stream 时返回 `ACL_ERROR_INVALID_PARAM` 而 `info` 为 0），判定时须同时检查返回码；
+返回成功不代表特征分解数值成功：`info`、`W` 与特征向量均为 Host 输出，接口返回前已完成 stream 同步并写回，调用方无需再同步 stream，返回后直接读取 `info` 判定；反之 `info = 0` 也不代表调用成功（如 handle 未绑定 stream 时返回 `ACL_ERROR_INVALID_PARAM` 而 `info` 为 0），判定时须同时检查返回码；
 `-9` 不是参数位置编号，不应按 `-i` 参数定位规则解读。
 
 枚举定义：
