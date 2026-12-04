@@ -210,6 +210,29 @@ install_python_deps() {
         echo "requirements.txt not found, skipping"
         return
     fi
+    # python3 已满足版本要求但系统未装 pip3 时（如 openEuler 最小安装），先补装 python3-pip；
+    # 否则下一步以 127 退出，其后的 GCC/CMake/pigz 等依赖也不会继续安装
+    if ! command -v pip3 &> /dev/null; then
+        echo "pip3 not found, installing python3-pip ..."
+        case "$OS" in
+            debian|rhel|euler)
+                run_command sudo $PKG_MANAGER install -y python3-pip
+                ;;
+            macos)
+                # brew 的 python 为 keg-only，不一定把 pip3 暴露到 PATH；为当前 python3 补装 pip 模块
+                run_command python3 -m ensurepip --upgrade
+                ;;
+            *)
+                echo "Unsupported OS "$OS" for installing python3-pip, please install pip3 manually" >&2
+                exit 1
+                ;;
+        esac
+        # 安装后复查：包名不存在、软件源未更新或无权限时显式报错，而不是继续执行 pip3 以 127 退出
+        if ! command -v pip3 &> /dev/null; then
+            echo "pip3 is still missing after the installation attempt, please install python3-pip manually" >&2
+            exit 1
+        fi
+    fi
     echo "Installing Python dependencies from $REQ_FILE ..."
     run_command pip3 install -r "$REQ_FILE"
     echo "Python dependencies installed successfully"
