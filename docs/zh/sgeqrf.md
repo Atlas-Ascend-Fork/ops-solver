@@ -94,7 +94,7 @@
     <tr>
         <td align="center">handle</td>
         <td align="center">输入</td>
-        <td align="left">solver handle，通过 aclsolverCreate 创建；计算在 aclsolverSetStream 绑定的 stream 上下发</td>
+        <td align="left">solver handle，通过 aclsolverCreate 创建，且<strong>必须</strong>已通过 aclsolverSetStream 绑定非空 stream（未绑定时返回 ACLSOLVER_STATUS_INVALID_VALUE，不会回落到默认流）；计算在该 stream 上下发</td>
     </tr>
     <tr>
         <td align="center">m</td>
@@ -156,7 +156,7 @@
 |---|---|
 | `ACLSOLVER_STATUS_SUCCESS` | 查询返回 Lwork 或分解已提交；不代表异步数值一定成功（devInfo 须同步后读取） |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 仅主入口：handle 为 nullptr（:191） |
-| `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（`devInfo` 为 nullptr、`CheckShape`/`GELS` 形状不满足等；主入口另写 `devInfo = -i`，handle 不计入编号） |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（`devInfo` 为 nullptr、`CheckShape`/`GELS` 形状不满足等；主入口另写 `devInfo = -i`，handle 不计入编号）；主入口另含 handle 未绑定 stream |
 | `ACLSOLVER_STATUS_NOT_SUPPORTED` | m 超过当前 kernel 支持的行数上限（见 m 参数行，两入口同口径；主入口该分支先写 `devInfo = -1` 再返回，:221） |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | 仅主入口：取平台信息失败（:244）或 AIC 核数为 0（:247） |
 | `ACLSOLVER_STATUS_MAPPING_ERROR` | 仅主入口：空问题路径写 `devInfo = 0` 失败（:209） |

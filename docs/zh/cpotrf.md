@@ -169,7 +169,7 @@
   <tr>
       <td align="center">handle</td>
       <td align="center">输入</td>
-      <td align="left">Solver handle，通过<code>aclsolverCreate</code>创建，并通过<code>aclsolverSetStream</code>设置执行流。</td>
+      <td align="left">Solver handle，通过<code>aclsolverCreate</code>创建，且<strong>必须</strong>已通过<code>aclsolverSetStream</code>绑定非空执行流（未绑定时返回 <code>ACL_ERROR_INVALID_PARAM</code>，不会回落到默认流）。</td>
   </tr>
   <tr>
       <td align="center">uplo</td>
