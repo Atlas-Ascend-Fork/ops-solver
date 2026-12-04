@@ -122,11 +122,11 @@ class LUCustom1
             int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
-            DataCopyParams coptOutParams{static_cast<uint16_t>(blockN),
+            DataCopyParams copyOutParams{static_cast<uint16_t>(blockN),
                                          static_cast<uint16_t>(blockM / elementsPerBlock), 0,
                                          static_cast<uint16_t>((M - blockM) / elementsPerBlock)};
-            DataCopy(aGlobalReal[MatAOffset], srcLocalReal, coptOutParams);
-            DataCopy(aGlobalImag[MatAOffset], srcLocalImag, coptOutParams);
+            DataCopy(aGlobalReal[MatAOffset], srcLocalReal, copyOutParams);
+            DataCopy(aGlobalImag[MatAOffset], srcLocalImag, copyOutParams);
             inQueueSrcReal.FreeTensor(srcLocalReal);
             inQueueSrcImag.FreeTensor(srcLocalImag);
         }
