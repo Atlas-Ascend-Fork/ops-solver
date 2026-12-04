@@ -24,4 +24,6 @@ bash build.sh --ops=cpotrs_batched --soc=ascend950 --run
 
 运行流程：`gen_data.py` 生成用例 → `cpotrs_batched_test` 执行 NPU 调用与逐位确定性检查 → `verify_result.py` 按 LAPACK 残差口径校验。直接运行测试二进制前须先执行数据生成，并清理上一次的 input/output 产物。
 
+> **磁盘与内存提示**：默认用例集包含两个 `n=1100`、`batch=257` 的大批量用例，数据生成会在 `data/` 下写出约 17 GiB 的输入与 golden 文件（单个输入文件最大约 2.3 GiB），耗时数分钟，生成期间峰值主机内存接近 10 GiB。执行前请确认磁盘空间与内存充足；`bash build.sh --run` 结束（含数据生成失败）后会清理这些数据，直接运行 `gen_data.py` 生成的数据需手动清理。
+
 - 完整数值/契约门禁与可配置维数、batch、RHS、padding 的通用测试见 [test/cholesky](../cholesky/README.md)。
