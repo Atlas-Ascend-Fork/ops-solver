@@ -60,13 +60,12 @@ Solver SSgels 算子实现（`aclsolverSSgels / aclsolverSSgels_bufferSize`）�
 |---|---|
 | 硬件 | Ascend 950PR（`npu-smi info` 的 Name 应为 `Ascend950PR`） |
 | CANN | 9.0.0 及以上。本算子的自测在 **CANN 9.1.0**（`V100R001C11SPC001B243`）、驱动 **25.7.rc1.6** 上完成 |
-| CATLASS | QR 系列的 GEMM 层基于 CATLASS（<CATLASS 仓库（cann/catlass）>），**不随 CANN 发布、也不在本仓内**，需自行 clone。任务书 §2.2 明文允许"基于 AscendC/CATLASS 实现" |
+| CATLASS | QR 系列的 GEMM 层基于 CATLASS（cann/catlass，固定提交 `e420328d…`），由 `cmake/third_party/catlass-fetch.cmake` 在 Ascend 950 系列 SOC 构建时（`SOC_VERSION` 小写后以 `ascend950` 开头，如本文命令使用的 `--soc=Ascend950PR_9579`）自动下载并校验 SHA256，**无需手动 clone**；离线环境可预先把归档放到 `third_party/cache/catlass-e420328d38945dea53ac8ee56795215db20b943b.tar.gz`。任务书 §2.2 明文允许"基于 AscendC/CATLASS 实现" |
 
 ### 2. 配置环境变量
 
 ```bash
 source /usr/local/Ascend/ascend-toolkit/set_env.sh
-export CATLASS_HOME=/path/to/catlass        # CATLASS 仓根（含 include/catlass）
 ```
 
 ### 3. 编译
@@ -75,20 +74,20 @@ export CATLASS_HOME=/path/to/catlass        # CATLASS 仓根（含 include/catla
 
 ```bash
 # 方式一：仓自带 build.sh
-CATLASS_HOME=$CATLASS_HOME bash build.sh --ops=sgels --soc=Ascend950PR_9579 --run
+bash build.sh --ops=sgels --soc=Ascend950PR_9579 --run
 
 # 方式二：直接调 cmake（五个算子一起编）
 export ASCEND_HOME_PATH=/usr/local/Ascend/ascend-toolkit/latest
 export LINUX_INCLUDE_PATH=$ASCEND_HOME_PATH/$(uname -m)-linux/include
 export EAGER_LIBRARY_PATH=$ASCEND_HOME_PATH/lib64
 mkdir -p build && cd build
-cmake .. -DSOC_VERSION=Ascend950PR_9579 -DCATLASS_HOME=$CATLASS_HOME \
+cmake .. -DSOC_VERSION=Ascend950PR_9579 \
          -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON \
          "-DTEST_NAMES=sgeqrf;sorgqr;sormqr;xlarft;sgels"
 make -j16
 ```
 
-> `CATLASS_HOME` 不传时整个 CATLASS 块会被跳过，本仓其它算子照常编译；但 QR 系列的 kernel 需要它。
+> 不设置 `CATLASS_HOME` 时，构建会自动获取固定提交的 CATLASS 头文件（见上表）；只有显式设置了 `CATLASS_HOME`（须含 `include/catlass`）才会改用该目录。
 
 ### 4. 运行
 
