@@ -27,6 +27,11 @@ inline int BatchedOutputArgument(int n, const void *c, int ldc, int *info, int b
     {
         return factor ? 5 : 6;
     }
+    // 同 BatchedArgument：blocked 路径行间隙 (ldc - n) * 4 超 16 位字段回绕（issue #954）
+    if (!factor && real_lu::BlockedInverse(n) && ldc - n > 16383)
+    {
+        return factor ? 5 : 6;
+    }
     if (batch > 0 && !Device(info))
     {
         return factor ? 6 : 7;
@@ -49,6 +54,12 @@ inline int BatchedArgument(int n, const void *a, int lda, const void *piv, const
         return 2;
     }
     if (lda < std::max(1, n))
+    {
+        return 3;
+    }
+    // blocked 求逆内核行间隙字节 (lda - n) * 4 超 16 位字段回绕（对齐 sgetrs 先例，
+    // issue #954）：BlockedInverse 命中时显式拒绝；factor 批量仅 n<=32 走按列内核不加限制
+    if (!factor && real_lu::BlockedInverse(n) && lda - n > 16383)
     {
         return 3;
     }

@@ -213,9 +213,14 @@ inline void CheckMatrix(const TestData& t, int b)
     }
 }
 
-inline void RunCase(Runtime& runtime, TestMode mode, int m, int n, int batch, bool pivot, bool singular)
+inline void RunCase(Runtime& runtime, TestMode mode, int m, int n, int batch, bool pivot, bool singular,
+                    int leadingOverride = 0)
 {
     TestData t(mode, m, n, batch, pivot, singular);
+    if (leadingOverride > 0)
+    {
+        t.c.base.lda = leadingOverride;
+    }
     for (int b = 0; b < batch; ++b)
     {
         PrepareMatrix(t, b);
@@ -256,6 +261,9 @@ inline void CheckInvalid(Runtime& runtime, int (*call)(aclsolverHandle_t, int*))
 // 流守卫负向覆盖（issue #810/#811，检视 #665）：nullptr handle 与未绑定流的 handle
 // 必须被入口拒绝（HANDLE_IS_NULLPTR / INVALID_VALUE），守卫先于参数校验与 SoC
 // 检查；复用 InvalidOperation 的算子调用形态，info 未被触碰（守卫先于任何写回）。
+// InvalidOperation 定义在本文件后段，此前置声明修复其在定义前被引用导致的编译错误
+// （real-LU 家族测试此前被 950 门控跳过编译，该缺陷未曾暴露，issue #953 顺带修复）。
+inline int InvalidOperation(aclsolverHandle_t handle, int* info);
 inline void CheckStreamGuard(void)
 {
     aclsolverHandle_t bareHandle = nullptr;
@@ -263,7 +271,8 @@ inline void CheckStreamGuard(void)
     for (aclsolverHandle_t handle : {static_cast<aclsolverHandle_t>(nullptr), bareHandle})
     {
         int info = -1;
-        const aclsolverStatus_t status = InvalidOperation(handle, &info);
+        // InvalidOperation 返回 int（适配 CheckInvalid 的函数指针签名），此处同样按 int 接收
+        const int status = InvalidOperation(handle, &info);
         const aclsolverStatus_t expected =
             handle == nullptr ? ACLSOLVER_STATUS_HANDLE_IS_NULLPTR : ACLSOLVER_STATUS_INVALID_VALUE;
         Require(status == expected && info == -1,
@@ -322,6 +331,69 @@ inline int InvalidOperation(aclsolverHandle_t handle, int* info)
     }
 }
 
+// 瘦板路径行间隙防护负向覆盖（issue #953）：ThinFactor(m, n) 时列装载/回写把
+// (lda - m) * 4 直填 DataCopyExtParams 间隙字段，硬件按 16 位截断（对齐 sgetrs 先例），
+// lda - m > 16383 会静默回绕算错；bufferSize 与 exec 必须显式拒绝并回填 INFO=-4。
+inline void CheckThinGapLimit(Runtime& runtime)
+{
+    const int m = 16, n = 160, lda = m + 16384;
+    int lwork = 0;
+    Require(aclsolverSgetrf_bufferSize(runtime.handle, m, n, nullptr, lda, &lwork) == ACLSOLVER_STATUS_INVALID_VALUE,
+            "bufferSize accepted thin-path leading-dimension gap over 16383");
+    DeviceBuffer matrix(static_cast<size_t>(lda) * n * sizeof(float), runtime.stream);
+    DeviceBuffer info(sizeof(int), runtime.stream);
+    const int status = aclsolverSgetrf(runtime.handle, m, n, matrix.As<float>(), lda, nullptr, nullptr, info.As<int>());
+    int actual = 0;
+    Require(status == ACLSOLVER_STATUS_INVALID_VALUE && aclrtSynchronizeStream(runtime.stream) == ACL_SUCCESS &&
+                aclrtMemcpy(&actual, sizeof(actual), info.value, sizeof(actual), ACL_MEMCPY_DEVICE_TO_HOST) ==
+                    ACL_SUCCESS &&
+                actual == -4,
+            "thin-path leading-dimension gap over 16383 was not rejected");
+}
+
+// blocked 求逆行间隙防护负向覆盖（issue #954）：BlockedInverse(n) 命中时打包/回写把
+// (lda/ldc - n) * 4 直填 16 位间隙字段（对齐 sgetrs 先例），超限必须显式拒绝；
+// 单矩阵校验 bufferSize 与 exec（INFO 回填 -3），批量校验 exec 的 lda/ldc（-3 / -6）。
+inline void CheckInverseGapLimit(Runtime& runtime)
+{
+    if (!MODE.batched)
+    {
+        const int n = 64, lda = n + 16384;
+        int lwork = 0;
+        Require(aclsolverSgetri_bufferSize(runtime.handle, n, nullptr, lda, &lwork) == ACLSOLVER_STATUS_INVALID_VALUE,
+                "bufferSize accepted blocked inverse leading-dimension gap over 16383");
+        DeviceBuffer matrix(static_cast<size_t>(lda) * n * sizeof(float), runtime.stream);
+        DeviceBuffer info(sizeof(int), runtime.stream);
+        const int status =
+            aclsolverSgetri(runtime.handle, n, matrix.As<float>(), lda, nullptr, nullptr, 0, info.As<int>());
+        int actual = 0;
+        Require(status == ACLSOLVER_STATUS_INVALID_VALUE && aclrtSynchronizeStream(runtime.stream) == ACL_SUCCESS &&
+                    aclrtMemcpy(&actual, sizeof(actual), info.value, sizeof(actual), ACL_MEMCPY_DEVICE_TO_HOST) ==
+                        ACL_SUCCESS &&
+                    actual == -3,
+                "blocked inverse leading-dimension gap over 16383 was not rejected");
+        return;
+    }
+    const int n = 64, batch = 2;
+    DeviceBuffer arrayA(batch * sizeof(void*), runtime.stream), arrayC(batch * sizeof(void*), runtime.stream),
+        info(batch * sizeof(int), runtime.stream);
+    for (int step = 0; step < 2; ++step)
+    {
+        const int lda = step == 0 ? n + 16384 : n + 8;
+        const int ldc = step == 0 ? n + 8 : n + 16384;
+        const int expected = step == 0 ? -3 : -6;
+        const int status = aclsolverSgetriBatched(runtime.handle, n, arrayA.As<const float* const>(), lda, nullptr,
+                                                  arrayC.As<float* const>(), ldc, info.As<int>(), batch);
+        std::vector<int32_t> actual(batch, 0);
+        Require(status == ACLSOLVER_STATUS_INVALID_VALUE && aclrtSynchronizeStream(runtime.stream) == ACL_SUCCESS &&
+                    aclrtMemcpy(actual.data(), actual.size() * sizeof(int32_t), info.value,
+                                actual.size() * sizeof(int32_t), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS &&
+                    std::all_of(actual.begin(), actual.end(), [expected](int32_t v) { return v == expected; }),
+                step == 0 ? "batched blocked inverse lda gap over 16383 was not rejected"
+                          : "batched blocked inverse ldc gap over 16383 was not rejected");
+    }
+}
+
 inline void RunBasicCases(Runtime& runtime)
 {
     const int batch = MODE.batched ? 8 : 1;
@@ -340,6 +412,20 @@ inline void RunBasicCases(Runtime& runtime)
     }
     CheckInvalid(runtime, InvalidOperation);
     CheckStreamGuard();
+    if (MODE.factor)
+    {
+        // 瘦板路径（m<=32 且 n>128 且 n>m）行间隙边界（issue #953）：
+        // lda-m == 16383（间隙 65532 字节）恰好允许，须全量跑通；lda-m == 16384 必须拒绝。
+        RunCase(runtime, MODE, 16, 160, 1, true, false, 16 + 16383);
+        CheckThinGapLimit(runtime);
+    }
+    if (MODE.inputLu)
+    {
+        // blocked 求逆（n>32）行间隙边界（issue #954）：lda/ldc-n == 16383（间隙 65532 字节）
+        // 恰好允许，须全量跑通；超限在 bufferSize（单矩阵）/exec（单矩阵与批量）显式拒绝。
+        RunCase(runtime, MODE, 64, 64, MODE.batched ? 2 : 1, true, false, 64 + 16383);
+        CheckInverseGapLimit(runtime);
+    }
 }
 
 struct Arguments

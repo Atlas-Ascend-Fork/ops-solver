@@ -27,8 +27,11 @@ aclsolverStatus_t aclsolverSgetrf_bufferSize(aclsolverHandle_t handle, int m, in
     {
         return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
     }
-    if (m < 0 || m > 8192 || n < 0 || lda < std::max(1, m) || Lwork == nullptr || real_lu::Device(Lwork) ||
-        (A != nullptr && !real_lu::Device(A)))
+    // 瘦板路径（real_lu::ThinFactor）列装载/回写把行间隙字节 (lda - m) * 4 直填
+    // DataCopyExtParams 间隙字段，硬件描述符按 16 位截断（对齐 sgetrs_host.cpp 的先例
+    // 口径，issue #953）：lda - m > 16383 时间隙回绕静默算错，bufferSize 与 exec 同步拒绝。
+    if (m < 0 || m > 8192 || n < 0 || lda < std::max(1, m) || (real_lu::ThinFactor(m, n) && lda - m > 16383) ||
+        Lwork == nullptr || real_lu::Device(Lwork) || (A != nullptr && !real_lu::Device(A)))
     {
         return ACLSOLVER_STATUS_INVALID_VALUE;
     }
@@ -57,7 +60,8 @@ int FactorArgument(int m, int n, float *a, int lda, float *workspace, int *piv, 
     {
         return 3;
     }
-    if (lda < std::max(1, m))
+    // 与 bufferSize 同款：瘦板路径行间隙 (lda - m) * 4 超 16 位字段回绕（issue #953）
+    if (lda < std::max(1, m) || (real_lu::ThinFactor(m, n) && lda - m > 16383))
     {
         return 4;
     }

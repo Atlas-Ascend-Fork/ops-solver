@@ -15,8 +15,11 @@ aclsolverStatus_t aclsolverSgetri_bufferSize(aclsolverHandle_t handle, int n, fl
     {
         return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
     }
-    if (n < 0 || n > 4096 || lda < std::max(1, n) || Lwork == nullptr || real_lu::Device(Lwork) ||
-        (A != nullptr && !real_lu::Device(A)))
+    // blocked 求逆内核把行间隙字节 (lda - n) * 4 直填 DataCopyExtParams 间隙字段，
+    // 硬件按 16 位截断（对齐 sgetrs_host.cpp 先例口径，issue #954）：
+    // BlockedInverse 命中时 lda - n > 16383 会静默回绕算错，bufferSize 与 exec 同步拒绝。
+    if (n < 0 || n > 4096 || lda < std::max(1, n) || (real_lu::BlockedInverse(n) && lda - n > 16383) ||
+        Lwork == nullptr || real_lu::Device(Lwork) || (A != nullptr && !real_lu::Device(A)))
     {
         return ACLSOLVER_STATUS_INVALID_VALUE;
     }
@@ -36,7 +39,8 @@ int InverseArgument(int n, float *a, int lda, int *piv, float *workspace, int wo
     {
         return 2;
     }
-    if (lda < std::max(1, n))
+    // 与 bufferSize 同款：blocked 路径行间隙 (lda - n) * 4 超 16 位字段回绕（issue #954）
+    if (lda < std::max(1, n) || (real_lu::BlockedInverse(n) && lda - n > 16383))
     {
         return 3;
     }

@@ -75,8 +75,10 @@ struct InversePackOperation
             return false;
         }
         sourceGap = static_cast<uint64_t>(lda - n) * sizeof(float);
-        bulk = (n <= 128 || (n <= 192 && batch > 1)) && sourceGap <= 0xffffffffULL;
-        tiled = n > 192 && batch > 1 && sourceGap <= 0xffffffffULL;
+        // 行间隙字节直填 DataCopyExtParams 间隙字段，硬件按 16 位截断（对齐 sgetrs_host.cpp
+        // 先例口径，issue #954）：超 0xffff 走按列兜底路径，避免回绕静默算错。
+        bulk = (n <= 128 || (n <= 192 && batch > 1)) && sourceGap <= 0xffffULL;
+        tiled = n > 192 && batch > 1 && sourceGap <= 0xffffULL;
         tileColumns = 24576 / pitch;
         tileColumns = tileColumns > 32 ? 32 : tileColumns;
         if (tileColumns == 0)
@@ -126,7 +128,8 @@ struct InversePackOperation
         Fence<HardEvent::V_MTE2>();
         if (realColumns > 0)
         {
-            DataCopyExtParams copy{static_cast<uint16_t>(realColumns), static_cast<uint32_t>(static_cast<size_t>(n) * sizeof(float)),
+            DataCopyExtParams copy{static_cast<uint16_t>(realColumns),
+                                   static_cast<uint32_t>(static_cast<size_t>(n) * sizeof(float)),
                                    static_cast<uint32_t>(sourceGap), static_cast<uint32_t>((pitch - Align(n)) / 8), 0};
             DataCopyPadExtParams<float> pad{true, 0, static_cast<uint8_t>(Align(n) - n), 0.0f};
             DataCopyPad(column, a[static_cast<int64_t>(col) * lda], copy, pad);
@@ -614,8 +617,9 @@ struct InverseUnpackOperation
             return false;
         }
         destinationGap = static_cast<uint64_t>(ldc - n) * sizeof(float);
-        bulk = (n <= 128 || (n <= 192 && batch > 1)) && destinationGap <= 0xffffffffULL;
-        tiled = n > 192 && batch > 1 && destinationGap <= 0xffffffffULL;
+        // 同 InversePackOperation：间隙字节字段按 16 位截断，超限走按列兜底（issue #954）
+        bulk = (n <= 128 || (n <= 192 && batch > 1)) && destinationGap <= 0xffffULL;
+        tiled = n > 192 && batch > 1 && destinationGap <= 0xffffULL;
         localStride = Align(n);
         if (localStride == 0)
         {
@@ -932,7 +936,7 @@ struct VectorInverseOperation
                 ReadGmByPassDCache<uint64_t>(reinterpret_cast<__gm__ uint64_t *>(input) + first + matrix);
             GlobalTensor<float> a;
             a.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(address));
-            if (sourceGap <= 0xffffffffULL)
+            if (sourceGap <= 0xffffULL)
             {
                 Fence<HardEvent::V_MTE2>();
                 DataCopyExtParams copy{static_cast<uint16_t>(n), static_cast<uint32_t>(n * sizeof(float)),
@@ -991,7 +995,7 @@ struct VectorInverseOperation
         GlobalTensor<float> c;
         c.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(address));
         int stageOffset = matrix * rhsCols * colStride;
-        if (destinationGap <= 0xffffffffULL)
+        if (destinationGap <= 0xffffULL)
         {
             Fence<HardEvent::S_MTE3>();
             DataCopyExtParams copy{static_cast<uint16_t>(columns), static_cast<uint32_t>(n * sizeof(float)), 0,
@@ -1155,8 +1159,10 @@ struct InverseLaunchContext
     int64_t TransferJobs(bool packing) const
     {
         uint64_t gap = static_cast<uint64_t>((packing ? lda : ldc) - n) * sizeof(float);
-        bool whole = bulk && gap <= 0xffffffffULL;
-        bool tiled = n > 192 && batch > 1 && gap <= 0xffffffffULL;
+        // 与 pack/unpack 内核的 bulk/tiled 守卫保持同款 16 位间隙口径（issue #954），
+        // 超限时内核按列兜底，任务数须同步按列展开。
+        bool whole = bulk && gap <= 0xffffULL;
+        bool tiled = n > 192 && batch > 1 && gap <= 0xffffULL;
         int stride = packing ? pitch : (n + 7) / 8 * 8;
         if (stride == 0)
         {
