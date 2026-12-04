@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""package_accuracy.load_cases 对空用例集的拒绝（#766）。"""
+"""Host checks for complex QR package case selection."""
 
 import importlib.util
 import json
@@ -54,3 +54,17 @@ def test_non_empty_canonical_cases_loads(tmp_path):
     _, by_id, cases = module.load_cases(args)
     assert [c["case_id"] for c in cases] == ["c0"]
     assert by_id["c0"] == case
+
+
+@pytest.mark.parametrize("derived", [False, True])
+def test_duplicate_case_id_is_rejected(tmp_path, derived):
+    first = {"case_id": "c0", "m": 4, "n": 4}
+    second = {"case_id": "c0", "m": 8, "n": 4}
+    package = make_package(tmp_path, [first] if derived else [first, second])
+    if derived:
+        (package / "gen_data.py").write_text(
+            f"def derive_info_cases(original, require_s1=False):\n    return [{second!r}]\n",
+            encoding="utf-8",
+        )
+    with pytest.raises(AssertionError, match="duplicate package case_id: c0"):
+        load_module().load_cases(SimpleNamespace(package=package, case_id=["c0"]))
