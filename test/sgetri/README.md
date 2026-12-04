@@ -202,7 +202,7 @@ python3 test/sgetri/data/verify_result.py 32
 该文件样例用于接口回归；正式Sgetri性能自测的前置LU准备在目标采集区间外完成。
 
 
-> **CMake 版本要求**：本测试目录的 `CMakeLists.txt` 使用 `TARGET_DIRECTORY` 源属性（CMake 3.18 新增），构建包含本测试的 `bash build.sh --run` 时需要 cmake >= 3.18（见 [快速安装](../../docs/zh/install/quick_install.md) 的依赖清单）。
+> **CMake 版本要求**：本测试目录的 `CMakeLists.txt` 显式声明 `cmake_minimum_required(3.18)`，并在 `find_path`/`find_library` 中使用 `REQUIRED` 参数（CMake 3.18 新增），构建包含本测试的 `bash build.sh --run` 时需要 cmake >= 3.18（见 [快速安装](../../docs/zh/install/quick_install.md) 的依赖清单）。
 
 ## 官方测试协议接入
 

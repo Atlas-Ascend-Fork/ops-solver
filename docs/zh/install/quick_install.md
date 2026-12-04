@@ -110,7 +110,11 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 
 - python >= 3.7.0（建议版本 <= 3.10；测试数据脚本依赖 numpy/scipy，见 requirements.txt）
 - gcc >= 7.3.0
-- cmake >= 3.16.0；运行包含 sgetrf、sgetri、sgetri_batched、smatinv_batched 测试的 `bash build.sh --run` 时，需要 cmake >= 3.18（这四个测试目录的 CMakeLists 使用 TARGET_DIRECTORY 源属性并显式声明了 cmake_minimum_required(3.18)；cheevj 的同款使用有 CMAKE_VERSION 守卫，3.16 即可配置，仅损失 -O2/-O3 源级优化）。
+- cmake >= 3.16.0；以下两种情况需要 cmake >= 3.18：
+  1. 运行包含 sgetrf、sgetri、sgetri_batched、smatinv_batched 测试的 `bash build.sh --run`——这四个测试目录的 CMakeLists 显式声明了 `cmake_minimum_required(3.18)`，并在 `find_path`/`find_library` 中使用了 CMake 3.18 新增的 `REQUIRED` 参数；
+  2. Ascend 950 系列 SOC 的构建（包括只编译库）——`cmake/third_party/catlass-fetch.cmake` 使用了 FetchContent 的 `SOURCE_SUBDIR` 选项（CMake 3.18 新增）。
+
+  `TARGET_DIRECTORY` 源属性仅 cheevj 测试使用且有 `CMAKE_VERSION` 守卫，3.16 即可配置，仅损失 -O2/-O3 源级优化。
 - pigz（可选；本仓 .run 包以 makeself `--nocomp` 生成、不压缩，当前构建链不使用 pigz，可跳过）
 - dos2unix
 - make
