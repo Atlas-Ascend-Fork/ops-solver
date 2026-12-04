@@ -650,7 +650,7 @@ def verify_case(root, op, row):
 
 
 def verify(root, op=None):
-    op = op or root.parent.name.replace("_batched", "Batched")
+    op = normalize_op_name(op or root.parent.name)
     rows = (root / "input/manifest.tsv").read_text().splitlines()
     if not rows:
         raise RuntimeError("no cases verified")
