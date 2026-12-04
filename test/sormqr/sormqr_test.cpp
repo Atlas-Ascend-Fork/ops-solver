@@ -354,9 +354,15 @@ bool OrmqrRunRepeats(aclsolverHandle_t handle, aclrtStream stream, const MCase &
             printf("  status=%d syncRc=%d\n", (int)st, (int)sync);
             return false;
         }
-        (void)aclrtMemcpy(info, sizeof(*info), buf.info, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (aclrtMemcpy(info, sizeof(*info), buf.info, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+        {
+            return false;
+        }
         op1->assign(C0.size(), 0.0f);
-        (void)aclrtMemcpy(op1->data(), cBytes, buf.C, cBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+        if (aclrtMemcpy(op1->data(), cBytes, buf.C, cBytes, ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+        {
+            return false;
+        }
         if (rep == 0)
         {
             first = *op1;
@@ -734,13 +740,21 @@ bool RunEmpty(aclsolverHandle_t handle, int m, int n, int k)
     uint8_t *info = nullptr;
     TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST));
     const int32_t poison = -999;
-    TEST_CHECK(aclrtMemcpy(info, sizeof(poison), &poison, sizeof(poison), ACL_MEMCPY_HOST_TO_DEVICE));
+    if (aclrtMemcpy(info, sizeof(poison), &poison, sizeof(poison), ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        aclrtFree(info);
+        return false;
+    }
     const aclsolverStatus_t st =
         aclsolverSormqr(handle, L, ACLSOLVER_OP_N, m, n, k, nullptr, std::max(m, 1), nullptr, nullptr, std::max(m, 1),
                         nullptr, lwork, reinterpret_cast<int *>(info));
     int32_t got = -12345;
-    (void)aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
+    const aclError d2hRc = aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtFree(info);
+    if (d2hRc != ACL_SUCCESS)
+    {
+        return false;
+    }
     const bool ok = (st == ACLSOLVER_STATUS_SUCCESS) && (lwork == 0) && (got == 0);
     printf("  空问题 m=%d n=%d k=%d: status=%d lwork=%d info=%d  %s\n", m, n, k, (int)st, lwork, got,
            ok ? "PASS" : "FAIL");
