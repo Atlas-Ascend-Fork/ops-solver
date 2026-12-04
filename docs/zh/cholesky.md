@@ -45,7 +45,7 @@ Ascend 950PR/Ascend 950DT 共用 dav-3510 / arch35 实现，构建入口均为 `
 不能把一个批量上限套用于所有接口。输入、输出和内部工作区的总量还必须满足实际可用 HBM。
 合法维度组合不代表设备必有足够容量，内部工作区分配失败返回 `ACLSOLVER_STATUS_ALLOC_FAILED`。
 lda/ldb 必须至少为 max(1,n)，填充区保持不变。未选择的三角不参与计算。
-计算在 handle 绑定的调用方 stream 上异步执行；`nullptr` 表示 CANN 默认 stream。
+计算在 handle 绑定的调用方 stream 上异步执行；handle 必须已通过 `aclsolverSetStream` 绑定非空 stream（`nullptr` 会被拒绝），未绑定 stream 的 handle 返回 `ACLSOLVER_STATUS_INVALID_VALUE`，不会回落到默认 stream。
 同一 handle 不支持跨 Host 线程并发使用。查询、SetStream、计算和 Destroy 必须由调用方串行化；
 Destroy 不能与其他线程对该 handle 的任何访问重叠，也不能继续使用已销毁的 handle。
 不同 handle 可在各自合法的 CANN context 下并发使用。
