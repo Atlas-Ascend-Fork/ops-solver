@@ -48,7 +48,7 @@ aclError aclsolverCheevj(
 
 | 参数 | 输入/输出 | 描述 |
 |:---|:---:|:---|
-| `handle` | 输入 | 由 `aclsolverCreate` 创建的 solver handle |
+| `handle` | 输入 | 由 `aclsolverCreate` 创建、并已通过 `aclsolverSetStream` 绑定**非空** stream 的 solver handle（必须；未绑定 stream 时返回 `ACL_ERROR_INVALID_PARAM`） |
 | `jobz` | 输入 | 仅计算特征值，或同时计算特征值和特征向量；除枚举 `ACLSOLVER_EIG_MODE_NOVECTOR/VECTOR` 外，字符 `'N'`/`'V'` 转换为枚举值同样被接受 |
 | `uplo` | 输入 | 指定读取 `A` 的上三角或下三角；除枚举 `ACLSOLVER_FILL_MODE_LOWER/UPPER` 外，字符 `'L'`/`'U'` 转换为枚举值同样被接受 |
 | `n` | 输入 | 非负矩阵阶数；`n = 0` 直接成功返回并写 `info = 0`（不访问 `A`/`W`）；可执行规模由主机和设备可用内存决定 |
@@ -63,11 +63,12 @@ aclError aclsolverCheevj(
 
 - `ACL_SUCCESS`：调用完成（包括数值失败经 `info` 正值上报的情形）；
 - `ACL_ERROR_INVALID_PARAM`：Host 侧参数校验失败（`info` 为 `-2`～`-7`，定位参数位置，`handle` 不计入编号），
+  `handle` 为空或未绑定 stream（此时 `info` 为 `0`：该值**不代表成功**，仅因参数校验先写入了 0，须以返回码为准），
   或 Host 回退超出宿主内存预算（`info = -9`，非参数位置——预算上界见"数值计算执行路径"）；
 - `ACL_ERROR_INTERNAL_ERROR`：Host 分配失败（`info = -10`）、其他宿主侧异常（`info = -11`）
   或设备资源查询/执行内部错误。
 
-返回成功不代表特征分解数值成功，须同步 stream 后读取 `info` 判定；
+返回成功不代表特征分解数值成功，须同步 stream 后读取 `info` 判定；反之 `info = 0` 也不代表调用成功（如 handle 未绑定 stream 时返回 `ACL_ERROR_INVALID_PARAM` 而 `info` 为 0），判定时须同时检查返回码；
 `-9` 不是参数位置编号，不应按 `-i` 参数定位规则解读。
 
 枚举定义：
@@ -118,7 +119,7 @@ handle和内存约束；设备路径及设备执行后的Host回退可能包含A
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
 
-// handle 由 aclsolverCreate 创建，并已按需设置执行流。
+// handle 由 aclsolverCreate 创建，并须已通过 aclsolverSetStream 绑定 stream（必须：未绑定 stream 时接口返回 ACL_ERROR_INVALID_PARAM）。
 void RunCheevj(aclsolverHandle_t handle)
 {
     int64_t n = 8;

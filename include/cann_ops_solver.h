@@ -38,6 +38,10 @@ extern "C"
      * Allocates an aclsolver handle on the heap and outputs it via @p handle. The internal
      * structure is opaque to users; the returned void* is used with other APIs.
      *
+     * @note A newly created handle has no stream bound. Call aclsolverSetStream with a non-null
+     *       stream before calling any solver interface: solver interfaces reject a handle whose
+     *       stream is not bound instead of falling back to the default stream.
+     *
      * @param handle Output parameter to receive the created handle pointer (void**). *handle
      *               must be nullptr before the call, otherwise it is treated as already existing
      *               to prevent memory leaks.
@@ -63,9 +67,10 @@ extern "C"
     /**
      * @brief Set the stream for a handle
      * @param handle aclsolver handle (void*)
-     * @param stream The stream to set, nullptr means default stream
+     * @param stream The stream to bind; must be non-null, nullptr is rejected and never means the default stream
      * @return ACLSOLVER_STATUS_SUCCESS success
      *         ACLSOLVER_STATUS_HANDLE_IS_NULLPTR handle is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE stream is null
      */
     aclsolverStatus_t aclsolverSetStream(aclsolverHandle_t handle, aclrtStream stream);
 
