@@ -47,7 +47,7 @@ def pivot_source():
     return body
 
 
-def test_pivot_ranges_across_production_paths(tmp_path, toolkit_roots):
+def test_pivot_ranges_across_production_paths(tmp_path, toolkit_roots, ubsan_toolchain):
     compiler = shutil.which("g++")
     if compiler is None:
         pytest.skip("Host C++17 compiler required")

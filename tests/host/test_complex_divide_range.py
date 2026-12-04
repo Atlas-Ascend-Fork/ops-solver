@@ -74,7 +74,7 @@ def scalar_source():
 
 
 @pytest.mark.parametrize("optimization", ("-O0", "-O2"))
-def test_divide_and_prepared_divide_range(optimization, tmp_path, toolkit_roots):
+def test_divide_and_prepared_divide_range(optimization, tmp_path, toolkit_roots, ubsan_toolchain):
     # Use actual SDK ABI header types. ACL_INCLUDE_PATH may point to an SDK or runtime/include/external.
     acl_include = _acl_include(toolkit_roots)
     if acl_include is None:

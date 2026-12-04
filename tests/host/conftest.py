@@ -9,6 +9,8 @@
 """Shared fixtures for Host-side tests."""
 
 import os
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -39,3 +41,24 @@ def toolkit_roots():
 _utils_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "test", "utils")
 if _utils_dir not in sys.path:
     sys.path.insert(0, _utils_dir)
+
+
+@pytest.fixture
+def ubsan_toolchain(tmp_path_factory):
+    """Skip unless the Host compiler can link a program with -fsanitize=undefined."""
+    compiler = shutil.which("g++") or shutil.which("c++")
+    if compiler is None:
+        pytest.skip("Host C++ compiler required")
+    probe = tmp_path_factory.mktemp("ubsan") / "probe.cpp"
+    probe.write_text("int main() { return 0; }\n", encoding="utf-8")
+    binary = probe.with_suffix(".bin")
+    build = subprocess.run(
+        [compiler, "-fsanitize=undefined", str(probe), "-o", str(binary)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if build.returncode != 0:
+        # 缺少 UBSan 运行库（如链接报 cannot find -lubsan）属环境缺失，按 hook 约定以 skip 结束
+        pytest.skip("Host toolchain cannot link -fsanitize=undefined: " + build.stderr.strip()[-200:])
+    return compiler
