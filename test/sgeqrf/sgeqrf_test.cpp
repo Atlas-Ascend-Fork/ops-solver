@@ -104,15 +104,17 @@ using Buffers = QrBuffers;
 
 bool GeqrfAlloc(Buffers *buf, size_t aElems, int k, int Lwork)
 {
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->A), aElems * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(
-        aclrtMalloc(reinterpret_cast<void **>(&buf->tau), std::max(k, 1) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST));
-    if (Lwork > 0)
+    if (aclrtMalloc(reinterpret_cast<void **>(&buf->A), aElems * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST) !=
+            ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->tau), std::max(k, 1) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST) !=
+            ACL_SUCCESS ||
+        (Lwork > 0 && aclrtMalloc(reinterpret_cast<void **>(&buf->ws), static_cast<size_t>(Lwork) * sizeof(float),
+                                  ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS)
     {
-        TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->ws), static_cast<size_t>(Lwork) * sizeof(float),
-                               ACL_MEM_MALLOC_HUGE_FIRST));
+        buf->Free();
+        return false;
     }
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST));
     return true;
 }
 
@@ -491,6 +493,7 @@ int RunPerf(int m, int n, int lda, int iters)
     if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &Lwork) != ACLSOLVER_STATUS_SUCCESS)
     {
         printf("bufferSize 失败\n");
+        TeardownAcl(handle, stream);
         return 1;
     }
     std::mt19937 rng(7u);
@@ -505,10 +508,17 @@ int RunPerf(int m, int n, int lda, int iters)
     {
         printf("aclrtMalloc 失败\n");
         buf.Free();
+        TeardownAcl(handle, stream);
         return 1;
     }
-    (void)aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
+    if (aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("aclrtMemcpy 失败\n");
+        buf.Free();
+        TeardownAcl(handle, stream);
+        return 1;
+    }
 
     GeqrfPerfMeasure(handle, stream, m, n, lda, Lwork, buf, iters);
 
@@ -662,8 +672,12 @@ bool GeqrfRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, i
     bool rcOk = true;
     for (int rep = 0; rep < 2; ++rep)
     {
-        (void)aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
-                          ACL_MEMCPY_HOST_TO_DEVICE);
+        if (aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
+                        ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+        {
+            rcOk = false;
+            break;
+        }
         st = aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<float *>(buf.tau),
                              reinterpret_cast<float *>(buf.ws), Lwork, reinterpret_cast<int *>(buf.info));
         if (st != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
@@ -673,11 +687,15 @@ bool GeqrfRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, i
         }
         outA[rep].assign(Ah.size(), 0.0f);
         outTau[rep].assign(std::max(k, 1), 0.0f);
-        (void)aclrtMemcpy(outA[rep].data(), outA[rep].size() * sizeof(float), buf.A, outA[rep].size() * sizeof(float),
-                          ACL_MEMCPY_DEVICE_TO_HOST);
-        (void)aclrtMemcpy(outTau[rep].data(), outTau[rep].size() * sizeof(float), buf.tau,
-                          outTau[rep].size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-        (void)aclrtMemcpy(info, sizeof(*info), buf.info, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (aclrtMemcpy(outA[rep].data(), outA[rep].size() * sizeof(float), buf.A, outA[rep].size() * sizeof(float),
+                        ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+            aclrtMemcpy(outTau[rep].data(), outTau[rep].size() * sizeof(float), buf.tau,
+                        outTau[rep].size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+            aclrtMemcpy(info, sizeof(*info), buf.info, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+        {
+            rcOk = false;
+            break;
+        }
     }
     buf.Free();
     if (!rcOk)
