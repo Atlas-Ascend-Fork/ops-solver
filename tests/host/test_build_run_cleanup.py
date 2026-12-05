@@ -21,8 +21,13 @@ OPERATOR = "cgetrs"
 FAKE_CMAKE = """#!/bin/bash
 # build.sh only needs configure/build to succeed; provide the test binary it looks for.
 mkdir -p build/test/{op}
-printf '#!/bin/bash\\nexit 0\\n' > build/test/{op}/{op}_test
+printf '#!/bin/bash\\nexit {code}\\n' > build/test/{op}/{op}_test
 chmod +x build/test/{op}/{op}_test
+exit 0
+"""
+
+# configure/build succeed without producing the test binary (no SoC gating message)
+FAKE_CMAKE_NO_BINARY = """#!/bin/bash
 exit 0
 """
 
@@ -39,9 +44,12 @@ sys.exit(1)
 """
 
 
-@pytest.fixture
-def repository(tmp_path):
-    """Minimal repository layout that build.sh accepts, with cmake replaced by a stub."""
+def make_repository(tmp_path, gen_data=FAILING_GEN_DATA, verify="", test_exit=0):
+    """Minimal repository layout that build.sh accepts, with cmake replaced by a stub.
+
+    gen_data / verify are the data scripts' contents; test_exit is the exit code of the
+    fake test binary, or None when the cmake stub builds no binary at all.
+    """
     # build.sh is executed through its shebang and cmake is a stub, so only bash is required
     if shutil.which("bash") is None:
         pytest.skip("bash is required to drive build.sh")
@@ -56,37 +64,48 @@ def repository(tmp_path):
     data = tmp_path / "test" / OPERATOR / "data"
     data.mkdir(parents=True)
     (tmp_path / "test" / OPERATOR / "CMakeLists.txt").write_text("", encoding="utf-8")
-    (data / "verify_result.py").write_text("", encoding="utf-8")
-    (data / "gen_data.py").write_text(
-        FAILING_GEN_DATA.format(op=OPERATOR), encoding="utf-8"
-    )
+    (data / "verify_result.py").write_text(verify, encoding="utf-8")
+    (data / "gen_data.py").write_text(gen_data.format(op=OPERATOR), encoding="utf-8")
     shims = tmp_path / "shims"
     shims.mkdir()
     cmake = shims / "cmake"
-    cmake.write_text(FAKE_CMAKE.format(op=OPERATOR), encoding="utf-8")
+    if test_exit is None:
+        cmake.write_text(FAKE_CMAKE_NO_BINARY, encoding="utf-8")
+    else:
+        cmake.write_text(
+            FAKE_CMAKE.format(op=OPERATOR, code=test_exit), encoding="utf-8"
+        )
     cmake.chmod(0o755)
     return tmp_path, shims
 
 
-def test_generation_failure_removes_partial_input(repository):
-    root, shims = repository
+@pytest.fixture
+def repository(tmp_path):
+    """gen_data.py fails half-way: the #945 scenario."""
+    return make_repository(tmp_path)
 
+
+def run_build(root, shims):
+    """Run `build.sh --run` in the fake repository and return the completed process."""
     env = dict(os.environ, PATH=str(shims) + os.pathsep + os.environ.get("PATH", ""))
-    result = subprocess.run(
-        [
-            str(root / "build.sh"),
-            "--soc=ascend910b",
-            f"--ops={OPERATOR}",
-            "--run",
-        ],
+    return subprocess.run(
+        [str(root / "build.sh"), "--soc=ascend910b", f"--ops={OPERATOR}", "--run"],
         cwd=str(root),
         env=env,
         capture_output=True,
         text=True,
         timeout=600,
+        check=False,
     )
 
+
+def test_generation_failure_removes_partial_input(repository):
+    root, shims = repository
+
+    result = run_build(root, shims)
+
     assert f"[FAIL] {OPERATOR}_test (test data generation failed)" in result.stdout
+    assert result.returncode == 1
     data = root / "test" / OPERATOR / "data"
     # 半成品目录全部被清理
     for name in ("input", "output", "golden"):
@@ -94,3 +113,32 @@ def test_generation_failure_removes_partial_input(repository):
     # 清理只作用于数据目录，提交在仓库里的数据脚本必须原样保留
     for name in ("gen_data.py", "verify_result.py"):
         assert (data / name).is_file(), name
+
+
+# --run 的汇总退出码：任一算子进入 FAILED_OPS 即 exit 1，全部通过为 exit 0
+RUN_CASES = [
+    ("binary-missing", "", "", None, "[ERROR] Test binary not found", 1),
+    ("binary-fails", "", "", 3, f"[FAIL] {OPERATOR}_test", 1),
+    (
+        "verify-fails",
+        "",
+        "raise RuntimeError('residual too large')\n",
+        0,
+        f"[FAIL] {OPERATOR}_test",
+        1,
+    ),
+    ("all-pass", "", "", 0, f"[PASS] {OPERATOR}_test", 0),
+]
+
+
+@pytest.mark.parametrize("case", RUN_CASES, ids=[case[0] for case in RUN_CASES])
+def test_summary_exit_code_follows_failed_ops(tmp_path, case):
+    _, gen_data, verify, test_exit, expected, exit_code = case
+    root, shims = make_repository(
+        tmp_path, gen_data=gen_data, verify=verify, test_exit=test_exit
+    )
+
+    result = run_build(root, shims)
+
+    assert expected in result.stdout, result.stdout + result.stderr
+    assert result.returncode == exit_code, result.stdout + result.stderr
