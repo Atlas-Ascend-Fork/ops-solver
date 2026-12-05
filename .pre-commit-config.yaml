@@ -215,6 +215,15 @@ repos:
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
         files: ^test/utils/verify_utils\.py$|^tests/host/test_(read_binary_strict|verify_inverse|run_verification)\.py$
+      - id: test-cmake-env-fallback-tests
+        name: test/CMakeLists.txt build.sh env fallback Host tests
+        # 21 个 test/*/CMakeLists.txt 依赖 build.sh 导出的 LINUX_INCLUDE_PATH / EAGER_LIBRARY_PATH；
+        # 直接调用 cmake 时 test/CMakeLists.txt 回退到 CANN 安装路径，这里守住回退与「导出值优先」
+        entry: python -m pytest -q tests/host/test_cmake_test_env_fallback.py
+        language: python
+        additional_dependencies: [cmake, pytest]
+        pass_filenames: false
+        files: ^test/CMakeLists\.txt$|^tests/host/test_cmake_test_env_fallback\.py$
       - id: verify-zero-output-tests
         name: verify chain rejects all-zero outputs Host tests
         # 12 算子 verify_result.py 对全零输出必败（含 golden 正向对照，issue #747），

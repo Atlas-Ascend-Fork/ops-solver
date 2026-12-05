@@ -45,6 +45,7 @@
 | test_load_pivots.py | load_pivots 的 1-based 主元校验 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_contract_warning.py | contract_warning 超限提示 + resolve_data_dir 双布局 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_run_cli.py | run_cli 的退出码语义（True→0 / False/异常→1） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
+| test_cmake_test_env_fallback.py | test/CMakeLists.txt 对 build.sh 专有环境变量的回退：直接调用 cmake（未经 build.sh）时 LINUX_INCLUDE_PATH / EAGER_LIBRARY_PATH 回退到 CANN 安装路径，build.sh 导出的值优先，CANN 路径未知时保持为空（探针工程 add_subdirectory 仓库 test 目录后回显变量） | test-cmake-env-fallback-tests | test/CMakeLists.txt、测试自身 |
 | test_l1norm.py | l1norm 列绝对值和最大值 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_verify_rejects_zero_output.py | 12 算子 verify 对全零输出必败（非零退出、无 Traceback、带判定失败标记；3 算子含 golden 正向对照，#747） | verify-zero-output-tests | test/*/data/gen_data.py、verify_result.py、test/utils/*.py、测试自身 |
 | test_complex_divide_range.py | complex_solver_kernel/register 与 cgetrf kernel 的复数除法值域在 Host 逐字执行（需 g++ 与 CANN 头文件，环境缺失或 UBSan 运行库缺失自动 skip） | complex-solver-range-host-tests | src/utils/complex_solver_kernel.hpp、complex_solver_register.hpp、src/cgetrf/cgetrf_kernel.cpp、测试自身 |
