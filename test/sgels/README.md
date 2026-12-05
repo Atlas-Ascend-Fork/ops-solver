@@ -94,7 +94,7 @@ make -j16
 ```bash
 export LD_LIBRARY_PATH=<build 目录>:$LD_LIBRARY_PATH
 cd build/test/sgels
-./sgels_test                                     # 功能 + 16 条参数校验 + 3 空问题 + 14 形状（nrhs 覆盖 1/8/32/128）
+./sgels_test                                     # 功能 + 23 条参数校验 + 3 空问题 + 14 形状（nrhs 覆盖 1/8/32/128）
 ./sgels_test scenario                            # 任务书 §3.5 的跨接口必测场景 15 条（见下）
 ./sgels_test sweep     data/sgels_cases.txt 0    # 全量精度 166 条（第 3 个参数是额外 padding）
 ./sgels_test perfsweep data/sgels_cases.txt      # 全量性能（有 GPU 基线的 58 条逐条判定，其余 108 条只记录）
@@ -105,7 +105,7 @@ cd build/test/sgels
 
 ### 跨接口必测场景（`./sgels_test scenario`）
 
-任务书 §3.5 要求的跨接口场景放在本目录的 `scenario.inc` 里（SSgels 本身就是
+任务书 §3.5 要求的跨接口场景放在本目录的 `scenario.inc` 与 `scenario_chain.inc` 里（后者为链式调用场景，SSgels 本身就是
 "geqrf + ormqr + 回代"的组合算子，它的测试已经链接了全部五个接口；而仓里 `test/<op>`
 与 `src/<op>` 一一对应，多一个无主目录会破坏这个约定）：
 

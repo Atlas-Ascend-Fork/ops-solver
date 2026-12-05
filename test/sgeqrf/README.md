@@ -92,7 +92,7 @@ make -j16
 ```bash
 export LD_LIBRARY_PATH=<build 目录>:$LD_LIBRARY_PATH
 cd build/test/sgeqrf
-./sgeqrf_test                                       # 功能 + 参数校验 + 28 个形状（含 m<n）
+./sgeqrf_test                                       # 功能 + 参数校验 + 24 个形状（含 m<n）
 ./sgeqrf_test sweep     ./data/sgeqrf_cases.txt 48 0   # 全量精度 174 条（第 3 个参数是抽样列数上限，第 4 个是额外 padding）
 ./sgeqrf_test perfsweep ./data/sgeqrf_cases.txt 0      # 全量性能 174 条（判据 >= 0.35x GPU）
 ./sgeqrf_test sweep     ./data/sgeqrf_cases_pow2.txt 48 0     # 2^k 与 2^k-1 形状 50 条
