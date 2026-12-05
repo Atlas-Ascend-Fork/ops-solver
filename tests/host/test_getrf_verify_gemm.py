@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import runpy
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -224,3 +225,87 @@ def test_both_verify_scripts_use_the_shared_helper():
         assert (
             "error_ratio" not in module or module["error_ratio"] is shared.error_ratio
         )
+
+
+# ---------------------------------------------------------------------------
+# 实数 LU 族 _bufferSize 的行间隙守卫（#953/#954）：逐字抽取两个查询函数在 Host 编译执行。
+# ---------------------------------------------------------------------------
+LU_SOURCES = (
+    ("aclsolverSgetrf_bufferSize", ROOT / "src" / "sgetrf" / "sgetrf_host.cpp"),
+    ("aclsolverSgetri_bufferSize", ROOT / "src" / "sgetri" / "sgetri_host.cpp"),
+)
+
+GAP_PREAMBLE = r"""
+#include <algorithm>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+using aclsolverHandle_t = void*;
+using aclsolverStatus_t = int;
+constexpr int ACLSOLVER_STATUS_SUCCESS = 0, ACLSOLVER_STATUS_INVALID_VALUE = 3;
+constexpr int ACLSOLVER_STATUS_HANDLE_IS_NULLPTR = 7;
+namespace real_lu {
+// 谓词与 real_lu_runtime.h 逐字一致；工作区大小与本用例无关
+inline bool ThinFactor(int m, int n) { return m <= 32 && n > 128 && n > m; }
+inline bool BlockedInverse(int n) { return n > 32; }
+inline bool Device(const void*) { return false; }
+inline int FactorWorkspace(int, int) { return 1024; }
+inline int InverseWorkspace(int) { return 1024; }
+}
+"""
+
+GAP_DRIVER = r"""
+// argv[1]=m（factor）或 n（inverse），argv[2]=lda，argv[3]=factor|inverse；RESULT <status> <lwork>
+int main(int argc, char** argv) {
+    if (argc != 4) return 2;
+    static int token = 0;
+    int lwork = 12345;
+    int order = std::atoi(argv[1]), lda = std::atoi(argv[2]);
+    aclsolverStatus_t status = std::strcmp(argv[3], "factor") == 0
+        ? aclsolverSgetrf_bufferSize(&token, order, 256, nullptr, lda, &lwork)
+        : aclsolverSgetri_bufferSize(&token, order, nullptr, lda, &lwork);
+    std::printf("RESULT %d %d\n", status, lwork);
+    return 0;
+}
+"""
+
+# (入口, (阶数, lda), 期望状态, 期望 lwork)：行间隙 (lda - 阶数) * 4 字节超 16 位字段的路径必须被
+# 拒绝且不写入 Lwork（保持哨兵 12345）
+GAP_CASES = (
+    ("factor", (16, 16 + 16384), 3, 12345),  # 瘦板路径，间隙 16384 个元素
+    ("factor", (16, 16 + 16383), 0, 1024),  # 边界值仍放行
+    ("factor", (64, 64 + 16384), 0, 1024),  # 非瘦板路径不受限
+    ("inverse", (64, 64 + 16384), 3, 12345),  # blocked 求逆路径
+    ("inverse", (64, 64 + 16383), 0, 1024),
+    ("inverse", (16, 16 + 16384), 0, 1024),  # n<=32 不走 blocked 求逆
+)
+
+
+@pytest.fixture(scope="module")
+def gap_binary(tmp_path_factory):
+    compiler = shutil.which("g++")
+    if compiler is None:
+        pytest.skip("Host g++ is required to run the extracted buffer-size queries")
+    functions = ""
+    for entry, source in LU_SOURCES:
+        text = source.read_text(encoding="utf-8")
+        start = text.index("aclsolverStatus_t " + entry + "(")
+        end = text.index("\n}\n", start) + len("\n}\n")
+        functions += text[start:end]
+    directory = tmp_path_factory.mktemp("lu_row_gap")
+    unit, binary = directory / "gap.cpp", directory / "gap"
+    unit.write_text(GAP_PREAMBLE + functions + GAP_DRIVER, encoding="utf-8")
+    subprocess.run(
+        [compiler, "-std=c++17", "-w", str(unit), "-o", str(binary)], check=True
+    )
+    return binary
+
+
+@pytest.mark.parametrize("name,shape,expected,lwork", GAP_CASES)
+def test_buffer_size_rejects_row_gap_over_16_bits(
+    gap_binary, name, shape, expected, lwork
+):
+    # 守卫被回退时：两个 16384 间隙的用例返回 SUCCESS 并写入 Lwork
+    command = [str(gap_binary), *map(str, shape), name]
+    completed = subprocess.run(command, capture_output=True, text=True, check=True)
+    assert completed.stdout.split() == ["RESULT", str(expected), str(lwork)]
