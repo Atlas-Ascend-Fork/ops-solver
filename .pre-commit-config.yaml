@@ -154,12 +154,12 @@ repos:
         pass_filenames: false
         files: ^scripts/util/gen_version_info\.sh$|^cmake/version\.cmake$|^docs/QUICKSTART\.md$|^tests/host/test_gen_version_info\.py$
       - id: uninstall-deletion-tests
-        name: install.sh uninstall deletion Host tests
-        entry: python -m pytest -q tests/host/test_uninstall_deletion_status.py
+        name: install.sh uninstall deletion and confirmation Host tests
+        entry: python -m pytest -q tests/host/test_uninstall_deletion_status.py tests/host/test_install_confirmation.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^scripts/package/install\.sh$|^tests/host/test_uninstall_deletion_status\.py$
+        files: ^scripts/package/install\.sh$|^tests/host/test_(uninstall_deletion_status|install_confirmation)\.py$
       - id: quickstart-status-table-tests
         name: QUICKSTART status code table consistency Host tests
         entry: python -m pytest -q tests/host/test_quickstart_status_table.py

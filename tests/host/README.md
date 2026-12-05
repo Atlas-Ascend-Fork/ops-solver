@@ -30,6 +30,7 @@
 | test_complex_qr_apply_reference.py | evaluate_apply 的「同反射器」锚定：Cungqr/Cunmqr 共用酉性错误（Q·diag(±1)）必须被拒绝，忠实设备通过（#765） | complex-qr-apply-reference-tests | test/common/complex_qr/numerical_checks.py、测试自身 |
 | test_cholesky_readme_counts.py | test/cholesky/README.md 三处用例计数守卫：runner 用例数 ↔ CMake --sizes/接口数、destroy 回归「N cases PASS」↔「N 项」（编译运行需 CANN 头文件，缺失自动 skip，#760） | cholesky-readme-count-tests | test/cholesky/README.md、CMakeLists.txt、runner.py、destroy_test.cpp、测试自身 |
 | test_uninstall_deletion_status.py | scripts/package/install.sh 卸载的删除完整性与失败边界 | uninstall-deletion-tests | scripts/package/install.sh、测试自身 |
+| test_install_confirmation.py | install.sh 非静默模式的确认读取：stdin 关闭时明确报错并退出 1（不再无提示退出），回答 n 时不安装，卸载同理 | uninstall-deletion-tests | scripts/package/install.sh、测试自身 |
 | test_read_binary_strict.py | read_binary_strict 的字节对齐 + expected_count 校验 | read-binary-strict-tests | test/utils/verify_utils.py、测试自身 |
 | test_verify_inverse.py | verify_inverse 的 A·A⁻¹ ≈ I 判定 | read-binary-strict-tests | test/utils/verify_utils.py、测试自身 |
 | test_cholesky_fixture_counts.py | cholesky fixtures 防回归：README「五个接口共 N 条」与 case_specs 总数一致、zip 配对两侧长度相等（#744） | cholesky-fixture-count-tests | test/utils/cholesky/fixtures.py、test/utils/cholesky/README.md、测试自身 |

@@ -217,7 +217,12 @@ do_install() {
   if [ "${IS_QUIET}" != "y" ]; then
     logandprint "[INFO]: Installing ops_solver to ${target_dir}"
     logandprint "[INFO]: Continue? [y/n]"
-    read -r yn
+    # stdin 已关闭（如管道/无人值守）时 read 失败，set -e 会让脚本无提示退出；明确说明原因与替代做法
+    if ! read -r yn; then
+      logandprint "[ERROR]: ERR_NO:${PARAM_INVALID}; no confirmation received because stdin is closed; rerun with --quiet for an unattended install."
+      exitlog
+      exit 1
+    fi
     if [ "${yn}" != "y" ] && [ "${yn}" != "Y" ]; then
       logandprint "[INFO]: Installation cancelled."
       exit 0
@@ -305,7 +310,11 @@ do_uninstall() {
 
   if [ "${IS_QUIET}" != "y" ]; then
     logandprint "[INFO]: Uninstall ops_solver from ${target_dir}? [y/n]"
-    read -r yn
+    if ! read -r yn; then
+      logandprint "[ERROR]: ERR_NO:${PARAM_INVALID}; no confirmation received because stdin is closed; rerun with --quiet for an unattended uninstall."
+      exitlog
+      exit 1
+    fi
     if [ "${yn}" != "y" ] && [ "${yn}" != "Y" ]; then
       logandprint "[INFO]: Uninstall cancelled."
       exit 0
