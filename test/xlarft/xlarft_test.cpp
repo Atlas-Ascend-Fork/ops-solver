@@ -456,9 +456,11 @@ void CheckBufferSizeLimits(aclsolverHandle_t handle, bool *ok)
                  aclsolverXlarft_bufferSize(handle, nullptr, kFwd, kColw, 512, 257, kR32, nullptr, 512, kR32, nullptr,
                                             kR32, nullptr, 257, kR32, &devBytes, &hostBytes),
                  want, ok);
-    ExpectStatus("bufferSize n 极大（溢出防护）-> NOT_SUPPORTED",
-                 aclsolverXlarft_bufferSize(handle, nullptr, kFwd, kColw, (1LL << 58), 4096, kR32, nullptr, (1LL << 58),
-                                            kR32, nullptr, kR32, nullptr, 4096, kR32, &devBytes, &hostBytes),
+    // ldv 须 >= n：n 超出 int32 时 ldv 必然先被上界检查按 INVALID_VALUE 拒绝（#494），
+    // NOT_SUPPORTED 分支以 int32 内的极大 n 验证（同样先于尺寸推导拒绝，不发生溢出）
+    ExpectStatus("bufferSize n 极大（int32 上界）-> NOT_SUPPORTED",
+                 aclsolverXlarft_bufferSize(handle, nullptr, kFwd, kColw, INT32_MAX, 16, kR32, nullptr, INT32_MAX, kR32,
+                                            nullptr, kR32, nullptr, 16, kR32, &devBytes, &hostBytes),
                  want, ok);
     // 上限内的合法入参（边界值）必须仍成功，口径与现版本一致
     ExpectStatus("bufferSize 合法边界 n=4096/k=256",
