@@ -12,6 +12,8 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pytest
+import scipy.linalg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "test" / "utils"))
 from lu_verify_utils import backward_substitution, forward_substitution, solve_lu
@@ -50,7 +52,9 @@ def test_solve_lu_diagonal_system():
     lu, piv = _lu_from_matrix(a)
     b = rng.rand(n).astype(np.float32)
     x = solve_lu(lu, b.reshape(-1, 1), piv)
-    expected = np.linalg.solve(a.astype(np.float64), b.reshape(-1, 1).astype(np.float64))
+    expected = np.linalg.solve(
+        a.astype(np.float64), b.reshape(-1, 1).astype(np.float64)
+    )
     np.testing.assert_allclose(x.ravel(), expected.ravel(), rtol=1e-4, atol=1e-5)
 
 
@@ -66,11 +70,14 @@ def test_solve_lu_identity():
 def test_forward_substitution_real_lower():
     """L 有严格下三角非零值：Ly=b 有非平凡解。"""
     n = 3
-    lu = np.array([
-        [1.0, 0.0, 0.0],
-        [2.0, 1.0, 0.0],
-        [3.0, 4.0, 1.0],
-    ], dtype=np.float32)
+    lu = np.array(
+        [
+            [1.0, 0.0, 0.0],
+            [2.0, 1.0, 0.0],
+            [3.0, 4.0, 1.0],
+        ],
+        dtype=np.float32,
+    )
     piv = np.arange(n, dtype=np.int32)
     b = np.array([[1.0], [2.0], [3.0]], dtype=np.float32)
     y = forward_substitution(lu, b, piv)
@@ -80,11 +87,14 @@ def test_forward_substitution_real_lower():
 
 def test_backward_substitution_real_upper():
     """U 有非对角非零值：Ux=y 有非平凡解。"""
-    lu = np.array([
-        [2.0, 1.0, 3.0],
-        [0.0, 2.0, 1.0],
-        [0.0, 0.0, 1.0],
-    ], dtype=np.float32)
+    lu = np.array(
+        [
+            [2.0, 1.0, 3.0],
+            [0.0, 2.0, 1.0],
+            [0.0, 0.0, 1.0],
+        ],
+        dtype=np.float32,
+    )
     y = np.array([[2.0], [2.0], [1.0]], dtype=np.float32)
     x = backward_substitution(lu, y)
     # 手工解 Ux=y：x2=1, x1=(2-1)/2=0.5, x0=(2-0.5-3)/2=-0.75
@@ -99,6 +109,7 @@ def test_solve_lu_full_system():
     b = rng.rand(n, 1).astype(np.float32)
     # 用 numpy 的 LU 分解提取 L（严格下三角）和 U（上三角）
     import scipy.linalg as sla
+
     lu_packed, piv_scipy = sla.lu_factor(a.astype(np.float64))
     # scipy lu_factor 的 piv 是 0-based（部分主元时值域 [i, n-1]，与 load_pivots 输出同格式）
     piv_0based = piv_scipy.astype(np.int32)
@@ -108,3 +119,43 @@ def test_solve_lu_full_system():
     x = solve_lu(lu, b, piv_0based)
     expected = np.linalg.solve(a.astype(np.float64), b.astype(np.float64))
     np.testing.assert_allclose(x.ravel(), expected.ravel(), rtol=1e-3, atol=1e-4)
+
+
+def _pivoted_lu(seed, n, complex_values):
+    """非对角占优矩阵的 LU：部分主元法必然产生非单位 piv，使行交换路径被真实触发。"""
+    rng = np.random.RandomState(seed)
+    a = rng.rand(n, n)
+    b = rng.rand(n, 2)
+    if complex_values:
+        a = a + 1j * rng.rand(n, n)
+        b = b + 1j * rng.rand(n, 2)
+    lu, piv = scipy.linalg.lu_factor(a)
+    assert not np.array_equal(piv, np.arange(n)), "piv is identity, no real pivot swap"
+    return a, b, lu, piv.astype(np.int32)
+
+
+@pytest.mark.parametrize("trans", (0, 1))
+def test_solve_lu_real_pivot_swaps_match_numpy(trans):
+    """piv 非单位时 trans=0/1 的参考解仍与 numpy 一致（行交换与逆置换均被真实触发）。"""
+    a, b, lu, piv = _pivoted_lu(11, 6, False)
+    x = solve_lu(lu, b, piv, trans)
+    expected = np.linalg.solve(a if trans == 0 else a.T, b)
+    np.testing.assert_allclose(x, expected, rtol=1e-10, atol=1e-10)
+
+
+def test_solve_lu_conjugate_transpose_chain_matches_numpy():
+    """trans=2（A^H·x=b）链对复数三角因子取共轭，并按 P^T 还原解序。"""
+    a, b, lu, piv = _pivoted_lu(12, 6, True)
+    x = solve_lu(lu, b, piv, 2)
+    np.testing.assert_allclose(
+        x, np.linalg.solve(a.conj().T, b), rtol=1e-10, atol=1e-10
+    )
+
+
+@pytest.mark.parametrize("trans", (0, 1))
+def test_solve_lu_crosses_row_block_boundary(trans):
+    """n 超过 256 行分块阈值时块间整体矩阵乘的参考解仍正确（issue #612 的分块路径）。"""
+    a, b, lu, piv = _pivoted_lu(13, 300, False)
+    x = solve_lu(lu, b, piv, trans)
+    expected = np.linalg.solve(a if trans == 0 else a.T, b)
+    np.testing.assert_allclose(x, expected, rtol=1e-9, atol=1e-9)
