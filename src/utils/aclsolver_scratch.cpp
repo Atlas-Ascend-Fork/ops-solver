@@ -59,15 +59,17 @@ aclsolverStatus_t AcquireScratch(aclsolverHandle_t handle, aclrtStream* stream, 
     {
         return ReportError(status, "cannot get Cholesky stream");
     }
-    if (!bytes)
-    {
-        return ACLSOLVER_STATUS_SUCCESS;
-    }
     // 空流守卫（issue #811/#897 口径）：未绑定流的 handle 继续执行会在默认流上运行，破坏调用方的
     // 流语义。AcquireScratch 是复数批量分解/求解入口取得 stream 的唯一位置，在此统一拒绝。
+    // 守卫必须先于下面的零工作区早退：aclsolverCpotrfBatched 在 n<=32（或 batchSize>=16 且 n<=64）
+    // 时 bytes 为 0，若先早退，未绑定流的 handle 会拿到 SUCCESS 并把 kernel 发到默认流上。
     if (*stream == nullptr)
     {
         return ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "Cholesky handle has no bound stream");
+    }
+    if (!bytes)
+    {
+        return ACLSOLVER_STATUS_SUCCESS;
     }
     auto& scratch = reinterpret_cast<_aclsolver_handle*>(handle)->choleskyScratch;
     size_t capacity = bytes;
