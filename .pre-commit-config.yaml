@@ -281,6 +281,14 @@ repos:
         additional_dependencies: [cmake, pytest]
         pass_filenames: false
         files: ^cmake/(makeself|package)\.cmake$|^cmake/third_party/makeself-fetch\.cmake$|^scripts/package/(install\.sh|help\.info)$|^tests/host/test_cpack_run_registration\.py$
+      - id: cpack-hook-cache-guard-tests
+        name: CPack hook makeself cache guard Host tests
+        # 守卫 #910 的缓存保护：非缓存目录不被覆盖、下载失败保持原状（curl 用桩替换，不联网）
+        entry: python -m pytest -q tests/host/test_cpack_hook_cache_guard.py
+        language: python
+        additional_dependencies: [pyyaml, pytest]
+        pass_filenames: false
+        files: ^\.pre-commit-config\.yaml$|^tests/host/test_cpack_hook_cache_guard\.py$
       - id: doc-line-references-tests
         name: docs source line reference drift tests
         # docs/zh 返回值表的「文件:行号」引用漂移守卫（#763），锚定被引用的源码与文档
