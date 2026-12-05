@@ -80,25 +80,26 @@ def check_complex_matrix(uplo, n):
     logging.info(f"正在加载矩阵: {file_std} ...")
     B = load_complex_matrix(file_std, n)
 
-    # 非有限的输出或参考值不参与误差比较，也不受错配占比稀释（issue #347）
-    if not (np.isfinite(A).all() and np.isfinite(B).all()):
-        logging.info(
-            "Non-finite output or reference cannot pass accuracy verification."
-        )
-        return False
-
     # 定义三角掩码
     if uplo == "U":
         mask = np.triu(np.ones((n, n), dtype=bool))
     else:
         mask = np.tril(np.ones((n, n), dtype=bool))
 
+    # 所选三角中的非有限值不参与误差比较，也不受错配占比稀释（issue #347）
+    if not (np.isfinite(A[mask]).all() and np.isfinite(B[mask]).all()):
+        logging.info(
+            "Non-finite output or reference cannot pass accuracy verification."
+        )
+        return False
+
     # 只考虑三角部分的元素
     indices = np.argwhere(mask)  # (行, 列) 数组
     total = len(indices)
 
     # 计算误差（复数模）
-    diff = A - B
+    diff = np.zeros_like(A)
+    np.subtract(A, B, out=diff, where=mask)
     abs_diff = np.abs(diff)
 
     # 判断合格

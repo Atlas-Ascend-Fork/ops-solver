@@ -390,14 +390,31 @@ def test_cpotrf_nonfinite_output_or_reference_is_rejected(tmp_path, upper, field
     factor = np.triu(np.ones((n, n), dtype=np.complex64) * 3)
     gm = factor.copy()
     std = factor.copy()
+    index = (0, 1) if upper else (1, 0)
     if field == "gm":
-        gm[0, 1] = bad
+        gm[index] = bad
     else:
-        std[0, 1] = bad
+        std[index] = bad
     run = run_cpotrf_cli(tmp_path, upper, gm, std, n)
     assert run.returncode == 1, run.stdout + run.stderr
     assert "Non-finite output or reference" in run.stdout
     assert "[Failed]" in run.stdout
+
+
+@pytest.mark.parametrize("upper", (True, False))
+@pytest.mark.parametrize("field", ("gm", "std"))
+@pytest.mark.parametrize("bad", (float("nan"), float("inf")))
+def test_cpotrf_nonfinite_unselected_triangle_is_ignored(tmp_path, upper, field, bad):
+    n = 4
+    gm = np.eye(n, dtype=np.complex64)
+    std = gm.copy()
+    index = (1, 0) if upper else (0, 1)
+    if field == "gm":
+        gm[index] = bad
+    else:
+        std[index] = bad
+    run = run_cpotrf_cli(tmp_path, upper, gm, std, n)
+    assert run.returncode == 0, run.stdout + run.stderr
 
 
 @pytest.mark.parametrize("bad", (float("nan"), float("inf")))
