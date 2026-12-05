@@ -166,9 +166,11 @@ Solver Cpotrf算子实现。
 - 样例执行
 
   ```bash
-  bash build.sh --soc=ascend910b --ops=cpotrf --run # 请按实际机型替换 --soc：Atlas A2 用 ascend910b，Atlas A3 用 ascend910_93；--run 为可选参数，用于执行测试样例
+  bash build.sh --soc=ascend950 --ops=cpotrf --run # 测试二进制只在 950 构建中生成（见下方「构建条件」）；--run 为可选参数，用于执行测试样例
   ```
 
+  > **构建条件**：`test/cpotrf/CMakeLists.txt` 只在 `--soc=ascend950*` 的构建中生成 `cpotrf_test`。A2/A3（`ascend910b`、`ascend910_93`）构建下 `build.sh --run` 不生成该二进制，输出 `[INFO] cpotrf: 当前 SOC 不满足该测试的构建条件（见 configure WARNING），跳过运行` 并计入 Skipped，不会出现下文的 `[Success]`。
+  >
   > **运行前提**：测试二进制以 `./test/<op>/data/...` 相对路径读写数据文件，须在**仓库根目录**下执行（`gen_data.py` 已改为按脚本所在目录产出；`verify_result.py` 仍以 cwd 相对路径读取，与二进制同依赖仓库根目录）。
 
 > **精度判定口径**：`verify_result.py` 以 `TOLERANCE = 1e-4`（绝对误差阈值）与 `ERROR_TOL = 1e-4`（错误元素占比 ≤ 0.01% 判通过）双重判据，LOWER/UPPER 双三角均须通过。

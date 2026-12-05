@@ -371,6 +371,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/utils/complex_solver_(kernel|register|row_register)\.hpp$|^src/cgetrf/cgetrf_kernel\.cpp$|^tests/host/(test_complex_divide_range|test_complex_pivot_range|complex_divide_range|complex_pivot_range)\.(py|cpp)$
+      - id: test-readme-soc-examples-tests
+        name: Test README SoC example consistency Host tests
+        # 测试 README 的 build.sh --run 示例 --soc 须与 test/<op>/CMakeLists.txt 的 SoC 门控一致
+        entry: python -m pytest -q tests/host/test_test_readme_soc_examples.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^test/[a-z0-9_]+/(README\.md|CMakeLists\.txt)$|^tests/host/test_test_readme_soc_examples\.py$
 
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
