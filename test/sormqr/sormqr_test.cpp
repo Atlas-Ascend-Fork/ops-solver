@@ -412,7 +412,11 @@ bool OrmqrBuildQ(aclsolverHandle_t handle, aclrtStream stream, const MCase &c, c
         return false;
     }
     Q->assign(Qin.size(), 0.0f);
-    (void)aclrtMemcpy(Q->data(), qBytes, buf.Q, qBytes, ACL_MEMCPY_DEVICE_TO_HOST);
+    if (aclrtMemcpy(Q->data(), qBytes, buf.Q, qBytes, ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        printf("  sorgqr D2H aclrtMemcpy 失败\n");
+        return false;
+    }
     return true;
 }
 
@@ -875,9 +879,14 @@ bool OrmqrTimeCase(aclsolverHandle_t handle, aclrtStream stream, const Case &c, 
         return false;
     }
     const size_t aBytes = A.size() * sizeof(float), cBytes = C0.size() * sizeof(float);
-    (void)aclrtMemcpy(buf.A, aBytes, A.data(), aBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-    (void)aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
+    if (aclrtMemcpy(buf.A, aBytes, A.data(), aBytes, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+        aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("  H2D aclrtMemcpy 失败\n");
+        buf.Free();
+        return false;
+    }
     auto reload = [&]() { (void)aclrtMemcpy(buf.C, cBytes, C0.data(), cBytes, ACL_MEMCPY_HOST_TO_DEVICE); };
     auto once = [&]()
     {
@@ -977,54 +986,75 @@ int MeasureLaunchFloor(aclrtStream stream)
     return 0;
 }
 
+struct TinyCase
+{
+    int m;
+    int n;
+    int k;
+    int side;
+    int trans;
+    double gpuUs;
+};
+
+int MeasureSingleTinyCase(aclsolverHandle_t handle, aclrtStream stream, const TinyCase &t)
+{
+    const aclsolverSideMode_t side = (t.side == 0) ? ACLSOLVER_SIDE_LEFT : ACLSOLVER_SIDE_RIGHT;
+    const aclsolverOperation_t trans = (t.trans == 0) ? ACLSOLVER_OP_N : ACLSOLVER_OP_T;
+    const bool isLeft = (side == ACLSOLVER_SIDE_LEFT);
+    const int nq = isLeft ? t.m : t.n;
+    std::vector<float> A, tau, C0;
+    MakeInput(isLeft, t.m, t.n, t.k, nq, t.m, 2, A, tau, C0);
+    int lwork = 0;
+    if (aclsolverSormqr_bufferSize(handle, side, trans, t.m, t.n, t.k, nullptr, nq, nullptr, nullptr, t.m,
+                                   &lwork) != ACLSOLVER_STATUS_SUCCESS)
+    {
+        printf("  sormqr_bufferSize 失败\n");
+        return 1;
+    }
+    Buffers buf;
+    if (!AllocFor(buf, A.size(), tau.size(), C0.size(), 0, lwork))
+    {
+        buf.Free();
+        return 1;
+    }
+    const size_t aBytes = A.size() * sizeof(float), cBytes = C0.size() * sizeof(float);
+    if (aclrtMemcpy(buf.A, aBytes, A.data(), aBytes, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+        aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+        aclrtMemcpy(buf.C, cBytes, C0.data(), cBytes, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("  H2D aclrtMemcpy 失败\n");
+        buf.Free();
+        return 1;
+    }
+    const std::string name = "sormqr m=" + std::to_string(t.m) + " n=" + std::to_string(t.n) +
+                             " k=" + std::to_string(t.k) + " " + (isLeft ? "L" : "R") + "/" +
+                             ((t.trans == 0) ? "N" : "T");
+    const double best = TimeRepeat(
+        name.c_str(), 30,
+        [&]()
+        {
+            (void)aclsolverSormqr(handle, side, trans, t.m, t.n, t.k, reinterpret_cast<const float *>(buf.A), nq,
+                                  reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), t.m,
+                                  reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
+            (void)aclrtSynchronizeStream(stream);
+        });
+    printf("      预算=%.2f us（GPU %.1f / 0.35）=> %s\n", t.gpuUs / 0.35, t.gpuUs,
+           (best <= t.gpuUs / 0.35) ? "过" : "不过");
+    buf.Free();
+    return 0;
+}
+
 /// 判据边缘的小形状各测 30 趟（同口径重测，别拿单点样本下结论）
 int MeasureTinyCases(aclsolverHandle_t handle, aclrtStream stream)
 {
-    struct Tiny
-    {
-        int m, n, k;
-        int side;
-        int trans;
-        double gpuUs;
-    };
-    const Tiny tiny[] = {{4, 4, 4, 1, 1, 9.3}, {32, 4, 4, 1, 1, 8.3}, {2, 2, 2, 0, 0, 9.0}};
+    const TinyCase tiny[] = {{4, 4, 4, 1, 1, 9.3}, {32, 4, 4, 1, 1, 8.3}, {2, 2, 2, 0, 0, 9.0}};
     for (const auto &t : tiny)
     {
-        const aclsolverSideMode_t side = (t.side == 0) ? ACLSOLVER_SIDE_LEFT : ACLSOLVER_SIDE_RIGHT;
-        const aclsolverOperation_t trans = (t.trans == 0) ? ACLSOLVER_OP_N : ACLSOLVER_OP_T;
-        const bool isLeft = (side == ACLSOLVER_SIDE_LEFT);
-        const int nq = isLeft ? t.m : t.n;
-        std::vector<float> A, tau, C0;
-        MakeInput(isLeft, t.m, t.n, t.k, nq, t.m, 2, A, tau, C0);
-        int lwork = 0;
-        (void)aclsolverSormqr_bufferSize(handle, side, trans, t.m, t.n, t.k, nullptr, nq, nullptr, nullptr, t.m,
-                                         &lwork);
-        Buffers buf;
-        if (!AllocFor(buf, A.size(), tau.size(), C0.size(), 0, lwork))
+        if (MeasureSingleTinyCase(handle, stream, t) != 0)
         {
-            buf.Free();
             return 1;
         }
-        const size_t aBytes = A.size() * sizeof(float), cBytes = C0.size() * sizeof(float);
-        (void)aclrtMemcpy(buf.A, aBytes, A.data(), aBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-        (void)aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
-                          ACL_MEMCPY_HOST_TO_DEVICE);
-        (void)aclrtMemcpy(buf.C, cBytes, C0.data(), cBytes, ACL_MEMCPY_HOST_TO_DEVICE);
-        const std::string name = "sormqr m=" + std::to_string(t.m) + " n=" + std::to_string(t.n) +
-                                 " k=" + std::to_string(t.k) + " " + (isLeft ? "L" : "R") + "/" +
-                                 ((t.trans == 0) ? "N" : "T");
-        const double best = TimeRepeat(
-            name.c_str(), 30,
-            [&]()
-            {
-                (void)aclsolverSormqr(handle, side, trans, t.m, t.n, t.k, reinterpret_cast<const float *>(buf.A), nq,
-                                      reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), t.m,
-                                      reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
-                (void)aclrtSynchronizeStream(stream);
-            });
-        printf("      预算=%.2f us（GPU %.1f / 0.35）=> %s\n", t.gpuUs / 0.35, t.gpuUs,
-               (best <= t.gpuUs / 0.35) ? "过" : "不过");
-        buf.Free();
     }
     return 0;
 }
@@ -1083,30 +1113,34 @@ bool ChainOneRep(aclsolverHandle_t handle, aclrtStream stream, const ChainBufs &
                  const std::vector<float> &B0, std::vector<float> *ref)
 {
     const size_t aB = A0.size() * sizeof(float), bB = B0.size() * sizeof(float);
-    (void)aclrtMemcpy(d.A, aB, A0.data(), aB, ACL_MEMCPY_HOST_TO_DEVICE);
-    (void)aclrtMemcpy(d.B, bB, B0.data(), bB, ACL_MEMCPY_HOST_TO_DEVICE);
+    if (aclrtMemcpy(d.A, aB, A0.data(), aB, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+        aclrtMemcpy(d.B, bB, B0.data(), bB, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        return false;
+    }
     const auto t0 = std::chrono::steady_clock::now();
     const aclsolverStatus_t s1 =
         aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(d.A), lda, reinterpret_cast<float *>(d.tau),
                         reinterpret_cast<float *>(d.ws), lwG, reinterpret_cast<int *>(d.info));
-    if (mode == 0)
-    {
-        (void)aclrtSynchronizeStream(stream);
-    }
+    const aclError midSync = (mode == 0) ? aclrtSynchronizeStream(stream) : ACL_SUCCESS;
     const aclsolverStatus_t s2 =
         aclsolverSormqr(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n, reinterpret_cast<const float *>(d.A),
                         lda, reinterpret_cast<const float *>(d.tau), reinterpret_cast<float *>(d.B), ldb,
                         reinterpret_cast<float *>(d.ws), lwM, reinterpret_cast<int *>(d.info));
     const aclError sync = aclrtSynchronizeStream(stream);
     const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - t0).count();
-    if (s1 != ACLSOLVER_STATUS_SUCCESS || s2 != ACLSOLVER_STATUS_SUCCESS || sync != ACL_SUCCESS)
+    if (s1 != ACLSOLVER_STATUS_SUCCESS || midSync != ACL_SUCCESS || s2 != ACLSOLVER_STATUS_SUCCESS ||
+        sync != ACL_SUCCESS)
     {
         printf("  %s 第 %d 趟失败: s1=%d s2=%d sync=%d\n", mode ? "不同步" : "中间同步", rep + 1, (int)s1, (int)s2,
                (int)sync);
         return false;
     }
     std::vector<float> got(B0.size(), 0.0f);
-    (void)aclrtMemcpy(got.data(), bB, d.B, bB, ACL_MEMCPY_DEVICE_TO_HOST);
+    if (aclrtMemcpy(got.data(), bB, d.B, bB, ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        return false;
+    }
     if (mode == 0 && rep == 0)
     {
         *ref = got;
