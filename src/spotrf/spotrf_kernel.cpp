@@ -48,7 +48,6 @@ class PadCustom
     __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe)
     {
         pipe->InitBuffer(queBind, 2, 2 * 8192 * sizeof(T));
-        this->gather = gather;
     }
     __aicore__ inline void Init2(TBufPool<TPosition::VECCALC, 16> *pipe, GlobalTensor<uint32_t> gather)
     {
