@@ -161,6 +161,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^scripts/util/gen_version_info\.sh$|^cmake/version\.cmake$|^docs/QUICKSTART\.md$|^tests/host/test_gen_version_info\.py$
+      - id: install-deps-pip3-tests
+        name: install_deps pip3 bootstrap Host tests
+        # 守卫 #911：pip3 缺失时先装 python3-pip、仍缺失则显式报错（run_command 用桩替换，不安装任何软件包）
+        entry: python -m pytest -q tests/host/test_install_deps_pip3.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^install_deps\.sh$|^requirements\.txt$|^tests/host/test_install_deps_pip3\.py$
       - id: uninstall-deletion-tests
         name: install.sh uninstall deletion and confirmation Host tests
         entry: python -m pytest -q tests/host/test_uninstall_deletion_status.py tests/host/test_install_confirmation.py

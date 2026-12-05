@@ -23,6 +23,7 @@
 | test_cmake_repository_setup.py | install_deps.sh 的 CMake 仓库配置与失败路径 | install-deps-cmake-repository-tests | install_deps.sh、测试自身 |
 | test_complex_qr_package_accuracy.py | package_accuracy.load_cases 对空用例集的拒绝（#766） | complex-qr-package-accuracy-tests | test/complex_qr/package_accuracy.py、测试自身 |
 | test_gen_version_info.py | gen_version_info.sh 的参数校验、mkdir 失败退出码透传（#189）、version.info 内容；QUICKSTART run 包名示例跟随 OPS_SOLVER_RUN_VERSION（#759） | gen-version-info-tests | scripts/util/gen_version_info.sh、cmake/version.cmake、docs/QUICKSTART.md、测试自身 |
+| test_install_deps_pip3.py | install_deps.sh 的 pip3 引导：pip3 缺失时先安装 python3-pip、安装后仍缺失则显式报错退出、已有 pip3 时不重复安装（#911 回归；run_command 桩） | install-deps-pip3-tests | install_deps.sh、requirements.txt、测试自身 |
 | test_cpack_run_registration.py | CPack External 打包链：.run 注册 + SHA256 校验、makeself/staging 缺失报错 | cpack-run-registration-tests（entry 自备 makeself：下载先按 makeself-fetch.cmake 同一 SHA256 校验再解压，curl/tar 退出码显式检查，幂等判断双文件、不齐自动重下自愈——#486） | cmake/makeself.cmake、cmake/package.cmake、cmake/third_party/makeself-fetch.cmake、scripts/package/install.sh、测试自身 |
 | test_cpack_hook_cache_guard.py | cpack hook 的 makeself 缓存守卫：拒绝覆盖非缓存目录、下载失败保持原状（#910 回归；curl 用桩替换，不联网） | cpack-hook-cache-guard-tests | .pre-commit-config.yaml、测试自身 |
 | test_quickstart_status_table.py | QUICKSTART「常见错误码」表与 cann_ops_solver_common.h 的 ACLSOLVER_STATUS_* 枚举逐项一致（名称集合与数值，#866） | quickstart-status-table-tests | include/cann_ops_solver_common.h、docs/QUICKSTART.md、测试自身 |
