@@ -90,6 +90,30 @@ class Device
     }
 };
 
+// 短 info 的「尾部视图」须落在 aclrtMalloc 物理块的最后一个 int 上：剩余 span 恒为 4 字节，
+// 小于 count=2 所需的 8 字节。运行时按分配粒度回报地址范围（CANN 9.1.0 实测 12 字节分配
+// 回报 32 字节），直接取小分配的逻辑尾部时剩余 span 可达 24 字节，范围守卫会正常放行。
+int *PhysicalTailInt(const Device<int> &buffer)
+{
+    void *base = nullptr;
+    size_t bytes = 0;
+    Check(aclrtMemGetAddressRange(buffer.data, &base, &bytes));
+    Require(base == buffer.data && bytes >= buffer.bytes);
+    return reinterpret_cast<int *>(static_cast<char *>(base) + bytes - sizeof(int));
+}
+
+// 尾部视图位于逻辑分配之外、物理块之内，哨兵只能经设备拷贝写入/读回
+void PokeTailInt(int *tail, int value)
+{
+    Check(aclrtMemcpy(tail, sizeof(int), &value, sizeof(int), ACL_MEMCPY_HOST_TO_DEVICE));
+}
+int PeekTailInt(int *tail)
+{
+    int value = 0;
+    Check(aclrtMemcpy(&value, sizeof(int), tail, sizeof(int), ACL_MEMCPY_DEVICE_TO_HOST));
+    return value;
+}
+
 constexpr int SAMPLE_N = 17, SAMPLE_LD = 20;
 constexpr float SAMPLE_PADDING = -12345.125f;
 std::vector<double> ReferenceFactor(const std::vector<float> &input)
@@ -326,15 +350,17 @@ void RunBatchedShortInfo(aclsolverHandle_t handle, aclrtStream stream)
     Device<float *> arrayA(2);
     arrayA.Put({a.data, other.data});
     // 短 info + 非法 uplo：校验失败直接返回，info 不被回写。
-    // 短容量用"大分配内的尾部视图"构造（对齐 test/complex_solver 既有口径）：aclrtMalloc
-    // 对 4 字节请求通常按分配粒度返回更大的块，独立微分配的剩余 span 不一定小于请求量；
-    // 尾部视图的剩余 span 恒为 4 字节 < count=2 所需 8 字节，判定确定。
+    // 短容量用"大分配内的尾部视图"构造：aclrtMalloc 按分配粒度返回更大的块，逻辑尾部
+    // （pool.data + 2）的剩余 span 随运行时而变（CANN 9.1.0 为 24 字节，守卫会放行），
+    // 须取物理块末尾的 int：剩余 span 恒为 4 字节 < count=2 所需 8 字节，判定确定。
     Device<int> pool(3);
     pool.Put({7, 8, 42});
-    int *shortInfo = pool.data + 2;
+    int *shortInfo = PhysicalTailInt(pool);
+    PokeTailInt(shortInfo, 42);
     auto status = aclsolverSpotrfBatched(handle, static_cast<aclsolverFillMode_t>(7), n, arrayA.data, ld, shortInfo, 2);
     Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
     Check(aclrtSynchronizeStream(stream));
+    Require(PeekTailInt(shortInfo) == 42);
     Require(pool.Get() == std::vector<int>({7, 8, 42}));
     // info 足量（2 个 int）+ 非法 uplo：错误路径回写契约保持，逐条写 -1。
     Device<int> info(2);
@@ -359,15 +385,17 @@ void RunBatchedSolveErrorContract(aclsolverHandle_t handle, aclrtStream stream)
     arrayA.Put({a.data, other.data});
     arrayB.Put({b.data, otherB.data});
     // 短 info + 非法 uplo：范围校验失败直接返回，info 不被回写。
-    // 短容量用"大分配内的尾部视图"构造（对齐 RunBatchedShortInfo 既有口径）：
-    // 尾部视图的剩余 span 恒为 4 字节 < count=2 所需 8 字节，判定确定。
+    // 短容量用"大分配内的尾部视图"构造（对齐 RunBatchedShortInfo 既有口径）：取物理块末尾
+    // 的 int，剩余 span 恒为 4 字节 < count=2 所需 8 字节，判定确定。
     Device<int> pool(3);
     pool.Put({7, 8, 42});
-    int *shortInfo = pool.data + 2;
+    int *shortInfo = PhysicalTailInt(pool);
+    PokeTailInt(shortInfo, 42);
     auto status = aclsolverSpotrsBatched(handle, static_cast<aclsolverFillMode_t>(7), n, 1, arrayA.data, ld,
                                          arrayB.data, ld, shortInfo, 2);
     Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
     Check(aclrtSynchronizeStream(stream));
+    Require(PeekTailInt(shortInfo) == 42);
     Require(pool.Get() == std::vector<int>({7, 8, 42}));
     // info 足量（2 个 int）+ 非法 uplo：错误路径按 count 全量回写，逐条写 -1。
     Device<int> info(2);
