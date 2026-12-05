@@ -18,7 +18,7 @@ FIXTURE = Path(__file__).with_name("sgels_accuracy")
 
 
 @pytest.mark.parametrize("optimization", ("-O0", "-O2"))
-def test_nonfinite_solutions_and_residuals_fail(optimization, tmp_path):
+def test_nonfinite_solutions_and_residuals_fail(optimization, tmp_path, ubsan_toolchain):
     compiler = shutil.which("g++") or shutil.which("c++")
     assert compiler is not None, "Host C++17 compiler required"
     binary = tmp_path / "verdict"

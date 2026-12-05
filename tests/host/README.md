@@ -45,9 +45,9 @@
 | test_verify_rejects_zero_output.py | 12 算子 verify 对全零输出必败（非零退出、无 Traceback、带判定失败标记；3 算子含 golden 正向对照，#747） | verify-zero-output-tests | test/*/data/gen_data.py、verify_result.py、test/utils/*.py、测试自身 |
 | test_complex_divide_range.py | complex_solver_kernel/register 与 cgetrf kernel 的复数除法值域在 Host 逐字执行（需 g++ 与 CANN 头文件，环境缺失或 UBSan 运行库缺失自动 skip） | complex-solver-range-host-tests | src/utils/complex_solver_kernel.hpp、complex_solver_register.hpp、src/cgetrf/cgetrf_kernel.cpp、测试自身 |
 | test_complex_pivot_range.py | complex_solver_kernel/register/row_register 与 cgetrf kernel 的主元评分路径在 CPU 线程交换下执行（-fsanitize=undefined；需 g++ 与 CANN 头文件，环境缺失或 UBSan 运行库缺失自动 skip，#695） | complex-solver-range-host-tests | 同上 + src/utils/complex_solver_row_register.hpp、测试自身 |
-| test_getrs_cleanup.py | getrs Host 源码全量故障注入：copy/memset/enqueue/sync 失败路径逐一独占回收（需 Host g++，环境缺失自动 skip） | —（未挂接，手动运行） | — |
+| test_getrs_cleanup.py | getrs Host 源码全量故障注入：copy/memset/enqueue/sync 失败路径逐一独占回收（需 Host g++，环境缺失自动 skip） | getrs-cleanup-host-tests | src/sgetrs、src/cgetrs、real_lu_common/complex_solver_host/host_common 头文件、测试自身 |
 | test_doc_line_references.py | docs/zh 返回值表 21 处「文件:行号」引用在 ±2 行容差内仍指向被引代码（#763） | doc-line-references-tests | complex_solver_host.h、real_lu_common.h、sgels/sorgqr/sormqr/xlarft host.cpp、docs/zh/*.md、测试自身 |
-| test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解/残差必须判 FAILED（-O0/-O2 双档，需要 C++17 编译器和 UBSan 运行库） | —（未挂接，手动运行） | — |
+| test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解和残差必须判 FAILED（-O0/-O2 双档；需要 C++17 编译器与 CANN 头文件，环境缺失或 UBSan 运行库缺失自动 skip） | sgels-accuracy-verdict-host-tests | test/sgels/sgels_test.cpp、test/utils/test_utils.h、tests/host/sgels_accuracy、测试自身 |
 | test_residual_test_cli.py | residual_test 的 --limit 0/-N、--iterations 负值与空用例集在进入设备前拒绝（argparse 退出码 2），正数 limit 恰运行该数量用例（#784） | residual-test-cli-tests | test/complex_solver/residual_test.py、测试自身 |
 
 ## 运行方式
@@ -65,7 +65,7 @@ pre-commit run build-driver-contract-tests --all-files
 
 ## 环境前置
 
-`tests/host/` 默认不依赖 NPU 设备，但以下依赖项仅部分用例需要。未显式设置环境变量时，测试会自动探测本机 CANN 与 `PATH`；探测不到则以 `skip` 结束，不会把环境缺失误报为功能失败。显式设置但路径无效时仍会失败，并提示缺少的文件。SGELS 精度测试需要能够编译和链接 `-fsanitize=undefined` 的 C++17 工具链；缺少编译器或 UBSan 运行库时，这两项测试会失败。若 GCC 链接报 `cannot find -lubsan`，请补装与编译器版本匹配的 UBSan 运行库后重试。
+`tests/host/` 默认不依赖 NPU 设备，但以下依赖项仅部分用例需要。未显式设置环境变量时，测试会自动探测本机 CANN 与 `PATH`；探测不到则以 `skip` 结束，不会把环境缺失误报为功能失败。显式设置但路径无效时仍会失败，并提示缺少的文件。使用 `-fsanitize=undefined` 的测试（复数除法/主元值域、SGELS 精度裁决）需要能够链接 UBSan 的 C++17 工具链；缺少编译器或 UBSan 运行库（链接报 `cannot find -lubsan`）时自动 skip，补装与编译器版本匹配的 UBSan 运行库后即可执行。
 
 | 依赖 | 使用方 | 显式配置 | 自动探测 |
 |---|---|---|---|

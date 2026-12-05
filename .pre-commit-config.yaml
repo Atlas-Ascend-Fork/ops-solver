@@ -176,6 +176,22 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^test/cholesky/(README\.md|CMakeLists\.txt|runner\.py|destroy_test\.cpp)$|^src/utils/aclsolver_auxiliary\.cpp$|^tests/host/test_cholesky_readme_counts\.py$
+      - id: getrs-cleanup-host-tests
+        name: getrs cleanup Host tests
+        # 此前标注为"未挂接"（#909 正是未挂接测试腐化的实例）：源码级故障注入，缺 Host g++ 时自动 skip
+        entry: python -m pytest -q tests/host/test_getrs_cleanup.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/host/test_getrs_cleanup\.py$|^src/(sgetrs|cgetrs)/.*$|^src/utils/(real_lu_common|complex_solver_host|host_common)\.h$
+      - id: sgels-accuracy-verdict-host-tests
+        name: sgels accuracy verdict Host tests
+        # 编译整个 sgels_test 翻译单元；工具链无法链接 UBSan 时按环境缺失 skip（与其他 -fsanitize=undefined 测试一致）
+        entry: python -m pytest -q tests/host/test_sgels_accuracy_verdict.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/host/(sgels_accuracy/.*|test_sgels_accuracy_verdict\.py|conftest\.py)$|^test/sgels/sgels_test\.cpp$|^test/utils/test_utils\.h$
       - id: read-binary-strict-tests
         name: read_binary_strict Host tests
         entry: python -m pytest -q tests/host/test_read_binary_strict.py tests/host/test_verify_inverse.py tests/host/test_run_verification.py
