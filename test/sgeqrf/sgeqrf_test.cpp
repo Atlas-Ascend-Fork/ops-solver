@@ -348,9 +348,9 @@ bool RunEmpty(aclsolverHandle_t handle, int m, int n)
     const aclsolverStatus_t st =
         aclsolverSgeqrf(handle, m, n, nullptr, std::max(m, 1), nullptr, nullptr, Lwork, reinterpret_cast<int *>(info));
     int32_t got = -12345;
-    (void)aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
+    const aclError d2hRc = aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
     aclrtFree(info);
-    const bool ok = (st == ACLSOLVER_STATUS_SUCCESS) && (Lwork == 0) && (got == 0);
+    const bool ok = (d2hRc == ACL_SUCCESS) && (st == ACLSOLVER_STATUS_SUCCESS) && (Lwork == 0) && (got == 0);
     printf("  空问题 m=%d n=%d: status=%d Lwork=%d info=%d  %s\n", m, n, (int)st, Lwork, got, ok ? "PASS" : "FAIL");
     return ok;
 }
@@ -449,7 +449,7 @@ bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
 /// 见 test/sgels 场景 5（五接口一口气下发、中间零同步，3 形状 × 3 趟逐位一致）
 /// 与本仓 sormqr_test 的 chain 模式（不同步 vs 中间同步，结果逐位相同、耗时一致）。
 /// 同步版的墙钟只作为优化指南针；验收口径仍是 msprof 的 Task Duration。
-void GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int lda, int Lwork,
+bool GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int lda, int Lwork,
                       const Buffers &buf, int iters)
 {
     auto once = [&]()
@@ -459,8 +459,11 @@ void GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n
     };
     for (int i = 0; i < 3; ++i)
     {
-        (void)once();
-        (void)aclrtSynchronizeStream(stream);
+        if (once() != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+        {
+            printf("PERF m=%d n=%d lda=%d warmup failed\n", m, n, lda);
+            return false;
+        }
     }
     double best = 1e30, sum = 0.0;
     for (int rep = 0; rep < 3; ++rep)
@@ -468,8 +471,11 @@ void GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n
         const auto t0 = std::chrono::steady_clock::now();
         for (int i = 0; i < iters; ++i)
         {
-            (void)once();
-            (void)aclrtSynchronizeStream(stream);
+            if (once() != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+            {
+                printf("PERF m=%d n=%d lda=%d iter failed\n", m, n, lda);
+                return false;
+            }
         }
         const auto t1 = std::chrono::steady_clock::now();
         const double us = SafeDiv(std::chrono::duration<double, std::micro>(t1 - t0).count(), iters);
@@ -478,6 +484,7 @@ void GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n
     }
     printf("PERF m=%d n=%d lda=%d iters=%d  墙钟单次(含同步): min=%.3f us  mean=%.3f us\n", m, n, lda, iters, best,
            sum / 3.0);
+    return true;
 }
 
 int RunPerf(int m, int n, int lda, int iters)
@@ -520,11 +527,11 @@ int RunPerf(int m, int n, int lda, int iters)
         return 1;
     }
 
-    GeqrfPerfMeasure(handle, stream, m, n, lda, Lwork, buf, iters);
+    const bool perfOk = GeqrfPerfMeasure(handle, stream, m, n, lda, Lwork, buf, iters);
 
     buf.Free();
     TeardownAcl(handle, stream);
-    return 0;
+    return perfOk ? 0 : 1;
 }
 
 /// 全量性能扫描：逐 case 与任务包 bench_result.json 的 GPU 平均耗时比，判据 T_NPU <= T_GPU/0.35
@@ -548,6 +555,31 @@ bool GeqrfPrepareInput(aclsolverHandle_t handle, int m, int n, int lda, int *Lwo
     for (auto &x : *Ah)
     {
         x = d(rng);
+    }
+    return true;
+}
+
+template <typename Fn>
+bool GeqrfWarmup(aclrtStream stream, int m, int n, const std::vector<float> &Ah, const Buffers &buf, Fn &&once)
+{
+    if (aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("  m=%-5d n=%-5d  **H2D aclrtMemcpy 失败**\n", m, n);
+        return false;
+    }
+    bool rcOk = true;
+    for (int i = 0; i < 3; ++i)
+    {
+        if (once() != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+        {
+            rcOk = false;
+        }
+    }
+    if (!rcOk)
+    {
+        printf("  m=%-5d n=%-5d  **kernel 失败**\n", m, n);
+        return false;
     }
     return true;
 }
@@ -580,24 +612,13 @@ bool GeqrfTimeOne(aclsolverHandle_t handle, aclrtStream stream, int m, int n, in
         (void)aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
                           ACL_MEMCPY_HOST_TO_DEVICE);
     };
-    const double work = static_cast<double>(m) * n;
-    const int iters = (work < 1.0e4) ? 30 : ((work < 1.0e6) ? 10 : 3);
-    // 热机 3 次，同时确认这个形状能跑通
-    reload();
-    bool rcOk = true;
-    for (int i = 0; i < 3; ++i)
+    if (!GeqrfWarmup(stream, m, n, Ah, buf, once))
     {
-        if (once() != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
-        {
-            rcOk = false;
-        }
-    }
-    if (!rcOk)
-    {
-        printf("  m=%-5d n=%-5d  **kernel 失败**\n", m, n);
         buf.Free();
         return false;
     }
+    const double work = static_cast<double>(m) * n;
+    const int iters = (work < 1.0e4) ? 30 : ((work < 1.0e6) ? 10 : 3);
     *best = TimeSteadyMin(stream, iters, 0, reload, once);
     buf.Free();
     return true;
