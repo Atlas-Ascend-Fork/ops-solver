@@ -133,6 +133,42 @@ def test_readme_count_hook_anchors_every_script_it_counts():
         )
 
 
+# 运行测试的 hook → 该测试以字符串字面量引用的 src/ 源文件所在测试
+HOOKS_GUARDING_QUOTED_SOURCES = (
+    ("doc-line-references-tests", "tests/host/test_doc_line_references.py"),
+    ("getrf-verify-gemm-tests", "tests/host/test_getrf_verify_gemm.py"),
+)
+
+
+def _quoted_source_paths(test):
+    """Return the repo-relative src/ paths a test file spells out as quoted literals."""
+    text = (ROOT / test).read_text(encoding="utf-8")
+    paths = []
+    paths.extend(re.findall(r'"(src/[^"]+)"', text))
+    segments = re.findall(r'"src" / "(\w+)" / "([\w.]+)"', text)
+    for folder, name in segments:
+        paths.append("src/" + folder + "/" + name)
+    return sorted(set(paths))
+
+
+def test_hooks_anchor_every_quoted_source_their_tests_consume():
+    # 这两个测试分别按「文件:行号」引用、在 Host 整文件编译 src/sgetrf、sgetri 的 *_host.cpp；
+    # hook 的 files 必须匹配这些源文件，否则只改它们时守卫不会在提交期运行
+    missed = []
+    for hook_id, test in HOOKS_GUARDING_QUOTED_SOURCES:
+        patterns = []
+        for hook in _hooks():
+            if hook["id"] == hook_id:
+                patterns.append(hook["files"])
+        assert len(patterns) == 1, f"{hook_id} hook 缺失或重复"
+        paths = _quoted_source_paths(test)
+        assert paths, f"{test} 不再以字符串字面量引用 src/ 源文件，请同步本测试"
+        for path in paths:
+            if not re.search(patterns[0], path):
+                missed.append(f"改动 {path} 不会触发 {hook_id}")
+    assert not missed, missed
+
+
 def test_cpack_hook_makeself_pin_matches_fetch_cmake():
     """cpack hook 内嵌的 makeself URL/SHA256 须与 cmake 定义一致。"""
     fetch = (ROOT / "cmake" / "third_party" / "makeself-fetch.cmake").read_text(

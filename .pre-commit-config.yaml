@@ -95,7 +95,7 @@ repos:
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/(cgetrf|sgetrf)/data/verify_result\.py$|^test/utils/getrf_verify_utils\.py$|^tests/host/test_getrf_verify_gemm\.py$
+        files: ^test/(cgetrf|sgetrf)/data/verify_result\.py$|^test/utils/getrf_verify_utils\.py$|^tests/host/test_getrf_verify_gemm\.py$|^src/(sgetrf|sgetri)/[a-z]+_host\.cpp$
       - id: cgeqrf-gen-data-tests
         name: cgeqrf gen_data zero column Host tests
         entry: python -m pytest -q tests/host/test_cgeqrf_gen_data.py
@@ -330,7 +330,7 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/utils/(complex_solver_host|real_lu_common)\.h$|^src/(sgels|sorgqr|sormqr|xlarft)/arch35/[a-z]+_host\.cpp$|^docs/zh/[a-z_]+\.md$|^tests/host/test_doc_line_references\.py$
+        files: ^src/utils/(complex_solver_host|real_lu_common)\.h$|^src/(sgels|sorgqr|sormqr|xlarft)/arch35/[a-z]+_host\.cpp$|^src/(sgetrf|sgetri)/[a-z]+_host\.cpp$|^docs/zh/[a-z_]+\.md$|^tests/host/test_doc_line_references\.py$
       - id: spotrf-data-chain-tests
         name: Spotrf data chain Host tests
         entry: python -m pytest -q test/spotrf/data/test_verify_result.py
