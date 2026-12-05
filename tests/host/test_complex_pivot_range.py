@@ -7,7 +7,6 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """Production pivot helpers with CPU thread exchanges, not device simulation."""
 
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -48,9 +47,8 @@ def pivot_source():
 
 
 def test_pivot_ranges_across_production_paths(tmp_path, toolkit_roots, ubsan_toolchain):
-    compiler = shutil.which("g++")
-    if compiler is None:
-        pytest.skip("Host C++17 compiler required")
+    # 编译器取 ubsan_toolchain fixture 的探测结果（g++ 或 c++），缺失时 fixture 已 skip
+    compiler = ubsan_toolchain
     # 与 test_complex_divide_range 同口径（issue #695）：显式配置但路径无效即失败，
     # 未配置则经 conftest 的 toolkit_roots 自动探测，探测不到以 skip 结束——此前
     # 硬断言 ACL_INCLUDE_PATH 使无 CANN 头文件的环境全量 host 套件转红。

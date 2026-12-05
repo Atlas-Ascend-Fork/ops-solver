@@ -75,6 +75,8 @@ def scalar_source():
 
 @pytest.mark.parametrize("optimization", ("-O0", "-O2"))
 def test_divide_and_prepared_divide_range(optimization, tmp_path, toolkit_roots, ubsan_toolchain):
+    # 编译器取 ubsan_toolchain fixture 的探测结果（g++ 或 c++），与 fixture 的判定保持一致
+    compiler = ubsan_toolchain
     # Use actual SDK ABI header types. ACL_INCLUDE_PATH may point to an SDK or runtime/include/external.
     acl_include = _acl_include(toolkit_roots)
     if acl_include is None:
@@ -85,7 +87,7 @@ def test_divide_and_prepared_divide_range(optimization, tmp_path, toolkit_roots,
     (tmp_path / "production.inc").write_text(scalar_source())
     binary = tmp_path / "range"
     command = [
-        "g++",
+        compiler,
         "-std=c++17",
         optimization,
         "-fno-fast-math",
