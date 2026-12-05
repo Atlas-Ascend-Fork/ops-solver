@@ -352,6 +352,15 @@ repos:
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
         files: ^test/complex_solver/residual_test\.py$|^tests/host/test_residual_test_cli\.py$
+      - id: gen-data-output-dir-tests
+        name: gen_data pre-creates the output directory for ofstream writers
+        # cgetrf / cgetri_batched / cmatinv_batched 的测试二进制经 std::ofstream 写 data/output/*.bin，
+        # ofstream 不自建目录；gen_data.py 不预建 output/ 时新克隆下 build.sh --run 必然失败
+        entry: python -m pytest -q tests/host/test_gen_data_output_dir.py
+        language: python
+        additional_dependencies: [numpy, pytest]
+        pass_filenames: false
+        files: ^test/(cgetrf|cgetri_batched|cmatinv_batched)/data/gen_data\.py$|^tests/host/test_gen_data_output_dir\.py$
       - id: complex-solver-range-host-tests
         name: Complex solver divide/pivot range Host tests
         # 需 Host g++ 与 CANN acl/acl.h：经 conftest toolkit_roots 自动探测，

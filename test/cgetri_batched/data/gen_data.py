@@ -41,6 +41,8 @@ for b in range(batchSize):
 
 os.makedirs(os.path.dirname(f"{_D}input/A_gm.bin"), exist_ok=True)
 os.makedirs(os.path.dirname(f"{_D}golden/Ainv_gm.bin"), exist_ok=True)
+# 测试二进制经 std::ofstream 写 output/Ainv_gm.bin（ofstream 不自建目录），须预建 output 目录
+os.makedirs(os.path.dirname(f"{_D}output/Ainv_gm.bin"), exist_ok=True)
 
 with open(f"{_D}input/A_gm.bin", "wb") as f:
     f.write(a.tobytes())

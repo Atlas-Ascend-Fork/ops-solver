@@ -41,6 +41,8 @@ def main():
     # 确保输出目录存在
     output_dir = f"{_D}input"
     os.makedirs(output_dir, exist_ok=True)
+    # 测试二进制经 std::ofstream 写 output/A_gm.bin、W_gm.bin（ofstream 不自建目录），须预建 output 目录
+    os.makedirs(f"{_D}output", exist_ok=True)
 
     # 写入二进制文件
     filename = os.path.join(output_dir, "A_gm.bin")
