@@ -62,7 +62,7 @@ aclError aclsolverCheevj(
 函数返回 `aclError`（区别于本仓 950 C API 的 `aclsolverStatus_t`）：
 
 - `ACL_SUCCESS`：调用完成（包括数值失败经 `info` 正值上报的情形）；
-- `ACL_ERROR_INVALID_PARAM`：Host 侧参数校验失败（`info` 为 `-2`～`-7`，定位参数位置，`handle` 不计入编号），
+- `ACL_ERROR_INVALID_PARAM`：Host 侧参数校验失败（`info` 为 `-2`～`-7`，定位参数位置，`handle` 计入 1-based 编号，为第 1 个参数），
   `handle` 为空或未绑定 stream（此时 `info` 为 `0`：该值**不代表成功**，仅因参数校验先写入了 0，须以返回码为准），
   或 Host 回退超出宿主内存预算（`info = -9`，非参数位置——预算上界见"数值计算执行路径"）；
 - `ACL_ERROR_INTERNAL_ERROR`：Host 分配失败（`info = -10`）、其他宿主侧异常（`info = -11`）
