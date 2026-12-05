@@ -147,3 +147,67 @@ def test_destroy_regression_count_matches_readme(tmp_path, toolkit_roots):
     assert f"{_chinese_numeral(int(passed.group(1)))}项" in row.group(1), (
         f"destroy 回归实际 {passed.group(1)} 项，README 行：「{row.group(1)[:60]}」"
     )
+
+
+# ---------------------------------------------------------------------------
+# aclsolverSetStream 的空流注入守卫（#811）：逐字抽取生产函数在 Host 编译执行。该函数是全仓
+# 入口流语义的源点，与各入口的消费点守卫构成双层口径；同文件的 destroy 回归需要 CANN 头文件，
+# 本用例只依赖标准库桩，无 CANN 环境也执行。
+# ---------------------------------------------------------------------------
+AUXILIARY_SOURCE = ROOT / "src" / "utils" / "aclsolver_auxiliary.cpp"
+
+SETSTREAM_PREAMBLE = r"""
+#include <cstdio>
+using aclrtStream = void*;
+using aclsolverHandle_t = void*;
+using aclsolverStatus_t = int;
+constexpr int ACLSOLVER_STATUS_SUCCESS = 0, ACLSOLVER_STATUS_INVALID_VALUE = 3,
+              ACLSOLVER_STATUS_HANDLE_IS_NULLPTR = 9;
+struct _aclsolver_handle { aclrtStream stream; };
+inline _aclsolver_handle* ToInternal(aclsolverHandle_t handle) {
+    return reinterpret_cast<_aclsolver_handle*>(handle);
+}
+namespace Cholesky {
+inline aclsolverStatus_t ReportError(aclsolverStatus_t status, const char*) { return status; }
+}
+"""
+
+SETSTREAM_DRIVER = r"""
+int main() {
+    _aclsolver_handle handle{};
+    int token = 0;
+    int bound = aclsolverSetStream(&handle, &token);
+    int nullStream = aclsolverSetStream(&handle, nullptr);
+    int nullHandle = aclsolverSetStream(nullptr, &token);
+    std::printf("RESULT %d %d %d %d\n", bound, nullStream, nullHandle, handle.stream == &token);
+    return 0;
+}
+"""
+
+
+def extract_set_stream():
+    """Return the aclsolverSetStream text taken verbatim from the production source."""
+    text = AUXILIARY_SOURCE.read_text(encoding="utf-8")
+    start = text.index("aclsolverStatus_t aclsolverSetStream(")
+    end = text.index("\n    }\n", start) + len("\n    }\n")
+    return text[start:end]
+
+
+def test_set_stream_rejects_null_stream(tmp_path):
+    """SetStream(handle, nullptr) 返回 INVALID_VALUE 且不改写已有绑定；空句柄返回 HANDLE_IS_NULLPTR。"""
+    compiler = shutil.which("g++")
+    if compiler is None:
+        pytest.skip("Host g++ is required to run the extracted aclsolverSetStream")
+    source = tmp_path / "set_stream.cpp"
+    source.write_text(
+        SETSTREAM_PREAMBLE + extract_set_stream() + SETSTREAM_DRIVER, encoding="utf-8"
+    )
+    binary = tmp_path / "set_stream"
+    subprocess.run([compiler, "-std=c++17", str(source), "-o", str(binary)], check=True)
+    completed = subprocess.run(
+        [str(binary)], capture_output=True, text=True, check=True
+    )
+    # RESULT <正常绑定> <空流> <空句柄> <空流调用后原绑定是否保持>
+    assert completed.stdout.split() == ["RESULT", "0", "3", "9", "1"], (
+        completed.stdout + completed.stderr
+    )
