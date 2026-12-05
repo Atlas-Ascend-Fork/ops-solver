@@ -215,12 +215,16 @@ void GelsCpu(int m, int n, int nrhs, int lda, int ldb, const std::vector<float> 
 /// 跑一个形状。runs 次重复用于 bit-wise 确定性；usOut 记录最短耗时
 bool GelsAlloc(Buffers *buf, size_t aBytes, size_t bBytes, size_t xBytes, size_t wsBytes)
 {
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->A), aBytes, ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->B), bBytes, ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->X), xBytes, ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(
-        aclrtMalloc(reinterpret_cast<void **>(&buf->ws), std::max<size_t>(wsBytes, 1), ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST));
+    if (aclrtMalloc(reinterpret_cast<void **>(&buf->A), aBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->B), bBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->X), xBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->ws), std::max<size_t>(wsBytes, 1), ACL_MEM_MALLOC_HUGE_FIRST) !=
+            ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS)
+    {
+        buf->Free();
+        return false;
+    }
     return true;
 }
 
