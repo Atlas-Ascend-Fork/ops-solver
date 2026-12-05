@@ -231,6 +231,14 @@ repos:
         additional_dependencies: [pyyaml, pytest]
         pass_filenames: false
         files: ^\.pre-commit-config\.yaml$|^cmake/third_party/makeself-fetch\.cmake$|^tests/host/(README\.md|test_pre_commit_hooks\.py)$
+      - id: build-run-cleanup-tests
+        name: build.sh --run fixture cleanup Host tests
+        # 守卫 #945：gen_data.py 中途失败后清理半成品数据（最小仓库 + cmake 桩，不做真实构建）
+        entry: python -m pytest -q tests/host/test_build_run_cleanup.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^build\.sh$|^tests/host/test_build_run_cleanup\.py$
       - id: build-driver-contract-tests
         name: build.sh driver contract Host tests
         entry: python -m pytest -q tests/host/test_build_path_arguments.py
