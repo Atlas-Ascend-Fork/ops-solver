@@ -1,0 +1,106 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+"""Host 单测：cholesky 的 NPU CTest 必须把构建库目录前置到 LD_LIBRARY_PATH。"""
+
+import os
+import re
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+CMAKE_FILE = ROOT / "test" / "cholesky" / "CMakeLists.txt"
+# 这五个用例都按路径加载 build/libops_solver.so：主库依赖同目录的 libcholesky_simt.so，
+# 而主库不带 RUNPATH，加载器不会到主库所在目录解析它的依赖
+NPU_TESTS = (
+    "cholesky_c_api_smoke",
+    "cholesky_numerical_boundaries",
+    "cholesky_numerical_large",
+    "cholesky_contracts",
+    "cholesky_runtime_failures",
+)
+LOADER_VARIABLE = "CHOLESKY_TEST_LD_LIBRARY_PATH"
+
+
+def cmake_binary():
+    """Return a cmake executable, skipping when none is installed."""
+    try:
+        from cmake import CMAKE_BIN_DIR
+
+        candidate = Path(CMAKE_BIN_DIR) / "cmake"
+        if candidate.is_file():
+            return str(candidate)
+    except ImportError:
+        pass
+    found = shutil.which("cmake")
+    if found is None:
+        pytest.skip("cmake not found; install requirements.txt or add it to PATH")
+    return found
+
+
+def environment_property(test_name):
+    """Return the ENVIRONMENT property of the CTest, or None when absent."""
+    text = CMAKE_FILE.read_text(encoding="utf-8")
+    for call in re.findall(r"set_tests_properties\((.*?)\)\n", text, re.S):
+        names = re.findall(r"\bcholesky_[a-z_]+\b", call.split("PROPERTIES")[0])
+        if test_name not in names:
+            continue
+        match = re.search(r'ENVIRONMENT "([^"]*)"', call)
+        return match.group(1) if match else None
+    return None
+
+
+@pytest.mark.parametrize("test_name", NPU_TESTS)
+def test_npu_test_prepends_build_library_directory(test_name):
+    environment = environment_property(test_name)
+    assert environment is not None, test_name + " has no ENVIRONMENT property"
+    prefix = "LD_LIBRARY_PATH=${" + LOADER_VARIABLE + "}"
+    assert environment.startswith(prefix), environment
+
+
+@pytest.mark.parametrize(
+    "caller_path,expected_suffix",
+    [
+        (None, ""),
+        ("", ""),
+        ("/extra/lib", ":/extra/lib"),
+    ],
+)
+def test_loader_path_has_no_trailing_empty_entry(
+    tmp_path, caller_path, expected_suffix
+):
+    # 对齐 build.sh --run 的做法：调用方已设置 LD_LIBRARY_PATH 时接在其前，否则只有构建库目录；
+    # 尾随空项会被加载器解释为当前目录
+    text = CMAKE_FILE.read_text(encoding="utf-8")
+    start = text.index("if(DEFINED ENV{LD_LIBRARY_PATH}")
+    end = text.index("endif()", start) + len("endif()")
+    output = tmp_path / "loader_path.txt"
+    probe = tmp_path / "probe.cmake"
+    # 探针以脚本模式执行：先把主库目标名固定为 ops_solver，再执行被测代码块并写出结果
+    probe.write_text(
+        "set(OPS_SOLVER ops_solver)\n"
+        + text[start:end]
+        + '\nfile(WRITE "${OUTPUT_FILE}" "${%s}")\n' % LOADER_VARIABLE,
+        encoding="utf-8",
+    )
+    env = {}
+    for key, value in os.environ.items():
+        if key != "LD_LIBRARY_PATH":
+            env[key] = value
+    if caller_path is not None:
+        env["LD_LIBRARY_PATH"] = caller_path
+    subprocess.run(
+        [cmake_binary(), "-DOUTPUT_FILE=" + str(output), "-P", str(probe)],
+        check=True,
+        env=env,
+    )
+    expected = "$<TARGET_FILE_DIR:ops_solver>" + expected_suffix
+    assert output.read_text(encoding="utf-8") == expected

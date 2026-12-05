@@ -223,6 +223,15 @@ repos:
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
         files: ^test/utils/lu_verify_utils\.py$|^tests/host/test_(solve_lu|load_pivots|contract_warning|compare_and_report|run_cli|l1norm)\.py$
+      - id: cholesky-ctest-loader-path-tests
+        name: Cholesky NPU CTest loader path Host tests
+        # 主库不带 RUNPATH 且依赖同目录的 libcholesky_simt.so：cholesky 的 NPU CTest 必须把构建库
+        # 目录前置到 LD_LIBRARY_PATH，且调用方未设置该变量时不留尾随空项
+        entry: python -m pytest -q tests/host/test_cholesky_ctest_loader_path.py
+        language: python
+        additional_dependencies: [cmake, pytest]
+        pass_filenames: false
+        files: ^test/cholesky/CMakeLists\.txt$|^tests/host/test_cholesky_ctest_loader_path\.py$
       - id: pre-commit-config-tests
         name: pre-commit config and tests/host README consistency tests
         # hook entry 文件存在、files 正则可匹配、README 登记完整、hook id 不悬空、测试未被漏挂（#762）

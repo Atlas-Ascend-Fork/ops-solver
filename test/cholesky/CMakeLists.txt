@@ -63,11 +63,21 @@ add_test(NAME cholesky_runtime_failures
         ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_runtime_failures.py
         --library $<TARGET_FILE:${OPS_SOLVER}>
         --output ${CMAKE_CURRENT_BINARY_DIR}/runtime-failures.json)
+# libops_solver.so 依赖同目录的 libcholesky_simt.so，而主库本身不带 RUNPATH：上面五个用例按路径
+# 加载主库时，加载器不会到主库所在目录解析它的依赖，LD_LIBRARY_PATH 缺少构建库目录时直接报
+# libcholesky_simt.so: cannot open shared object file。这里对齐 build.sh --run 的做法，把构建库
+# 目录前置到 LD_LIBRARY_PATH；调用方未设置该变量时不留尾随空项（空项会被解释为当前目录）。
+if(DEFINED ENV{LD_LIBRARY_PATH} AND NOT "$ENV{LD_LIBRARY_PATH}" STREQUAL "")
+    set(CHOLESKY_TEST_LD_LIBRARY_PATH
+        "$<TARGET_FILE_DIR:${OPS_SOLVER}>:$ENV{LD_LIBRARY_PATH}")
+else()
+    set(CHOLESKY_TEST_LD_LIBRARY_PATH "$<TARGET_FILE_DIR:${OPS_SOLVER}>")
+endif()
 set_tests_properties(cholesky_c_api_smoke cholesky_numerical_boundaries
     cholesky_numerical_large cholesky_contracts cholesky_runtime_failures PROPERTIES
     LABELS "cholesky;npu"
     RESOURCE_LOCK cholesky_npu
     TIMEOUT 1200
-    ENVIRONMENT "OPENBLAS_NUM_THREADS=8;OMP_NUM_THREADS=8")
+    ENVIRONMENT "LD_LIBRARY_PATH=${CHOLESKY_TEST_LD_LIBRARY_PATH};OPENBLAS_NUM_THREADS=8;OMP_NUM_THREADS=8")
 set_tests_properties(cholesky_lapack_residual PROPERTIES
     LABELS "cholesky;cpu" TIMEOUT 120)
