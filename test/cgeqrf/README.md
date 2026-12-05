@@ -14,7 +14,7 @@ See [revised official package instructions](../complex_qr/REVISED_PACKAGE.md).
 
 ---
 
-以下为 A2/A3 七参数 C++ 接口测试，不适用于 950 工作区接口。
+以下为七参数 C++ 接口的文件样例测试说明。测试二进制 `cgeqrf_test` 当前仅在 950 上构建（见本目录 `CMakeLists.txt`），`build.sh --run` 的实际行为见下文「编译运行」。
 
 ## Cgeqrf算子实现
 
@@ -173,13 +173,19 @@ Solver Cgeqrf算子实现。
   bash build.sh --soc=ascend910b --ops=cgeqrf --run # 请按实际机型替换 --soc：Atlas A2 用 ascend910b，Atlas A3 用 ascend910_93；--run 可选，用于执行测试样例
   ```
 
-  > **运行前提**：测试二进制以 `./test/<op>/data/...` 相对路径读写数据文件，须在**仓库根目录**下执行（`gen_data.py` 与 `verify_result.py` 已改为按脚本所在目录解析路径，从任意 cwd 均可产出/读取；只有测试二进制仍依赖仓库根目录）。
+  `--run` 不运行文件样例的 `cgeqrf_test`（`gen_data.py` 与 `verify_result.py` 同样不运行）：本目录提供 `run_tests.sh`，`build.sh --run` 经它转入 `test/complex_qr/run_package.sh`——非 950（如 `ascend910b`、`ascend910_93`）只执行 Host 侧 ABI 桩检查 `cgeqrf_arch_mismatch`，退出码 0 即记为 Passed；950 执行 `test_cgeqrf.py`（见下文 Independent regression）。
 
-执行结果如下，说明精度对比成功。
+- 文件样例手动执行
 
-  ```text
-  [Success] Case accuracy verification passed.
+  `cgeqrf_test` 仅在 950 上构建（非 950 时 `CMakeLists.txt` 输出 WARNING 并跳过），需在 950 环境先以 950 编译（如 `bash build.sh --soc=ascend950 --ops=cgeqrf`），再在**仓库根目录**下依次执行：
+
+  ```bash
+  python3 test/cgeqrf/data/gen_data.py 1024 256
+  LD_LIBRARY_PATH="build:${LD_LIBRARY_PATH}" build/test/cgeqrf/cgeqrf_test 0 1024 256
+  python3 test/cgeqrf/data/verify_result.py 1024 256
   ```
+
+  > **运行前提**：测试二进制以 `./test/<op>/data/...` 相对路径读写数据文件，须在**仓库根目录**下执行（`gen_data.py` 与 `verify_result.py` 已改为按脚本所在目录解析路径，从任意 cwd 均可产出/读取；只有测试二进制仍依赖仓库根目录）。
 
 ## Independent regression
 

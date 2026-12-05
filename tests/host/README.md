@@ -56,6 +56,7 @@
 | test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解和残差必须判 FAILED（-O0/-O2 双档；需要 C++17 编译器与 CANN 头文件，环境缺失或 UBSan 运行库缺失自动 skip） | sgels-accuracy-verdict-host-tests | test/sgels/sgels_test.cpp、test/utils/test_utils.h、tests/host/sgels_accuracy、测试自身 |
 | test_residual_test_cli.py | residual_test 的 --limit 0/-N、--iterations 负值与空用例集在进入设备前拒绝（argparse 退出码 2），正数 limit 恰运行该数量用例（#784） | residual-test-cli-tests | test/complex_solver/residual_test.py、测试自身 |
 | test_cholesky_ctest_loader_path.py | cholesky 五个 NPU CTest 的 ENVIRONMENT 以「构建库目录」开头的 LD_LIBRARY_PATH（主库不带 RUNPATH 且依赖同目录的 libcholesky_simt.so，缺少时 ctest 直接报加载失败）；调用方未设置 LD_LIBRARY_PATH 时不留尾随空项（cmake 脚本模式探针执行被测代码块） | cholesky-ctest-loader-path-tests | test/cholesky/CMakeLists.txt、测试自身 |
+| test_cgeqrf_readme_run_behavior.py | test/cgeqrf/README.md 对 build.sh --run 实际行为与文件样例构建条件的描述守卫（不再把 `[Success] Case accuracy verification passed.` 当作 --run 的预期输出） | —（未挂接，手动运行） | — |
 
 ## 运行方式
 
