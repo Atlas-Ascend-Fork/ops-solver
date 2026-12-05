@@ -17,6 +17,11 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "utils"))
 from verify_utils import read_binary_strict  # noqa: E402
 
+EPS32 = 2.0**-23
+# LAPACK potrf 后向误差界 ‖L·Lᵀ − A‖₁ ≤ c·n·eps·‖A‖₁ 中的常数 c：正确舍入的 FP32 因子实测 ≤ 0.07，
+# 默认样本（n=255）中半数小元素被置零的因子为 88。
+RESIDUAL_LIMIT = 16.0
+
 
 def read_matrix(path, n):
     return read_binary_strict(path, np.float32, n * n).reshape(n, n)
@@ -51,17 +56,28 @@ def main():
         factor = np.triu(result)
         matrix = np.triu(matrix)
         reconstructed = np.triu(factor.T @ factor)
-    residual = np.abs(reconstructed - matrix)
+    # 判据取按 n * ||A||_1 * eps32 归一化的重构残差 1-范数（LAPACK potrf 的后向误差界），FP64 计算：
+    # 逐元素固定容差与矩阵阶数、尺度无关，大阶样本里半数小元素被清零的因子也能通过。
+    factor = factor.astype(np.float64)
+    matrix = matrix.astype(np.float64)
+    residual = np.abs(reconstructed.astype(np.float64) - matrix)
     max_residual = (
         float(np.max(residual)) if np.isfinite(residual).all() else float("inf")
+    )
+    scale = n * float(np.linalg.norm(matrix, 1)) * EPS32
+    normalized = (
+        float(np.linalg.norm(residual, 1)) / scale if scale > 0 else float("inf")
     )
     if (
         not np.isfinite(residual).all()
         or np.any(np.diag(factor) <= 0)
-        or not np.allclose(reconstructed, matrix, rtol=5e-3, atol=5e-3)
+        or normalized > RESIDUAL_LIMIT
     ):
         logging.error(
-            "[Failed] Cholesky reconstruction does not match the input (max abs residual %.3e, rtol=atol=5e-3)",
+            "[Failed] Cholesky reconstruction does not match the input "
+            "(normalized residual %.3e > %.1f, max abs residual %.3e)",
+            normalized,
+            RESIDUAL_LIMIT,
             max_residual,
         )
         return 1

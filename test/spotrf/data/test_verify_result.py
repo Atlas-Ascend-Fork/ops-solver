@@ -109,8 +109,15 @@ class SpotrfSampleVerificationTest(unittest.TestCase):
         correct = operator_output(matrix, "L")
         modified = correct.copy()
         modified[0, 0] += 0.5  # still finite and positive, but no longer reconstructs A
+        small_zeroed = correct.copy()
+        small_zeroed[np.abs(small_zeroed) < 0.002] = (
+            0  # half of the default factor's entries
+        )
+        off_diagonal = np.diag(np.diag(correct)) + 1.1 * np.tril(correct, -1)
         for label, value in (
             ("modified diagonal", modified),
+            ("off-diagonal scaled", off_diagonal),
+            ("small entries zeroed", small_zeroed),
             ("zeros", np.zeros_like(correct)),
             ("negative diagonal", -correct),
             ("nonfinite", np.full_like(correct, np.nan)),
