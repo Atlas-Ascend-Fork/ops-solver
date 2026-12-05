@@ -41,6 +41,7 @@
 | test_compare_and_report.py | compare_and_report 的 eps 双条件整体比对（#612 向量化语义） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_solve_lu.py | forward/backward/solve_lu 的 LU 参考解计算 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_pre_commit_hooks.py | .pre-commit-config.yaml 与本 README 的一致性：entry 文件存在、files 正则可匹配、登记行完整、hook id 不悬空、测试不被漏挂（#762）；cpack hook 内嵌的 makeself URL/SHA256 与 cmake/third_party/makeself-fetch.cmake 一致（#785） | pre-commit-config-tests | .pre-commit-config.yaml、tests/host/README.md、cmake/third_party/makeself-fetch.cmake、测试自身 |
+| test_complex_qr_readme_build_type.py | test/complex_qr/README.md 的 cmake 命令与「空 CMAKE_BUILD_TYPE」说明守卫（根 CMakeLists.txt 会把空值强制为 Release） | —（未挂接，手动运行） | — |
 | test_cholesky_scratch_stream_guard.py | Cholesky::AcquireScratch 的空流守卫先于零工作区早退：未绑定流的 handle 在零工作区形状下同样返回 INVALID_VALUE，已绑定流时零工作区不分配、非零工作区分配并可复用（逐字抽取生产函数在 Host 编译执行，需 Host g++，环境缺失自动 skip） | cholesky-scratch-guard-tests | src/utils/aclsolver_scratch.cpp、测试自身 |
 | test_load_pivots.py | load_pivots 的 1-based 主元校验 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_contract_warning.py | contract_warning 超限提示 + resolve_data_dir 双布局 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |

@@ -21,14 +21,14 @@ installs it (issue #373).
 
 ```bash
 export OPENBLAS_NUM_THREADS=64
-cmake -S . -B build -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE:STRING= -DBUILD_TEST=ON -DTEST_NAMES=complex_qr
+cmake -S . -B build -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON -DTEST_NAMES=complex_qr
 cmake --build build -j8
 export LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH"
 ```
 
-The recorded build uses an empty `CMAKE_BUILD_TYPE`, not Release. Executables
-and adapters are under `build/test/complex_qr/`. Other architectures build the
-eight-symbol Host ABI test, checking ARCH_MISMATCH, null handles and untouched outputs.
+Executables and adapters are under `build/test/complex_qr/`. Other architectures
+build the eight-symbol Host ABI test, checking ARCH_MISMATCH, null handles and
+untouched outputs.
 
 ## Official tests
 
