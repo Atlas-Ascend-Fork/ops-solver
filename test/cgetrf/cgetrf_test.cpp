@@ -32,7 +32,10 @@ void CheckQueryExecStreamGuard()
     aclsolverHandle_t bareHandle = nullptr;
     Check(aclsolverCreate(&bareHandle), "aclsolverCreate");
     int lwork = 0;
-    Check(aclsolverCgetrf_bufferSize(bareHandle, 32, 32, nullptr, 32, &lwork), "bufferSize on unbound-stream handle");
+    // 仅 m > 768 且 n > 8 的分布式面板路径需要 workspace，32x32 的查询合法地返回 0；
+    // 用启用分布式面板的形状查询，lwork > 0 的断言才有区分力
+    Check(
+        aclsolverCgetrf_bufferSize(bareHandle, 1024, 32, nullptr, 1024, &lwork), "bufferSize on unbound-stream handle");
     Require(lwork > 0, "bufferSize produced no workspace size");
     const int execRet = aclsolverCgetrf(bareHandle, 32, 32, nullptr, 32, nullptr, nullptr, nullptr);
     Require(execRet == ACLSOLVER_STATUS_INVALID_VALUE, "exec entry must reject unbound-stream handle");
