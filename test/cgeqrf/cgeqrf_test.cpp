@@ -40,12 +40,15 @@
  */
 
 #include <algorithm>
+#include <cerrno>
+#include <climits>
 #include <complex>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <string>
 
 #include "../utils/test_utils.h"
@@ -213,27 +216,44 @@ int RunNegativeCases(int deviceId)
     CHECK_ACL(ctx.Cleanup());
     return negPass ? 0 : 1;
 }
-}  // namespace
 
-int main(int argc, char** argv)
+bool ParseIntArg(const char* value, int& out)
 {
-    int deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
-    int M = (argc > 2) ? std::atoi(argv[2]) : 1024;
-    bool negCase = (argc > 3 && std::string(argv[3]) == "neg");
-    if (negCase)
+    if (value == nullptr || *value == '\0')
     {
-        return RunNegativeCases(deviceId);
+        return false;
     }
-
-    int N = (argc > 3) ? std::atoi(argv[3]) : 256;
-    if (M <= 0 || N <= 0)
+    errno = 0;
+    char* end = nullptr;
+    const long parsed = std::strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX)
     {
-        LOG_PRINT("Invalid M, N. M = %d, N = %d\n", M, N);
-        return ACL_ERROR_INVALID_PARAM;
+        return false;
     }
+    out = static_cast<int>(parsed);
+    return true;
+}
 
+bool ComputeMatrixBytes(int rows, int cols, size_t& outBytes)
+{
+    if (rows <= 0 || cols <= 0)
+    {
+        return false;
+    }
+    const size_t maxElems = std::numeric_limits<size_t>::max() / sizeof(complex64);
+    const size_t r = static_cast<size_t>(rows);
+    const size_t c = static_cast<size_t>(cols);
+    if (r > maxElems / c)
+    {
+        return false;
+    }
+    outBytes = r * c * sizeof(complex64);
+    return true;
+}
+
+int RunPositiveCase(int deviceId, int M, int N, size_t aMatrixFileSize)
+{
     int minMN = std::min(M, N);
-    size_t aMatrixFileSize = static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(complex64);
     size_t tauFileSize = static_cast<size_t>(minMN) * sizeof(complex64);
     std::cout << "deviceId = " << deviceId << ", M = " << M << ", N = " << N << std::endl;
 
@@ -256,8 +276,9 @@ int main(int argc, char** argv)
 
     int32_t infoVal = 0;
     auto ret = aclsolverCgeqrf(ctx.handle, M, N, ctx.aHost, M, ctx.tauHost, &infoVal);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCgeqrf failed. ERROR: %d\n", ret); (void)ctx.Cleanup();
-              return ret);
+    CHECK_RET(ret == ACL_SUCCESS && infoVal == 0,
+              LOG_PRINT("aclsolverCgeqrf failed. ERROR: %d, info: %d\n", ret, infoVal);
+              (void)ctx.Cleanup(); return (ret != ACL_SUCCESS) ? ret : ACL_ERROR_INVALID_PARAM);
 
     std::cout << "[Output] A (QR):" << std::endl;
     PrintPartOfComplexMatrix(ctx.aHost, M, N, 8, 8);
@@ -274,4 +295,36 @@ int main(int argc, char** argv)
     aclError cleanupRet = ctx.Cleanup();
     CHECK_RET(cleanupRet == ACL_SUCCESS, return cleanupRet);
     return 0;
+}
+}  // namespace
+
+int main(int argc, char** argv)
+{
+    int deviceId = 0;
+    int M = 1024;
+    if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || deviceId < 0)
+    {
+        LOG_PRINT("Invalid deviceId.\n");
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    bool negCase = (argc > 3 && std::string(argv[3]) == "neg");
+    if (negCase)
+    {
+        return RunNegativeCases(deviceId);
+    }
+
+    int N = 256;
+    if ((argc > 2 && !ParseIntArg(argv[2], M)) || (argc > 3 && !ParseIntArg(argv[3], N)))
+    {
+        LOG_PRINT("Invalid integer argument for M or N.\n");
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    size_t aMatrixFileSize = 0;
+    if (!ComputeMatrixBytes(M, N, aMatrixFileSize))
+    {
+        LOG_PRINT("Invalid or overflowing M, N. M = %d, N = %d\n", M, N);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+
+    return RunPositiveCase(deviceId, M, N, aMatrixFileSize);
 }
