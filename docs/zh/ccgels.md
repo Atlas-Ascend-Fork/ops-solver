@@ -75,7 +75,7 @@ aclsolverStatus_t aclsolverCCgels(
 
 | 参数 | 归属 | 说明 |
 | --- | --- | --- |
-| handle | Host | 已创建的 solver handle |
+| handle | Host | 已创建的 solver handle（执行入口须先经 `aclsolverSetStream` 绑定非空 stream，未绑定返回 `ACLSOLVER_STATUS_INVALID_VALUE`） |
 | m、n、nrhs | Host 标量 | `m >= n >= 0`，`nrhs >= 0` |
 | dA、ldda | Device 输入/输出 / Host 标量 | 列主序 `ldda × n`，`ldda >= max(1,m)` |
 | dB、lddb | Device 只读输入 / Host 标量 | 列主序 `lddb × nrhs`，`lddb >= max(1,m)`；调用后保持不变 |
@@ -130,6 +130,8 @@ Host 等待和 D2H 回读的全部开销，不能据此宣称端到端延迟相�
 | `ACLSOLVER_STATUS_INVALID_VALUE` | handle 之外的参数、缓冲区、workspace 或范围非法；执行入口写对应的 `dinfo` 负值 |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | handle 为空 |
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | 非 Ascend 950 平台 |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | 有限性检查流同步、空问题 info 下发或主计算 kernel 入队失败 |
+| `ACLSOLVER_STATUS_MAPPING_ERROR` | 有限性检查 4 字节状态回拷至 Host（`aclrtMemcpy` D2H）失败 |
 | handle/stream 相关错误 | 由底层 handle 或 stream 状态返回 |
 
 ## 调用与测试
