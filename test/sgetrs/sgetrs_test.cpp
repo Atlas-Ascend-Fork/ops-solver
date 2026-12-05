@@ -57,17 +57,18 @@ int main(int argc, char** argv)
     int deviceId = 0;
     int N = 32;
     int NRHS = 32;
+    // 负向守卫用例（issue #810/#811）经 test_utils.h 的 RunGetrsStreamGuardNegCase
+    // 共享骨架执行；返回 >=0 表示已按 neg 模式完成（返回值即退出码），-1 继续正常回归。
+    // "neg" 不是整数，必须先于下面的严格 CLI 校验分发，否则该模式永远不可达。
+    const int negRet = RunGetrsStreamGuardNegCase<float>(argc, argv, &aclsolverSgetrs);
+    if (negRet >= 0) {
+        return negRet;
+    }
+
     if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], N)) ||
         (argc > 3 && !ParseIntArg(argv[3], NRHS))) {
         std::cerr << "Error: invalid integer CLI argument." << std::endl;
         return 1;
-    }
-
-    // 负向守卫用例（issue #810/#811）经 test_utils.h 的 RunGetrsStreamGuardNegCase
-    // 共享骨架执行；返回 >=0 表示已按 neg 模式完成（返回值即退出码），-1 继续正常回归。
-    const int negRet = RunGetrsStreamGuardNegCase<float>(argc, argv, &aclsolverSgetrs);
-    if (negRet >= 0) {
-        return negRet;
     }
 
     aclrtStream stream = nullptr;

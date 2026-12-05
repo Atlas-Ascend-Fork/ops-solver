@@ -467,7 +467,8 @@ inline bool ExpectUnboundStreamReject(const char *label, UnboundCall unboundCall
 // handle 与未绑定流 handle 两类场景（预期均被入口确定性拒绝），返回其进程退出码；
 // 非 neg 模式返回 -1，主流程继续正常回归。apiCall 注入算子差异（aclsolverSgetrs 与
 // aclsolverCgetrs 原型同构，可直接传函数指针），T 为入参元素类型（sgetrs 为 float、
-// cgetrs 为 aclFloatComplex）。
+// cgetrs 为 aclFloatComplex）。调用方必须在整数参数的严格校验之前调用本函数："neg" 不是
+// 整数，校验先执行会让该模式永远不可达。
 template <typename T, typename ApiFn>
 int RunGetrsStreamGuardNegCase(int argc, char **argv, ApiFn apiCall)
 {

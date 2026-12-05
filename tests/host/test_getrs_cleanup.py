@@ -180,3 +180,69 @@ def test_cleanup_has_one_owner(host_binary, failure, index):
     successful_allocations = allocations - (failure == "allocation")
     assert frees == successful_allocations - retained, line
     assert info == (0 if failure == "none" else -99), line
+
+
+# sgetrs_test / cgetrs_test 的 "neg" 负向守卫模式（issue #810/#811）：测试程序在 Host 编译，算子与 ACL
+# 运行时按公开契约打桩（空 handle / 未绑定流 → ACL_ERROR_INVALID_PARAM，SetStream(nullptr) → INVALID_VALUE）
+NEG_ACL_STUB = (
+    ACL_STUB
+    + r"""struct aclFloat16 { unsigned short val; };
+inline float aclFloat16ToFloat(aclFloat16 value) { return static_cast<float>(value.val); }
+inline const char* aclGetRecentErrMsg() { return nullptr; }
+inline int aclInit(const char*) { return ACL_SUCCESS; }
+inline int aclFinalize() { return ACL_SUCCESS; }
+inline int aclrtSetDevice(int) { return ACL_SUCCESS; }
+inline int aclrtResetDevice(int) { return ACL_SUCCESS; }
+inline int aclrtCreateStream(aclrtStream* stream) { *stream = stream; return ACL_SUCCESS; }
+inline int aclrtDestroyStream(aclrtStream) { return ACL_SUCCESS; }
+"""
+)
+NEG_SOLVER_STUB = r"""#include "cann_ops_solver.h"
+struct NegHandle { bool bound; };
+aclError NegEntry(aclsolverHandle_t handle) {
+    if (handle == nullptr || !static_cast<NegHandle*>(handle)->bound) return ACL_ERROR_INVALID_PARAM;
+    return ACL_SUCCESS;
+}
+aclsolverStatus_t aclsolverCreate(aclsolverHandle_t* handle) { *handle = new NegHandle{false}; return ACLSOLVER_STATUS_SUCCESS; }
+aclsolverStatus_t aclsolverDestroy(aclsolverHandle_t handle) { delete static_cast<NegHandle*>(handle); return ACLSOLVER_STATUS_SUCCESS; }
+aclsolverStatus_t aclsolverSetStream(aclsolverHandle_t handle, aclrtStream stream) {
+    if (stream == nullptr) return ACLSOLVER_STATUS_INVALID_VALUE;
+    static_cast<NegHandle*>(handle)->bound = true;
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+extern "C" aclError aclsolverSgetrs(aclsolverHandle_t handle, const uint64_t, const int64_t, const int64_t,
+                                    float*, const int64_t, int32_t*, float*, const int64_t, int32_t*) { return NegEntry(handle); }
+extern "C" aclError aclsolverCgetrs(aclsolverHandle_t handle, const uint64_t, const int64_t, const int64_t,
+                                    aclFloatComplex*, const int64_t, int32_t*, aclFloatComplex*, const int64_t,
+                                    int32_t*) { return NegEntry(handle); }
+"""
+
+
+@pytest.mark.parametrize("operator", ["sgetrs", "cgetrs"])
+def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
+    """`<op>_test neg [device]` 必须进入负向守卫用例并以 0 退出；非整数参数仍以 1 退出。"""
+    compiler = shutil.which("g++")
+    if not compiler:
+        pytest.skip("g++ is required to build the getrs test programs on Host")
+    (tmp_path / "acl").mkdir()
+    (tmp_path / "acl/acl.h").write_text(NEG_ACL_STUB)
+    (tmp_path / "acl/acl_rt.h").write_text('#include "acl.h"\n')
+    (tmp_path / "stub.cpp").write_text(NEG_SOLVER_STUB)
+    include = ["-std=c++17", "-I" + str(tmp_path), "-I" + str(ROOT / "include")]
+    source = str(ROOT / "test" / operator / f"{operator}_test.cpp")
+    binary = tmp_path / "test"
+    subprocess.run(
+        [compiler, *include, source, str(tmp_path / "stub.cpp"), "-o", str(binary)],
+        check=True,
+    )
+
+    def run(*arguments):
+        return subprocess.run(
+            [str(binary), *arguments], capture_output=True, text=True, check=False
+        )
+
+    neg = run("neg", "0")
+    assert neg.returncode == 0, neg.stdout + neg.stderr
+    assert "[Success] stream guard negative cases rejected as expected." in neg.stdout
+    invalid = run("abc")
+    assert invalid.returncode == 1 and "invalid integer CLI argument" in invalid.stderr
