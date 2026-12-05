@@ -65,8 +65,13 @@ inline int aclrtPeekAtLastError(int) {
 }
 """
 DRIVER = r"""
+inline bool g_unbound = false;
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t, aclrtStream* stream) {
     static int streamToken = 0;
+    if (g_unbound) {
+        *stream = nullptr;
+        return ACLSOLVER_STATUS_SUCCESS;
+    }
     *stream = &streamToken;
     return ACLSOLVER_STATUS_SUCCESS;
 }
@@ -78,6 +83,16 @@ int main(int argc, char** argv) {
     VALUE_TYPE a{}, b{};
     int32_t pivot = 1, info = -99;
     int handleToken = 0;
+    // guard 模式（#810/#811 消费点守卫）：argv[2]=0 空句柄，1 未绑定流的句柄，2 已绑定流（对照）
+    if (std::strcmp(argv[1], "guard") == 0) {
+        g_unbound = failureIndex == 1;
+        aclsolverHandle_t guardHandle = &handleToken;
+        if (failureIndex == 0) guardHandle = nullptr;
+        const int guardStatus = API(guardHandle, 0, 1, 1, &a, 1, &pivot, &b, 1, &info);
+        std::cout << "RESULT " << guardStatus << " " << allocations << " " << info << std::endl;
+        for (auto pointer : live) std::free(pointer);
+        return 0;
+    }
     auto status = API(&handleToken, 0, 1, 1, &a, 1, &pivot, &b, 1, &info);
     std::cout << "RESULT " << status << " " << allocations << " " << frees << " " << duplicateFrees
               << " " << unsafeFrees << " " << live.size() << " " << info << std::endl;
@@ -246,3 +261,23 @@ def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
     assert "[Success] stream guard negative cases rejected as expected." in neg.stdout
     invalid = run("abc")
     assert invalid.returncode == 1 and "invalid integer CLI argument" in invalid.stderr
+
+
+@pytest.mark.parametrize("mode", ["0", "1"])
+def test_entry_rejects_null_handle_and_unbound_stream(host_binary, mode):
+    """空句柄 / 未绑定流的句柄必须在任何设备动作之前被拒（#810/#811 消费点守卫）。"""
+    _, binary = host_binary
+    run = subprocess.run(
+        [str(binary), "guard", mode], capture_output=True, text=True, check=True
+    )
+    assert run.stdout.split() == ["RESULT", "1", "0", "-99"], run.stdout + run.stderr
+
+
+def test_bound_handle_still_succeeds(host_binary):
+    """对照：已绑定流的句柄照常执行（发生分配、info 回写为 0）。"""
+    _, binary = host_binary
+    run = subprocess.run(
+        [str(binary), "guard", "2"], capture_output=True, text=True, check=True
+    )
+    status, allocations, info = map(int, run.stdout.split()[1:])
+    assert (status, info) == (0, 0) and allocations > 0, run.stdout + run.stderr
