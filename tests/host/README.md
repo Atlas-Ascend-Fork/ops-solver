@@ -31,7 +31,7 @@
 | test_getrf_verify_gemm.py | cgetrf/sgetrf verify 的 gemm（L@U）BLAS 实现与 master 逐元素实现在方阵/高/扁形状下等价（#781）；main 的主元置换（PA=L@U 判过、未重排判败）、越界主元首个下标报错、失配明细 32 条上限与 j 外层 i 内层顺序（#853）；共享比对助手 getrf_verify_utils 的零参考退化/无告警与明细限流排序 | getrf-verify-gemm-tests | test/cgetrf、sgetrf 的 data/verify_result.py、test/utils/getrf_verify_utils.py、测试自身 |
 | test_require_diagnostic_location.py | test/common/complex_qr 共享 require() 的诊断定位 | complex-qr-require-tests | test/common/complex_qr/*.py、测试自身 |
 | test_complex_qr_apply_reference.py | evaluate_apply 的「同反射器」锚定：Cungqr/Cunmqr 共用酉性错误（Q·diag(±1)）必须被拒绝，忠实设备通过（#765） | complex-qr-apply-reference-tests | test/common/complex_qr/numerical_checks.py、测试自身 |
-| test_cholesky_readme_counts.py | test/cholesky/README.md 三处用例计数守卫：runner 用例数 ↔ CMake --sizes/接口数、destroy 回归「N cases PASS」↔「N 项」（编译运行需 CANN 头文件，缺失自动 skip，#760） | cholesky-readme-count-tests | test/cholesky/README.md、CMakeLists.txt、runner.py、destroy_test.cpp、测试自身 |
+| test_cholesky_readme_counts.py | test/cholesky/README.md 三处用例计数守卫：runner 用例数 ↔ CMake --sizes/接口数、destroy 回归「N cases PASS」↔「N 项」（编译运行需 CANN 头文件，缺失自动 skip，#760） | cholesky-readme-count-tests | test/cholesky/README.md、CMakeLists.txt、runner.py、destroy_test.cpp、test_lapack_residual.py、测试自身 |
 | test_uninstall_deletion_status.py | scripts/package/install.sh 卸载的删除完整性与失败边界 | uninstall-deletion-tests | scripts/package/install.sh、测试自身 |
 | test_install_confirmation.py | install.sh 非静默模式的确认读取：stdin 关闭时明确报错并退出 1（不再无提示退出），回答 n 时不安装，卸载同理 | uninstall-deletion-tests | scripts/package/install.sh、测试自身 |
 | test_read_binary_strict.py | read_binary_strict 的字节对齐 + expected_count 校验 | read-binary-strict-tests | test/utils/verify_utils.py、测试自身 |

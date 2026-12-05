@@ -191,7 +191,7 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/cholesky/(README\.md|CMakeLists\.txt|runner\.py|destroy_test\.cpp)$|^src/utils/aclsolver_auxiliary\.cpp$|^tests/host/test_cholesky_readme_counts\.py$
+        files: ^test/cholesky/(README\.md|CMakeLists\.txt|runner\.py|destroy_test\.cpp|test_lapack_residual\.py)$|^src/utils/aclsolver_auxiliary\.cpp$|^tests/host/test_cholesky_readme_counts\.py$
       - id: getrs-cleanup-host-tests
         name: getrs cleanup Host tests
         # 此前标注为"未挂接"（#909 正是未挂接测试腐化的实例）：源码级故障注入，缺 Host g++ 时自动 skip

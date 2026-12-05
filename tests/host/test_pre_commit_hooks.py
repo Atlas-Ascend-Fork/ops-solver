@@ -113,6 +113,26 @@ def test_every_host_test_runs_under_a_hook_or_is_declared_unhooked():
     )
 
 
+def test_readme_count_hook_anchors_every_script_it_counts():
+    # cholesky_lapack_residual 的 add_test 命令行引用的每个 .py 都被用例计数测试消费，
+    # 必须被 cholesky-readme-count-tests 的 files 匹配，否则改动这些脚本不会触发计数守卫
+    cmake = (ROOT / "test" / "cholesky" / "CMakeLists.txt").read_text(encoding="utf-8")
+    block = re.search(
+        r"add_test\(NAME cholesky_lapack_residual\b.*?COMMAND(.*?)\)", cmake, re.S
+    )
+    assert block, "CMakeLists 缺少 cholesky_lapack_residual 的 add_test 命令"
+    patterns = []
+    for hook in _hooks():
+        if hook["id"] == "cholesky-readme-count-tests":
+            patterns.append(hook["files"])
+    assert len(patterns) == 1, "cholesky-readme-count-tests hook 缺失或重复"
+    pattern = patterns[0]
+    for name in re.findall(r"(\w+\.py)", block.group(1)):
+        assert re.search(pattern, "test/cholesky/" + name), (
+            f"改动 {name} 不会触发 cholesky-readme-count-tests"
+        )
+
+
 def test_cpack_hook_makeself_pin_matches_fetch_cmake():
     """cpack hook 内嵌的 makeself URL/SHA256 须与 cmake 定义一致。"""
     fetch = (ROOT / "cmake" / "third_party" / "makeself-fetch.cmake").read_text(
