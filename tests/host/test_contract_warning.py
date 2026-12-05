@@ -8,8 +8,11 @@
 
 """Host 单测：lu_verify_utils.contract_warning 与 resolve_data_dir（issue #640）。"""
 
+import logging
 import sys
 from pathlib import Path
+
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "test" / "utils"))
 from lu_verify_utils import contract_warning, resolve_data_dir
@@ -21,15 +24,28 @@ def test_contract_warning_within_limit_no_log(caplog):
     assert len(caplog.records) == 0, "within limit should not warn"
 
 
-def test_contract_warning_over_limit_warns(caplog):
-    import logging
-    original_level = logging.getLogger().level
-    logging.getLogger().setLevel(logging.WARNING)
-    try:
-        contract_warning(8192, 2, 8192, "docs/zh/sgetrs.md")
-    finally:
-        logging.getLogger().setLevel(original_level)
-    # 超限调用不抛异常即为行为验证（logging 输出被 pytest 接管，此处验证无 crash）
+# 入参必须真正越过上限（docs/zh/sgetrs.md 规定 n、nrhs 取值范围为 [1, 8192]），
+# 否则告警分支不会进入，用例对 contract_warning 的判定逻辑没有区分力。
+@pytest.mark.parametrize(
+    "n,nrhs",
+    [
+        (8193, 2),
+        (2, 8193),
+        (8193, 8193),
+    ],
+)
+def test_contract_warning_over_limit_warns(caplog, n, nrhs):
+    with caplog.at_level(logging.WARNING):
+        contract_warning(n, nrhs, 8192, "docs/zh/sgetrs.md")
+    warnings = []
+    for record in caplog.records:
+        if record.levelno == logging.WARNING:
+            warnings.append(record)
+    assert len(warnings) == 1, "over-limit call must emit exactly one warning"
+    message = warnings[0].getMessage()
+    assert "n=%d, nrhs=%d" % (n, nrhs) in message
+    assert "exceed the interface contract limit 8192" in message
+    assert "docs/zh/sgetrs.md" in message
 
 
 def test_resolve_data_dir_fallback(tmp_path, monkeypatch):
