@@ -129,6 +129,11 @@ class MatmulCustom
         int startIdx = blockIdx * averageNum + min(blockIdx, remainderNum);
         int calcNum = averageNum + (blockIdx < remainderNum);
 
+        // 深度守卫（issue #1008）：工作列表为栈上固定 OFFSET_LIST_SIZE 深度数组，
+        // 此前累计写入无上限校验；AIC 核数较少且 n 较大时 per-core 写入条数可能超过
+        // 深度，造成栈越界写（数据破坏或挂死）。超限时截断本次写入条数防止越界。
+        calcNum = min(calcNum, OFFSET_LIST_SIZE - workNum);
+
         for (int idx = startIdx; idx < startIdx + calcNum; ++idx)
         {
             int mIdx = idx / L1KBLocks / L1NBLocks;
