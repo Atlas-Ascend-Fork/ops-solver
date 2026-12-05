@@ -164,6 +164,7 @@
 | --- | --- |
 | `ACL_SUCCESS` | 调用成功；`info` 写入 0，`ipiv` 越界时写入 -4 |
 | `ACL_ERROR_INVALID_PARAM` | handle、trans、n、nrhs、lda、ldb、`ipiv` 或 `info` 等参数非法；除 `ipiv` 越界外不修改 `info` |
+| `ACL_ERROR_RT_FEATURE_NOT_SUPPORT` | 设备 AI Core 核数查询为 0（当前环境不支持） |
 
 ## 调用示例
 
