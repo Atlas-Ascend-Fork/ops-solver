@@ -554,9 +554,11 @@ bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
         return false;
     }
     Buffers buf;
+    // issue #1002：「nrhs=129」用例的 dB/dX 须容纳 129 列，否则按 nrhs 推导的 dX/dB 足迹
+    // 先被区间重叠校验（#372）拒绝，到不了被测的 nrhs 上限检查（#520）
     if (!GelsAlloc(&buf, static_cast<size_t>(kBpLda) * kBpN * sizeof(float),
-                   static_cast<size_t>(kBpLdb) * kBpNrhs * sizeof(float),
-                   static_cast<size_t>(kBpLdx) * kBpNrhs * sizeof(float), wsBytes))
+                   static_cast<size_t>(kBpLdb) * 129 * sizeof(float), static_cast<size_t>(kBpLdx) * 129 * sizeof(float),
+                   wsBytes))
     {
         buf.Free();
         return false;

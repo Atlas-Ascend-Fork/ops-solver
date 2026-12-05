@@ -427,7 +427,9 @@ bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
         return false;
     }
     Buffers buf;
-    if (!GeqrfAlloc(&buf, static_cast<size_t>(kBpLda) * kBpN, kBpN, Lwork))
+    // issue #1002：「lda>m 合法」用例把 lda 放大到 kBpLda + 7，A 须按放大后的 leading dimension
+    // 分配，否则先被设备指针范围校验（#494）拒绝，验证不到 lda > m 被接受
+    if (!GeqrfAlloc(&buf, (static_cast<size_t>(kBpLda) + 7) * kBpN, kBpN, Lwork))
     {
         buf.Free();
         return false;
