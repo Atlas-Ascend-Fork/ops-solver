@@ -162,6 +162,52 @@ def test_rejects_unknown_operator_before_cleaning_build(driver, ops):
     assert recorded_calls(env) == []
 
 
+def _run_driver(repo, env, *arguments):
+    """在夹具仓库里运行 build.sh（继承夹具给出的 CANN 环境变量），返回 CompletedProcess。"""
+    command = [bash_executable(), str(repo / "build.sh"), *arguments]
+    return subprocess.run(
+        command, cwd=repo.parent, env=env, text=True, capture_output=True, check=False
+    )
+
+
+def test_rejects_unsupported_soc_before_cleaning_build(driver):
+    """--soc 必须以支持列表里的芯片名开头（大小写不敏感），否则在清理 build/ 之前报错退出、不调用 cmake。"""
+    repo, _, _, env = driver("plain")
+    marker = (
+        repo / "build" / "existing-artifact"
+    )  # 已有构建产物：非法 --soc 不得触发清理
+    marker.parent.mkdir()
+    marker.touch()
+    for soc in ("ascend910", "Ascend960", "ascend310"):
+        run = _run_driver(repo, env, f"--soc={soc}")
+        output = run.stdout + run.stderr
+        assert run.returncode == 1, output
+        assert f"Error: The soc [{soc}] is not supported." in output
+        assert "Supported SOC:" in output
+        assert marker.is_file(), soc
+    assert recorded_calls(env) == []
+
+
+@pytest.mark.parametrize(
+    "soc", ["Ascend910B4", "ascend910_93", "Ascend950PR", "ascend310p1"]
+)
+def test_supported_soc_prefix_reaches_cmake(driver, soc):
+    """支持列表按前缀匹配且大小写不敏感：具体型号（如 Ascend950PR）原样传给 cmake。"""
+    repo, _, _, env = driver("plain")
+    run = _run_driver(repo, env, f"--soc={soc}")
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert f"-DSOC_VERSION={soc}" in recorded_calls(env)[0]
+
+
+def test_missing_soc_option_defaults_to_ascend910b_with_warning(driver):
+    """未指定 --soc 时按 ascend910b 编译并打印告警；默认值被改动时这里变红。"""
+    repo, _, _, env = driver("plain")
+    run = _run_driver(repo, env)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "[WARNING] --soc 未指定，将按默认 ascend910b 编译" in run.stdout
+    assert "-DSOC_VERSION=ascend910b" in recorded_calls(env)[0]
+
+
 def _find_condition(lines, index):
     """向上回溯到上一个 endif()，返回最近的 SoC 门控条件行，找不到返回空串。"""
     for prior in reversed(lines[:index]):
