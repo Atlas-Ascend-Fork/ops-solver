@@ -414,6 +414,14 @@ repos:
         pass_filenames: false
         files: ^test/[a-z0-9_]+/(README\.md|CMakeLists\.txt)$|^tests/host/test_test_readme_soc_examples\.py$
 
+      - id: sgels-scenario-verdict-host-tests
+        name: sgels scenario verdict Host tests
+        entry: python -m pytest -q tests/host/test_sgels_accuracy_verdict.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(test/sgels/scenario\.inc|tests/host/sgels_accuracy/verdict_test\.cpp|tests/host/test_sgels_accuracy_verdict\.py)$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6

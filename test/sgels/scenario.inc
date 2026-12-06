@@ -65,6 +65,10 @@ double ColMaxAbsDiff(int rows, int cols, int ld, const std::vector<float> &X, co
             col += std::fabs(static_cast<double>(X[static_cast<size_t>(c) * ld + r]) -
                              static_cast<double>(Y[static_cast<size_t>(c) * ld + r]));
         }
+        if (!std::isfinite(col))
+        {
+            return std::numeric_limits<double>::infinity();
+        }
         worst = std::max(worst, col);
     }
     return worst;
@@ -76,7 +80,12 @@ double OrthResidual(int m, int n, int lda, const std::vector<float> &Q)
     double orth = 0.0;
     for (int b = 0; b < n; ++b)
     {
-        orth = std::max(orth, OrthColumnSum(m, n, lda, Q, b));
+        const double col = OrthColumnSum(m, n, lda, Q, b);
+        if (!std::isfinite(col))
+        {
+            return std::numeric_limits<double>::infinity();
+        }
+        orth = std::max(orth, col);
     }
     return SafeDiv(orth, static_cast<double>(m) * kEpsF32);
 }
@@ -99,6 +108,10 @@ double QrBackResidual(int m, int n, int lda, const std::vector<float> &Q, const 
                      static_cast<double>(fac[static_cast<size_t>(c) * lda + t]);
             }
             col += std::fabs(v - static_cast<double>(A0[static_cast<size_t>(c) * lda + r]));
+        }
+        if (!std::isfinite(col))
+        {
+            return std::numeric_limits<double>::infinity();
         }
         back = std::max(back, col);
     }
@@ -414,6 +427,11 @@ bool ScenXlarftSemantics(aclsolverHandle_t handle, aclrtStream stream, int n, in
     double scale = 0.0;
     for (int i = 0; i < n; ++i)
     {
+        if (!std::isfinite(yBlock[static_cast<size_t>(i)]) || !std::isfinite(yRefl[static_cast<size_t>(i)]))
+        {
+            printf("  场景3 Xlarft 结果含非有限值\n");
+            return false;
+        }
         err = std::max(err, std::fabs(yBlock[static_cast<size_t>(i)] - yRefl[static_cast<size_t>(i)]));
         scale = std::max(scale, std::fabs(yRefl[static_cast<size_t>(i)]));
     }

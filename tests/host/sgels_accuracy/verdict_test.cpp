@@ -57,6 +57,45 @@ extern "C" aclsolverStatus_t aclsolverSSgels(aclsolverHandle_t, int m, int n, in
     return ACLSOLVER_STATUS_SUCCESS;
 }
 
+extern "C" aclsolverStatus_t aclsolverXlarft_bufferSize(aclsolverHandle_t, aclsolverParams_t, aclsolverDirectMode_t,
+                                                        aclsolverStorevMode_t, int64_t, int64_t, aclsolverDataType_t,
+                                                        const void *, int64_t, aclsolverDataType_t, const void *,
+                                                        aclsolverDataType_t, void *, int64_t, aclsolverDataType_t,
+                                                        size_t *deviceBytes, size_t *hostBytes)
+{
+    *deviceBytes = 1;
+    *hostBytes = 0;
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+
+extern "C" aclsolverStatus_t aclsolverXlarft(aclsolverHandle_t, aclsolverParams_t, aclsolverDirectMode_t,
+                                             aclsolverStorevMode_t, int64_t, int64_t k, aclsolverDataType_t,
+                                             const void *, int64_t, aclsolverDataType_t, const void *,
+                                             aclsolverDataType_t, void *T, int64_t ldt, aclsolverDataType_t, void *,
+                                             size_t, void *, size_t)
+{
+    std::fill_n(static_cast<float *>(T), static_cast<size_t>(ldt * k), std::numeric_limits<float>::quiet_NaN());
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+
+void CheckScenarioVerdicts(float inf, float nan)
+{
+    const std::vector<float> identity = {1.0f, 0.0f, 0.0f, 1.0f};
+    Check(ColMaxAbsDiff(2, 2, 2, identity, identity) == 0.0, true, "finite roundtrip");
+    Check(OrthResidual(2, 2, 2, identity) == 0.0, true, "finite orthogonality");
+    Check(QrBackResidual(2, 2, 2, identity, identity, identity) == 0.0, true, "finite reconstruction");
+    for (float bad : {inf, -inf, nan})
+    {
+        auto invalid = identity;
+        invalid[0] = bad;
+        Check(std::isfinite(ColMaxAbsDiff(2, 2, 2, invalid, identity)), false, "nonfinite roundtrip");
+        Check(std::isfinite(OrthResidual(2, 2, 2, invalid)), false, "nonfinite orthogonality");
+        Check(std::isfinite(QrBackResidual(2, 2, 2, invalid, identity, identity)), false, "nonfinite reconstruction");
+    }
+    Check(ScenXlarftSemantics(reinterpret_cast<void *>(1), nullptr, 4, 2, false), false, "nonfinite T forward");
+    Check(ScenXlarftSemantics(reinterpret_cast<void *>(1), nullptr, 4, 2, true), false, "nonfinite T backward");
+}
+
 int main()
 {
     const float inf = std::numeric_limits<float>::infinity();
@@ -102,5 +141,8 @@ int main()
         }
     }
     printf("cases=%d failures=%d; Host verdicts with controlled outputs only\n", cases, failures);
+    const int previousCases = cases;
+    CheckScenarioVerdicts(inf, nan);
+    printf("scenario cases=%d failures=%d\n", cases - previousCases, failures);
     return failures != 0;
 }
