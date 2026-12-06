@@ -54,13 +54,13 @@ raise SystemExit(module.main())
 """
 
 
-def run_driver(tmp_path, cases, extra):
+def run_driver(tmp_path, cases, extra, driver_source=DRIVER):
     """写出 case-file 与驱动脚本并以子进程运行，返回进程结果与输出文件路径。"""
     case_file = tmp_path / "cases.json"
     case_file.write_text(json.dumps({"cases": cases}), encoding="utf-8")
     output = tmp_path / "result.jsonl"
     driver = tmp_path / "driver.py"
-    driver.write_text(DRIVER, encoding="utf-8")
+    driver.write_text(driver_source, encoding="utf-8")
     command = [
         sys.executable,
         str(driver),
@@ -158,3 +158,48 @@ def test_lu_residual_rejects_out_of_range_pivot(bad):
     forged[0] = bad
     with pytest.raises(ValueError, match="invalid pivot at row 0"):
         RESIDUAL.lu_residual(matrix, factors, forged)
+
+
+# ---------------------------------------------------------------------------
+# 判败与异常路径的退出码，以及 inverse_residual 的归一化。上面的用例只让 run_case 返回通过；
+# main 以 failed 决定退出码、evaluate_case 把用例异常记成不通过、inverse_residual 的分母含
+# 逆矩阵的 1-范数，这三处此前没有用例。回退后的现象：有判败用例的回归仍以 0 退出；抛异常的用例
+# 被落盘成通过；求逆残差对逆矩阵 1-范数小于 1 的矩阵变小、放行限值随之放宽。
+# ---------------------------------------------------------------------------
+RELEASE_STUB = (
+    "    def close(self):\n        pass\n\n    def release(self):\n        pass\n"
+)
+PASSING_BODY = '    return {"passed": True}\n'
+# 驱动的 run_case 函数体与落盘记录里应有的 error：判败的返回值原样落盘，异常由 evaluate_case 包装
+FAILING_CASES = [
+    ('return {"passed": False, "error": "residual too large"}', "residual too large"),
+    ('raise RuntimeError("Device info [-999]")', "Device info [-999]"),
+]
+
+
+@pytest.mark.parametrize("body, error", FAILING_CASES)
+def test_failed_case_fails_the_cli(tmp_path, body, error):
+    """run_case 判败或抛异常时 CLI 以 1 退出，并落盘带错误信息的不通过记录。"""
+    # 用例抛异常的路径会先调用 runtime.release：给 DummyRuntime 补上空实现，再把 run_case 换成判败 / 抛异常
+    failing_driver = DRIVER.replace(
+        "    def close(self):\n        pass\n", RELEASE_STUB
+    ).replace(PASSING_BODY, "    " + body + "\n")
+    completed, output = run_driver(
+        tmp_path, [{"case_id": "a"}], [], driver_source=failing_driver
+    )
+    assert completed.returncode == 1, completed.stdout + completed.stderr
+    records = []
+    for line in output.read_text(encoding="utf-8").splitlines():
+        record = json.loads(line)
+        records.append((record.get("passed"), record.get("error")))
+    assert records == [(False, error)]
+
+
+def test_inverse_residual_is_normalized_by_the_inverse_norm():
+    """inverse_residual 的分母含逆矩阵的 1-范数，去掉后闭式样例的残差由约 1024 变为 512。"""
+    identity = np.eye(4, dtype=np.complex128)
+    # A = 2I、A 的逆 = (1 + 2^-12)/2 · I：I - 逆 · A = -2^-12 · I，误差 1-范数 = 2^-12
+    inverse = identity / 2 * (1 + 2.0**-12)
+    # 分母 = 4 · 2 · (1 + 2^-12)/2 · 2^-24，比值 1024/(1 + 2^-12)；漏掉逆矩阵范数时为 512
+    residual = RESIDUAL.inverse_residual(identity * 2, inverse)
+    assert residual == pytest.approx(1024, rel=1e-3)
