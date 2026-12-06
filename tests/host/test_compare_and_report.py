@@ -113,3 +113,18 @@ def test_finite_complex_solution_above_float32_magnitude():
     expected = np.array([[3e38 + 3e38j]], dtype=np.complex64)
     assert compare_and_report(expected, expected, 1, 1)
     assert not compare_and_report(expected, np.zeros_like(expected), 1, 1)
+
+
+def test_systematic_deviation_above_eps_fails():
+    """全体元素同向偏 0.15%（介于 EPS 与 2 倍 EPS 之间）必须判失败：EPS 被放宽 2 倍及以上时会被判过。"""
+    x_ref = np.ones((4, 3), dtype=np.float32)
+    x = x_ref * np.float32(1.0015)
+    assert compare_and_report(x_ref, x, 4, 3) is False
+
+
+def test_one_bad_element_in_a_thousand_fails():
+    """1000 个元素中 1 个超差（占比 1e-3）必须判失败：失配占比上限 ERROR_TOL 放宽 10 倍及以上时会被判过。"""
+    x_ref = np.ones((40, 25), dtype=np.float32)
+    x = x_ref.copy()
+    x[0, 0] = 2.0
+    assert compare_and_report(x_ref, x, 40, 25) is False
