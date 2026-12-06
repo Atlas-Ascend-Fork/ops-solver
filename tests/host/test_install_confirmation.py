@@ -164,16 +164,30 @@ def test_install_path_ending_in_run_is_honoured(package):
     assert f"[do_install] {path}" in result.stdout
 
 
+# suffix 拼在合法路径之后：空白与 shell 元字符会在安装脚本及其转发链路里被拆开或求值（#869 同类问题）
 @pytest.mark.parametrize(
-    "arguments,message",
+    "arguments,suffix,message",
     [
-        (["--instal", "--quiet"], "Unsupported parameter: --instal"),
-        (["--install", "--uninstall"], "Cannot use --install and --uninstall together"),
+        (["--instal", "--quiet"], "", "Unsupported parameter: --instal"),
+        (
+            ["--install", "--uninstall"],
+            "",
+            "Cannot use --install and --uninstall together",
+        ),
+        (["--install"], " with spaces", "--install-path cannot contain spaces"),
+        (["--install"], "/a$b", "--install-path contains invalid characters"),
+        (["--install"], "/a;b", "--install-path contains invalid characters"),
+        (["--install"], "/a|b", "--install-path contains invalid characters"),
+        (["--install"], "/a&b", "--install-path contains invalid characters"),
+        (["--install"], "/a`b", "--install-path contains invalid characters"),
+        (["--install"], "/a<b>c", "--install-path contains invalid characters"),
     ],
 )
-def test_invalid_invocations_are_rejected(package, arguments, message):
+def test_invalid_invocations_are_rejected(package, arguments, suffix, message):
     entry, target = package
-    result = parse_arguments(entry, *arguments, "--install-path=" + str(target))
+    result = parse_arguments(
+        entry, *arguments, "--install-path=" + str(target) + suffix
+    )
     combined = result.stdout + result.stderr
     assert result.returncode == 1, combined
     assert message in combined

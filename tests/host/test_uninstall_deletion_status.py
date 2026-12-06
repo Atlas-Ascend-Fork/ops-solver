@@ -19,6 +19,8 @@ import pytest
 
 FILES = {
     "library": "lib64/libops_solver.so",
+    # Ascend 950 构建还会装出 libcholesky_simt.so：卸载必须一并清掉
+    "simt": "lib64/libcholesky_simt.so",
     "header": "include/cann_ops_solver.h",
     "metadata": "share/info/ops_solver/version.info",
 }
