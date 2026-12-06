@@ -184,6 +184,24 @@ def test_nonfinite_basis_is_still_rejected(tmp_path):
     write_fixture(tmp_path, 128, basis)
     result = actual_cli(tmp_path, 128)
     assert result.returncode == 1, result.stdout + result.stderr
+    # 正交性判据自身必须判负并如实打印非有限值，不能只靠残差判据兜底（#1023）
+    assert "orthogonality norm: inf" in result.stdout, result.stdout
+
+
+@pytest.mark.parametrize(
+    "n,damage", [(4, "all"), (1025, "first"), (300, "later_block")]
+)
+def test_orthogonality_error_rejects_non_finite_basis(n, damage):
+    # 内建 max 的 NaN 比较恒为 False：max(0.0, nan) == 0.0，含 NaN 的基曾被
+    # 本判据判成"完全正交"（返回 0.0，#1023）；非有限值现在统一返回 inf
+    basis = np.eye(n, dtype=np.complex64)
+    if damage == "all":
+        basis[:] = np.nan
+    elif damage == "first":
+        basis[0, 0] = np.nan
+    else:
+        basis[0, n - 1] = np.nan  # 只落在第二个 256 列块
+    assert MODULE.orthogonality_error(basis) == float("inf")
 
 
 @pytest.mark.parametrize("scale", [1.0, 1e-6, 1e-20, 1e20])
