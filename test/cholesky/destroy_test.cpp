@@ -51,6 +51,8 @@ bool eventFailure = false;
 bool eventDestroyFailure = false;
 int eventSyncCalls = 0;
 int eventDestroyCalls = 0;
+int hostFreeCalls = 0;
+bool hostFreeFailure = false;
 
 aclrtContext OwningContext() { return reinterpret_cast<aclrtContext>(&deviceSyncCalls); }
 aclrtContext OtherContext() { return reinterpret_cast<aclrtContext>(&freeFailures); }
@@ -83,6 +85,8 @@ _aclsolver_handle* NewHandle()
     currentContext = OwningContext();
     restoreFailure = eventFailure = eventDestroyFailure = false;
     eventSyncCalls = eventDestroyCalls = 0;
+    hostFreeCalls = 0;
+    hostFreeFailure = false;
     aclsolverHandle_t handle = nullptr;
     Require(aclsolverCreate(&handle) == ACLSOLVER_STATUS_SUCCESS, "create failed");
     return static_cast<_aclsolver_handle*>(handle);
@@ -115,6 +119,32 @@ void* AddRealBlock(_aclsolver_handle* handle, bool recorded)
     cache.pendingStream = recorded ? nullptr : OtherStream();
     handle->realLuWorkspaces.push_back(cache);
     return ptr;
+}
+
+// 实数 LU 的有限性校验（real_lu::Metadata）在流同步失败时把 pinned 暂存与 Device 标志块
+// 挂到所属工作区，由 aclsolverDestroy 经 RealLuDrainValidation 回收。
+void* AddValidationFlags()
+{
+    void* ptr = std::malloc(TEST_BLOCK_BYTES);
+    Require(ptr != nullptr, "mock validation allocation failed");
+    allocations.emplace(ptr, Allocation{OtherStream()});
+    allocations.at(ptr).context = OtherContext();
+    completed[OtherStream()] = true;
+    return ptr;
+}
+
+void AddValidationResources(_aclsolver_handle* handle, bool pending)
+{
+    _real_lu_workspace cache;
+    cache.validationHost = std::malloc(TEST_BLOCK_BYTES);
+    cache.context = OtherContext();
+    cache.validationFlags = AddValidationFlags();
+    if (pending)
+    {
+        cache.validationStream = OtherStream();
+        cache.validationPending = true;
+    }
+    handle->realLuWorkspaces.push_back(cache);
 }
 
 void ReleaseRealScratch(void* ptr)
@@ -281,6 +311,54 @@ void MixedScratch(bool failFree, bool failSync)
     Require(realReleaseCalls == 1 && realScratch == nullptr, "mixed cleanup lost or repeated real release");
     RequireReleased();
 }
+
+void ValidationPending()
+{
+    auto* handle = NewHandle();
+    AddValidationResources(handle, true);
+    void* flags = handle->realLuWorkspaces[0].validationFlags;
+    failingStream = OtherStream();
+    streamFailure = true;
+    Require(aclsolverDestroy(handle) == ACLSOLVER_STATUS_EXECUTION_FAILED, "validation sync failure was hidden");
+    Require(hostFreeCalls == 0 && allocations[flags].attempts == 0, "validation buffers were freed without a barrier");
+    Require(handle->realLuWorkspaces.size() == 1 && handle->realLuWorkspaces[0].validationHost != nullptr,
+            "validation ownership was lost on sync failure");
+    streamFailure = false;
+    Require(aclsolverDestroy(handle) == ACLSOLVER_STATUS_SUCCESS, "validation retry failed");
+    RequireReleased();
+    Require(hostFreeCalls == 1 && allocations[flags].attempts == 1, "validation buffers were not released on retry");
+}
+
+void ValidationHostFreeFailure()
+{
+    auto* handle = NewHandle();
+    AddValidationResources(handle, false);
+    hostFreeFailure = true;
+    Require(aclsolverDestroy(handle) == ACLSOLVER_STATUS_EXECUTION_FAILED, "validation host free failure was hidden");
+    Require(allocations[handle->realLuWorkspaces[0].validationFlags].attempts == 0,
+            "validation flags were released although the staging was not");
+    hostFreeFailure = false;
+    Require(aclsolverDestroy(handle) == ACLSOLVER_STATUS_SUCCESS, "validation host free retry failed");
+    RequireReleased();
+    Require(hostFreeCalls == 2, "validation staging was not released on retry");
+}
+
+void ValidationFlagFreeFailure()
+{
+    auto* handle = NewHandle();
+    AddValidationResources(handle, false);
+    void* flags = handle->realLuWorkspaces[0].validationFlags;
+    failingFree = flags;
+    freeFailures = 1;
+    Require(aclsolverDestroy(handle) == ACLSOLVER_STATUS_EXECUTION_FAILED, "validation flag free failure was hidden");
+    Require(hostFreeCalls == 1 && !allocations[flags].released && allocations[flags].attempts == 1,
+            "validation flag failure released flags or lost staging");
+    Require(handle->realLuWorkspaces[0].validationFlags == flags, "validation flag failure lost ownership");
+    freeFailures = 0;
+    Require(aclsolverDestroy(handle) == ACLSOLVER_STATUS_SUCCESS, "validation flag retry failed");
+    RequireReleased();
+    Require(allocations[flags].attempts == 2, "validation flag retry released the block twice");
+}
 }  // namespace
 
 namespace Cholesky
@@ -324,6 +402,11 @@ extern "C" aclError aclrtDestroyEvent(aclrtEvent)
 }
 extern "C" aclError aclrtFreeHost(void* ptr)
 {
+    ++hostFreeCalls;
+    if (hostFreeFailure)
+    {
+        return MOCK_RUNTIME_ERROR;
+    }
     std::free(ptr);
     return ACL_SUCCESS;
 }
@@ -399,7 +482,10 @@ int main()
         MixedScratch(false, false);
         MixedScratch(true, false);
         MixedScratch(false, true);
-        std::cout << "Destroy ownership, fallback, retry and mixed scratch: 20 cases PASS\n";
+        ValidationPending();
+        ValidationHostFreeFailure();
+        ValidationFlagFreeFailure();
+        std::cout << "Destroy ownership, fallback, retry and mixed scratch: 23 cases PASS\n";
         return 0;
     }
     catch (const std::exception& error)

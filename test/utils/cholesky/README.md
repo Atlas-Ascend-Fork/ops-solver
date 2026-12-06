@@ -34,8 +34,9 @@ manifest.tsv 前七列为 index/n/nrhs/batch/upper/lda/ldb，第八列 expectedS
 批量求解入口按 batchSize 校验 info 容量（#670），fixture 对其按 batch 分配 Device 缓冲、比对首槽并断言其余槽保持哨兵，落盘仍只写 1 槽。
 非法尺寸使用独立合法的底层存储，不把负维度转换为分配字节数。
 
-Destroy 的二十条 Host 回归使用真实生命周期实现和模拟 Runtime，覆盖默认 stream、同步降级、
-释放失败后继续回收、首错保留、未完成任务的内存保护及重试，另覆盖实数池回调与复数缓冲区的共存、失败保留和重试释放；不访问设备。加载 CANN 头文件环境后执行：
+Destroy 的二十三条 Host 回归使用真实生命周期实现和模拟 Runtime，覆盖默认 stream、同步降级、
+释放失败后继续回收、首错保留、未完成任务的内存保护及重试，另覆盖实数池回调与复数缓冲区的共存、失败保留和重试释放，
+以及实数 LU 有限性校验暂存（pinned 内存与 Device 标志块）销毁时的同步、释放失败与重试；不访问设备。加载 CANN 头文件环境后执行：
 
 ```bash
 g++ -std=c++17 -fsanitize=address -fno-omit-frame-pointer -g \
@@ -46,7 +47,7 @@ ASAN_OPTIONS=detect_leaks=1 /tmp/cholesky-destroy-test
 
 > 若运行报 `ASan runtime does not come first in initial library list`（预加载了其他运行时的 CANN 容器常见，`env -u LD_LIBRARY_PATH` 无效），
 > 改为 `LD_PRELOAD="$(gcc -print-file-name=libasan.so)" ASAN_OPTIONS=detect_leaks=1 /tmp/cholesky-destroy-test`，
-> 预期输出 `Destroy ownership, fallback, retry and mixed scratch: 20 cases PASS`。
+> 预期输出 `Destroy ownership, fallback, retry and mixed scratch: 23 cases PASS`。
 
 CATLASS 仅作编译期头文件依赖，由 `cmake/third_party/catlass-fetch.cmake` 按仓内 FetchContent 方式管理。
 构建自动下载官方固定提交 `e420328d38945dea53ac8ee56795215db20b943b` 的完整源码归档，
