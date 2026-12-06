@@ -145,9 +145,13 @@ def apply_hermitian(matrix, vectors, matrix_kind):
 
 def orthogonality_error(vectors):
     """Gram 偏差 max|VᴴV − I|：逐列块计算 Vᴴ·V[:, 块]，内存 O(n·ORTHOGONAL_BLOCK)。"""
+    if not np.isfinite(vectors).all():
+        return float("inf")
     n = vectors.shape[0]
     column_energy = np.sum(np.abs(vectors) ** 2, axis=0)
     column_error = float(np.max(np.abs(column_energy - 1.0)))
+    if not np.isfinite(column_error):
+        return float("inf")
     # Check each unit-norm/orthogonal Gram entry; averaging over n*n
     # entries can hide an entirely zero or duplicated vector column.
     worst = 0.0
@@ -156,7 +160,10 @@ def orthogonality_error(vectors):
         gram = vectors.conj().T @ vectors[:, start:end]
         rows = np.arange(start, end)
         gram[rows, np.arange(end - start)] -= 1.0
-        worst = max(worst, float(np.max(np.abs(gram))))
+        block_error = float(np.max(np.abs(gram)))
+        if not np.isfinite(block_error):
+            return float("inf")
+        worst = max(worst, block_error)
     return max(worst, column_error)
 
 
