@@ -39,9 +39,9 @@ def write_fixture(directory, n, basis, eigenvalues=None):
     basis.astype(np.complex64).ravel(order="F").tofile(data / "output/V_gm.bin")
 
 
-def actual_cli(directory, n, kind="identity"):
+def actual_cli(directory, n, kind="identity", jobz="V", uplo="L"):
     return subprocess.run(
-        [sys.executable, str(VERIFIER), str(n), "V", "L", kind],
+        [sys.executable, str(VERIFIER), str(n), jobz, uplo, kind],
         cwd=directory,
         env=dict(os.environ),
         capture_output=True,
@@ -167,15 +167,22 @@ def test_eigenvalue_diagnostics_report_effective_tolerance(tmp_path):
 
 
 def test_small_scale_eigenvalues_are_checked_relative_to_scale(tmp_path):
-    # 特征值整体 1e-6 量级、输出整体放大 100 倍：固定 atol=5e-3 下判过（红），
-    # 绝对容差随 golden 量级缩放后必须拒绝
-    scale = 1e-6
-    eigenvalues = np.array([scale, 2 * scale], dtype=np.float32)
-    write_fixture(tmp_path, 2, np.eye(2, dtype=np.complex64), eigenvalues)
-    output = tmp_path / "test/cheevj/data/output/W_gm.bin"
-    output.write_bytes((eigenvalues * 100).astype(np.float32).tobytes())
-    result = actual_cli(tmp_path, 2, "diagonal")
+    # 绝对容差随 golden 量级缩放：特征值整体 1e-6 量级（n=128）、仅最后一个输出特征值
+    # 偏大 5%，残差 5e-8/(1e-6·√128) ≈ 4.4e-3 仍在 1e-2 内、基正交、升序不变，判负只能
+    # 来自特征值比较。回退成固定 atol=5e-3 后容差比特征值本身大三个数量级，任何输出
+    # 都能通过（打印 [Success] 退出 0）。旧夹具把输出整体放大 100 倍，残差超限而被
+    # 更早的残差判据拒绝，从未触达本分支
+    n = 128
+    golden = np.full(n, 1e-6, dtype=np.float32)
+    output = golden.copy()
+    output[-1] = np.float32(1.05e-6)
+    write_fixture(tmp_path, n, np.eye(n, dtype=np.complex64), golden)
+    (tmp_path / "test/cheevj/data/output/W_gm.bin").write_bytes(output.tobytes())
+    result = actual_cli(tmp_path, n, "diagonal")
     assert result.returncode == 1, result.stdout + result.stderr
+    # 夹具自检：残差判据必须放行，证明判负确实来自特征值比较而不是更早的残差判据
+    residual = float(re.search(r"residual norm: (\S+), tolerance", result.stdout)[1])
+    assert residual <= MODULE.RESIDUAL_TOL, result.stdout
 
 
 def test_nonfinite_basis_is_still_rejected(tmp_path):
@@ -228,3 +235,66 @@ def test_readme_tolerance_table_lists_every_tolerance_constant():
         if f"`{name}`" not in readme:
             missing.append(name)
     assert constants and not missing, f"test/cheevj/README.md 容差表缺少：{missing}"
+
+
+def test_eigenvalue_mismatch_alone_fails_the_verdict(tmp_path):
+    # 判定链末端的 eigen_ok：A=I（n=128）仅最后一个输出特征值偏大 5%，残差 0.05/√128
+    # ≈ 4.4e-3 仍在 1e-2 内、基完全正交、升序不变，判负只能来自特征值比较。eigen_ok
+    # 被从合取里去掉后本用例打印 [Success] 并退出 0
+    n = 128
+    output = np.ones(n, dtype=np.float32)
+    output[-1] = np.float32(1.05)
+    write_fixture(tmp_path, n, np.eye(n, dtype=np.complex64))
+    (tmp_path / "test/cheevj/data/output/W_gm.bin").write_bytes(output.tobytes())
+    result = actual_cli(tmp_path, n, "identity")
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_descending_near_degenerate_pair_fails_the_verdict(tmp_path):
+    # 判定链里的 sorted_ok：golden [1.0, 1.0005] 以降序 [1.0005, 1.0] 返回、V 同步交换
+    # 两列。A=diag(golden) 下残差恰为 0、两两正交、特征值偏差 5e-4 也在容差内，判负
+    # 只能来自升序检查。sorted_ok 被从合取里去掉后本用例打印 [Success] 并退出 0
+    eigenvalues = np.array([1.0, 1.0005], dtype=np.float32)
+    swap = np.asarray([[0.0, 1.0], [1.0, 0.0]], dtype=np.complex64)
+    write_fixture(tmp_path, 2, swap, eigenvalues)
+    (tmp_path / "test/cheevj/data/output/W_gm.bin").write_bytes(
+        eigenvalues[::-1].tobytes()
+    )
+    result = actual_cli(tmp_path, 2, "diagonal")
+    assert result.returncode == 1, result.stdout + result.stderr
+
+
+def test_uplo_upper_rebuilds_lower_triangle_by_conjugate_mirror(tmp_path):
+    # uplo=U 的共轭镜像（reconstruct_hermitian_from_uplo）：A=[[0, i], [-i, 0]] 的精确
+    # 特征对（W=-1/+1，V 的列为 [i, -1]/√2 与 [i, 1]/√2）只存上三角。镜像若丢了共轭，
+    # 还原出的 A'=[[0, i], [i, 0]] 对称但非 Hermitian，精确特征基的残差达 √2，
+    # 被判 [Failed] 退出 1
+    basis = np.asarray([[1j, 1j], [-1, 1]], dtype=np.complex64) / np.sqrt(2)
+    write_fixture(tmp_path, 2, basis, np.array([-1.0, 1.0], dtype=np.float32))
+    upper = np.asarray([[0, 1j], [0, 0]], dtype=np.complex64)
+    (tmp_path / "test/cheevj/data/input/A_gm.bin").write_bytes(
+        upper.ravel(order="F").tobytes()
+    )
+    result = actual_cli(tmp_path, 2, "random_hermitian", uplo="U")
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize(
+    "jobz,uplo,kind,message",
+    [
+        ("X", "L", "identity", "jobz must be N or V"),
+        ("V", "X", "identity", "uplo must be L or U"),
+        ("V", "L", "bogus", "matrix kind must be one of"),
+    ],
+)
+def test_cli_rejects_unknown_jobz_uplo_and_matrix_kind(
+    tmp_path, jobz, uplo, kind, message
+):
+    # CLI 参数校验：未知 jobz / uplo / matrix kind 必须以非零退出并点名合法取值（#458）。
+    # 校验被回退后，在合法的 identity 夹具上未知 jobz 被当作 N（跳过特征向量检查）、
+    # 未知 uplo 被当作 L、未知 kind 静默回落到 random_hermitian，均打印 [Success] 退出 0
+    write_fixture(tmp_path, 8, np.eye(8, dtype=np.complex64))
+    result = actual_cli(tmp_path, 8, kind, jobz, uplo)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert message in result.stdout, result.stdout + result.stderr
+    assert "[Success]" not in result.stdout
