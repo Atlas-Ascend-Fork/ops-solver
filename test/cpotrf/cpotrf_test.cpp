@@ -137,6 +137,17 @@ bool ParseIntArg(const char* value, int& out)
     out = static_cast<int>(parsed);
     return true;
 }
+
+bool ReadExactMatrixFile(const char* path, void* buffer, size_t expectedSize)
+{
+    size_t actualSize = 0;
+    if (!ReadFile(path, actualSize, buffer, expectedSize) || actualSize != expectedSize)
+    {
+        LOG_PRINT("ReadFile %s failed or size mismatch (got %zu, expected %zu).\n", path, actualSize, expectedSize);
+        return false;
+    }
+    return true;
+}
 }  // namespace
 
 int main(int argc, char** argv)
@@ -154,8 +165,7 @@ int main(int argc, char** argv)
               LOG_PRINT("Matrix byte size overflows size_t for N=%d.\n", N);
               return ACL_ERROR_INVALID_PARAM);
 
-    // aMatrixFileSize 以非 const 传递：ReadFile 的 fileSize 形参为 size_t&，用于回写实际读入长度。
-    size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(N) * 2U * sizeof(float);
+    const size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(N) * 2U * sizeof(float);
     bool aclInitialized = false;
     bool deviceSet = false;
     aclrtStream stream = nullptr;
@@ -223,9 +233,8 @@ int main(int argc, char** argv)
     initRet = aclrtMallocHost((void**)(&A), aMatrixFileSize);
     CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", initRet); cleanup();
               return initRet);
-    CHECK_RET(ReadFile("./test/cpotrf/data/input/A_gm.bin", aMatrixFileSize, A, aMatrixFileSize),
-              LOG_PRINT("ReadFile A_gm.bin failed.\n");
-              cleanup(); return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(ReadExactMatrixFile("./test/cpotrf/data/input/A_gm.bin", A, aMatrixFileSize), cleanup();
+              return ACL_ERROR_INVALID_PARAM);
 
     auto negSpanRet = CheckUndersizedInfoSpan(handle);
     CHECK_RET(negSpanRet == ACL_SUCCESS, LOG_PRINT("undersized info span negative case failed: %d\n", negSpanRet);
@@ -258,9 +267,8 @@ int main(int argc, char** argv)
               cleanup(); return ACL_ERROR_INVALID_PARAM);
 
     // Re-read original matrix for lower factorization
-    CHECK_RET(ReadFile("./test/cpotrf/data/input/A_gm.bin", aMatrixFileSize, A, aMatrixFileSize),
-              LOG_PRINT("ReadFile A_gm.bin failed.\n");
-              cleanup(); return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(ReadExactMatrixFile("./test/cpotrf/data/input/A_gm.bin", A, aMatrixFileSize), cleanup();
+              return ACL_ERROR_INVALID_PARAM);
 
     ret = aclsolverCpotrf(handle, 'L', N, A, N, info);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCpotrf (L) failed. ERROR: %d\n", ret); cleanup(); return ret);
