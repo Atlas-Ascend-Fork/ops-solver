@@ -191,6 +191,20 @@ def test_getrs_hook_anchors_the_test_programs_it_builds():
     assert not missed, missed
 
 
+def test_env_fallback_hook_anchors_the_catlass_fetch_cmake_it_includes():
+    # test_cmake_test_env_fallback.py 在探针工程里 include 仓库的
+    # cmake/third_party/catlass-fetch.cmake，守住「CATLASS 头文件目录从所选源码目录导出」；
+    # hook 的 files 必须匹配该文件，否则只改它时该守卫不会在提交期运行
+    hook_id = "test-cmake-env-fallback-tests"
+    patterns = []
+    for hook in _hooks():
+        if hook["id"] == hook_id:
+            patterns.append(hook["files"])
+    assert len(patterns) == 1, f"{hook_id} hook 缺失或重复"
+    path = "cmake/third_party/catlass-fetch.cmake"
+    assert re.search(patterns[0], path), f"{path} 改动不会触发 {hook_id}"
+
+
 def test_cpack_hook_makeself_pin_matches_fetch_cmake():
     """cpack hook 内嵌的 makeself URL/SHA256 须与 cmake 定义一致。"""
     fetch = (ROOT / "cmake" / "third_party" / "makeself-fetch.cmake").read_text(
