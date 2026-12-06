@@ -140,3 +140,45 @@ def test_catlass_headers_come_from_the_selected_source_tree(tmp_path):
     assert run.returncode == 0, run.stdout + run.stderr
     exported = (tmp_path / "include-dir.txt").read_text(encoding="utf-8").strip()
     assert exported == (source / "include").as_posix()
+
+
+# <op>_independent 用例的跨目录去重（#1017）：adapter.cmake 被 test/complex_qr 与 test/<op> 各 include 一次。
+DEDUP_PROBE = """cmake_minimum_required(VERSION 3.16)
+project(complex_qr_dedup_probe LANGUAGES NONE)
+enable_testing()
+set(SOC_ARCH_DIRS arch35)
+set(QR_ADAPTER_TARGET ccgels)
+# 探针没有编译器：预置同名目标让 adapter.cmake 跳过 add_library，只保留登记用例的尾段
+add_custom_target(ccgels_adapter)
+add_subdirectory(a)
+add_subdirectory(b)
+"""
+
+
+def test_independent_case_is_registered_once_across_directories(tmp_path):
+    """同一算子的 <op>_independent 在 ctest 中只能出现一次，回退成按目录判重后会出现两份同名用例。"""
+    cmake = cmake_binary()
+    ctest = Path(cmake).with_name("ctest")
+    if not ctest.is_file():
+        pytest.skip("ctest not found next to cmake")
+    adapter = (ROOT / "test" / "complex_qr" / "adapter.cmake").as_posix()
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "CMakeLists.txt").write_text(
+            f'include("{adapter}")\n', encoding="utf-8"
+        )
+    (tmp_path / "CMakeLists.txt").write_text(DEDUP_PROBE, encoding="utf-8")
+    build = tmp_path / "build"
+    configure = subprocess.run(
+        [cmake, "-S", str(tmp_path), "-B", str(build)],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert configure.returncode == 0, configure.stdout + configure.stderr
+    listing = subprocess.run(
+        [str(ctest), "-N"], cwd=build, capture_output=True, text=True, check=False
+    )
+    assert listing.returncode == 0, listing.stdout + listing.stderr
+    assert "ccgels_independent" in listing.stdout, listing.stdout
+    assert "Total Tests: 1" in listing.stdout, listing.stdout
