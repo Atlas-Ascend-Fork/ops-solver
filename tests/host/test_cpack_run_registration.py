@@ -10,6 +10,7 @@
 
 import hashlib
 import os
+import platform
 import subprocess
 from pathlib import Path
 
@@ -231,3 +232,87 @@ def test_missing_real_packaging_inputs_still_fail(
         if missing == "makeself"
         else "Staging directory not found"
     ) in run.stderr
+
+
+def _cmake_snippet(marker, terminator):
+    """逐字抽取 cmake/package.cmake 的一段：文件其余部分在 include 时会拉取 makeself，探针不执行。"""
+    text = (ROOT / "cmake/package.cmake").read_text(encoding="utf-8")
+    start = text.index(marker)
+    end = text.index(terminator, start) + len(terminator)
+    return text[start:end]
+
+
+def _configure_probe(cmake_binaries, tmp_path, source_dir):
+    run = subprocess.run(
+        [
+            str(cmake_binaries / "cmake"),
+            "-S",
+            str(source_dir),
+            "-B",
+            str(source_dir / "build"),
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    return run
+
+
+def test_run_package_is_named_for_the_target_processor(cmake_binaries, tmp_path):
+    """#898：run 包名取工具链设定的目标架构（CMAKE_SYSTEM_PROCESSOR），不是主机的 uname -m。"""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    # 取与本机不同的架构：旧实现回退到 uname -m，交叉打包时会把包名标成主机架构
+    target = "x86_64" if platform.machine() != "x86_64" else "aarch64"
+    project = tmp_path / "pack-probe"
+    project.mkdir()
+    (project / "pack.cmake").write_text(
+        _cmake_snippet("function(pack ", "\nendfunction()"), encoding="utf-8"
+    )
+    (project / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.19)\n"
+        # 交叉打包时目标架构由工具链文件在 project() 之前设定；原生构建会被 CMake 重置为主机值
+        "set(CMAKE_SYSTEM_NAME Linux)\n"
+        f'set(CMAKE_SYSTEM_PROCESSOR "{target}")\n'
+        "project(solver_pack_probe LANGUAGES NONE)\n"
+        'set(MAKESELF_PATH "/not-used-by-this-probe")\n'
+        'set(OPS_SOLVER_RUN_VERSION "9.9.9")\n'
+        'include("${CMAKE_CURRENT_SOURCE_DIR}/pack.cmake")\n'
+        'pack("ascend950")\n',
+        encoding="utf-8",
+    )
+    run = _configure_probe(cmake_binaries, tmp_path, project)
+    assert run.returncode == 0, run.stdout + run.stderr
+    config = (project / "build/CPackConfig.cmake").read_text(encoding="utf-8")
+    assert (
+        f'set(CPACK_PACKAGE_FILE_NAME "cann-950-ops-solver_9.9.9_linux-{target}")'
+        in config
+    )
+
+
+def test_pack_refuses_missing_target_processor(cmake_binaries, tmp_path):
+    """目标架构未知时打包必须失败，而不是静默退回某个默认架构。"""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    project = tmp_path / "pack-probe"
+    project.mkdir()
+    (project / "pack.cmake").write_text(
+        _cmake_snippet("function(pack ", "\nendfunction()"), encoding="utf-8"
+    )
+    (project / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.19)\n"
+        "project(solver_pack_probe LANGUAGES NONE)\n"
+        'set(MAKESELF_PATH "/not-used-by-this-probe")\n'
+        'set(OPS_SOLVER_RUN_VERSION "9.9.9")\n'
+        'include("${CMAKE_CURRENT_SOURCE_DIR}/pack.cmake")\n'
+        'set(CMAKE_SYSTEM_PROCESSOR "")\n'
+        'pack("ascend950")\n',
+        encoding="utf-8",
+    )
+    run = _configure_probe(cmake_binaries, tmp_path, project)
+    assert run.returncode != 0
+    assert (
+        "Set CMAKE_SYSTEM_PROCESSOR to the target architecture before packaging."
+        in run.stdout + run.stderr
+    )
