@@ -199,7 +199,7 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^tests/host/test_getrs_cleanup\.py$|^src/(sgetrs|cgetrs)/.*$|^src/utils/(real_lu_common|complex_solver_host|host_common)\.h$
+        files: ^tests/host/test_getrs_cleanup\.py$|^src/(sgetrs|cgetrs)/.*$|^src/utils/(real_lu_common|complex_solver_host|host_common)\.h$|^test/(sgetrs|cgetrs)/.*_test\.cpp$|^test/utils/test_utils\.h$
       - id: sgels-accuracy-verdict-host-tests
         name: sgels accuracy verdict Host tests
         # 编译整个 sgels_test 翻译单元；工具链无法链接 UBSan 时按环境缺失 skip（与其他 -fsanitize=undefined 测试一致）
