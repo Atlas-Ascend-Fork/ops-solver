@@ -152,6 +152,13 @@ def test_solve_lu_conjugate_transpose_chain_matches_numpy():
     )
 
 
+def test_solve_lu_conjugate_transpose_crosses_row_block_boundary():
+    """trans=2 在 n 超过 256 行分块阈值时，块间整体矩阵乘的三角因子同样取共轭。"""
+    a, b, lu, piv = _pivoted_lu(14, 300, True)
+    x = solve_lu(lu, b, piv, 2)
+    np.testing.assert_allclose(x, np.linalg.solve(a.conj().T, b), rtol=1e-9, atol=1e-9)
+
+
 @pytest.mark.parametrize("trans", (0, 1))
 def test_solve_lu_crosses_row_block_boundary(trans):
     """n 超过 256 行分块阈值时块间整体矩阵乘的参考解仍正确（issue #612 的分块路径）。"""

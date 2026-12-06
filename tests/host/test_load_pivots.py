@@ -61,3 +61,13 @@ def test_out_of_range_pivot_rejected():
         _write_pivots(raw, path)
         with pytest.raises(ValueError, match="invalid pivot at index 3: 5"):
             load_pivots(path, n)
+
+
+def test_backward_pivot_rejected():
+    n = 4
+    raw = [2, 1, 3, 4]  # index 1 的主元 1 小于 i+1=2，不是合法的 LAPACK ipiv 序列
+    with tempfile.TemporaryDirectory() as tmp:
+        path = str(Path(tmp) / "W.bin")
+        _write_pivots(raw, path)
+        with pytest.raises(ValueError, match="invalid pivot at index 1: 1"):
+            load_pivots(path, n)

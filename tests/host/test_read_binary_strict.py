@@ -55,6 +55,15 @@ def test_wrong_count_rejected(tmp_path):
         read_binary_strict(path, np.float32, 10)
 
 
+def test_extended_by_whole_elements_rejected(tmp_path):
+    """文件比期望多出整数个元素：与截断同样判损坏（报错文案 truncated or extended 两侧对称）。"""
+    data = np.arange(9, dtype=np.float32)
+    path = str(tmp_path / "extended.bin")
+    data.tofile(path)
+    with pytest.raises(ValueError, match="expected 8 elements, got 9"):
+        read_binary_strict(path, np.float32, 8)
+
+
 def test_expected_count_none_skips_check(tmp_path):
     data = np.arange(8, dtype=np.float32)
     path = str(tmp_path / "none.bin")
