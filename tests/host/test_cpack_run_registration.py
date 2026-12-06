@@ -92,6 +92,38 @@ def makeself_directory(toolkit_roots):
     return _makeself_directory(toolkit_roots)
 
 
+@pytest.fixture
+def packaged_run(cmake_binaries, makeself_directory, tmp_path):
+    """The .run built by the real CPack External + makeself chain, with cpack's output."""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    if makeself_directory is None:
+        pytest.skip(MAKESELF_MISSING)
+    binaries, makeself = cmake_binaries, makeself_directory
+    project = tmp_path / "project"
+    write_host_project(project, makeself)
+    # The real script needs its help/startup files present in the staging tree.
+    with (project / "CMakeLists.txt").open("a") as handle:
+        handle.write(
+            'install(PROGRAMS "'
+            + str(ROOT / "scripts/package/install.sh")
+            + '" DESTINATION share/info/ops_solver)\n'
+        )
+        handle.write(
+            'install(FILES "'
+            + str(ROOT / "scripts/package/help.info")
+            + '" DESTINATION share/info/ops_solver)\n'
+        )
+    build = project / "build"
+    run_checked(
+        [str(binaries / "cmake"), "-S", str(project), "-B", str(build)], project
+    )
+    cpack = run_checked(
+        [str(binaries / "cpack"), "--config", str(build / "CPackConfig.cmake")], build
+    )
+    return build / "output/solver-host-fixture.run", cpack.stdout
+
+
 def write_host_project(directory, makeself):
     directory.mkdir()
     (directory / "payload.txt").write_text(
@@ -124,37 +156,8 @@ def run_checked(command, directory):
     return run
 
 
-def test_real_cpack_registers_run_and_its_checksum(
-    cmake_binaries, makeself_directory, tmp_path
-):
-    if cmake_binaries is None:
-        pytest.skip(CMAKE_BINARIES_MISSING)
-    if makeself_directory is None:
-        pytest.skip(MAKESELF_MISSING)
-    binaries = cmake_binaries
-    makeself = makeself_directory
-    project = tmp_path / "project"
-    write_host_project(project, makeself)
-    # The real script needs its help/startup files present in the staging tree.
-    with (project / "CMakeLists.txt").open("a") as handle:
-        handle.write(
-            'install(PROGRAMS "'
-            + str(ROOT / "scripts/package/install.sh")
-            + '" DESTINATION share/info/ops_solver)\n'
-        )
-        handle.write(
-            'install(FILES "'
-            + str(ROOT / "scripts/package/help.info")
-            + '" DESTINATION share/info/ops_solver)\n'
-        )
-    build = project / "build"
-    run_checked(
-        [str(binaries / "cmake"), "-S", str(project), "-B", str(build)], project
-    )
-    run = run_checked(
-        [str(binaries / "cpack"), "--config", str(build / "CPackConfig.cmake")], build
-    )
-    archive = build / "output/solver-host-fixture.run"
+def test_real_cpack_registers_run_and_its_checksum(packaged_run):
+    archive, cpack_stdout = packaged_run
     checksum = archive.with_suffix(".run.sha256")
     assert archive.is_file()
     assert checksum.is_file(), (
@@ -164,7 +167,34 @@ def test_real_cpack_registers_run_and_its_checksum(
         checksum.read_text().split()[0]
         == hashlib.sha256(archive.read_bytes()).hexdigest()
     )
-    assert str(archive) + " generated." in run.stdout
+    assert str(archive) + " generated." in cpack_stdout
+
+
+def test_real_run_help_lists_install_instructions(packaged_run, tmp_path):
+    archive, _ = packaged_run
+    # --help-header is read at generation time relative to makeself's working directory: dropped,
+    # the .run is still built and checksummed, but --help loses the installation instructions.
+    run = subprocess.run(
+        [archive, "--help"], cwd=tmp_path, capture_output=True, text=True, check=False
+    )
+    help_text = run.stdout + run.stderr
+    assert (ROOT / "scripts/package/help.info").read_text().strip() in help_text
+
+
+def test_real_run_starts_install_script(packaged_run, tmp_path):
+    archive, _ = packaged_run
+    # install.sh is a path inside the staging tree, and makeself only forwards the options listed
+    # in the help header: the .run still passes the checksum, but --install never reaches it.
+    install_path = "--install-path=" + str(tmp_path / "installed")
+    run = subprocess.run(
+        [archive, "--install", "--quiet", install_path],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = run.stdout + run.stderr
+    assert "Start ops_solver run package." in output, output
 
 
 @pytest.mark.parametrize("missing", ["makeself", "staging"])
