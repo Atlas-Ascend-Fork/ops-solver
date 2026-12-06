@@ -292,6 +292,39 @@ def test_ops_list_of_only_empty_items_is_rejected_before_cleaning_build(driver):
     assert recorded_calls(env) == []
 
 
+def _run_without_cann_environment(repo, env, *arguments):
+    """去掉 CANN 环境变量后运行 build.sh：参数错误应先于环境检查暴露（#929）。"""
+    for variable in ("ASCEND_HOME_PATH", "ASCEND_TOOLKIT_HOME"):
+        env.pop(variable, None)
+    command = [bash_executable(), str(repo / "build.sh"), *arguments]
+    return subprocess.run(
+        command, cwd=repo.parent, env=env, text=True, capture_output=True, check=False
+    )
+
+
+def test_unknown_option_is_reported_without_cann_environment(driver):
+    """#929：未配置 CANN 环境时，非法参数仍应先报 Unknown option 并打印用法。"""
+    repo, _, _, env = driver("plain")
+    run = _run_without_cann_environment(repo, env, "--bad-arg")
+    output = run.stdout + run.stderr
+    assert run.returncode == 1
+    assert "Unknown option: --bad-arg" in output
+    assert "bash build.sh --soc=<芯片版本> --pkg" in output
+    assert "Ascend/CANN environment is not configured" not in output
+    assert recorded_calls(env) == []
+
+
+def test_environment_check_still_guards_valid_arguments(driver):
+    """合法参数仍要过环境检查：未配置 CANN 环境时在调用 cmake 之前以 1 退出。"""
+    repo, _, _, env = driver("plain")
+    run = _run_without_cann_environment(repo, env, "--soc=ascend950")
+    output = run.stdout + run.stderr
+    assert run.returncode == 1
+    assert "Ascend/CANN environment is not configured" in output
+    assert "Unknown option" not in output
+    assert recorded_calls(env) == []
+
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RECORDER_BINARY = '#!/bin/bash\nprintf %s "$LD_LIBRARY_PATH" > "$0.ldpath"\n'
 PATH_PRESETS = [(None, ""), ("/pre/existing", ":/pre/existing")]

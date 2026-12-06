@@ -42,8 +42,9 @@ def test_rejects_wrong_argument_count(tmp_path):
     assert not list(tmp_path.rglob("version.info"))
 
 
-def test_rejects_empty_version_or_output_dir(tmp_path):
-    for args in (["a", "", "1.0"], ["a", "out", ""]):
+def test_rejects_empty_arguments(tmp_path):
+    # $1 为空时曾静默产出缺 custom_opp_compiler_version 行的 version.info（#930）
+    for args in (["a", "", "1.0"], ["a", "out", ""], ["", "out", "1.0"]):
         run = _run(args, tmp_path)
         assert run.returncode == 1, args
         assert "Usage:" in run.stderr
