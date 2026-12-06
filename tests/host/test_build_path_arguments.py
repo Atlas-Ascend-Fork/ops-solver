@@ -410,3 +410,26 @@ def test_complex_qr_run_package_exports_library_path_without_empty_entry(
     )
     assert run.returncode == 0, run.stdout + run.stderr
     assert (tmp_path / "ldpath.txt").read_text() == str(build) + suffix
+
+
+@pytest.mark.parametrize("kind", ["plain", "source"])
+def test_relative_invocation_is_independent_of_cdpath(driver, kind):
+    """#906：从父目录以相对路径启动 build.sh 时，BASE_PATH 的解析不得受 CDPATH 影响。
+
+    cd 命中 CDPATH 条目时会把最终目录打印到 stdout，旧实现 $(cd "$(dirname "$0")"; pwd)
+    因此捕获到两行，BASE_PATH 不再是单一路径，脚本误报仓库缺少 CMakeLists.txt。
+    """
+    repo, _, _, env = driver(kind)
+    env["CDPATH"] = "."
+    run = subprocess.run(
+        [bash_executable(), repo.name + "/build.sh"],
+        cwd=repo.parent,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "CMakeLists.txt not found" not in run.stdout, run.stdout
+    calls = recorded_calls(env)
+    assert calls and calls[0][:4] == ["-S", str(repo), "-B", str(repo / "build")]
