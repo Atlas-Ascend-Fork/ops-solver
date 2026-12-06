@@ -29,6 +29,20 @@ namespace
  */
 inline _aclsolver_handle* ToInternal(aclsolverHandle_t handle) { return reinterpret_cast<_aclsolver_handle*>(handle); }
 
+/**
+ * @brief 判断指针是否指向 Device 内存（口径同实数 LU 族的 real_lu::Device，此处自包含以便独立编译）。
+ */
+inline bool PointsToDeviceMemory(const void *pointer)
+{
+    if (pointer == nullptr)
+    {
+        return false;
+    }
+    aclrtPtrAttributes attributes{};
+    return aclrtPointerGetAttributes(pointer, &attributes) == ACL_SUCCESS &&
+           attributes.location.type == ACL_MEM_LOCATION_TYPE_DEVICE;
+}
+
 inline aclsolverStatus_t ReleaseWorkspace(_real_lu_workspace& cache)
 {
     if (RealLuDrainValidation(cache) != ACLSOLVER_STATUS_SUCCESS)
@@ -170,6 +184,12 @@ extern "C"
         {
             return Cholesky::ReportError(ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, "solver handle is null");
         }
+        // handle 是 Host 输出：入口要读取并回写 *handle，指向 Device 内存时按参数错误拒绝，不在 Host 侧解引用
+        if (PointsToDeviceMemory(handle))
+        {
+            return Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE,
+                                         "solver handle output points to Device memory");
+        }
 
         // Prevent repeated creation that would overwrite an existing pointer and cause memory leak.
         if (*handle != nullptr)
@@ -257,6 +277,11 @@ extern "C"
             return Cholesky::ReportError(ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, "solver handle is null");
         }
         if (stream == nullptr)
+        {
+            return Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "invalid solver handle or stream output");
+        }
+        // stream 是 Host 输出：指向 Device 内存时按参数错误拒绝，不在 Host 侧解引用
+        if (PointsToDeviceMemory(stream))
         {
             return Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "invalid solver handle or stream output");
         }

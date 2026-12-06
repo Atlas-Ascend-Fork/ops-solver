@@ -293,6 +293,11 @@ extern "C" aclError aclrtGetCurrentContext(aclrtContext* context)
     *context = currentContext;
     return ACL_SUCCESS;
 }
+// 归属查询桩：本回归的句柄与流输出都在 Host 内存，运行时对它们一律返回「查询不到」
+extern "C" aclError aclrtPointerGetAttributes(const void*, aclrtPtrAttributes*)
+{
+    return MOCK_RUNTIME_ERROR;
+}
 extern "C" aclError aclrtSetCurrentContext(aclrtContext context)
 {
     if (restoreFailure && context == OwningContext() && currentContext != context)
