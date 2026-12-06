@@ -210,3 +210,19 @@ def test_cpack_hook_makeself_pin_matches_fetch_cmake():
     assert digest.group(1) in entries[0], (
         "cpack hook 的 makeself SHA256 与 cmake 定义不一致"
     )
+
+
+def test_config_hook_anchors_the_tests_its_quoted_source_guard_reads():
+    # 上面的守卫按 HOOKS_GUARDING_QUOTED_SOURCES 读取这两个测试文件；只改它们（例如新增被引用的源文件）时，
+    # 运行本文件的 hook 也必须触发，否则漏锚只能靠人工发现
+    hook_id = "pre-commit-config-tests"
+    patterns = []
+    for hook in _hooks():
+        if hook["id"] == hook_id:
+            patterns.append(hook["files"])
+    assert len(patterns) == 1, f"{hook_id} hook 缺失或重复"
+    missed = []
+    for _, test in HOOKS_GUARDING_QUOTED_SOURCES:
+        if not re.search(patterns[0], test):
+            missed.append(f"改动 {test} 不会触发 {hook_id}")
+    assert not missed, missed
