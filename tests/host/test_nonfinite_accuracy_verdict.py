@@ -673,3 +673,52 @@ def test_cgetrf_zero_reference_mismatch_reports_absolute_error(tmp_path):
     assert "[Failed]" in combined
     assert "ratio: inf" not in combined
     assert "RuntimeWarning" not in combined
+
+
+def run_verifier(operator, arguments, directory):
+    # 按 CLI 直接运行校验脚本：build.sh --run 正是以其退出码判定 PASS
+    script = ROOT / "test" / operator / "data/verify_result.py"
+    return subprocess.run(
+        [sys.executable, str(script), *(str(value) for value in arguments)],
+        cwd=directory,
+        env=dict(os.environ, OPENBLAS_NUM_THREADS="1"),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
+def test_batched_missing_output_file_exits_nonzero(operator, tmp_path):
+    # 校验脚本抛异常（算子失败后输出缺失）必须以非零退出，否则会被记成"精度校验通过"
+    a, output, n, batch = make_inputs(operator)
+    write_inputs(operator, a, output, tmp_path)
+    (tmp_path / f"test/{operator}/data/output/Ainv_gm.bin").unlink()
+    run = run_verifier(operator, [n, batch], tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "[Success]" not in run.stdout + run.stderr
+
+
+def test_cpotrf_missing_output_file_exits_nonzero(tmp_path):
+    # 只写参考 U_std.bin、不写算子输出 U_gm.bin：异常路径须返回非零
+    n = 4
+    factor = np.triu(np.ones((n, n), dtype=np.complex64) * 3)
+    data = tmp_path / "test/cpotrf/data/output"
+    data.mkdir(parents=True)
+    write_cpotrf_matrix(data / "U_std.bin", factor)
+    run = run_verifier("cpotrf", [n], tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "[Success]" not in run.stdout + run.stderr
+
+
+def test_cgeqrf_missing_output_file_exits_nonzero(tmp_path):
+    # 只缺 R_gm.bin：异常路径须返回非零
+    n = 16
+    data = tmp_path / "test/cgeqrf/data"
+    (data / "input").mkdir(parents=True)
+    (data / "output").mkdir()
+    np.eye(n, dtype=np.complex64).T.tofile(data / "input/A_gm.bin")
+    np.zeros(n, dtype=np.complex64).tofile(data / "output/tau.bin")
+    run = run_verifier("cgeqrf", [n, n], tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "[Success]" not in run.stdout + run.stderr

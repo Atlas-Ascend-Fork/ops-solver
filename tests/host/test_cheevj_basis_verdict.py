@@ -95,6 +95,16 @@ def test_cli_report_routes_to_stdout(tmp_path):
     assert rejected.stderr == ""
 
 
+def test_cli_exception_path_exits_nonzero(tmp_path):
+    # 校验脚本抛异常（如算子失败后 V_gm.bin 缺失）必须以非零退出：build.sh --run 以
+    # 退出码判定 PASS，异常路径若退出 0 会被记成"精度校验通过"
+    write_fixture(tmp_path, 8, np.eye(8, dtype=np.complex64))
+    (tmp_path / "test/cheevj/data/output/V_gm.bin").unlink()
+    result = actual_cli(tmp_path, 8)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "[Success]" not in result.stdout + result.stderr
+
+
 def test_large_probe_branch_accepts_identity_basis():
     basis = np.eye(1025, dtype=np.complex64)
     assert MODULE.orthogonality_error(basis) <= MODULE.ORTHOGONAL_TOL
