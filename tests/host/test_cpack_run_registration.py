@@ -259,28 +259,37 @@ def _configure_probe(cmake_binaries, tmp_path, source_dir):
     return run
 
 
-def test_run_package_is_named_for_the_target_processor(cmake_binaries, tmp_path):
-    """#898：run 包名取工具链设定的目标架构（CMAKE_SYSTEM_PROCESSOR），不是主机的 uname -m。"""
-    if cmake_binaries is None:
-        pytest.skip(CMAKE_BINARIES_MISSING)
-    # 取与本机不同的架构：旧实现回退到 uname -m，交叉打包时会把包名标成主机架构
-    target = "x86_64" if platform.machine() != "x86_64" else "aarch64"
-    project = tmp_path / "pack-probe"
+def _write_pack_probe(project, soc, pre_project="", pre_pack=""):
+    """写入只执行 pack("<soc>") 的探针工程：pack() 逐字取自 cmake/package.cmake，其余变量给占位值。"""
     project.mkdir()
     (project / "pack.cmake").write_text(
         _cmake_snippet("function(pack ", "\nendfunction()"), encoding="utf-8"
     )
     (project / "CMakeLists.txt").write_text(
-        "cmake_minimum_required(VERSION 3.19)\n"
-        # 交叉打包时目标架构由工具链文件在 project() 之前设定；原生构建会被 CMake 重置为主机值
-        "set(CMAKE_SYSTEM_NAME Linux)\n"
-        f'set(CMAKE_SYSTEM_PROCESSOR "{target}")\n'
+        f"cmake_minimum_required(VERSION 3.19)\n{pre_project}"
         "project(solver_pack_probe LANGUAGES NONE)\n"
         'set(MAKESELF_PATH "/not-used-by-this-probe")\n'
         'set(OPS_SOLVER_RUN_VERSION "9.9.9")\n'
         'include("${CMAKE_CURRENT_SOURCE_DIR}/pack.cmake")\n'
-        'pack("ascend950")\n',
+        f'{pre_pack}pack("{soc}")\n',
         encoding="utf-8",
+    )
+
+
+def test_run_package_is_named_for_the_target_processor(cmake_binaries, tmp_path):
+    """#898：run 包名取工具链设定的目标架构（CMAKE_SYSTEM_PROCESSOR），不是主机的 uname -m。"""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    # 取与本机不同的架构：旧实现回退到 uname -m，交叉打包时会把包名标成主机架构；
+    # 交叉打包时目标架构由工具链文件在 project() 之前设定，原生构建会被 CMake 重置为主机值
+    target = "x86_64" if platform.machine() != "x86_64" else "aarch64"
+    project = tmp_path / "pack-probe"
+    _write_pack_probe(
+        project,
+        "ascend950",
+        pre_project=(
+            f'set(CMAKE_SYSTEM_NAME Linux)\nset(CMAKE_SYSTEM_PROCESSOR "{target}")\n'
+        ),
     )
     run = _configure_probe(cmake_binaries, tmp_path, project)
     assert run.returncode == 0, run.stdout + run.stderr
@@ -296,23 +305,48 @@ def test_pack_refuses_missing_target_processor(cmake_binaries, tmp_path):
     if cmake_binaries is None:
         pytest.skip(CMAKE_BINARIES_MISSING)
     project = tmp_path / "pack-probe"
-    project.mkdir()
-    (project / "pack.cmake").write_text(
-        _cmake_snippet("function(pack ", "\nendfunction()"), encoding="utf-8"
-    )
-    (project / "CMakeLists.txt").write_text(
-        "cmake_minimum_required(VERSION 3.19)\n"
-        "project(solver_pack_probe LANGUAGES NONE)\n"
-        'set(MAKESELF_PATH "/not-used-by-this-probe")\n'
-        'set(OPS_SOLVER_RUN_VERSION "9.9.9")\n'
-        'include("${CMAKE_CURRENT_SOURCE_DIR}/pack.cmake")\n'
-        'set(CMAKE_SYSTEM_PROCESSOR "")\n'
-        'pack("ascend950")\n',
-        encoding="utf-8",
-    )
+    _write_pack_probe(project, "ascend950", pre_pack='set(CMAKE_SYSTEM_PROCESSOR "")\n')
     run = _configure_probe(cmake_binaries, tmp_path, project)
     assert run.returncode != 0
     assert (
         "Set CMAKE_SYSTEM_PROCESSOR to the target architecture before packaging."
         in run.stdout + run.stderr
+    )
+
+
+@pytest.mark.parametrize(
+    "soc, chip",
+    [("ascend910b", "910b"), ("Ascend910_93", "A3"), ("ascend310p", "310p")],
+)
+def test_run_package_name_maps_each_supported_soc_version(
+    cmake_binaries, tmp_path, soc, chip
+):
+    """SOC_VERSION（大小写不敏感）映射到各自的芯片短名，写错会把 run 包标成另一款芯片。"""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    project = tmp_path / "pack-probe"
+    _write_pack_probe(project, soc, pre_pack='set(CMAKE_SYSTEM_PROCESSOR "x86_64")\n')
+    run = _configure_probe(cmake_binaries, tmp_path, project)
+    assert run.returncode == 0, run.stdout + run.stderr
+    config = (project / "build/CPackConfig.cmake").read_text(encoding="utf-8")
+    assert (
+        f'set(CPACK_PACKAGE_FILE_NAME "cann-{chip}-ops-solver_9.9.9_linux-x86_64")'
+        in config
+    )
+
+
+@pytest.mark.parametrize("soc", ["ascend910", "Ascend960"])
+def test_pack_refuses_unsupported_soc_version(cmake_binaries, tmp_path, soc):
+    """#928：未知的 SOC_VERSION 必须让配置失败，不能静默按 950 给 run 包命名。"""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    project = tmp_path / "pack-probe"
+    _write_pack_probe(project, soc)
+    run = _configure_probe(cmake_binaries, tmp_path, project)
+    assert run.returncode != 0, run.stdout + run.stderr
+    assert f"Unsupported SOC_VERSION '{soc}'" in run.stdout + run.stderr
+    # 回退成静默回退 950 时配置成功，CPackConfig.cmake 里会出现标成 950 的包名
+    config = project / "build/CPackConfig.cmake"
+    assert not config.is_file() or "cann-950-ops-solver" not in config.read_text(
+        encoding="utf-8"
     )
