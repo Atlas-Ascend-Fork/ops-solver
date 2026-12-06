@@ -399,7 +399,8 @@ void CheckNotSupported(aclsolverHandle_t handle, const Buffers &buf, size_t devB
 }
 
 /// workspace 与三个数据指针的空指针/容量
-void CheckWorkspaceAndPointers(aclsolverHandle_t handle, const Buffers &buf, size_t devBytes, bool *ok)
+void CheckWorkspaceAndPointers(aclsolverHandle_t handle, aclrtStream stream, const Buffers &buf, size_t devBytes,
+                               bool *ok)
 {
     ExpectStatus("bufferOnDevice=nullptr",
                  CallXlarft(buf, handle, nullptr, kFwd, kColw, kBpN, kBpK, kR32, kBpLdv, kR32, kR32, kBpLdt, kR32,
@@ -413,7 +414,12 @@ void CheckWorkspaceAndPointers(aclsolverHandle_t handle, const Buffers &buf, siz
                  CallXlarft(buf, handle, nullptr, kFwd, kColw, kBpN, kBpK, kR32, kBpLdv, kR32, kR32, kBpLdt, kR32,
                             buf.ws, devBytes),
                  ACLSOLVER_STATUS_SUCCESS, ok);
-    (void)aclrtSynchronizeStream(nullptr);
+    // 合法调用已在 handle 绑定的 stream 上异步下发：nullptr 是另一条流，同步它等不到该内核
+    if (aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+    {
+        printf("  合法调用后 aclrtSynchronizeStream 失败\n");
+        *ok = false;
+    }
     ExpectStatus("V=nullptr",
                  aclsolverXlarft(handle, nullptr, kFwd, kColw, kBpN, kBpK, kR32, nullptr, kBpLdv, kR32, buf.tau, kR32,
                                  buf.T, kBpLdt, kR32, buf.ws, devBytes, nullptr, 0),
@@ -470,7 +476,7 @@ void CheckBufferSizeLimits(aclsolverHandle_t handle, bool *ok)
 }
 
 /// 参数校验：Xlarft 没有 devInfo，只看返回码
-bool RunBadParams(aclsolverHandle_t handle)
+bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
 {
     size_t devBytes = 0, hostBytes = 0;
     if (aclsolverXlarft_bufferSize(handle, nullptr, kFwd, kColw, kBpN, kBpK, kR32, nullptr, kBpLdv, kR32, nullptr, kR32,
@@ -493,7 +499,7 @@ bool RunBadParams(aclsolverHandle_t handle)
     CheckHandleAndModes(handle, buf, devBytes, &ok);
     CheckShapeRanges(handle, buf, devBytes, &ok);
     CheckNotSupported(handle, buf, devBytes, &ok);
-    CheckWorkspaceAndPointers(handle, buf, devBytes, &ok);
+    CheckWorkspaceAndPointers(handle, stream, buf, devBytes, &ok);
     CheckQueryNullptrs(handle, &ok);
     CheckBufferSizeLimits(handle, &ok);
     buf.Free();
@@ -601,7 +607,7 @@ int main(int argc, char **argv)
 
     int pass = 0, total = 0;
     printf("== 参数校验（Xlarft 无 devInfo，只看返回码）==\n");
-    Tally(RunBadParams(handle), &pass, &total);
+    Tally(RunBadParams(handle, stream), &pass, &total);
 
     printf("== 空问题 ==\n");
     for (auto t : {std::vector<int64_t>{0, 0}, {8, 0}, {0, 0}})

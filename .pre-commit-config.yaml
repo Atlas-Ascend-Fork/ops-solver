@@ -371,6 +371,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/utils/complex_solver_(kernel|register|row_register)\.hpp$|^src/cgetrf/cgetrf_kernel\.cpp$|^tests/host/(test_complex_divide_range|test_complex_pivot_range|complex_divide_range|complex_pivot_range)\.(py|cpp)$
+      - id: xlarft-test-sync-guard-tests
+        name: xlarft_test handle-stream synchronization guard Host tests
+        # 参数校验段的合法调用在 handle 绑定的 stream 上异步下发，其后必须同步该 stream（nullptr 是另一条流）
+        entry: python -m pytest -q tests/host/test_xlarft_test_sync.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^test/xlarft/xlarft_test\.cpp$|^tests/host/test_xlarft_test_sync\.py$
       - id: test-readme-soc-examples-tests
         name: Test README SoC example consistency Host tests
         # 测试 README 的 build.sh --run 示例 --soc 须与 test/<op>/CMakeLists.txt 的 SoC 门控一致
