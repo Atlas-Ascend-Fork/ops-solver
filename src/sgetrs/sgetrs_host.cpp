@@ -145,6 +145,11 @@ static aclError CheckSgetrsArgs(const uint64_t trans, const int64_t n, const int
                   ACL_ERROR_INVALID_PARAM);
 
     SOLVER_ECHECK(trans <= 1, "aclsolverSgetrs invalid param: trans must be 0 or 1.", ACL_ERROR_INVALID_PARAM);
+    // A、B、ipiv、info 按契约是 Host 缓冲（cann_ops_solver.h），入口会在 Host 侧读取与回写；
+    // 指向 Device 内存的指针不在库内解引用，直接按参数错误拒绝
+    SOLVER_ECHECK(!HasDeviceBuffer(A, B, ipiv, info),
+                  "aclsolverSgetrs invalid param: A, B, ipiv and info must be Host buffers.",
+                  ACL_ERROR_INVALID_PARAM);
 
     // ipiv 内容校验对齐 getri 链路防御口径（issue #299），实现见 utils/pivot_check.h
     if (!ValidatePivots(ipiv, n, info, "aclsolverSgetrs"))

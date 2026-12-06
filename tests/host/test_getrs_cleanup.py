@@ -63,6 +63,16 @@ inline int aclrtSynchronizeStream(aclrtStream) {
 inline int aclrtPeekAtLastError(int) {
     return failure == "enqueue" || failure == "enqueue_sync" ? 96 : ACL_SUCCESS;
 }
+struct aclMemLocation { int type; unsigned long long id; };
+struct aclrtPtrAttributes { aclMemLocation location; };
+constexpr int ACL_MEM_LOCATION_TYPE_DEVICE = 0;
+// 被标记为 Device 内存的地址；其余地址按「运行时查不到」返回错误，与真实运行时对普通 Host 内存的行为一致
+inline void* devicePointer = nullptr;
+inline int aclrtPointerGetAttributes(const void* pointer, aclrtPtrAttributes* attributes) {
+    if (pointer != devicePointer) return 1;
+    attributes->location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
+    return ACL_SUCCESS;
+}
 """
 DRIVER = r"""
 inline bool g_unbound = false;
@@ -91,6 +101,14 @@ int main(int argc, char** argv) {
         const int guardStatus = API(guardHandle, 0, 1, 1, &a, 1, &pivot, &b, 1, &info);
         std::cout << "RESULT " << guardStatus << " " << allocations << " " << info << std::endl;
         for (auto pointer : live) std::free(pointer);
+        return 0;
+    }
+    // devptr 模式：argv[2] 指定被标记为 Device 内存的参数（0=A，1=ipiv，2=B，3=info），其余仍在 Host
+    if (std::strcmp(argv[1], "devptr") == 0) {
+        void* arguments[] = {&a, &pivot, &b, &info};
+        devicePointer = arguments[std::atoi(argv[2])];
+        const int pointerStatus = API(&handleToken, 0, 1, 1, &a, 1, &pivot, &b, 1, &info);
+        std::cout << "RESULT " << pointerStatus << " " << info << std::endl;
         return 0;
     }
     auto status = API(&handleToken, 0, 1, 1, &a, 1, &pivot, &b, 1, &info);
@@ -261,6 +279,16 @@ def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
     assert "[Success] stream guard negative cases rejected as expected." in neg.stdout
     invalid = run("abc")
     assert invalid.returncode == 1 and "invalid integer CLI argument" in invalid.stderr
+
+
+@pytest.mark.parametrize("argument", range(4))
+def test_entry_rejects_device_buffers_without_dereference(host_binary, argument):
+    """A / ipiv / B / info 是 Host 缓冲：指向 Device 内存时返回参数错误，不在 Host 侧解引用。"""
+    _, binary = host_binary
+    run = subprocess.run(
+        [str(binary), "devptr", str(argument)], capture_output=True, text=True, check=True
+    )
+    assert run.stdout.split() == ["RESULT", "1", "-99"], run.stdout + run.stderr
 
 
 @pytest.mark.parametrize("mode", ["0", "1"])

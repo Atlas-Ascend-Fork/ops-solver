@@ -10,9 +10,9 @@
 
 /*!
  * \file pivot_check.h
- * \brief getrs 族 host 侧 ipiv 内容防御校验的公共实现（issue #299，对齐 getri 链路
+ * \brief getrs 族 host 侧的公共防御校验：ipiv 内容校验（issue #299，对齐 getri 链路
  *        PreparePivots 的口径：sgetrf 输出为 1-based 行号，取值须在 [1, n]，非法时
- *        info 标记 -4 并返回参数错误）。
+ *        info 标记 -4 并返回参数错误），以及 Host 缓冲的归属校验。
  */
 
 #ifndef ACLSOLVER_UTILS_PIVOT_CHECK_H
@@ -20,7 +20,26 @@
 
 #include <cstdint>
 
+#include "acl/acl.h"
 #include "assert.h"
+
+// A、B、ipiv、info 按契约（cann_ops_solver.h）都是 Host 缓冲，入口会在 Host 侧读取与回写它们；
+// 任一指针指向 Device 内存时不在库内解引用，由调用方按参数错误拒绝。口径同实数 LU 族对 Lwork 的
+// 校验（real_lu::Device）：运行时查询不到的地址（未注册的普通 Host 内存）不视为 Device 内存。
+inline bool HasDeviceBuffer(const void *a, const void *b, const void *ipiv, const void *info)
+{
+    aclrtPtrAttributes attributes{};
+    const void *pointers[4] = {a, b, ipiv, info};
+    for (const void *pointer : pointers)
+    {
+        if (pointer != nullptr && aclrtPointerGetAttributes(pointer, &attributes) == ACL_SUCCESS &&
+            attributes.location.type == ACL_MEM_LOCATION_TYPE_DEVICE)
+        {
+            return true;
+        }
+    }
+    return false;
+}
 
 // 校验 ipiv 每个元素位于 [1, n]（1-based 行交换序）；非法时写 *info = -4、打印日志
 // 并返回 false，由调用方返回参数错误。opName 用于日志中的接口名标识。
