@@ -27,6 +27,7 @@
 
 #include "../utils/assert.h"
 #include "../utils/gm_addr.h"
+#include "../utils/pivot_check.h"
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
 #include "cheevj_launchers.hpp"
@@ -1453,6 +1454,12 @@ aclError ValidateCheevjArguments(aclsolverEigMode_t jobz, aclsolverFillMode_t up
                                  int64_t lda, const float* w, int32_t* info, int32_t* jobzValue, int32_t* uploValue,
                                  bool* computeVectors)
 {
+    // a、w、info 按契约（cann_ops_solver.h）都是 Host 缓冲，入口在 Host 侧读写它们（info 在 n==0 时也会回写）；
+    // 任一指针指向 Device 内存时不在库内解引用，按参数错误返回（口径同 aclsolverSgetrs / Cgetrs）
+    if (HasDeviceBuffer(a, w, info, nullptr))
+    {
+        return ACL_ERROR_INVALID_PARAM;
+    }
     if (info == nullptr)
     {
         return InvalidParam(nullptr, 0, "info must not be null");

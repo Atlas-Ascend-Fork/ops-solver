@@ -17,6 +17,7 @@
 | test_build_path_arguments.py | build.sh 驱动契约：路径含空格的参数保真、CMake 选项 argv 边界、三阶段退出码透传（#214/#445）；test/*/CMakeLists.txt 的 SoC 门控消息格式与 build.sh Skipped 正则互匹配、门控条件与消息 SoC 族一致（#745）；--run 与 complex_qr 两个 run 脚本导出的 LD_LIBRARY_PATH 前置构建目录且不留尾随空项（#865） | build-driver-contract-tests | build.sh、test/complex_qr/run_tests.sh、run_package.sh、test/*/CMakeLists.txt、测试自身 |
 | test_build_run_cleanup.py | build.sh --run 在 gen_data.py 中途失败后清理 test/{op}/data/{input,output,golden}，不残留半成品（#945 回归；最小仓库 + cmake 桩） | build-run-cleanup-tests | build.sh、测试自身 |
 | test_cheevj_2x2_vector_host.py | cheevj host 数值块（2x2 向量差分） | cheevj-host-block-tests | src/cheevj/cheevj_host.cpp、测试自身 |
+| test_cheevj_host_buffer_guard.py | aclsolverCheevj 的 A / W / info 是 Host 缓冲：任一指针指向 Device 内存时入口按参数错误拒绝，不在 Host 侧解引用（含 n=0 时回写 info 之前；逐字抽取入口与参数校验函数在 Host 编译，需要 Host g++，环境缺失自动 skip） | cheevj-host-buffer-guard-tests | src/cheevj/cheevj_host.cpp、src/utils/pivot_check.h、测试自身 |
 | test_cgeqrf_gen_data.py | cgeqrf gen_data 的零列注入至少保留一列非零：n=1 不再生成全零矩阵、zero_ratio=1 保留一列、默认比例恰一列（#854） | cgeqrf-gen-data-tests | test/cgeqrf/data/gen_data.py、测试自身 |
 | test_cheevj_basis_verdict.py | cheevj verify 的正交基接受/非正交基拒绝/非有限基拒绝语义，以及判定文本的 stdout 路由（#665） | cheevj-basis-verdict-tests | test/cheevj/data/verify_result.py、测试自身 |
 | test_complex_qr_devinfo_sentinel.py | numerical_checks.device_factor 的 devInfo 哨兵：算子不写 info 时不得凭清零的新分配内存判过，写入 0 时正常通过（#782） | complex-qr-devinfo-sentinel-tests | test/common/complex_qr/numerical_checks.py、test/complex_qr/smoke.py、contracts.py、测试自身 |

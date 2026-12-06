@@ -117,6 +117,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/cheevj/cheevj_host\.cpp$|^tests/host/test_cheevj_2x2_vector_host\.py$
+      - id: cheevj-host-buffer-guard-tests
+        name: Cheevj Host buffer guard tests
+        # aclsolverCheevj 的 A / W / info 是 Host 缓冲：指向 Device 内存时须按参数错误拒绝，不在 Host 侧解引用
+        entry: python -m pytest -q tests/host/test_cheevj_host_buffer_guard.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/cheevj/cheevj_host\.cpp$|^src/utils/pivot_check\.h$|^tests/host/test_cheevj_host_buffer_guard\.py$
       - id: cheevj-basis-verdict-tests
         name: Cheevj basis verdict Host tests
         entry: python -m pytest -q tests/host/test_cheevj_basis_verdict.py
