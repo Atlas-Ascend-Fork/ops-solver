@@ -196,3 +196,82 @@ def test_verify_rejects_all_zero_outputs(tmp_path, op):
     assert re.search(r"\[Failed\]|invalid", combined, re.IGNORECASE), (
         f"{op}: 输出缺少判定失败标记\n{combined}"
     )
+
+
+# ---------------------------------------------------------------------------
+# gen_data 的参数域校验（#466）：非正尺寸必须在写出任何文件之前以非零退出。
+# build.sh --run 不带参数依次调用 gen_data / 测试程序 / verify，三者的默认尺寸必须一致。
+# ---------------------------------------------------------------------------
+INVALID_SIZE_ARGS = [
+    ("cgetrf", ["0", "16"]),
+    ("cgetri", ["0"]),
+    ("cgetri_batched", ["0", "2"]),
+    ("cgetrs", ["16", "0"]),
+    ("cmatinv_batched", ["3", "0"]),
+    ("sgetrf", ["0", "16"]),
+    ("sgetri", ["0"]),
+    ("sgetrs", ["16", "0"]),
+    ("cheevj", ["0"]),
+    ("spotrf", ["--n", "0"]),
+    ("spotrf", ["--n", "8193"]),
+]
+
+# sys.argv[k] if len(sys.argv) > k else <默认值>；默认值是整数字面量或同文件定义的整常量名
+_DEFAULT_PATTERN = re.compile(
+    r"sys\.argv\[(\d+)\]\)? if len\(sys\.argv\) > \d else (\w+)(?![\w.])"
+)
+
+
+def _int_constant(text, token):
+    """把默认值记号解析成整数：数字字面量直接转换，否则查找同文件顶格定义的整常量。"""
+    if token.isdigit():
+        return int(token)
+    constant = re.search(rf"^{token} = (\d+)$", text, re.M)
+    return int(constant.group(1)) if constant else None
+
+
+def _default_sizes(path):
+    """收集脚本里 "sys.argv[k] if len(sys.argv) > k else <默认值>" 的默认尺寸（argv 下标 → 整数）。"""
+    text = path.read_text(encoding="utf-8")
+    sizes = {}
+    for index, token in _DEFAULT_PATTERN.findall(text):
+        value = _int_constant(text, token)
+        if value is not None:
+            sizes.update({int(index): value})
+    return sizes
+
+
+@pytest.mark.parametrize("op,args", INVALID_SIZE_ARGS)
+def test_gen_data_rejects_invalid_size_before_writing(tmp_path, op, args):
+    data = _prepare(tmp_path, op)
+    for name in ("input", "output", "golden"):
+        shutil.rmtree(data / name)
+    before = set(data.rglob("*"))
+    rejected = _run(data / "gen_data.py", args, tmp_path)
+    assert rejected.returncode != 0, rejected.stdout + rejected.stderr
+    produced = sorted(
+        str(path.relative_to(data)) for path in set(data.rglob("*")) - before
+    )
+    assert produced == [], (
+        f"test/{op}/data/gen_data.py {args} 被拒绝前已写出 {produced}"
+    )
+
+
+@pytest.mark.parametrize(
+    "op",
+    [
+        "cgetrf",
+        "sgetrf",
+        "cgetrs",
+        "sgetrs",
+        "cgetri_batched",
+        "cmatinv_batched",
+        "cheevj",
+        "cgeqrf",
+    ],
+)
+def test_gen_data_and_verify_default_sizes_agree(op):
+    data = ROOT / "test" / op / "data"
+    assert _default_sizes(data / "gen_data.py") == _default_sizes(
+        data / "verify_result.py"
+    ), op
