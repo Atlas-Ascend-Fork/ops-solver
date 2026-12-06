@@ -83,7 +83,7 @@ def test_real_host_vectors_and_existing_novector_paths(optimization, tmp_path):
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "cases=13356" in result.stdout
+    assert "cases=13368" in result.stdout
     assert "nonfiniteVectors=0" in result.stdout
     assert "badEigenvalues=0" in result.stdout
     assert "inputOrPaddingChanged=0" in result.stdout
@@ -181,6 +181,93 @@ void RecordCase(float d0, float d1, Complex u, ResultStats* stats, std::ofstream
     }
 }
 
+// 列主序填充 n 阶 2x2 块对角 Hermitian 矩阵；poison 为真时把未用三角（lower 决定是哪一个）填成 NaN。
+void FillBlockMatrix(Complex* a, int64_t lda, int64_t n, bool lower, const float* diagonal,
+                     const Complex* upper, bool poison) {
+    const Complex nan(std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::quiet_NaN());
+    for (int64_t column = 0; column < n; ++column)
+        for (int64_t row = 0; row < n; ++row) a[row + column * lda] = Complex(0.0f, 0.0f);
+    for (int64_t index = 0; index < n; ++index) a[index + index * lda] = Complex(diagonal[index], 0);
+    for (int64_t first = 0; first + 1 < n; first += 2) {
+        const Complex block = upper[first / 2];
+        Complex upperEntry = block, lowerEntry = std::conj(block);
+        if (poison && lower) upperEntry = nan;
+        if (poison && !lower) lowerEntry = nan;
+        a[first + (first + 1) * lda] = upperEntry;
+        a[first + 1 + first * lda] = lowerEntry;
+    }
+}
+
+// 多块形状（n>=3）才有区分力的守卫：1x1 块的特征向量只写一行，写向量前必须先清零（未用三角与
+// 输入对角线不得留在特征基里）；各块按 (low, high) 依次压入，特征值必须整体升序。既有用例只有
+// n=2：两列的四项全部被改写、单个块天然有序。输入布局（lda=6，含 padding）与压缩布局各测一遍。
+void RecordBlockShape(const float* diagonal, const Complex* upper, int64_t n, ResultStats* stats) {
+    constexpr int64_t lda = 6;
+    long double expected[4];
+    int64_t count = 0;
+    for (int64_t first = 0; first < n; first += 2) {
+        if (first + 1 == n) {
+            expected[count++] = diagonal[first];
+            continue;
+        }
+        const Complex block = upper[first / 2];
+        const long double center = (static_cast<long double>(diagonal[first]) + diagonal[first + 1]) / 2;
+        const long double half = (static_cast<long double>(diagonal[first]) - diagonal[first + 1]) / 2;
+        const long double radius = std::sqrt(half * half + static_cast<long double>(block.real()) * block.real()
+                                             + static_cast<long double>(block.imag()) * block.imag());
+        expected[count++] = center - radius;
+        expected[count++] = center + radius;
+    }
+    std::sort(expected, expected + count);
+    // mode 0/1：输入布局 upper / lower（lda=6 含 padding，未用三角投毒）；mode 2：压缩布局（两三角齐全）
+    for (int mode = 0; mode < 3; ++mode) {
+        const bool lower = mode == 1;
+        const bool compact = mode == 2;
+        std::vector<Complex> before(static_cast<size_t>(4 * lda), Complex(37.0f, -29.0f));
+        FillBlockMatrix(before.data(), lda, n, lower, diagonal, upper, true);
+        int64_t leading = lda;
+        if (compact) {
+            before.assign(static_cast<size_t>(n * n), Complex(0.0f, 0.0f));
+            FillBlockMatrix(before.data(), n, n, false, diagonal, upper, false);
+            leading = n;
+        }
+        for (int flags = 0; flags < 2; ++flags) {
+            const bool vectors = flags == 1;
+            std::vector<Complex> out = before;
+            float w[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+            if (compact) SolveCompactTwoByTwoBlockDiagonal(&out, n, vectors, w);
+            else SolveInputTwoByTwoBlockDiagonal(out.data(), lda, n, lower, vectors, w);
+            for (int64_t column = 0; column < n; ++column) {
+                if (std::abs(static_cast<long double>(w[column]) - expected[column]) > 2.0e-6L)
+                    ++stats->badEigenvalues;
+            }
+            for (size_t index = 0; index < out.size(); ++index) {
+                const int64_t row = static_cast<int64_t>(index) % leading;
+                const int64_t column = static_cast<int64_t>(index) / leading;
+                // 不求特征向量时整个缓冲区（含 padding）必须原样；求特征向量时 padding 不得被改写
+                if (!vectors || row >= n || column >= n) {
+                    if (std::memcmp(&before[index], &out[index], sizeof(Complex)) != 0)
+                        ++stats->inputOrPaddingChanged;
+                } else if (!Finite(out[index])) {
+                    ++stats->nonfiniteVectors;
+                }
+            }
+            for (int64_t column = 0; vectors && column < n; ++column) {
+                for (int64_t row = 0; row < n; ++row) {
+                    DoubleComplex sum(0.0, 0.0);
+                    for (int64_t k = 0; k < n; ++k)
+                        sum += std::conj(DoubleComplex(out[static_cast<size_t>(k + column * leading)]))
+                               * DoubleComplex(out[static_cast<size_t>(k + row * leading)]);
+                    DoubleComplex target(0.0, 0.0);
+                    if (row == column) target = DoubleComplex(1.0, 0.0);
+                    if (std::abs(sum - target) > 2.0e-6) ++stats->badOrthogonality;
+                }
+            }
+            ++stats->cases;
+        }
+    }
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     std::ofstream eigenvalueBytes(argv[1], std::ios::binary);
@@ -200,6 +287,13 @@ int main(int argc, char** argv) {
     for (float scale : {2.0f, 2.0e20f}) RecordCase(0, 0, Complex(scale, scale * 0.5f), &stats, &eigenvalueBytes);
     RecordCase(2, -3, Complex(0, 0), &stats, &eigenvalueBytes);
     RecordCase(-3, 2, Complex(0, 0), &stats, &eigenvalueBytes);
+    // 多块形状：n=3（2x2 块 + 1x1 块，1x1 的特征值居中）与 n=4（两个 2x2 块，特征值交错）
+    const float diagonal3[4] = {4.0f, 2.0f, 3.0f, 0.0f};
+    const Complex upper3[2] = {Complex(1, -0.5f), Complex(0, 0)};
+    RecordBlockShape(diagonal3, upper3, 3, &stats);
+    const float diagonal4[4] = {4.0f, 2.0f, 3.5f, 1.5f};
+    const Complex upper4[2] = {Complex(1, 0), Complex(0.5f, 0)};
+    RecordBlockShape(diagonal4, upper4, 4, &stats);
     std::cout << "cases=" << stats.cases << " nonfiniteVectors=" << stats.nonfiniteVectors
               << " badResidual=" << stats.badResidual << " badNorm=" << stats.badNorm
               << " badOrthogonality=" << stats.badOrthogonality << " badEigenvalues=" << stats.badEigenvalues
