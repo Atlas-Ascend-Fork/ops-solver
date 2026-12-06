@@ -35,6 +35,7 @@
 // acl/acl.h、cann_ops_solver.h 以及 algorithm / chrono / random / string / vector
 // 这批都由 qr_test_utils.h 统一提供，这里只列本文件额外要的。
 #include <cmath>
+#include <limits>
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
 #include "../utils/qr_test_utils.h"
@@ -247,6 +248,11 @@ double Sqrt03(bool isLeft, bool isTrans, int m, int n, int ldc, const std::vecto
         {
             s += std::fabs(static_cast<double>(col[static_cast<size_t>(r)]) -
                            static_cast<double>(op1[static_cast<size_t>(c) * ldc + r]));
+        }
+        // op1 或显式 Q 含非有限值时该列的和为 NaN，std::max 会把这一列整列丢掉（全 NaN 时 ratio=0）
+        if (!std::isfinite(s))
+        {
+            return std::numeric_limits<double>::infinity();
         }
         worst = std::max(worst, s);
     }

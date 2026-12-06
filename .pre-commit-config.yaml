@@ -208,6 +208,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^tests/host/(sgels_accuracy/.*|test_sgels_accuracy_verdict\.py|conftest\.py)$|^test/sgels/sgels_test\.cpp$|^test/utils/test_utils\.h$
+      - id: sormqr-accuracy-verdict-host-tests
+        name: sormqr accuracy verdict Host tests
+        # 编译整个 sormqr_test 翻译单元并直接调用判据函数：SQRT03 判据对非有限输出必须判失败
+        entry: python -m pytest -q tests/host/test_sormqr_accuracy_verdict.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/host/test_sormqr_accuracy_verdict\.py$|^test/sormqr/sormqr_test\.cpp$|^test/utils/\w+_utils\.h$
       - id: read-binary-strict-tests
         name: read_binary_strict Host tests
         entry: python -m pytest -q tests/host/test_read_binary_strict.py tests/host/test_verify_inverse.py tests/host/test_run_verification.py
