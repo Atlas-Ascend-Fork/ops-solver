@@ -13,7 +13,7 @@
 
 set -euo pipefail
 
-if [ "$#" -ne 3 ] || [ -z "$2" ] || [ -z "$3" ]; then
+if [ "$#" -ne 3 ] || [ -z "$1" ] || [ -z "$2" ] || [ -z "$3" ]; then
     echo "Usage: $0 <ascend_install_dir> <gen_file_dir> <run_pkg_version>" >&2
     exit 1
 fi

@@ -43,29 +43,6 @@ SUPPORT_COMPUTE_UNIT_SHORT=("ascend910_93" "ascend910b" "ascend950" "ascend310p"
 SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" | awk '{print length($0) " " $0}' | sort -rn | cut -d ' ' -f2-))
 
 # ==========================
-# 环境检查（Ascend/CANN）
-# ==========================
-ASCEND_HOME="${ASCEND_HOME_PATH:-${ASCEND_TOOLKIT_HOME}}"
-if [ -z "${ASCEND_HOME}" ]; then
-    echo "Error: Ascend/CANN environment is not configured."
-    echo "Please source the Ascend environment script first, e.g.:"
-    echo "  source /usr/local/Ascend/ascend-toolkit/latest/set_env.sh"
-    echo "  or source \${HOME}/Ascend/ascend-toolkit/latest/set_env.sh"
-    exit 1
-fi
-# 确保后续使用的 ASCEND_HOME_PATH 有值
-export ASCEND_HOME_PATH="${ASCEND_HOME_PATH:-${ASCEND_HOME}}"
-# test 使用变量
-export LINUX_INCLUDE_PATH="${ASCEND_HOME_PATH}/${ARCH_INFO}-linux/include"
-export EAGER_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
-
-# 校验脚本位于有效的仓库根目录（存在 CMakeLists.txt），后续构建/清理仅作用于该仓库
-if [ ! -f "${BASE_PATH}/CMakeLists.txt" ]; then
-    print_error "CMakeLists.txt not found under ${BASE_PATH}; build.sh must be invoked from a valid ops-solver repository."
-    exit 1
-fi
-
-# ==========================
 # 解析参数
 # ==========================
 for arg in "$@"; do
@@ -100,6 +77,30 @@ for arg in "$@"; do
             ;;
     esac
 done
+
+# ==========================
+# 环境检查（Ascend/CANN）
+# ==========================
+ASCEND_HOME="${ASCEND_HOME_PATH:-${ASCEND_TOOLKIT_HOME}}"
+if [ -z "${ASCEND_HOME}" ]; then
+    echo "Error: Ascend/CANN environment is not configured."
+    echo "Please source the Ascend environment script first, e.g.:"
+    echo "  source /usr/local/Ascend/ascend-toolkit/latest/set_env.sh"
+    echo "  or source \${HOME}/Ascend/ascend-toolkit/latest/set_env.sh"
+    exit 1
+fi
+# 确保后续使用的 ASCEND_HOME_PATH 有值
+export ASCEND_HOME_PATH="${ASCEND_HOME_PATH:-${ASCEND_HOME}}"
+# test 使用变量
+export LINUX_INCLUDE_PATH="${ASCEND_HOME_PATH}/${ARCH_INFO}-linux/include"
+export EAGER_LIBRARY_PATH="${ASCEND_HOME_PATH}/lib64"
+
+# 校验脚本位于有效的仓库根目录（存在 CMakeLists.txt），后续构建/清理仅作用于该仓库
+if [ ! -f "${BASE_PATH}/CMakeLists.txt" ]; then
+    print_error "CMakeLists.txt not found under ${BASE_PATH}; build.sh must be invoked from a valid ops-solver repository."
+    exit 1
+fi
+
 
 if [ "${SOC_EXPLICIT:-FALSE}" == "TRUE" ] && [ -z "${SOC_VERSION}" ]; then
     print_error "Invalid --soc value: expected a non-empty SoC version."

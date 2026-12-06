@@ -57,43 +57,35 @@
 
 typedef std::complex<float> complex64;
 
-bool GenerateGatherTiling(int M, int N, uint8_t* gatherBuf, uint8_t* eyeBuf)
+bool GenerateGatherTiling(uint8_t* gatherBuf, uint8_t* eyeBuf)
 {
-    try
+    auto buf = reinterpret_cast<uint32_t*>(gatherBuf);
+    int offset = 64, stride = 2 * offset, columns = 32;
+    // gatherN
+    for (int j = 0; j < columns; ++j) buf[j] = (j * stride) * sizeof(float);
+    for (int j = 0; j < columns; ++j) buf[j + columns] = (j * stride + offset) * sizeof(float);
+    buf += 128;
+
+    int idx = 0;
+    static constexpr int TILE_LENGTH = 4096;
+    for (int i = 0; i < TILE_LENGTH; ++i)
     {
-        auto buf = reinterpret_cast<uint32_t*>(gatherBuf);
-        int offset = 64, stride = 2 * offset, columns = 32;
-        // gatherN
-        for (int j = 0; j < columns; ++j) buf[j] = (j * stride) * sizeof(float);
-        for (int j = 0; j < columns; ++j) buf[j + columns] = (j * stride + offset) * sizeof(float);
-        buf += 128;
+        buf[idx++] = (i) * sizeof(float);
+        buf[idx++] = (i + TILE_LENGTH) * sizeof(float);
+    }
 
-        int idx = 0;
-        static constexpr int TILE_LENGTH = 4096;
-        for (int i = 0; i < TILE_LENGTH; ++i)
+    {
+        auto buf = reinterpret_cast<float*>(eyeBuf);
+        for (int i = 0; i < 64; ++i)
         {
-            buf[idx++] = (i) * sizeof(float);
-            buf[idx++] = (i + TILE_LENGTH) * sizeof(float);
-        }
-
-        {
-            auto buf = reinterpret_cast<float*>(eyeBuf);
-            for (int i = 0; i < 64; ++i)
+            for (int j = 0; j < 64; ++j)
             {
-                for (int j = 0; j < 64; ++j)
-                {
-                    if (i == j)
-                        buf[i * 64 + j] = -1;
-                    else
-                        buf[i * 64 + j] = 0;
-                }
+                if (i == j)
+                    buf[i * 64 + j] = -1;
+                else
+                    buf[i * 64 + j] = 0;
             }
         }
-    }
-    catch (const std::exception& e)
-    {
-        std::cerr << e.what() << std::endl;
-        return false;
     }
     return true;
 }
@@ -206,7 +198,7 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
     CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&gatherDevice), gatherSize, ACL_MEM_MALLOC_HUGE_FIRST),
                 syncAndCleanup());
 
-    if (!GenerateGatherTiling(M, N, gatherHost, eyeHost))
+    if (!GenerateGatherTiling(gatherHost, eyeHost))
     {
         syncAndCleanup();
         return ACL_ERROR_INTERNAL_ERROR;
@@ -237,9 +229,11 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
     CHECK_ACLRT(aclrtMemcpy2dAsync(aHost, lda * sizeof(complex64), aDevice, M * sizeof(complex64),
                                    M * sizeof(complex64), N, ACL_MEMCPY_DEVICE_TO_HOST, stream),
                 cleanup());
-    // 上方 aclrtMemcpy2dAsync 在 stream 上异步在飞，tauHost 回拷失败时须先同步确认落定再释放，防 UAF（对齐 issue #443）。
-    CHECK_ACLRT(aclrtMemcpy(tauHost, tauSize, tauDevice, tauSize, ACL_MEMCPY_DEVICE_TO_HOST),
-                if (aclrtSynchronizeStream(stream) == ACL_SUCCESS) { cleanup(); });
+    // 上方 aclrtMemcpy2dAsync 在 stream 上异步在飞，tauHost 回拷失败时须先同步确认落定再释放，防 UAF（对齐 issue
+    // #443）。
+    CHECK_ACLRT(
+        aclrtMemcpy(tauHost, tauSize, tauDevice, tauSize, ACL_MEMCPY_DEVICE_TO_HOST),
+        if (aclrtSynchronizeStream(stream) == ACL_SUCCESS) { cleanup(); });
 
     // 第二次同步失败时 D2H 拷贝可能在飞，滞留防 UAF（issue #443）。
     CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));

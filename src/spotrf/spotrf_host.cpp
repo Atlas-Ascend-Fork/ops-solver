@@ -42,19 +42,11 @@ namespace
 {
 bool GenerateGather(int blockM, int blockN, uint8_t *gatherBuf)
 {
-    try
-    {
-        auto buf = reinterpret_cast<uint32_t *>(gatherBuf);
-        int idx = 0;
-        for (int i = 0; i < blockM; ++i)      // 64
-            for (int j = 0; j < blockN; ++j)  // 128
-                buf[idx++] = (j * blockM + i) * 4;
-    }
-    catch (const std::exception &e)
-    {
-        std::cerr << e.what() << std::endl;
-        return false;
-    }
+    auto buf = reinterpret_cast<uint32_t *>(gatherBuf);
+    int idx = 0;
+    for (int i = 0; i < blockM; ++i)      // 64
+        for (int j = 0; j < blockN; ++j)  // 128
+            buf[idx++] = (j * blockM + i) * 4;
     return true;
 }
 }  // namespace

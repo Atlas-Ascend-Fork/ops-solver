@@ -245,6 +245,10 @@ inline int InverseBatchChunk(int n, int batch)
 }
 inline aclsolverStatus_t ContextWorkspace(aclsolverHandle_t handle, _real_lu_workspace *&cache)
 {
+    if (handle == nullptr)
+    {
+        return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+    }
     aclrtContext context = nullptr;
     if (aclrtGetCurrentContext(&context) != ACL_SUCCESS || context == nullptr)
     {
