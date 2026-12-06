@@ -68,3 +68,28 @@ def test_duplicate_case_id_is_rejected(tmp_path, derived):
         )
     with pytest.raises(AssertionError, match="duplicate package case_id: c0"):
         load_module().load_cases(SimpleNamespace(package=package, case_id=["c0"]))
+
+
+@pytest.mark.parametrize(
+    "scope, expected", [("full", False), ("basic", True), (None, True)]
+)
+def test_derive_info_cases_require_s1_follows_package_scope(tmp_path, scope, expected):
+    # 守卫：load_cases 传给验收包 derive_info_cases 的 require_s1 = package_scope != "full"。回退成恒为
+    # False 后，非全量包（package_scope 非 full，或未声明）也按"不要求 S1"派生用例，与全量包无差别
+    module = load_module()
+    package = make_package(tmp_path, [{"case_id": "c0", "m": 4, "n": 4}])
+    (package / "gen_data.py").write_text(
+        "CALLS = []\n\n\ndef derive_info_cases(original, require_s1=False):\n"
+        "    CALLS.append(require_s1)\n    return []\n",
+        encoding="utf-8",
+    )
+    canonical = {"cases": [{"case_id": "c0", "m": 4, "n": 4}]}
+    if scope is not None:
+        canonical["package_scope"] = scope
+    (package / "canonical_cases.json").write_text(
+        json.dumps(canonical), encoding="utf-8"
+    )
+
+    gen, _, _ = module.load_cases(SimpleNamespace(package=package, case_id=None))
+
+    assert gen.CALLS == [expected], scope

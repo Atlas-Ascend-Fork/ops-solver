@@ -147,3 +147,67 @@ def test_evaluate_apply_rejects_shared_unitary_error(monkeypatch):
     for case in _cases():
         with pytest.raises(AssertionError, match="Not equal to tolerance"):
             nc.evaluate_apply(device, case, np.random.default_rng(7))
+
+
+def _install_device(monkeypatch, device):
+    monkeypatch.setattr(nc, "device_factor", device.factor)
+    monkeypatch.setattr(nc, "device_q", device.generate)
+    return device
+
+
+def _verdict(function, device, case):
+    # 复现消费方的判定：observed <= max(factor * cpu, floor)
+    observed, cpu, factor, floor = function(device, case, np.random.default_rng(7))
+    return observed <= max(factor * cpu, floor)
+
+
+class PlainTransposeDevice(FakeDevice):
+    """Cungqr 忠实，但 Cunmqr 把 trans=2（共轭转置）实现成普通转置。"""
+
+    def run(self, name, args):
+        side, trans, m, n = args[:4]
+        dc, ldc = args[8], args[9]
+        full = self.download(dc, (ldc, n))
+        c = full[:m].copy(order="F")
+        q = self.q.T if trans else self.q
+        out = q @ c if side == 0 else c @ q
+        full[:m] = out.astype(np.complex64)
+        self.memory.write(dc, full)
+
+
+class ScaledOutputDevice(FakeDevice):
+    """忠实输出再整体放大 (1 + 2^-19)：每个元素带 16 个 float32 ulp 的相对误差。"""
+
+    def run(self, name, args):
+        super().run(name, args)
+        m, n, dc, ldc = args[2], args[3], args[8], args[9]
+        full = self.download(dc, (ldc, n))
+        scaled = full[:m].astype(np.complex128) * (1 + 2.0**-19)
+        full[:m] = scaled.astype(np.complex64)
+        self.memory.write(dc, full)
+
+
+def test_evaluate_generate_rejects_shared_unitary_error(monkeypatch):
+    # 守卫：evaluate_generate 的「同反射器」锚定（#765 的修复，此前只有 evaluate_apply 有测试）。回退（删掉
+    # assert_allclose(q, ref_q)）后，与反射器无关的酉输出 Q·diag(±1) 不再被拒绝，只剩正交性比值，恒判过
+    device = _install(monkeypatch, phase=True)
+    with pytest.raises(AssertionError, match="Not equal to tolerance"):
+        nc.evaluate_generate(
+            device, dict(m=9, n=9, k=6, lda=11), np.random.default_rng(7)
+        )
+
+
+def test_evaluate_apply_reference_honours_conjugate_transpose(monkeypatch):
+    # 守卫：evaluate_apply 给 CPU 参考 cunmqr 的 op 按 trans 映射（0 → N，其余 → C）。回退成恒为 N 后，
+    # trans=2 的 CPU 基线被放大到 1e6 量级，普通转置的错误输出随之被判过
+    device = _install_device(monkeypatch, PlainTransposeDevice(phase=False))
+    for case in [case for case in _cases() if case["trans"] == 2]:
+        assert not _verdict(nc.evaluate_apply, device, case), case
+
+
+def test_evaluate_apply_rejects_sixteen_ulp_error(monkeypatch):
+    # 守卫：evaluate_apply 的放行限值 (5, 0.1)。回退（放宽到 (50, 1.0)）后，每个元素带 2^-19（16 个
+    # float32 ulp）相对误差的输出被判过；现限值下必须拒绝
+    device = _install_device(monkeypatch, ScaledOutputDevice(phase=False))
+    for case in _cases():
+        assert not _verdict(nc.evaluate_apply, device, case), case
