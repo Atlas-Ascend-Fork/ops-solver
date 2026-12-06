@@ -722,3 +722,41 @@ def test_cgeqrf_missing_output_file_exits_nonzero(tmp_path):
     run = run_verifier("cgeqrf", [n, n], tmp_path)
     assert run.returncode == 1, run.stdout + run.stderr
     assert "[Success]" not in run.stdout + run.stderr
+
+
+def write_cgeqrf_fixture(directory, a, r, tau):
+    # 三份文件均按列主序落盘（算子按列写出，校验脚本以 fortran_order=True 读回）
+    data = directory / "test/cgeqrf/data"
+    (data / "input").mkdir(parents=True)
+    (data / "output").mkdir()
+    np.asarray(a, dtype=np.complex64).T.tofile(data / "input/A_gm.bin")
+    np.asarray(r, dtype=np.complex64).T.tofile(data / "output/R_gm.bin")
+    np.asarray(tau, dtype=np.complex64).tofile(data / "output/tau.bin")
+
+
+def test_cgeqrf_upper_triangle_error_fails_dqrt01(tmp_path):
+    # A=I、Q=I（tau=0）、R=I 且 R[0,1]=1e-4：|A-QR| 的最大偏差落在重构容差（2^-13）之内、
+    # Q 精确正交，只剩 DQRT01（相对 LAPACK 参考的残差比约 105 > 10）判负。
+    # 三判据合取里去掉 DQRT01 后，上三角出错的输出会被判 [Success]
+    n = 16
+    a = np.eye(n, dtype=np.complex64)
+    r = a.copy()
+    r[0, 1] = np.float32(1e-4)
+    write_cgeqrf_fixture(tmp_path, a, r, np.zeros(n, dtype=np.complex64))
+    run = run_verifier("cgeqrf", [n, n], tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "[Failed]" in run.stdout + run.stderr
+
+
+def test_cgeqrf_accepts_column_major_files_of_nonsymmetric_matrix(tmp_path):
+    # 非对称随机矩阵 + LAPACK cgeqrf 的精确输出（紧凑形式 + tau）：按列主序读回必须判过；
+    # 校验脚本改成按 C 序读回时，精确的 QR 输出被误拒
+    n = 8
+    rng = np.random.default_rng(3)
+    a = rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))
+    compact, tau, _work, info = scipy.linalg.lapack.cgeqrf(np.asfortranarray(a))
+    assert info == 0
+    write_cgeqrf_fixture(tmp_path, a, compact, tau)
+    run = run_verifier("cgeqrf", [n, n], tmp_path)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "[Success]" in run.stdout + run.stderr
