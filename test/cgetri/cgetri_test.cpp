@@ -20,6 +20,9 @@
 // （Context 的 SoC 门控先于守卫返回），其余 SoC 跳过。
 void CheckQueryExecStreamGuard()
 {
+    // Check/Require 定义在命名空间 ComplexSolverTest 内；main 的 using 指令对本函数不可见
+    using ComplexSolverTest::Check;
+    using ComplexSolverTest::Require;
     const char* soc = aclrtGetSocName();
     if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0) {
         std::cout << "cgetri query/exec stream guard cases skipped on " << (soc == nullptr ? "unknown" : soc)
