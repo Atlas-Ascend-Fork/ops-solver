@@ -97,3 +97,46 @@ def test_no_cann_package_leaves_variables_empty(tmp_path):
     lines = run.stdout.splitlines()
     assert "LINUX_INCLUDE_PATH=" in lines, run.stdout
     assert "EAGER_LIBRARY_PATH=" in lines, run.stdout
+
+
+# 探针工程只 include 仓库的 catlass-fetch.cmake，并把接口目标的 include 目录回显到文件
+CATLASS_PROBE = """cmake_minimum_required(VERSION 3.18)
+project(catlass_probe LANGUAGES NONE)
+set(CANN_3RD_LIB_PATH "{work}/third_party")
+include("{fetch}")
+get_target_property(_include_dir ops_solver_catlass_headers INTERFACE_INCLUDE_DIRECTORIES)
+file(WRITE "{work}/include-dir.txt" "${{_include_dir}}\\n")
+"""
+
+
+def test_catlass_headers_come_from_the_selected_source_tree(tmp_path):
+    """#900：显式指定 FETCHCONTENT_SOURCE_DIR_CATLASS 时，OPS_SOLVER::catlass 必须从所选源码目录导出 include。"""
+    source = tmp_path / "catlass-src"
+    (source / "include/catlass").mkdir(parents=True)
+    (source / "include/CMakeLists.txt").write_text(
+        "project(catlass_stub LANGUAGES NONE)\n", encoding="utf-8"
+    )
+    (source / "include/catlass/stub.h").write_text("#pragma once\n", encoding="utf-8")
+    (tmp_path / "CMakeLists.txt").write_text(
+        CATLASS_PROBE.format(
+            work=tmp_path.as_posix(),
+            fetch=(ROOT / "cmake/third_party/catlass-fetch.cmake").as_posix(),
+        ),
+        encoding="utf-8",
+    )
+    run = subprocess.run(
+        [
+            cmake_binary(),
+            "-S",
+            str(tmp_path),
+            "-B",
+            str(tmp_path / "build"),
+            "-DFETCHCONTENT_SOURCE_DIR_CATLASS=" + source.as_posix(),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    exported = (tmp_path / "include-dir.txt").read_text(encoding="utf-8").strip()
+    assert exported == (source / "include").as_posix()
