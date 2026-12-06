@@ -760,3 +760,44 @@ def test_cgeqrf_accepts_column_major_files_of_nonsymmetric_matrix(tmp_path):
     run = run_verifier("cgeqrf", [n, n], tmp_path)
     assert run.returncode == 0, run.stdout + run.stderr
     assert "[Success]" in run.stdout + run.stderr
+
+
+# ---------------------------------------------------------------------------
+# 精度容差常量的钉住。cpotrf 的 TOLERANCE（逐元素绝对误差 1e-4）与 ERROR_TOL（错配占比 1e-4）、
+# cgetri_batched / cmatinv_batched 的 relative_tol / absolute_tol（5e-3）与 error_tol（1e-4）都没有被
+# 现有用例触达：既有夹具的失配要么是 10% 量级（finite_outlier），要么整体为零。回退（放宽 10~100 倍）
+# 后，中等偏差的输出被判 [Success]，而 tests/host 全量不变红。
+# ---------------------------------------------------------------------------
+CPOTRF_MODERATE_ERROR = 5e-4  # TOLERANCE(1e-4) < 偏差 < TOLERANCE 放宽 10 倍后的阈值
+BATCHED_MODERATE_ERROR = 2e-2  # rtol + atol(1e-2) < 偏差 < 放宽 10 倍后的阈值
+CPOTRF_TOLERATED_FRACTION = 1e-2  # ERROR_TOL 放宽 100 倍后的占比上限
+
+
+def test_cpotrf_moderate_element_error_is_rejected(tmp_path):
+    # 单个元素偏 5e-4：在 TOLERANCE = 1e-4 下不合格，且 1/2080 的错配占比超过 ERROR_TOL = 1e-4；
+    # TOLERANCE 放宽 10 倍或 ERROR_TOL 放宽 100 倍后都会判过
+    n = 64
+    factor = np.triu(np.ones((n, n), dtype=np.complex64) * 3)
+    gm = factor.copy()
+    gm[0, 0] += CPOTRF_MODERATE_ERROR
+    run = run_cpotrf_cli(tmp_path, True, gm, factor, n)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "[Failed]" in run.stdout
+    # 夹具自身的两个边界：错配占比落在 (ERROR_TOL, ERROR_TOL × 100) 内，元素偏差落在两个阈值之间
+    assert 1e-4 < 1 / (n * (n + 1) / 2) <= CPOTRF_TOLERATED_FRACTION
+    assert 1e-4 < CPOTRF_MODERATE_ERROR < 1e-3
+
+
+@pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
+def test_batched_moderate_error_beyond_mismatch_allowance_is_rejected(
+    operator, tmp_path
+):
+    # 两个 batch 的 64 个对角元各偏 2e-2：超过 rtol + atol = 1e-2，占比 1.2e-4 超过 error_tol = 1e-4；
+    # 容差放宽 10 倍或 error_tol 放宽 100 倍后都会判过
+    a, output, n, batch = make_inputs(operator)
+    diagonal = np.arange(n)
+    output[:2, diagonal, diagonal] += BATCHED_MODERATE_ERROR
+    write_inputs(operator, a, output, tmp_path)
+    run = run_comparison(operator, n, batch, tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "[Failed]" in run.stdout + run.stderr
