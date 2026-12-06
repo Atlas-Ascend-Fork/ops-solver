@@ -29,7 +29,10 @@ if(NOT "arch35" IN_LIST SOC_ARCH_DIRS AND NOT TARGET ${QR_ADAPTER_TARGET}_arch_m
     target_link_libraries(${QR_ADAPTER_TARGET}_arch_mismatch PRIVATE ${OPS_SOLVER})
 endif()
 
-if("arch35" IN_LIST SOC_ARCH_DIRS AND NOT TEST ${QR_ADAPTER_TARGET}_independent)
+# if(TEST ...) 只能看到当前目录登记的用例：adapter.cmake 被 test/complex_qr 与
+# test/<op> 各 include 一次，两处都会登记同名用例，改用全局属性去重
+get_property(QR_TEST_REGISTERED GLOBAL PROPERTY _CQR_TEST_${QR_ADAPTER_TARGET})
+if("arch35" IN_LIST SOC_ARCH_DIRS AND NOT QR_TEST_REGISTERED)
     # 用 bash 包装在子进程内 unset COMPLEX_QR_CASES_ROOT：cmake -E env 的 --unset
     # 选项需 CMake 3.22，本仓声明的最低版本为 3.16（CMakeLists.txt），低版本 ctest
     # 会因未知选项直接失败（issue #321）。
@@ -37,4 +40,5 @@ if("arch35" IN_LIST SOC_ARCH_DIRS AND NOT TEST ${QR_ADAPTER_TARGET}_independent)
         COMMAND bash -c "unset COMPLEX_QR_CASES_ROOT; exec bash '${CMAKE_SOURCE_DIR}/test/${QR_ADAPTER_TARGET}/run_tests.sh' '${CMAKE_BINARY_DIR}'")
     set_tests_properties(${QR_ADAPTER_TARGET}_independent PROPERTIES
         RESOURCE_LOCK solver_npu TIMEOUT 600 LABELS "npu;operator")
+    set_property(GLOBAL PROPERTY _CQR_TEST_${QR_ADAPTER_TARGET} TRUE)
 endif()
