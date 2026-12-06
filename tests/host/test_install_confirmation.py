@@ -8,6 +8,7 @@
 
 """Non-interactive confirmation of install.sh: a closed stdin is reported instead of a silent exit."""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -90,3 +91,99 @@ def test_uninstall_with_closed_stdin_keeps_files(package):
         in result.stdout + result.stderr
     )
     assert installed_files(target)
+
+
+# ---------------------------------------------------------------------------
+# 安装脚本的参数与拷贝契约：空 --install-path、值含 .run 的安装路径（issue #163）、未知参数、
+# --install 与 --uninstall 同时给出、头文件 / 元数据拷贝、无 .so 的包。参数守卫走"真实脚本的
+# main/get_opts + do_install 记录器"：解析链路原样执行但不写入任何路径——守卫回退时安装会静默
+# 落到默认路径（/usr/local/Ascend 或 ~/Ascend），回归测试不能让它真的发生。
+# ---------------------------------------------------------------------------
+INSTALLED = sorted(
+    (
+        "cann/lib64/libops_solver.so",
+        "cann/include/cann_ops_solver.h",
+        "cann/share/info/ops_solver/version.info",
+        "cann/share/info/ops_solver/install.sh",
+        "cann/share/info/ops_solver/help.info",
+    )
+)
+ENTRY_LINE = 'main "$@"'
+PARSE_DRIVER = """set +eu
+source "$FUNCTIONS"
+do_install() { echo "[do_install] ${TARGET_INSTALL_PATH}"; }
+main "$@"
+"""
+
+
+def parse_arguments(entry, *arguments):
+    """Run main() of the real installer with do_install replaced by a recorder (nothing is written)."""
+    text = entry.read_text(encoding="utf-8").rstrip()
+    assert text.endswith(ENTRY_LINE)
+    functions = entry.with_name("install.functions.sh")
+    functions.write_text(text.replace("\n" + ENTRY_LINE, "\n"), encoding="utf-8")
+    driver = entry.with_name("parse_driver.sh")
+    driver.write_text(PARSE_DRIVER, encoding="utf-8")
+    # 非 root 的默认安装路径取自 HOME：指到沙盒内，断言不依赖真实主目录
+    sandbox = entry.parents[4]
+    return subprocess.run(
+        [shutil.which("bash"), str(driver), *arguments],
+        cwd=str(sandbox),
+        input="",
+        text=True,
+        capture_output=True,
+        check=False,
+        env=dict(os.environ, HOME=str(sandbox / "home"), FUNCTIONS=str(functions)),
+        timeout=120,
+    )
+
+
+def test_install_copies_headers_and_metadata(package):
+    entry, target = package
+    result = run(entry, target, "--install", "--quiet")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert installed_files(target) == INSTALLED
+
+
+def test_empty_install_path_is_rejected_without_installing(package):
+    # 空值经 readlink -f "" 会解析成调用方当前目录：必须按参数错误拒绝，且不进入安装
+    entry, _ = package
+    result = parse_arguments(entry, "--install", "--quiet", "--install-path=")
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert "cannot be empty" in combined
+    assert "[do_install]" not in combined
+
+
+def test_install_path_ending_in_run_is_honoured(package):
+    # issue #163：值含 .run 的 --install-path 曾被当作 makeself 注入参数吞掉，安装静默回落默认路径
+    entry, target = package
+    path = str(target) + ".run"
+    result = parse_arguments(entry, "--install", "--quiet", "--install-path=" + path)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"[do_install] {path}" in result.stdout
+
+
+@pytest.mark.parametrize(
+    "arguments,message",
+    [
+        (["--instal", "--quiet"], "Unsupported parameter: --instal"),
+        (["--install", "--uninstall"], "Cannot use --install and --uninstall together"),
+    ],
+)
+def test_invalid_invocations_are_rejected(package, arguments, message):
+    entry, target = package
+    result = parse_arguments(entry, *arguments, "--install-path=" + str(target))
+    combined = result.stdout + result.stderr
+    assert result.returncode == 1, combined
+    assert message in combined
+    assert "[do_install]" not in combined
+
+
+def test_package_without_libraries_is_not_reported_installed(package):
+    entry, target = package
+    (entry.parents[3] / "lib64" / "libops_solver.so").unlink()
+    result = run(entry, target, "--install", "--quiet")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "No .so files found" in result.stdout + result.stderr
+    assert installed_files(target) == []
