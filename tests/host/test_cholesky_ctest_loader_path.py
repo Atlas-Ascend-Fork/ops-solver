@@ -149,3 +149,17 @@ def test_arch_mismatch_stubs_keep_contract_on_host(tmp_path, toolkit_roots):
     )
     assert ran.returncode == 0, ran.stdout + ran.stderr
     assert "[PASS] fourteen Cholesky symbols" in ran.stdout, ran.stdout
+
+
+def test_cpu_ctests_keep_their_registration():
+    """destroy 回归的 CTest 注册与 runtime_faults 的 LD_PRELOAD 注入不得丢失。"""
+    text = CMAKE_FILE.read_text(encoding="utf-8")
+    # cholesky_destroy_test 仍会被编译；删掉注册后 ctest 只是少跑这组 Host 销毁回归，Host 侧无任何报错
+    expected = "add_test(NAME cholesky_destroy_ownership COMMAND cholesky_destroy_test)"
+    assert expected in text
+    # 不注入 cholesky_runtime_faults 时 test_runtime_failures.py 取不到 choleskyTestArm，该 CTest 启动即中断
+    faults = re.search(
+        r"add_test\(NAME cholesky_runtime_failures\s+COMMAND(.*?)--output", text, re.S
+    )
+    assert faults, "CMakeLists 缺少 cholesky_runtime_failures 的注册"
+    assert 'env "LD_PRELOAD=$<TARGET_FILE:cholesky_runtime_faults>"' in faults.group(1)

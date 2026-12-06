@@ -212,10 +212,14 @@ def test_set_stream_rejects_null_stream(tmp_path):
         completed.stdout + completed.stderr
     )
 
+
 # aclsolverCreate / aclsolverGetStream 的 Host 输出指针守卫：handle 与 stream 是 Host 输出，入口会读取并
 # 回写它们；指向 Device 内存时须返回 INVALID_VALUE，不在 Host 侧解引用。同上只依赖标准库桩，被测函数与
 # 归属判断 helper 均逐字取自生产源文件。
-HOST_POINTER_PREAMBLE = "#include <new>\n" + SETSTREAM_PREAMBLE + r"""
+HOST_POINTER_PREAMBLE = (
+    "#include <new>\n"
+    + SETSTREAM_PREAMBLE
+    + r"""
 using aclrtContext = void*;
 constexpr int ACLSOLVER_STATUS_NOT_INITIALIZED = 4, ACLSOLVER_STATUS_ALLOC_FAILED = 2;
 constexpr int ACL_SUCCESS = 0, ACL_MEM_LOCATION_TYPE_DEVICE = 0;
@@ -231,6 +235,7 @@ inline int aclrtPointerGetAttributes(const void* pointer, aclrtPtrAttributes* at
 }
 inline int aclrtGetCurrentContext(aclrtContext* context) { *context = currentContext; return ACL_SUCCESS; }
 """
+)
 
 HOST_POINTER_DRIVER = r"""
 int main() {
@@ -248,9 +253,10 @@ int main() {
     aclrtStream got = nullptr;
     int getHost = aclsolverGetStream(&owner, &got);
     int createHost = aclsolverCreate(&handle);
+    int createAgain = aclsolverCreate(&handle);
     delete reinterpret_cast<_aclsolver_handle*>(handle);
-    std::printf("RESULT %d %d %d %d %d %d\n", createDevice, getDevice, bound, getHost, got == &token,
-                createHost);
+    std::printf("RESULT %d %d %d %d %d %d %d\n", createDevice, getDevice, bound, getHost, got == &token,
+                createHost, createAgain);
     return 0;
 }
 """
@@ -268,7 +274,9 @@ def test_create_and_get_stream_reject_device_output_pointers(tmp_path):
     """handle / stream 输出指向 Device 内存时返回 INVALID_VALUE；指向 Host 内存时行为不变。"""
     compiler = shutil.which("g++")
     if compiler is None:
-        pytest.skip("Host g++ is required to run the extracted aclsolver auxiliary functions")
+        pytest.skip(
+            "Host g++ is required to run the extracted aclsolver auxiliary functions"
+        )
     source = tmp_path / "host_pointer.cpp"
     source.write_text(
         HOST_POINTER_PREAMBLE
@@ -281,9 +289,12 @@ def test_create_and_get_stream_reject_device_output_pointers(tmp_path):
     )
     binary = tmp_path / "host_pointer"
     subprocess.run([compiler, "-std=c++17", str(source), "-o", str(binary)], check=True)
-    completed = subprocess.run([str(binary)], capture_output=True, text=True, check=True)
+    completed = subprocess.run(
+        [str(binary)], capture_output=True, text=True, check=True
+    )
     # RESULT <Create(handle 指向 Device)> <GetStream(stream 指向 Device)> <SetStream 正常绑定>
     #        <GetStream(stream 在 Host)> <取回的流是否为绑定的流> <Create(handle 在 Host)>
-    assert completed.stdout.split() == ["RESULT", "3", "3", "0", "0", "1", "0"], (
+    #        <Create(handle 已初始化)>
+    assert completed.stdout.split() == ["RESULT", "3", "3", "0", "0", "1", "0", "3"], (
         completed.stdout + completed.stderr
     )

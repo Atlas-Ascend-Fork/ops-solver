@@ -10,11 +10,14 @@
 
 import os
 import re
+import runpy
 import shutil
 import subprocess
 import sys
+import types
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -275,3 +278,63 @@ def test_gen_data_and_verify_default_sizes_agree(op):
     assert _default_sizes(data / "gen_data.py") == _default_sizes(
         data / "verify_result.py"
     ), op
+
+
+# ---------------------------------------------------------------------------
+# cholesky 族的数据钩子。5 个薄封装 test/<op>/data/gen_data.py 只做一件事：调用
+# test/utils/cholesky/fixtures.py 的 generate()，其中只有 cpotrf_950 显式传算子名 "cpotrf"——按目录名
+# 推导会得到 "cpotrf_950"，case_specs 里两条 nonpositive（负对角元）回归用例被换成 singular；其余四个
+# 不传，由 generate 按目录名推导。test/cholesky 的样例（n/lda、3I + 0.1J、b = 1、填充值）是
+# cholesky_test.cpp 的硬编码契约：SampleInput 在 fileIo 模式读入这两份文件，VerifySolution /
+# VerifyInverse 按 3I + 0.1J 推出的闭式 golden 校验。回退后：950 构建不再产出负对角元回归数据，
+# 样例与测试程序的闭式 golden 漂移，而 tests/host 全量仍为绿。
+# ---------------------------------------------------------------------------
+# (目录名, generate 最终使用的算子名；未显式传入时按目录名推导)
+CHOLESKY_FAMILY = (
+    ("cpotrf_950", "cpotrf"),
+    ("cpotrf_batched", "cpotrfBatched"),
+    ("cpotri", "cpotri"),
+    ("cpotrs", "cpotrs"),
+    ("cpotrs_batched", "cpotrsBatched"),
+)
+SAMPLE_CONSTANT = re.compile(r"constexpr int SAMPLE_N = (\d+), SAMPLE_LD = (\d+);")
+SAMPLE_PADDING = re.compile(r"constexpr float SAMPLE_PADDING = (-?[\d.]+)f;")
+SAMPLE_TEST_SOURCE = ROOT / "test" / "cholesky" / "cholesky_test.cpp"
+
+
+def test_cholesky_family_gen_data_hooks_pass_the_expected_operator(monkeypatch):
+    """cpotrf_950 必须显式传 "cpotrf"，5 个薄封装最终交给 generate 的算子名逐个固定。"""
+    recorded = []
+
+    def fake_generate(_root, op=None):
+        recorded.append(op)
+
+    stub = types.ModuleType("fixtures")
+    stub.generate = fake_generate
+    # 薄封装会往 sys.path 前插 test/utils/cholesky：换成副本，用例结束后不留全局状态
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.setitem(sys.modules, "fixtures", stub)
+    for name, _ in CHOLESKY_FAMILY:
+        gen_data = ROOT / "test" / name / "data" / "gen_data.py"
+        runpy.run_path(str(gen_data), run_name="__main__")
+    assert len(recorded) == len(CHOLESKY_FAMILY)
+    for (name, operator), passed in zip(CHOLESKY_FAMILY, recorded):
+        assert (passed or name.replace("_batched", "Batched")) == operator, name
+
+
+def test_cholesky_sample_fixture_matches_the_test_binary_constants(tmp_path):
+    """test/cholesky/data/gen_data.py 的样例矩阵、右端与填充值须等于 cholesky_test.cpp 的硬编码常量。"""
+    data = tmp_path / "test" / "cholesky" / "data"
+    data.mkdir(parents=True)
+    shutil.copyfile(ROOT / "test/cholesky/data/gen_data.py", data / "gen_data.py")
+    assert _run(data / "gen_data.py", [], tmp_path).returncode == 0
+    source = SAMPLE_TEST_SOURCE.read_text(encoding="utf-8")
+    n, ld = map(int, SAMPLE_CONSTANT.search(source).groups())
+    padding = float(SAMPLE_PADDING.search(source).group(1))
+    a = np.fromfile(data / "input" / "a.bin", np.float32)
+    b = np.fromfile(data / "input" / "b.bin", np.float32)
+    expected = np.full((n, ld), padding, dtype=np.float32)
+    expected[:, :n] = np.eye(n) * 3 + 0.1
+    rhs = np.full(ld, padding, dtype=np.float32)
+    rhs[:n] = 1
+    assert np.array_equal(a, expected.ravel()) and np.array_equal(b, rhs)
