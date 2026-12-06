@@ -21,6 +21,7 @@
 // acl/acl.h、cann_ops_solver.h 以及 algorithm / chrono / random / string / vector
 // 这批都由 qr_test_utils.h 统一提供，这里只列本文件额外要的。
 #include <cmath>
+#include <limits>
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
 #include "../utils/qr_test_utils.h"
@@ -41,6 +42,45 @@ double Norm1Col(const std::vector<double> &a, int ld, int rows, int cols)
         best = std::max(best, s);
     }
     return best;
+}
+
+double Sqrt01ColResidual(int m, int k, int lda, int c, const std::vector<double> &Aorig, const std::vector<float> &Afac,
+                         const std::vector<float> &tauFac, std::vector<double> *y)
+{
+    for (int r = 0; r < m; ++r)
+    {
+        (*y)[r] = Aorig[static_cast<size_t>(c) * lda + r];
+    }
+    for (int j = 0; j < k; ++j)
+    {
+        const double tj = tauFac[j];
+        if (!std::isfinite(tj))
+        {
+            return std::numeric_limits<double>::infinity();
+        }
+        if (tj == 0.0)
+        {
+            continue;
+        }
+        double dot = (*y)[j];  // v_j[j] 隐含为 1
+        for (int r = j + 1; r < m; ++r)
+        {
+            dot += static_cast<double>(Afac[static_cast<size_t>(j) * lda + r]) * (*y)[r];
+        }
+        const double w = tj * dot;
+        (*y)[j] -= w;
+        for (int r = j + 1; r < m; ++r)
+        {
+            (*y)[r] -= w * static_cast<double>(Afac[static_cast<size_t>(j) * lda + r]);
+        }
+    }
+    double col = 0.0;
+    for (int r = 0; r < m; ++r)
+    {
+        const double rr = (r <= c) ? static_cast<double>(Afac[static_cast<size_t>(c) * lda + r]) : 0.0;
+        col += std::fabs(rr - (*y)[r]);
+    }
+    return std::isfinite(col) ? col : std::numeric_limits<double>::infinity();
 }
 
 /// SQRT01 残差：ratio = max_j ( sum_i |R_ij - (Q^T A)_ij| ) / ( m*||A||_1*eps )
@@ -65,38 +105,19 @@ double Sqrt01(int m, int n, int lda, const std::vector<double> &Aorig, const std
     double best = 0.0;
     for (int c = 0; c < n; c += step)
     {
-        for (int r = 0; r < m; ++r)
+        const double col = Sqrt01ColResidual(m, k, lda, c, Aorig, Afac, tauFac, &y);
+        if (!std::isfinite(col))
         {
-            y[r] = Aorig[static_cast<size_t>(c) * lda + r];
-        }
-        for (int j = 0; j < k; ++j)
-        {
-            const double tj = tauFac[j];
-            if (tj == 0.0)
-            {
-                continue;
-            }
-            double dot = y[j];  // v_j[j] 隐含为 1
-            for (int r = j + 1; r < m; ++r)
-            {
-                dot += static_cast<double>(Afac[static_cast<size_t>(j) * lda + r]) * y[r];
-            }
-            const double w = tj * dot;
-            y[j] -= w;
-            for (int r = j + 1; r < m; ++r)
-            {
-                y[r] -= w * static_cast<double>(Afac[static_cast<size_t>(j) * lda + r]);
-            }
-        }
-        double col = 0.0;
-        for (int r = 0; r < m; ++r)
-        {
-            const double rr = (r <= c) ? static_cast<double>(Afac[static_cast<size_t>(c) * lda + r]) : 0.0;
-            col += std::fabs(rr - y[r]);
+            return std::numeric_limits<double>::infinity();
         }
         best = std::max(best, col);
     }
-    return best / (static_cast<double>(m) * anorm * kEpsF32);
+    const double den = static_cast<double>(m) * anorm * kEpsF32;
+    if (den == 0.0)
+    {
+        return (best == 0.0) ? 0.0 : std::numeric_limits<double>::infinity();
+    }
+    return best / den;
 }
 
 // A / tau / workspace / devInfo 这组缓冲与 sorgqr 完全一样，用共享头里的那份
@@ -221,7 +242,7 @@ void GeqrfJudgeRep(int m, int n, int lda, int k, const std::vector<double> &Aori
         printf("  [FAIL] 第 %d 次与第 1 次输出不是 bit-wise 一致\n", rep + 1);
         *ok = false;
     }
-    if (ratio > thresh)
+    if (!std::isfinite(ratio) || ratio > thresh)
     {
         printf("  [FAIL] ratio=%.4f > 阈值 %.4f\n", ratio, thresh);
         *ok = false;
@@ -264,7 +285,7 @@ bool GeqrfOneRep(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int
     {
         return false;
     }
-    if (!GeqrfAllFinite(aOutData))
+    if (!GeqrfAllFinite(aOutData) || !GeqrfAllFinite(tauOut))
     {
         printf("  [FAIL] 输出含非有限值\n");
         *ok = false;
@@ -735,22 +756,15 @@ bool GeqrfSweepVerify(int m, int n, int lda, int k, int maxCols, const std::vect
                       const std::vector<float> *outTau, int32_t info, bool *exact)
 {
     const bool deterministic = (outA[0] == outA[1]) && (outTau[0] == outTau[1]);
-    bool nanFree = true;
-    for (float x : outA[0])
-    {
-        if (!std::isfinite(x))
-        {
-            nanFree = false;
-            break;
-        }
-    }
+    const bool nanFree = GeqrfAllFinite(outA[0]) && GeqrfAllFinite(outTau[0]);
     std::vector<float> Aref(Ah.begin(), Ah.end());
     std::vector<float> tauRef(std::max(k, 1), 0.0f);
     QrCore::Geqr2(m, n, Aref.data(), lda, tauRef.data());
     const double ratioCpu = Sqrt01(m, n, lda, Aorig, Aref, tauRef, maxCols, exact);
     const double ratio = Sqrt01(m, n, lda, Aorig, outA[0], outTau[0], maxCols, nullptr);
     const double thresh = std::max(5.0 * ratioCpu, 0.1);
-    const bool ok = (info == 0) && nanFree && deterministic && (ratio <= thresh);
+    const bool ratioOk = std::isfinite(ratio) && (ratio <= thresh);
+    const bool ok = (info == 0) && nanFree && deterministic && ratioOk;
     printf("  m=%-5d n=%-5d lda=%-5d info=%d det=%d ratio=%.4f ratio_cpu=%.4f th=%.4f %s %s\n", m, n, lda, info,
            deterministic ? 1 : 0, ratio, ratioCpu, thresh, *exact ? "精确" : "抽样下界", ok ? "PASS" : "**FAIL**");
     fflush(stdout);
