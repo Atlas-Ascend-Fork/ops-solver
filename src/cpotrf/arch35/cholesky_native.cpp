@@ -143,7 +143,8 @@ __simt_vf__ __aicore__ __launch_bounds__(INVERSE_THREADS) void InvertTilesVF(
     int panels = (n + block - 1) / block;
     int rhsPad = (nrhs + CUBE_ALIGNMENT - 1) / CUBE_ALIGNMENT * CUBE_ALIGNMENT;
     int capacity = (n + CUBE_ALIGNMENT - 1) / CUBE_ALIGNMENT * CUBE_ALIGNMENT;
-    int64_t nativeCount = static_cast<int64_t>(NATIVE_RHS_ROWS + COMPLEX_COMPONENTS * capacity) * rhsPad * batch;
+    int64_t nativeCount = (static_cast<int64_t>(NATIVE_RHS_ROWS) + static_cast<int64_t>(COMPLEX_COMPONENTS) * capacity) *
+                          static_cast<int64_t>(rhsPad) * batch;
     auto inverse = reinterpret_cast<__gm__ aclsolverFloatComplex*>(work) + nativeCount;
     int64_t tiles = static_cast<int64_t>(batch) * panels;
     int group = blockIdx.x % groups, warp = threadIdx.x / WARP_SIZE;
