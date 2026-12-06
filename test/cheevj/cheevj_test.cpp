@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cerrno>
+#include <climits>
 #include <complex>
 #include <cstdint>
 #include <cstdlib>
@@ -27,6 +29,10 @@
 #include "../utils/test_utils.h"
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
+
+// 负向用例入口前置声明（定义见本文件后文），供匿名命名空间内 RunNegDispatch 引用
+int32_t RunStreamGuardNegCase(int32_t deviceId);
+int32_t RunZeroOrderGuardCase(int32_t deviceId);
 
 namespace
 {
@@ -41,6 +47,54 @@ char NormalizeOption(const char *arg, char defaultValue)
         return defaultValue;
     }
     return static_cast<char>(std::toupper(static_cast<unsigned char>(arg[0])));
+}
+
+// 严格命令行整数解析（issue #1009）：strtoll + errno 校验，非数字、残留字符、
+// 溢出（ERANGE）与空串一律拒绝；int32/int64 范围约束由调用点按用途收紧
+bool ParseCliInt(const char *value, long long &out)
+{
+    errno = 0;
+    char *end = nullptr;
+    const long long parsed = value != nullptr ? std::strtoll(value, &end, 10) : 0;
+    const bool ok = value != nullptr && *value != '\0' && errno == 0 && end != value && *end == '\0';
+    if (!ok)
+    {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
+
+// neg/negzero 负向用例分发独立成函数（issue #1009）：设备号严格解析（int32 范围
+// 收紧）后按模式分发，避免抬高 main 圈复杂度
+int32_t RunNegDispatch(int32_t argc, char *argv[])
+{
+    long long negDeviceParsed = 0;
+    if (argc > 2 &&
+        (!ParseCliInt(argv[2], negDeviceParsed) || negDeviceParsed < INT32_MIN || negDeviceParsed > INT32_MAX))
+    {
+        std::cerr << "Error: invalid integer CLI argument." << std::endl;
+        return 1;
+    }
+    return std::string(argv[1]) == "neg" ? RunStreamGuardNegCase(static_cast<int32_t>(negDeviceParsed))
+                                         : RunZeroOrderGuardCase(static_cast<int32_t>(negDeviceParsed));
+}
+
+// deviceId/n 严格解析独立成函数（issue #1009）：非法参数报错拒绝；未传参时保留
+// 原默认值（deviceId=0、n=8），不改变既有无参/单参调用行为
+bool ParseCliArgs(int32_t argc, char *argv[], int32_t &deviceId, int64_t &n)
+{
+    long long deviceParsed = 0;
+    long long nParsed = 0;
+    if ((argc > 1 && (!ParseCliInt(argv[1], deviceParsed) || deviceParsed < INT32_MIN || deviceParsed > INT32_MAX)) ||
+        (argc > 2 && !ParseCliInt(argv[2], nParsed)))
+    {
+        std::cerr << "Error: invalid integer CLI argument." << std::endl;
+        return false;
+    }
+    deviceId = (argc > 1) ? static_cast<int32_t>(deviceParsed) : 0;
+    n = (argc > 2) ? nParsed : 8;
+    return true;
 }
 
 aclsolverEigMode_t ParseJobz(char jobz)
@@ -165,23 +219,22 @@ int32_t RunZeroOrderGuardCase(int32_t deviceId)
               << std::endl;
     return zeroPass ? 0 : 1;
 }
-
 int32_t main(int32_t argc, char *argv[])
 {
-    if (argc > 1 && std::string(argv[1]) == "neg")
+    // 负向用例分发（issue #1009，RunNegDispatch 见上）："neg"/"negzero" 不是整数，
+    // 须先于 deviceId/n 的严格校验分发
+    if (argc > 1 && (std::string(argv[1]) == "neg" || std::string(argv[1]) == "negzero"))
     {
-        return RunStreamGuardNegCase((argc > 2) ? std::atoi(argv[2]) : 0);
-    }
-    if (argc > 1 && std::string(argv[1]) == "negzero")
-    {
-        return RunZeroOrderGuardCase((argc > 2) ? std::atoi(argv[2]) : 0);
+        return RunNegDispatch(argc, argv);
     }
 
-    int32_t deviceId = (argc > 1) ? std::atoi(argv[1]) : 0;
-    int64_t n = (argc > 2) ? std::atoll(argv[2]) : 8;
+    // 严格命令行整数解析（issue #1009，ParseCliArgs/ParseCliInt 见上）：非数字、
+    // 残留字符、溢出与超范围参数报错退出，不再静默按 0 继续
+    int32_t deviceId = 0;
+    int64_t n = 8;
+    CHECK_RET(ParseCliArgs(argc, argv, deviceId, n), return 1);
     char jobzChar = (argc > 3) ? NormalizeOption(argv[3], 'V') : 'V';
     char uploChar = (argc > 4) ? NormalizeOption(argv[4], 'L') : 'L';
-
     CHECK_RET(n > 0, LOG_PRINT("cheevj_test requires n > 0.\n"); return 1);
     CHECK_RET(jobzChar == 'V' || jobzChar == 'N', LOG_PRINT("jobz must be V or N, got %c.\n", jobzChar); return 1);
     CHECK_RET(uploChar == 'L' || uploChar == 'U', LOG_PRINT("uplo must be L or U, got %c.\n", uploChar); return 1);
