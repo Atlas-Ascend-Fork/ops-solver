@@ -228,6 +228,12 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
   - m必须等于n（Cholesky要求方阵）；n取值范围为[1, 8192]，超出返回ACL_ERROR_INVALID_PARAM。
   - lda >= n且lda <= 16384（kernel以uint16_t字节计数承载行间隙，'U'因子成员列数逐轮递减，最坏行间隙由lda本身决定而非lda - n）。
   - info须为有效指针（当前版本未解引用，预留扩展）。
+- 返回值：
+  - `ACL_SUCCESS`：调用成功，分解结果已写回 `A`。
+  - `ACL_ERROR_INVALID_PARAM`：`handle` 为空或未绑定 stream；`m != n`、`uplo` 不是 `'U'`/`'L'`、`n` 不在 `[1, 8192]`、`lda < n` 或 `lda > 16384`、`A` 或 `info` 为空。
+  - `ACL_ERROR_RT_FEATURE_NOT_SUPPORT`：设备 AI Core 核数查询为 0（当前环境不支持）。
+  - `ACL_ERROR_INTERNAL_ERROR`：Host 侧 gather 索引表生成失败，或 GEMM 发单表清零失败。
+  - 其他非零值：设备内存分配、Host/Device 数据拷贝、内核下发或 stream 同步等运行时调用失败时，原样返回其错误码。
 
 - 调用实现
     使用内核调用符<<<>>>调用核函数。
