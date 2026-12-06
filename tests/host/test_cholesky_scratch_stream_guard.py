@@ -21,6 +21,7 @@ SOURCE = ROOT / "src" / "utils" / "aclsolver_scratch.cpp"
 PREAMBLE = r"""
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <vector>
 using aclrtStream = void*;
 using aclsolverFloatComplex = float;
@@ -43,6 +44,8 @@ struct _aclsolver_handle {
 using aclsolverHandle_t = _aclsolver_handle*;
 using ScratchList = std::vector<_aclsolver_handle::Scratch>;
 static int g_allocations = 0;
+static int g_frees = 0;
+static bool g_syncFailure = false;
 static aclrtStream g_bound = nullptr;
 static int aclrtMalloc(void** pointer, size_t size, int) {
     ++g_allocations;
@@ -50,10 +53,14 @@ static int aclrtMalloc(void** pointer, size_t size, int) {
     return *pointer ? ACL_SUCCESS : 1;
 }
 static int aclrtFree(void* pointer) {
+    ++g_frees;
     std::free(pointer);
     return ACL_SUCCESS;
 }
-static int aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
+static int aclrtSynchronizeStream(aclrtStream) {
+    if (g_syncFailure) return 1;
+    return ACL_SUCCESS;
+}
 aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t, aclrtStream* stream) {
     *stream = g_bound;
     return ACLSOLVER_STATUS_SUCCESS;
@@ -83,9 +90,30 @@ namespace Cholesky {
 DRIVER = r"""
 }
 // argv[1]=是否绑定流（0/1），argv[2]=第一次请求的字节数，argv[3]=第二次请求的字节数。
+// argv[1]=streams：第二次请求发生在句柄改绑到另一条流之后；growth / growth-nosync：同一条流上扩容，
+// 后者令扩容前的流同步失败。这三种模式输出：first second 分配次数 释放次数 第二次是否复用了首块。
 int main(int argc, char** argv) {
     if (argc != 4) return 2;
-    int token = 0;
+    int token = 0, other = 0;
+    const bool streams = std::strcmp(argv[1], "streams") == 0;
+    const bool growth = std::strcmp(argv[1], "growth") == 0;
+    const bool growthNoSync = std::strcmp(argv[1], "growth-nosync") == 0;
+    if (streams || growth || growthNoSync) {
+        g_bound = &token;
+        _aclsolver_handle handle;
+        aclrtStream stream = nullptr;
+        aclsolverFloatComplex* work = nullptr;
+        auto first = Cholesky::AcquireScratch(&handle, &stream, std::atoi(argv[2]), &work);
+        auto* firstBlock = work;
+        if (streams) g_bound = &other;
+        g_syncFailure = growthNoSync;
+        stream = nullptr;
+        auto second = Cholesky::AcquireScratch(&handle, &stream, std::atoi(argv[3]), &work);
+        int reused = 0;
+        if (work != nullptr && work == firstBlock) reused = 1;
+        std::printf("RESULT %d %d %d %d %d\n", first, second, g_allocations, g_frees, reused);
+        return 0;
+    }
     g_bound = std::atoi(argv[1]) ? &token : nullptr;
     _aclsolver_handle handle;
     aclrtStream stream = nullptr;
@@ -169,3 +197,22 @@ def test_bound_handle_nonzero_workspace_allocates_and_reuses(scratch_binary):
     assert (status, second) == (0, 0)
     assert (allocations, work) == (1, 1)
     assert (allocations2, work2) == (1, 1)
+
+
+def test_scratch_block_is_not_shared_between_streams(scratch_binary):
+    # 块按流归属：句柄改绑后，另一条流上的请求不得复用仍可能在途的现有块
+    assert run_case(scratch_binary, "streams", 64, 32) == [0, 0, 2, 0, 0]
+
+
+def test_growth_synchronizes_then_frees_the_replaced_block(scratch_binary):
+    # issue #323：同流扩容后旧块必须释放，否则随每次变长请求按流累积驻留设备内存
+    assert run_case(scratch_binary, "growth", 64, 128)[:4] == [0, 0, 2, 1]
+
+
+def test_growth_sync_failure_keeps_the_old_block(scratch_binary):
+    # 同步失败不能证明旧块上的在途任务已停止：按执行失败上报，旧块保留并交由句柄销毁回收
+    status, second, allocations, frees, work = run_case(
+        scratch_binary, "growth-nosync", 64, 128
+    )
+    assert (status, second) == (0, 5)
+    assert (allocations, frees, work) == (1, 0, 0)
