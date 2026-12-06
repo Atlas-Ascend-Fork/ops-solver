@@ -12,6 +12,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -104,3 +105,47 @@ def test_loader_path_has_no_trailing_empty_entry(
     )
     expected = "$<TARGET_FILE_DIR:ops_solver>" + expected_suffix
     assert output.read_text(encoding="utf-8") == expected
+
+
+def test_arch_mismatch_stubs_keep_contract_on_host(tmp_path, toolkit_roots):
+    """非 950 构建的 cholesky_arch_mismatch CTest（#987）的 Host 版。
+
+    桩与真机测试源码都只依赖公开头文件，不调用 ACL 运行时：在 Host 上直接编译运行，
+    断言十四个入口的架构状态码与输出未被改写。需要 CANN 头文件（acl/acl.h），
+    探测不到以 skip 结束。
+    """
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_complex_divide_range import _acl_include
+
+    compiler = shutil.which("g++")
+    if compiler is None:
+        pytest.skip("Host C++17 compiler required")
+    include = _acl_include(toolkit_roots)
+    if include is None:
+        pytest.skip("CANN acl/acl.h not found; set ACL_INCLUDE_PATH to run")
+    binary = tmp_path / "cholesky-arch-mismatch-test"
+    built = subprocess.run(
+        [
+            compiler,
+            "-std=c++17",
+            "-O0",
+            "-I",
+            str(ROOT / "include"),
+            "-I",
+            include,
+            str(ROOT / "src/cholesky/cholesky_unsupported.cpp"),
+            str(ROOT / "test/cholesky/unsupported_test.cpp"),
+            "-o",
+            str(binary),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=600,
+    )
+    assert built.returncode == 0, built.stderr[-2000:]
+    ran = subprocess.run(
+        [str(binary)], capture_output=True, text=True, timeout=120, check=False
+    )
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert "[PASS] fourteen Cholesky symbols" in ran.stdout, ran.stdout
