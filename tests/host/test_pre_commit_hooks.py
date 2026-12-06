@@ -212,6 +212,30 @@ def test_cpack_hook_makeself_pin_matches_fetch_cmake():
     )
 
 
+def test_config_hook_anchors_the_readme_and_its_registered_sources():
+    # README 登记行写明本 hook 由 tests/host/README.md 触发：只改登记行（新增测试、改 hook id）时，
+    # 一致性守卫必须在提交期运行；本文件与守卫用例读取的另外两个测试文件同样要触发
+    hook_id = "pre-commit-config-tests"
+    patterns = []
+    for hook in _hooks():
+        if hook["id"] == hook_id:
+            patterns.append(hook["files"])
+    assert len(patterns) == 1, f"{hook_id} hook 缺失或重复"
+    sources = (
+        ".pre-commit-config.yaml",
+        "cmake/third_party/makeself-fetch.cmake",
+        "tests/host/README.md",
+        "tests/host/test_pre_commit_hooks.py",
+        "tests/host/test_doc_line_references.py",
+        "tests/host/test_getrf_verify_gemm.py",
+    )
+    missed = []
+    for path in sources:
+        if not re.search(patterns[0], path):
+            missed.append(f"改动 {path} 不会触发 {hook_id}")
+    assert not missed, missed
+
+
 def test_config_hook_anchors_the_tests_its_quoted_source_guard_reads():
     # 上面的守卫按 HOOKS_GUARDING_QUOTED_SOURCES 读取这两个测试文件；只改它们（例如新增被引用的源文件）时，
     # 运行本文件的 hook 也必须触发，否则漏锚只能靠人工发现

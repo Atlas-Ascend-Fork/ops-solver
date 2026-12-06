@@ -280,7 +280,8 @@ repos:
         language: python
         additional_dependencies: [pyyaml, pytest]
         pass_filenames: false
-        files: ^\.pre-commit-config\.yaml$|^cmake/third_party/makeself-fetch\.cmake$|^tests/host/(README\.md|test_pre_commit_hooks|test_doc_line_references|test_getrf_verify_gemm)\.py$
+        # 守卫用例还会读取 README 与同目录的其他测试文件：tests/host 下的 README 与任一 .py 变更都要触发
+        files: ^\.pre-commit-config\.yaml$|^cmake/third_party/makeself-fetch\.cmake$|^tests/host/(README\.md|\w+\.py)$
       - id: build-run-cleanup-tests
         name: build.sh --run fixture cleanup Host tests
         # 守卫 #945：gen_data.py 中途失败后清理半成品数据（最小仓库 + cmake 桩，不做真实构建）
