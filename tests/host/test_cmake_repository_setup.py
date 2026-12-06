@@ -66,7 +66,12 @@ with (root / "calls.jsonl").open("a") as log:
 
 if name == "cmake":
     installed = (root / "installed").exists() or failure == "already_installed"
-    sys.stdout.write("cmake version " + ("3.27.0" if installed else "3.10.2") + "\n")
+    version = os.environ.get("CMAKE_SETUP_CMAKE_VERSION")
+    sys.stdout.write(
+        "cmake version "
+        + ("3.27.0" if installed else version or "3.10.2")
+        + "\n"
+    )
 elif name == "grep":
     sys.exit(1 if failure == "other_debian" else 0)
 elif name == "wget":
@@ -142,12 +147,13 @@ def install_cmake(tmp_path):
     driver = tmp_path / "run-cmake-installer.sh"
     driver.write_text('source "$1"\nOS=debian\nPKG_MANAGER=apt\ninstall_cmake\n')
 
-    def run(failure=""):
+    def run(failure="", version=""):
         env = dict(
             os.environ,
             PATH=str(tools) + os.pathsep + os.environ["PATH"],
             CMAKE_SETUP_FIXTURE=str(tmp_path),
             CMAKE_SETUP_FAILURE=failure,
+            CMAKE_SETUP_CMAKE_VERSION=version,
         )
         result = subprocess.run(
             [bash_executable(), str(driver), str(INSTALLER)],
@@ -246,3 +252,21 @@ def test_untrusted_key_is_rejected_before_keyring_write(install_cmake):
     assert not (root / "keyring").exists()
     assert not (root / "repository").exists()
     assert not any(call[:2] == ["sudo", "apt"] for call in calls)
+
+
+@pytest.mark.parametrize("version", ["3.16.9", "3.17.5"])
+def test_cmake_below_repository_minimum_is_upgraded(install_cmake, version):
+    """#946：3.16/3.17 不满足仓库需求（FetchContent SOURCE_SUBDIR、测试目录要求 3.18），须走安装分支。"""
+    result, calls, _ = install_cmake(version=version)
+    assert result.returncode == 0, result.stderr
+    assert "CMake meets requirements" not in result.stdout, result.stdout
+    assert ["sudo", "apt", "install", "-y", "cmake", "make"] in calls
+
+
+@pytest.mark.parametrize("version", ["3.18.0", "3.18.5"])
+def test_cmake_at_repository_minimum_is_kept(install_cmake, version):
+    """恰好达到 3.18 的现有 CMake 必须保留：不写 Kitware 源、不调用包管理器。"""
+    result, calls, _ = install_cmake(version=version)
+    assert result.returncode == 0, result.stderr
+    assert "CMake meets requirements" in result.stdout
+    assert calls == [["cmake", "--version"]]
