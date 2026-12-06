@@ -216,3 +216,103 @@ def test_growth_sync_failure_keeps_the_old_block(scratch_binary):
     )
     assert (status, second) == (0, 5)
     assert (allocations, frees, work) == (1, 0, 0)
+
+
+# ---- 复数 LU 族入口的设备缓冲区两两重叠校验（aclsolverCgetrf / aclsolverCgetri）----
+# 落点说明：登记新测试所需的 tests/host/README.md 与 .pre-commit-config.yaml 正被在审 PR 改动，用例暂挂本文件末尾，之后
+# 迁到独立文件并登记 hook。三个桩头指向同一份桩（指针均按 Device 内存应答、区间 1 MiB）；被测 Host 源码经 -include 先于
+# 从 stdin 读入的驱动进入翻译单元；handle 直接充当流令牌（非空即已绑定流），FillInfo 同步写回 info，计算 kernel 只计数。
+LU_STUB = r"""#pragma once
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+using aclError = int; using aclrtStream = void*;
+struct aclrtPtrAttributes { struct { int type; int id; } location; };
+constexpr int ACL_SUCCESS = 0, ACL_RT_THREAD_LEVEL = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1, ACL_MEM_LOCATION_TYPE_DEVICE = 0;
+static aclrtPtrAttributes g_attr = {{ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
+static int aclrtPointerGetAttributes(const void*, aclrtPtrAttributes* attr) { *attr = g_attr; return ACL_SUCCESS; }
+static int aclrtGetDevice(int* id) { *id = 0; return ACL_SUCCESS; }
+static int aclrtMemGetAddressRange(void* p, void** b, size_t* n) { *b = p; *n = 1 << 20; return ACL_SUCCESS; }
+static const char* aclrtGetSocName() { return "Ascend950PR"; }
+static int aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
+static int aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
+static int aclrtMemcpyAsync(void* dst, size_t, const void* src, size_t count, int, aclrtStream) {
+    std::memcpy(dst, src, count);
+    return ACL_SUCCESS;
+}
+static int aclrtMallocHost(void** pointer, size_t size) { *pointer = std::malloc(size); return *pointer == nullptr; }
+static int aclrtFreeHost(void* pointer) { std::free(pointer); return ACL_SUCCESS; }
+namespace platform_ascendc { struct PlatformAscendCManager { static PlatformAscendCManager* GetInstance() {
+    static PlatformAscendCManager instance; return &instance; } unsigned GetCoreNumAiv() { return 48; } }; }
+"""
+# 每个场景输出一行：RESULT <场景> <status> <info> <FillInfo 次数> <计算 kernel 次数>。
+LU_DRIVER = r"""static aclFloatComplex g_device[1 << 17];
+static int g_fills = 0, g_kernels = 0;
+void ComplexSolverFillInfo(int* info, int, int value, uint32_t, void*) { ++g_fills; *info = value; }
+#define STUB(name, arguments) void name arguments { ++g_kernels; }
+STUB(ComplexSolverGetrf, (ComplexSolverShape, void*, void*, int*, int*, uint32_t, void*))
+STUB(ComplexSolverGetri, (ComplexSolverShape, const void*, const int*, const void*, int*, bool, uint32_t, void*))
+STUB(ComplexSolverCopyInverse, (int, int, const void*, void*, const int*, uint32_t, void*))
+extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t handle, aclrtStream* stream) {
+    *stream = handle;
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+int main() {
+    for (int mode = 0; mode < 4; ++mode) {
+        g_fills = g_kernels = 0;
+        int handle = 0;
+        auto *a = g_device, *work = a + 13824;  // cgetrf(800, 16)：A 占 [0, 102400)，Workspace 占 270336 字节
+        auto *pivots = reinterpret_cast<int*>(a + 98304), *devInfo = pivots + 16;
+        if (mode == 0) work = a + 32;  // 场景 0：Workspace 落入 A 区间
+        if (mode == 1) devInfo = reinterpret_cast<int*>(a + 32);  // 场景 1：devInfo 落入 A 区间
+        if (mode == 2) pivots = reinterpret_cast<int*>(a + 32);  // 场景 2：devIpiv / pivots 落入 A 区间
+        *devInfo = -99;  // info 哨兵：Host 未回写时应保持不变
+#ifdef SCENARIO_cgetrf
+        auto status = aclsolverCgetrf(&handle, 800, 16, a, 800, work, pivots, devInfo);
+#else
+        auto status = aclsolverCgetri(&handle, 8, a, 8, pivots, work, 64, devInfo);
+#endif
+        std::printf("RESULT %d %d %d %d %d\n", mode, int(status), *devInfo, g_fills, g_kernels);
+    }
+}
+"""
+
+
+@pytest.fixture(scope="module", params=["cgetrf", "cgetri"])
+def complex_lu_overlap(request, tmp_path_factory):
+    """Compile one complex LU Host source against the stub, then map every scenario to its RESULT fields."""
+    compiler = shutil.which("g++") or pytest.skip("Host g++ is required")
+    stubs = tmp_path_factory.mktemp("complex_lu_overlap")
+    for name in ["acl", "tiling/platform"]:
+        (stubs / name).mkdir(parents=True)
+    (stubs / "acl/acl.h").write_text(LU_STUB)
+    for name in ["acl/acl_rt.h", "tiling/platform/platform_ascendc.h"]:
+        (stubs / name).write_text('#include "acl/acl.h"\n')
+    entry = request.param  # 被测源码固定为 src/<entry>/<entry>_host.cpp
+    out = stubs / entry
+    cmd = [compiler, "-std=c++17", "-x", "c++", "-DSCENARIO_" + entry, "-o", str(out)]
+    cmd += ["-I" + str(stubs), "-I" + str(ROOT / "include"), "-I" + str(ROOT)]
+    cmd += ["-include", str(ROOT / "src" / entry / f"{entry}_host.cpp"), "-"]
+    subprocess.run(cmd, input=LU_DRIVER, text=True, check=True)
+    run = subprocess.run([str(out)], capture_output=True, text=True, check=True)
+    rows = [line.split() for line in run.stdout.splitlines() if line[:6] == "RESULT"]
+    results = {int(row[1]): [int(value) for value in row[2:]] for row in rows}
+    assert len(results) == 4, run.stdout + run.stderr
+    return results, dict(enumerate(LU_EXPECTED.get(entry)))
+
+
+# 场景 → (status, info, FillInfo 次数, 计算 kernel 次数)。0：A 与 Workspace 重叠；1：A 与 devInfo 重叠，info 保持哨兵；
+# 2：A 与 devIpiv / pivots 重叠，info 为其归参序号（cgetrf 6 / cgetri 4；#370 的原始缺陷即视图表漏掉 pivots）；
+# 3：四缓冲区互不重叠的正向对照（cgetri 的 info 由计算 kernel 回写，桩不模拟，Host 侧不触碰故保持哨兵）。
+LU_EXPECTED = {
+    "cgetrf": [[3, -5, 1, 0], [3, -99, 0, 0], [3, -6, 1, 0], [0, 0, 1, 1]],
+    "cgetri": [[3, -5, 1, 0], [3, -99, 0, 0], [3, -4, 1, 0], [0, -99, 0, 2]],
+}
+
+
+@pytest.mark.parametrize("mode", range(4))
+def test_complex_lu_overlap_guard(complex_lu_overlap, mode):
+    # 场景 0/1/2：A 与 Workspace / devInfo / pivots 重叠，守卫返回 INVALID_VALUE 且不下发计算 kernel；与 devInfo 重叠时
+    # 区间不可信、不回写 info，其余按归参序号回写。场景 3 为正向对照，守卫误伤时正常调用会被拒或不下发 kernel。
+    results, expected = complex_lu_overlap
+    assert results.get(mode) == expected.get(mode)
