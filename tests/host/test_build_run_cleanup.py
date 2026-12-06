@@ -44,12 +44,16 @@ sys.exit(1)
 """
 
 
-def make_repository(tmp_path, gen_data=FAILING_GEN_DATA, verify="", test_exit=0):
+def make_repository(
+    tmp_path, gen_data=FAILING_GEN_DATA, verify="", test_exit=0, layout=None
+):
     """Minimal repository layout that build.sh accepts, with cmake replaced by a stub.
 
     gen_data / verify are the data scripts' contents; test_exit is the exit code of the
-    fake test binary, or None when the cmake stub builds no binary at all.
+    fake test binary, or None when the cmake stub builds no binary at all. layout is
+    (operator, data scripts present, run_tests.sh exit code); None means cgetrs with scripts.
     """
+    operator, scripts, runner_exit = layout or (OPERATOR, True, None)
     # build.sh is executed through its shebang and cmake is a stub, so only bash is required
     if shutil.which("bash") is None:
         pytest.skip("bash is required to drive build.sh")
@@ -61,11 +65,20 @@ def make_repository(tmp_path, gen_data=FAILING_GEN_DATA, verify="", test_exit=0)
     # run the script through its own shebang instead of spawning a shell explicitly
     script.chmod(0o755)
     shutil.copyfile(ROOT / "CMakeLists.txt", tmp_path / "CMakeLists.txt")
-    data = tmp_path / "test" / OPERATOR / "data"
-    data.mkdir(parents=True)
-    (tmp_path / "test" / OPERATOR / "CMakeLists.txt").write_text("", encoding="utf-8")
-    (data / "verify_result.py").write_text(verify, encoding="utf-8")
-    (data / "gen_data.py").write_text(gen_data.format(op=OPERATOR), encoding="utf-8")
+    test_dir = tmp_path / "test" / operator
+    test_dir.mkdir(parents=True)
+    (test_dir / "CMakeLists.txt").write_text("", encoding="utf-8")
+    if scripts:
+        data = test_dir / "data"
+        data.mkdir()
+        (data / "verify_result.py").write_text(verify, encoding="utf-8")
+        (data / "gen_data.py").write_text(
+            gen_data.format(op=operator), encoding="utf-8"
+        )
+    if runner_exit is not None:
+        (test_dir / "run_tests.sh").write_text(
+            f"exit {runner_exit}\n", encoding="utf-8"
+        )
     shims = tmp_path / "shims"
     shims.mkdir()
     cmake = shims / "cmake"
@@ -73,7 +86,7 @@ def make_repository(tmp_path, gen_data=FAILING_GEN_DATA, verify="", test_exit=0)
         cmake.write_text(FAKE_CMAKE_NO_BINARY, encoding="utf-8")
     else:
         cmake.write_text(
-            FAKE_CMAKE.format(op=OPERATOR, code=test_exit), encoding="utf-8"
+            FAKE_CMAKE.format(op=operator, code=test_exit), encoding="utf-8"
         )
     cmake.chmod(0o755)
     return tmp_path, shims
@@ -85,11 +98,11 @@ def repository(tmp_path):
     return make_repository(tmp_path)
 
 
-def run_build(root, shims):
-    """Run `build.sh --run` in the fake repository and return the completed process."""
+def run_build(root, shims, operator=OPERATOR):
+    """Run `build.sh --run` for one operator in the fake repository; return the completed process."""
     env = dict(os.environ, PATH=str(shims) + os.pathsep + os.environ.get("PATH", ""))
     return subprocess.run(
-        [str(root / "build.sh"), "--soc=ascend910b", f"--ops={OPERATOR}", "--run"],
+        [str(root / "build.sh"), "--soc=ascend910b", f"--ops={operator}", "--run"],
         cwd=str(root),
         env=env,
         capture_output=True,
@@ -139,6 +152,39 @@ def test_summary_exit_code_follows_failed_ops(tmp_path, case):
     )
 
     result = run_build(root, shims)
+
+    assert expected in result.stdout, result.stdout + result.stderr
+    assert result.returncode == exit_code, result.stdout + result.stderr
+
+
+# --run 其余判定分支：回退后失败会被记成通过或跳过。layout = (算子, 是否带数据脚本, run_tests.sh 退出码)
+BRANCH_CASES = [
+    ("runner-fails", ("ccgels", False, 3), 0, "Failed: 1 - ccgels", 1),
+    (
+        "in-binary-test-fails",
+        ("sgetri_batched", False, None),
+        3,
+        "[FAIL] sgetri_batched_test",
+        1,
+    ),
+    (
+        "subnormal-pivot-test-missing",
+        ("sgetrf", False, None),
+        0,
+        "[FAIL] sgetrf_subnormal_pivot_test",
+        1,
+    ),
+    ("data-scripts-missing", ("cgetrs", False, None), 0, "Skipped: 1 - cgetrs", 0),
+]
+
+
+@pytest.mark.parametrize("case", BRANCH_CASES, ids=[case[0] for case in BRANCH_CASES])
+def test_run_stage_classifies_each_outcome(tmp_path, case):
+    _, layout, test_exit, expected, exit_code = case
+
+    result = run_build(
+        *make_repository(tmp_path, test_exit=test_exit, layout=layout), layout[0]
+    )
 
     assert expected in result.stdout, result.stdout + result.stderr
     assert result.returncode == exit_code, result.stdout + result.stderr
