@@ -263,7 +263,9 @@ int RunPositiveCase(int deviceId, int M, int N, size_t aMatrixFileSize)
     aclError mallocRet = aclrtMallocHost(reinterpret_cast<void**>(&ctx.aHost), aMatrixFileSize);
     CHECK_RET(mallocRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", mallocRet);
               (void)ctx.Cleanup(); return mallocRet);
-    CHECK_RET(ReadFile("./test/cgeqrf/data/input/A_gm.bin", aMatrixFileSize, ctx.aHost, aMatrixFileSize),
+    size_t actualMatrixFileSize = 0;
+    CHECK_RET(ReadFile("./test/cgeqrf/data/input/A_gm.bin", actualMatrixFileSize, ctx.aHost, aMatrixFileSize) &&
+                  actualMatrixFileSize == aMatrixFileSize,
               LOG_PRINT("ReadFile A_gm.bin failed.\n");
               (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
 

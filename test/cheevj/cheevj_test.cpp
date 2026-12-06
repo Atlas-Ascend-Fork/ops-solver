@@ -308,7 +308,7 @@ int32_t main(int32_t argc, char *argv[])
     CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost failed. ERROR: %d\n", initRet); cleanup();
               return initRet);
     size_t readSize = aMatrixFileSize;
-    CHECK_RET(ReadFile(INPUT_A_PATH, readSize, A, aMatrixFileSize),
+    CHECK_RET(ReadFile(INPUT_A_PATH, readSize, A, aMatrixFileSize) && readSize == aMatrixFileSize,
               LOG_PRINT("Read input matrix failed: %s\n", INPUT_A_PATH);
               cleanup(); return 1);
     const std::vector<std::complex<float>> inputA(A, A + matrixElements);
