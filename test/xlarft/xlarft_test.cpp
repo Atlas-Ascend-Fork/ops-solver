@@ -35,6 +35,7 @@
 // 这批都由 qr_test_utils.h 统一提供，这里只列本文件额外要的。
 #include <cmath>
 #include <cstdint>
+#include <limits>
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
 #include "../utils/qr_test_utils.h"
@@ -209,6 +210,7 @@ bool XlarftVerify(const XCase &c, const std::vector<float> &Tdev, const std::vec
     const int ki = static_cast<int>(c.k), ldti = static_cast<int>(c.ldt);
     double errDev = 0.0, errCpu = 0.0, scale = 0.0;
     int untouched = 0, dirty = 0;
+    bool nonFinite = false;
     for (int col = 0; col < ki; ++col)
     {
         for (int r = 0; r < ki; ++r)
@@ -224,7 +226,9 @@ bool XlarftVerify(const XCase &c, const std::vector<float> &Tdev, const std::vec
                 continue;
             }
             scale = std::max(scale, std::fabs(Tref[idx]));
-            errDev = std::max(errDev, std::fabs(static_cast<double>(Tdev[idx]) - Tref[idx]));
+            const double diffDev = std::fabs(static_cast<double>(Tdev[idx]) - Tref[idx]);
+            nonFinite = nonFinite || !std::isfinite(Tdev[idx]) || !std::isfinite(diffDev);
+            errDev = std::max(errDev, diffDev);
             errCpu = std::max(errCpu, std::fabs(static_cast<double>(Tf32[idx]) - Tref[idx]));
             if (Tdev[idx] == kPoison && Tref[idx] != static_cast<double>(kPoison))
             {
@@ -233,10 +237,11 @@ bool XlarftVerify(const XCase &c, const std::vector<float> &Tdev, const std::vec
         }
     }
     const double den = static_cast<double>(ki) * std::max(scale, 1.0) * kEpsF32;
-    const double ratio = SafeDiv(errDev, den);
+    const double ratio = nonFinite ? std::numeric_limits<double>::infinity() : SafeDiv(errDev, den);
     const double ratioCpu = SafeDiv(errCpu, den);
     const double th = std::max(5.0 * ratioCpu, 1.0);
-    const bool pass = (ratio <= th) && (untouched == 0) && (dirty == 0);
+    const bool ratioOk = !nonFinite && std::isfinite(ratio) && (ratio <= th);
+    const bool pass = ratioOk && (untouched == 0) && (dirty == 0);
     if (verbose)
     {
         printf("  n=%-5lld k=%-4lld %s ldv=%-5lld ldt=%-4lld ratio=%.4f ratio_cpu=%.4f th=%.4f 未写=%d 越界=%d %s\n",
