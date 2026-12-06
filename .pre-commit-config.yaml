@@ -249,6 +249,14 @@ repos:
         additional_dependencies: [cmake, pytest]
         pass_filenames: false
         files: ^test/cholesky/CMakeLists\.txt$|^tests/host/test_cholesky_ctest_loader_path\.py$
+      - id: cholesky-vector-blocks-tests
+        name: cpotrf VectorBlocks guard Host tests
+        # !799（#940）的 VectorBlocks 守卫：平台单例未初始化 / AIV 核数非正 / task 数非正时不得返回非正 block 数
+        entry: python -m pytest -q tests/host/test_cpotrf_vector_blocks.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/cpotrf/arch35/cholesky_device\.h$|^tests/host/test_cpotrf_vector_blocks\.py$
       - id: pre-commit-config-tests
         name: pre-commit config and tests/host README consistency tests
         # hook entry 文件存在、files 正则可匹配、README 登记完整、hook id 不悬空、测试未被漏挂（#762）
