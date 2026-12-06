@@ -11,6 +11,7 @@
 import hashlib
 import os
 import platform
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -350,3 +351,53 @@ def test_pack_refuses_unsupported_soc_version(cmake_binaries, tmp_path, soc):
     assert not config.is_file() or "cann-950-ops-solver" not in config.read_text(
         encoding="utf-8"
     )
+
+
+def test_version_info_rule_keeps_argument_boundaries(cmake_binaries, tmp_path):
+    """#899：生成 version.info 的自定义目标必须启用 VERBATIM，路径含圆括号时规则仍可被 shell 解析。"""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    if shutil.which("make") is None:
+        pytest.skip("make not found; the Unix Makefiles generator is required")
+    # 源码目录与构建目录都带空格与圆括号：VERBATIM 被去掉后 Makefile 生成器写出未加引号的
+    # 路径，/bin/sh 解析规则即报 syntax error near unexpected token '('（退出码 2），
+    # version.info 不会生成。规则逐字取自 cmake/package.cmake，脚本取自真实文件
+    source = tmp_path / "sdk (candidate)"
+    scripts = source / "scripts/util"
+    scripts.mkdir(parents=True)
+    shutil.copyfile(
+        ROOT / "scripts/util/gen_version_info.sh", scripts / "gen_version_info.sh"
+    )
+    (source / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.19)\n"
+        "project(version_info_probe LANGUAGES NONE)\n"
+        'set(ASCEND_INSTALL_DIR "/nonexistent")\n'
+        'set(OPS_SOLVER_RUN_VERSION "9.9.9")\n'
+        'set(OPS_SOLVER_VERSION_INFO "${CMAKE_BINARY_DIR}/version.info")\n'
+        + _cmake_snippet("add_custom_target(gen_ops_solver_version_info ALL", "\n)\n"),
+        encoding="utf-8",
+    )
+    build = source / "build (1)"
+    run_checked(
+        [
+            str(cmake_binaries / "cmake"),
+            "-S",
+            str(source),
+            "-B",
+            str(build),
+            "-G",
+            "Unix Makefiles",
+        ],
+        tmp_path,
+    )
+    run_checked(
+        [
+            str(cmake_binaries / "cmake"),
+            "--build",
+            str(build),
+            "--target",
+            "gen_ops_solver_version_info",
+        ],
+        tmp_path,
+    )
+    assert (build / "version.info").read_text(encoding="utf-8") == "Version=9.9.9\n"
