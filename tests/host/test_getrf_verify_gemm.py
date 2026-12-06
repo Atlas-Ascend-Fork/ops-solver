@@ -309,3 +309,15 @@ def test_buffer_size_rejects_row_gap_over_16_bits(
     command = [str(gap_binary), *map(str, shape), name]
     completed = subprocess.run(command, capture_output=True, text=True, check=True)
     assert completed.stdout.split() == ["RESULT", str(expected), str(lwork)]
+
+
+@pytest.mark.parametrize("operator,dtype", OPERATORS)
+def test_single_wrong_pivot_entry_fails(tmp_path, operator, dtype):
+    """末主元 U[k,k] 偏 5%（恰 1/64 元素失配）：eps=1e-3 下判败，eps 放宽到 1e-1 才会放过。"""
+    rng = np.random.default_rng(21)
+    a, _, packed, pivots = lu_fixture(rng, dtype, 8, 8)
+    packed[7, 7] = packed[7, 7] * 1.05
+    write_lu_fixture(tmp_path, operator, a, packed, pivots)
+    failed = run_verify(operator, 8, 8, tmp_path)
+    assert failed.returncode == 1, failed.stdout + failed.stderr
+    assert "Wrong Indices: 1," in failed.stdout
