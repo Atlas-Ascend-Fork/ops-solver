@@ -8,10 +8,12 @@
 
 """cpack hook 的 makeself 缓存守卫（#910）：不覆盖非缓存目录，下载失败不改原状。"""
 
+import hashlib
 import os
 import re
 import shutil
 import subprocess
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -66,7 +68,8 @@ def run_hook(tmp_path):
     curl_log = tmp_path / "curl.log"
     script = hook_script()
 
-    def run(cache):
+    def run(cache, script=script, curl_stub=CURL_STUB):
+        curl.write_text(curl_stub, encoding="utf-8")
         env = dict(os.environ, SOLVER_MAKESELF_CACHE=str(cache), CURL_LOG=str(curl_log))
         env["PATH"] = str(shims) + os.pathsep + env.get("PATH", "")
         return subprocess.run(
@@ -78,6 +81,7 @@ def run_hook(tmp_path):
         )
 
     run.curl_log = curl_log
+    run.shims = shims
     return run
 
 
@@ -118,3 +122,64 @@ def test_missing_cache_directory_attempts_download(tmp_path, run_hook):
     assert result.returncode != 0
     assert run_hook.curl_log.read_text(encoding="utf-8").strip() == "called"
     assert not cache.exists()
+
+
+def _fake_makeself_archive(directory):
+    """Build a tar.gz whose top-level makeself/ directory holds the two makeself scripts."""
+    payload = directory / "payload"
+    payload.mkdir()
+    archive = directory / "fake.tar.gz"
+    with tarfile.open(archive, "w:gz") as tar:
+        for name in ("makeself.sh", "makeself-header.sh"):
+            (payload / name).write_text("# fake\n", encoding="utf-8")
+            tar.add(payload / name, arcname="makeself/" + name)
+    return archive
+
+
+def _run_download_hook(runner, cache, archive, script=None):
+    """Run the hook while curl hands over `archive` instead of downloading (python is a no-op shim)."""
+    script = hook_script() if script is None else script
+    # curl 桩：把伪造归档复制到 -o 指定的输出文件后退出 0（下载"成功"）
+    stub = (
+        "#!/bin/bash\n"
+        f'while [ $# -gt 0 ]; do if [ "$1" = -o ]; then cp "{archive}" "$2"; fi; shift; done\n'
+        "exit 0\n"
+    )
+    python = runner.shims / "python"
+    python.write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    python.chmod(0o755)
+    return runner(cache, script=script, curl_stub=stub)
+
+
+def test_download_with_wrong_sha256_is_refused(tmp_path, run_hook):
+    # 守卫：下载"成功"但归档与 pin 的 SHA256 不符时拒绝解压。回退（去掉 sha256sum -c 检查）后，
+    # curl 交出的任何归档都会被解压进 SOLVER_MAKESELF_CACHE，并在提交时以其为 SOLVER_MAKESELF_PATH 跑 pytest
+    cache = tmp_path / "cache"
+
+    result = _run_download_hook(run_hook, cache, _fake_makeself_archive(tmp_path))
+
+    assert result.returncode != 0, result.stdout + result.stderr
+    assert "sha256 mismatch" in result.stderr
+    assert not cache.exists()
+
+
+def test_download_with_matching_sha256_populates_cache(tmp_path, run_hook):
+    # 正向对照：pin 无法伪造，这里只把 payload 里的 pin 换成伪造归档的真实摘要，sha256sum -c、tar 与填充缓存
+    # 都是 hook 原有逻辑；校验通过后 hook 应越过检查，把两个文件放进缓存目录后以 python 桩收尾（exit 0）
+    archive = _fake_makeself_archive(tmp_path)
+    script = hook_script()
+    match = re.search(r'h="([0-9a-f]{64})"', script)
+    assert match is not None, "the hook no longer embeds a SHA256 pin"
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    cache = tmp_path / "cache"
+
+    result = _run_download_hook(
+        run_hook, cache, archive, script.replace(match.group(1), digest)
+    )
+
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "sha256 mismatch" not in result.stderr
+    assert sorted(p.name for p in cache.iterdir()) == [
+        "makeself-header.sh",
+        "makeself.sh",
+    ]
