@@ -237,7 +237,10 @@ def run_case(rt, args, gen, by_id, case):
     failures = []
     cid = case["case_id"]
     output_path = args.out / (cid + ".npz")
-    output_path.unlink(missing_ok=True)
+    try:
+        output_path.unlink()
+    except FileNotFoundError:
+        pass
     try:
         arrays = case_arrays(gen, by_id, case)
         if args.perf_inputs and case.get("case_purpose") != "info":
