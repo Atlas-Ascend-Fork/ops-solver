@@ -78,7 +78,7 @@ device for profiling; do not run supplementary tests concurrently with it.
 
 The standard runner includes all 51 boundary cases, late-element finite-input
 validation and allocation guards, in addition to contracts and smoke tests.
-`ctest --test-dir build --output-on-failure -R complex_qr` runs the same suite,
+`(cd build && ctest --output-on-failure -R complex_qr)` runs the same suite,
 with a shared NPU resource lock and a 30-minute timeout. On unsupported targets
 it runs only the Host ABI contract test and never starts an NPU kernel.
 

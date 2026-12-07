@@ -123,7 +123,7 @@ bash build.sh --soc=ascend950 --ops=cholesky
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run
-ctest --test-dir build --output-on-failure
+(cd build && ctest --output-on-failure)
 ```
 
 `build.sh` 沿用 solver 原有入口。`--run` 依次生成数据、运行二进制、验证结果，
@@ -179,8 +179,8 @@ python3 test/cholesky/data/verify_result.py
 可单独执行某一组：
 
 ```bash
-ctest --test-dir build -R '^cholesky_numerical_large$' --output-on-failure
-ctest --test-dir build -R '^cholesky_contracts$' --output-on-failure
+(cd build && ctest -R '^cholesky_numerical_large$' --output-on-failure)
+(cd build && ctest -R '^cholesky_contracts$' --output-on-failure)
 ```
 
 ```bash
@@ -199,7 +199,7 @@ ldd -r build/libops_solver.so
 
 ```bash
 bash build.sh --soc=ascend910b --ops=cholesky
-ctest --test-dir build -R '^cholesky_arch_mismatch$' --output-on-failure
+(cd build && ctest -R '^cholesky_arch_mismatch$' --output-on-failure)
 ```
 
 该配置下 `cholesky_test` 和 `cholesky_arch_mismatch` 仅检查不支持架构的接口行为；

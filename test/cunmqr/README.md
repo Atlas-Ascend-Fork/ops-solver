@@ -18,5 +18,5 @@ See [revised official package instructions](../complex_qr/REVISED_PACKAGE.md).
 
 `test_cunmqr.py` exercises only the `cunmqr` public API with CPU references, padded layouts and numerical checks.
 The default `run_tests.sh BUILD_DIR` runs this test, not the complete QR pipeline.
-Use `ctest --test-dir build -R cunmqr_independent --output-on-failure`.
+Use `(cd build && ctest -R cunmqr_independent --output-on-failure)`.
 `test/complex_qr` contains cross-operator integration, shared contract and boundary regressions.

@@ -191,5 +191,5 @@ Solver Cgeqrf算子实现。
 
 `test_cgeqrf.py` exercises only the `cgeqrf` public API with CPU references, padded layouts and numerical checks.
 The default `run_tests.sh BUILD_DIR` runs this test, not the complete QR pipeline.
-Use `ctest --test-dir build -R cgeqrf_independent --output-on-failure`.
+Use `(cd build && ctest -R cgeqrf_independent --output-on-failure)`.
 `test/complex_qr` contains cross-operator integration, shared contract and boundary regressions.
