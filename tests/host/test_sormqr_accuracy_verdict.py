@@ -164,15 +164,18 @@ QR_ACL_STUB = r"""#pragma once
 #include <cstdlib>
 #define OK(name, arguments, ...) inline int name arguments { __VA_ARGS__; return ACL_SUCCESS; }
 using aclError = int; using aclrtStream = void*; inline const char* aclrtGetSocName() { return "Ascend950PR"; }
-constexpr int ACL_SUCCESS = 0, ACL_RT_THREAD_LEVEL = 0, ACL_MEM_LOCATION_TYPE_DEVICE = 0;
+constexpr int ACL_SUCCESS = 0, ACL_RT_THREAD_LEVEL = 0, ACL_MEM_LOCATION_TYPE_DEVICE = 0, ACL_MEM_LOCATION_TYPE_HOST = 1;
 constexpr int ACL_MEMCPY_DEVICE_TO_HOST = 1, ACL_MEMCPY_HOST_TO_DEVICE = 0; OK(aclrtGetDevice, (int* id), *id = 0)
 struct aclrtPtrAttributes { struct { int type; long long id; } location; };
-static aclrtPtrAttributes g_attr{{ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
+static aclrtPtrAttributes g_attr{{ACL_MEM_LOCATION_TYPE_DEVICE, 0}}, g_hostAttr{{ACL_MEM_LOCATION_TYPE_HOST, 0}};
+// 归属桩：驱动登记进 g_deviceBuffers 的才是 Device 缓冲，其余指针（如 _bufferSize 的 Lwork）报 Host
+// （#986 起查询入口按归属拒绝 Device 侧 Lwork，不能再把所有指针一律报成 Device）
+inline const void* g_deviceBuffers[8] = {};
 OK(aclrtMemcpy, (void* d, size_t, const void* s, size_t, int), __builtin_memcpy(d,s,4)) OK(aclrtPeekAtLastError, (int))
 OK(aclrtMemGetAddressRange, (void* p, void** b, size_t* n), *b = p, *n = 1 << 20) OK(aclrtFree, (void* p), std::free(p))
 OK(aclrtMemcpyAsync, (void*, size_t, const void*, size_t, int, aclrtStream)) OK(aclrtFreeHost, (void* p), std::free(p))
 OK(aclrtGetMemInfo, (int, size_t* f, size_t* t), *f = *t = 1 << 30) OK(aclrtSynchronizeStream, (aclrtStream))
-OK(aclrtPointerGetAttributes, (const void*, aclrtPtrAttributes* a), *a = g_attr)
+OK(aclrtPointerGetAttributes, (const void* p, aclrtPtrAttributes* a), *a = g_hostAttr; for (auto q : g_deviceBuffers) if (q != nullptr && q == p) *a = g_attr)
 OK(aclrtMallocHost, (void** p, size_t n), *p = std::malloc(n))
 OK(aclrtMalloc, (void** p, size_t n, int), *p = std::malloc(n))
 namespace platform_ascendc { struct PlatformAscendCManager { static PlatformAscendCManager* GetInstance() {
@@ -189,6 +192,7 @@ void sormqr_kernel_do(U, void*, G, G, G, G, G, I, I, I, I, I, I, I, U, U, L, L, 
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = h; return {}; }
 #define PRINT(op) std::printf("RESULT " #op " %d %d %d %d %d\n", mode, int(st), g_info[0], got, g_kernels)
 int main() {
+    const void* dev[] = {g_a, g_tau, g_c, g_w, g_info}; for (int i = 0; i < 5; ++i) g_deviceBuffers[i] = dev[i];
     for (int mode = 0; mode < 11; ++mode) {
         g_kernels = 0; g_info[0] = -99; aclsolverHandle_t h = &g_h; aclsolverStatus_t st; float* tau = g_tau;
         int m = 8, n = 4, lda = 8, lwork = 1 << 20, got = -7; int* lw = &got; int* info = g_info;
