@@ -78,19 +78,20 @@ bash build.sh --ops=sormqr --soc=Ascend950PR_9579 --run
 export ASCEND_HOME_PATH=/usr/local/Ascend/ascend-toolkit/latest
 export LINUX_INCLUDE_PATH=$ASCEND_HOME_PATH/$(uname -m)-linux/include
 export EAGER_LIBRARY_PATH=$ASCEND_HOME_PATH/lib64
-mkdir -p build && cd build
-cmake .. -DSOC_VERSION=Ascend950PR_9579 \
+cmake -S . -B build -DSOC_VERSION=Ascend950PR_9579 \
          -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON \
          "-DTEST_NAMES=sgeqrf;sorgqr;sormqr;xlarft;sgels"
-make -j16
+cmake --build build -j16
 ```
 
 > 不设置 `CATLASS_HOME` 时，构建会自动获取固定提交的 CATLASS 头文件（见上表）；只有显式设置了 `CATLASS_HOME`（须含 `include/catlass`）才会改用该目录。
 
 ### 4. 运行
 
+从仓库根目录执行以下命令。
+
 ```bash
-export LD_LIBRARY_PATH=<build 目录>:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 cd build/test/sormqr
 ./sormqr_test                                       # 功能 + 参数校验 + 12 形状 x 6 种 (side,trans)
 ./sormqr_test sweep     data/sormqr_cases.txt 32 0     # 全量精度 189 条（参数：抽样列数上限、额外 padding）
@@ -99,7 +100,6 @@ cd build/test/sormqr
 ./sormqr_test sweep     data/sormqr_cases_pow2.txt 32 8    # 同上，padding +8
 ./sormqr_test sweep     data/sormqr_cases_pow2.txt 32 32   # 同上，padding +32
 ./sormqr_test floor                                 # 启动地板分解（空同步 / memsetAsync / 单次调用）
-./sormqr_test chain <m> <n>                         # 连续下发探测（中间不同步 vs 中间同步，逐位比对）
+./sormqr_test chain 512 512                         # 连续下发探测（中间不同步 vs 中间同步，逐位比对）
+# chain 参数依次为 m（行数）、n（列数）
 ```
-
-

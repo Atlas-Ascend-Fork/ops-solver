@@ -78,19 +78,20 @@ bash build.sh --ops=sgeqrf --soc=Ascend950PR_9579 --run
 export ASCEND_HOME_PATH=/usr/local/Ascend/ascend-toolkit/latest
 export LINUX_INCLUDE_PATH=$ASCEND_HOME_PATH/$(uname -m)-linux/include
 export EAGER_LIBRARY_PATH=$ASCEND_HOME_PATH/lib64
-mkdir -p build && cd build
-cmake .. -DSOC_VERSION=Ascend950PR_9579 \
+cmake -S . -B build -DSOC_VERSION=Ascend950PR_9579 \
          -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON \
          "-DTEST_NAMES=sgeqrf;sorgqr;sormqr;xlarft;sgels"
-make -j16
+cmake --build build -j16
 ```
 
 > 不设置 `CATLASS_HOME` 时，构建会自动获取固定提交的 CATLASS 头文件（见上表）；只有显式设置了 `CATLASS_HOME`（须含 `include/catlass`）才会改用该目录。
 
 ### 4. 运行
 
+从仓库根目录执行以下命令。
+
 ```bash
-export LD_LIBRARY_PATH=<build 目录>:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 cd build/test/sgeqrf
 ./sgeqrf_test                                       # 功能 + 参数校验 + 24 个形状（含 m<n）
 ./sgeqrf_test sweep     ./data/sgeqrf_cases.txt 48 0   # 全量精度 174 条（第 3 个参数是抽样列数上限，第 4 个是额外 padding）
@@ -98,7 +99,6 @@ cd build/test/sgeqrf
 ./sgeqrf_test sweep     ./data/sgeqrf_cases_pow2.txt 48 0     # 2^k 与 2^k-1 形状 50 条
 ./sgeqrf_test sweep     ./data/sgeqrf_cases_subset.txt 48 8   # padding +8
 ./sgeqrf_test sweep     ./data/sgeqrf_cases_subset.txt 48 32  # padding +32
-./sgeqrf_test perf <m> <n> <lda> <iters>            # 单形状计时
+./sgeqrf_test perf 1024 1024 1024 25            # 单形状计时
+# perf 参数依次为 m（行数）、n（列数）、lda（主维度）、iters（迭代次数）
 ```
-
-

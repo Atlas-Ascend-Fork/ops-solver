@@ -78,22 +78,21 @@ bash build.sh --ops=xlarft --soc=Ascend950PR_9579 --run
 export ASCEND_HOME_PATH=/usr/local/Ascend/ascend-toolkit/latest
 export LINUX_INCLUDE_PATH=$ASCEND_HOME_PATH/$(uname -m)-linux/include
 export EAGER_LIBRARY_PATH=$ASCEND_HOME_PATH/lib64
-mkdir -p build && cd build
-cmake .. -DSOC_VERSION=Ascend950PR_9579 \
+cmake -S . -B build -DSOC_VERSION=Ascend950PR_9579 \
          -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON \
          "-DTEST_NAMES=sgeqrf;sorgqr;sormqr;xlarft;sgels"
-make -j16
+cmake --build build -j16
 ```
 
 > 不设置 `CATLASS_HOME` 时，构建会自动获取固定提交的 CATLASS 头文件（见上表）；只有显式设置了 `CATLASS_HOME`（须含 `include/catlass`）才会改用该目录。
 
 ### 4. 运行
 
+从仓库根目录执行以下命令。
+
 ```bash
-export LD_LIBRARY_PATH=<build 目录>:$LD_LIBRARY_PATH
+export LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 cd build/test/xlarft
 ./xlarft_test        # 1 条聚合参数校验（内含 23 项检查）+ 3 空问题 + 33 形状 x FORWARD/BACKWARD（共 70 条）
 ./xlarft_test perf   # 绝对耗时（任务书未提供 GPU 基线，**不做达标判定**），含 P-08 / P-09 两条
 ```
-
-
