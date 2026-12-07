@@ -277,6 +277,11 @@ def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
     neg = run("neg", "0")
     assert neg.returncode == 0, neg.stdout + neg.stderr
     assert "[Success] stream guard negative cases rejected as expected." in neg.stdout
+    for device in ("abc", "1x", "-1", "2147483648", "9" * 30):
+        bad_device = run("neg", device)
+        assert bad_device.returncode == 1, bad_device.stdout + bad_device.stderr
+        assert "invalid device id for neg mode" in bad_device.stdout
+    assert run("neg", "2147483647").returncode == 0
     invalid = run("abc")
     assert invalid.returncode == 1 and "invalid integer CLI argument" in invalid.stderr
 

@@ -21,6 +21,7 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cerrno>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -477,6 +478,24 @@ int RunGetrsStreamGuardNegCase(int argc, char **argv, ApiFn apiCall)
         return -1;
     }
 
+    // "neg" 不是整数，本函数先于调用方的严格 CLI 校验执行，其后的 deviceId 须在此严格解析：
+    // atoi 会把非数字静默当成 0（同 issue #1009 的 cheevj_test 口径）
+    int negDeviceId = 0;
+    if (argc > 2)
+    {
+        char *end = nullptr;
+        errno = 0;
+        const long long parsed = std::strtoll(argv[2], &end, 10);
+        // 溢出判定先于上界比较，不依赖 long 的位宽
+        const bool valid = errno != ERANGE && end != argv[2] && *end == '\0';
+        if (!valid || parsed < 0 || parsed > INT32_MAX)
+        {
+            LOG_PRINT("Error: invalid device id for neg mode: %s\n", argv[2]);
+            return 1;
+        }
+        negDeviceId = static_cast<int>(parsed);
+    }
+
     constexpr int64_t negN = 4;
     constexpr int64_t negNRHS = 1;
     T aNeg[negN * negN] = {};
@@ -487,7 +506,7 @@ int RunGetrsStreamGuardNegCase(int argc, char **argv, ApiFn apiCall)
     auto nullCall = [&] { return apiCall(nullptr, 0, negN, negNRHS, aNeg, negN, pivNeg, bNeg, negNRHS, &infoNeg); };
     auto unboundCall = [&](aclsolverHandle_t handle)
     { return apiCall(handle, 0, negN, negNRHS, aNeg, negN, pivNeg, bNeg, negNRHS, &infoNeg); };
-    return RunHandleStreamGuardNeg((argc > 2) ? std::atoi(argv[2]) : 0, nullCall, unboundCall);
+    return RunHandleStreamGuardNeg(negDeviceId, nullCall, unboundCall);
 }
 
 // issue #810/#811 流守卫负向骨架（spotrf/cpotrf 无条件负向段共享，检视 #665 后收敛
