@@ -167,9 +167,9 @@ def orthogonality_error(vectors):
     return max(worst, column_error)
 
 
-def print_eigenvalue_mismatches(output, golden):
+def print_eigenvalue_mismatches(output, golden, eigen_atol):
     is_close = np.isclose(
-        output, golden, rtol=EIGEN_RTOL, atol=EIGEN_ATOL, equal_nan=False
+        output, golden, rtol=EIGEN_RTOL, atol=eigen_atol, equal_nan=False
     )
     mismatch_indexes = np.where(~is_close)[0]
     for index, real_index in enumerate(mismatch_indexes[:32]):
@@ -222,7 +222,7 @@ def verify_result(n, jobz, uplo, matrix_kind):
         "max eigenvalue rel error (abs / max(|golden|, 1)): %.9e" % max_rel_error
     )
     if not eigen_ok:
-        print_eigenvalue_mismatches(output_w, golden_w)
+        print_eigenvalue_mismatches(output_w, golden_w, eigen_atol)
 
     residual_ok = True
     orthogonal_ok = True
