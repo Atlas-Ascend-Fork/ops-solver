@@ -233,6 +233,16 @@ void ReleaseCpotrfBuffers(CpotrfBuffers& buf)
     FreeAndReset(buf.aDeviceWork, aclrtFree);
 }
 
+// 异步拷贝失败路径的释放口径（对齐 LaunchCpotrf 的 issue #350 语义）：
+// 先同步等在途 DMA 落定再释放；同步失败时缓冲可能仍被读写，故意滞留（有界泄漏优于 UAF）。
+static void SyncAndReleaseBuffers(CpotrfBuffers& buf, aclrtStream stream)
+{
+    if (aclrtSynchronizeStream(stream) == ACL_SUCCESS)
+    {
+        ReleaseCpotrfBuffers(buf);
+    }
+}
+
 // A 矩阵上载：HBM 侧按 2*N 个 float 行宽，host 侧按 2*lda 个 float 行宽
 aclError AllocAndUploadMatrix(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t workSize, aclrtStream stream)
 {
@@ -240,13 +250,9 @@ aclError AllocAndUploadMatrix(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t
                 ReleaseCpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMemcpy2dAsync(buf.aDevice, 2 * N * sizeof(float), buf.aHost, 2 * lda * sizeof(float),
                                    2 * N * sizeof(float), N, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-                ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMalloc((void**)&buf.aDeviceWork, workSize, ACL_MEM_MALLOC_HUGE_FIRST), {
-        if (aclrtSynchronizeStream(stream) == ACL_SUCCESS)
-        {
-            ReleaseCpotrfBuffers(buf);
-        }
-    });
+                SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMalloc((void**)&buf.aDeviceWork, workSize, ACL_MEM_MALLOC_HUGE_FIRST),
+                SyncAndReleaseBuffers(buf, stream));
     return ACL_SUCCESS;
 }
 
@@ -278,16 +284,16 @@ aclError AllocAndUploadGemmWork(CpotrfBuffers& buf, int k, size_t offsetSize, ui
     GenerateGemmWork(k, blockDim, buf.offsetHost1, buf.offsetHost2, buf.offsetHost3, buf.offsetIdxHost);
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.offsetDevice1, offsetSize, buf.offsetHost1, offsetSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-        ReleaseCpotrfBuffers(buf));
+        SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.offsetDevice2, offsetSize, buf.offsetHost2, offsetSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-        ReleaseCpotrfBuffers(buf));
+        SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.offsetDevice3, offsetSize, buf.offsetHost3, offsetSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-        ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMemcpyAsync(buf.offsetIdxDevice, k * sizeof(int), buf.offsetIdxHost, k * sizeof(int),
-                                 ACL_MEMCPY_HOST_TO_DEVICE, stream),
-                ReleaseCpotrfBuffers(buf));
+        SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMemcpyAsync(buf.offsetIdxDevice, static_cast<size_t>(k) * sizeof(int), buf.offsetIdxHost,
+                                 static_cast<size_t>(k) * sizeof(int), ACL_MEMCPY_HOST_TO_DEVICE, stream),
+                SyncAndReleaseBuffers(buf, stream));
     return ACL_SUCCESS;
 }
 
@@ -300,7 +306,7 @@ aclError AllocAndUploadGather(CpotrfBuffers& buf, size_t gatherSize, bool lower,
     GenerateTiling(lower, static_cast<int>(N), static_cast<int>(N), buf.gatherHost);
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.gatherDevice, gatherSize, buf.gatherHost, gatherSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-        ReleaseCpotrfBuffers(buf));
+        SyncAndReleaseBuffers(buf, stream));
     return ACL_SUCCESS;
 }
 

@@ -202,6 +202,16 @@ static void ReleaseSpotrfBuffers(SpotrfBuffers &buf)
     FreeAndReset(buf.gatherbufDevice, aclrtFree);
 }
 
+// 异步拷贝失败路径的释放口径（对齐 LaunchSpotrf 的 issue #350 语义）：
+// 先同步等在途 DMA 落定再释放；同步失败时缓冲可能仍被读写，故意滞留（有界泄漏优于 UAF）。
+static void SyncAndReleaseBuffers(SpotrfBuffers &buf, aclrtStream stream)
+{
+    if (aclrtSynchronizeStream(stream) == ACL_SUCCESS)
+    {
+        ReleaseSpotrfBuffers(buf);
+    }
+}
+
 // A 矩阵上载：host → device，另申请等尺寸 kernel 工作区
 static aclError AllocAndUploadMatrix(SpotrfBuffers &buf, int n, int lda, size_t workSize)
 {
@@ -227,7 +237,7 @@ static aclError AllocAndUploadGather(SpotrfBuffers &buf, aclrtStream stream)
     }
     CHECK_ACLRT(aclrtMemcpyAsync(buf.gatherbufDevice, 64 * 128 * sizeof(uint32_t), buf.gatherbuf,
                                  64 * 128 * sizeof(uint32_t), ACL_MEMCPY_HOST_TO_DEVICE, stream),
-                ReleaseSpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     return ACL_SUCCESS;
 }
 
@@ -260,16 +270,16 @@ static aclError AllocAndUploadGemmWork(SpotrfBuffers &buf, int k, size_t offsetS
     GenerateGemmWork(k, blockNum, buf.offsetHost1, buf.offsetHost2, buf.offsetHost3, buf.offsetIdxHost);
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.offsetDevice1, offsetSize, buf.offsetHost1, offsetSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-        ReleaseSpotrfBuffers(buf));
+        SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.offsetDevice2, offsetSize, buf.offsetHost2, offsetSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-        ReleaseSpotrfBuffers(buf));
+        SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.offsetDevice3, offsetSize, buf.offsetHost3, offsetSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
-        ReleaseSpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMemcpyAsync(buf.offsetIdxDevice, k * sizeof(int), buf.offsetIdxHost, k * sizeof(int),
+        SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMemcpyAsync(buf.offsetIdxDevice, offsetIdxBytes, buf.offsetIdxHost, offsetIdxBytes,
                                  ACL_MEMCPY_HOST_TO_DEVICE, stream),
-                ReleaseSpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     return ACL_SUCCESS;
 }
 
