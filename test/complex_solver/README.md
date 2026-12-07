@@ -7,12 +7,15 @@
 ```bash
 source <cann>/set_env.sh
 export ASCEND_RT_VISIBLE_DEVICES=<device>
-cmake -S . -B <build> -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE=Release \
+build_dir="$PWD/build-complex-solver"
+cmake -S . -B "$build_dir" -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_TEST=ON -DTEST_NAMES=complex_solver
-cmake --build <build> --target complex_solver_test -j8
-<build>/test/complex_solver/complex_solver_test --panel-regression
-python3 test/complex_solver/residual_test.py --library <build>/libops_solver.so \
-  --op cgetrf --panel-regression --output <results>/panels.jsonl
+cmake --build "$build_dir" --target complex_solver_test -j8
+LD_LIBRARY_PATH="$build_dir${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+  "$build_dir/test/complex_solver/complex_solver_test" --panel-regression
+LD_LIBRARY_PATH="$build_dir${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+  python3 test/complex_solver/residual_test.py --library "$build_dir/libops_solver.so" \
+  --op cgetrf --panel-regression --output "$build_dir/panels.jsonl"
 ```
 
 Python 测试依赖 NumPy 和 SciPy。两套专项均覆盖：
@@ -32,16 +35,19 @@ Python 对照 SciPy LAPACK 残差，使用两种 padding 和主元/无主元；�
 使用独立构建目录，并对 Device 代码启用插桩。该库使用 ASC 编译源文件，因此通过 `CMAKE_ASC_FLAGS` 传递选项。
 
 ```bash
-cmake -S . -B <memcheck-build> -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE=Release \
+memcheck_build_dir="$PWD/build-complex-solver-memcheck"
+cmake -S . -B "$memcheck_build_dir" -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_TEST=ON -DTEST_NAMES=complex_solver \
   -DCMAKE_ASC_FLAGS="--cce-enable-sanitizer"
-cmake --build <memcheck-build> --target complex_solver_memcheck -j8
+LD_LIBRARY_PATH="$memcheck_build_dir${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+  cmake --build "$memcheck_build_dir" --target complex_solver_memcheck -j8
 ```
 
 底层运行命令（只运行工具，不执行构建目标的报告判定）：
 
 ```bash
-mssanitizer --tool=memcheck -- <memcheck-build>/test/complex_solver/complex_solver_test --memory-regression
+LD_LIBRARY_PATH="$memcheck_build_dir${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
+  mssanitizer --tool=memcheck -- "$memcheck_build_dir/test/complex_solver/complex_solver_test" --memory-regression
 ```
 
 专项包含上述面板、单矩阵求逆、批量指针表、反向指针顺序、padding、2×2 批量求逆及非整批尾部。
