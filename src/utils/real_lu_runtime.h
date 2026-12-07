@@ -286,7 +286,7 @@ inline aclsolverStatus_t ContextWorkspace(aclsolverHandle_t handle, _real_lu_wor
 class Metadata
 {
    public:
-    Metadata(aclsolverHandle_t handle, size_t bytes) : stream(Stream(handle))
+    Metadata(aclsolverHandle_t handle, size_t bytes) : stream(handle != nullptr ? Stream(handle) : nullptr)
     {
         ready = ContextWorkspace(handle, cache);
         if (ready == ACLSOLVER_STATUS_SUCCESS)
