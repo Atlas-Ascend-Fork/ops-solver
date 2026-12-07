@@ -251,7 +251,7 @@ aclsolverStatus_t aclsolverCgeqrf(
 - `m=0` 或 `n=0` 时成功写入 info=0，允许 A、TAU 为空；lda 仍须合法，devInfo 必须可写。
 - 非空问题的输入必须为有限复数。非有限输入、非法参数或不足的工作区返回
   `ACLSOLVER_STATUS_INVALID_VALUE`，并在 info 可写时写入对应负编号。
-- 空 handle 返回已有的 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`。
+- 空 handle 返回已有的 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`；非支持架构调用返回 `ACLSOLVER_STATUS_ARCH_MISMATCH`。
 - bufferSize 不执行分解、不读取 Device 数据；计算不分配隐藏的 Device 工作区。
 - 输入有限性检查为满足同步返回状态要求，会同步调用方 stream；后续计算及 info 写入
   使用同一 stream。读取结果或释放相关 Device 内存前，调用方应同步该 stream。

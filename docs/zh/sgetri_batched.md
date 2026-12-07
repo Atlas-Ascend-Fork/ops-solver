@@ -129,7 +129,7 @@
 
 - 返回值
 
-    成功提交返回 `ACLSOLVER_STATUS_SUCCESS`；handle为空返回 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`，非法参数返回 `ACLSOLVER_STATUS_INVALID_VALUE`。资源或运行时失败返回相应 `aclsolverStatus_t`，状态定义见 [cann_ops_solver_common.h](../../include/cann_ops_solver_common.h)。
+    成功提交返回 `ACLSOLVER_STATUS_SUCCESS`；handle为空返回 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`，非法参数返回 `ACLSOLVER_STATUS_INVALID_VALUE`，核函数下发或执行失败返回 `ACLSOLVER_STATUS_EXECUTION_FAILED`。资源或运行时失败返回相应 `aclsolverStatus_t`，状态定义见 [cann_ops_solver_common.h](../../include/cann_ops_solver_common.h)。
 
 ## 调用示例
 

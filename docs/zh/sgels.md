@@ -201,7 +201,7 @@
 | `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（`dinfo`/`lwork_bytes` 为 nullptr、`CheckShape` 形状不满足、dX 与 dA/dB 重叠、workspace 不足等；主入口另写 `dinfo = -i`，handle 不计入编号）；主入口另含 handle 未绑定 stream |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | 仅主入口：平台资源查询失败（AIC 核数为 0 等） |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误 |
-| `ACLSOLVER_STATUS_MAPPING_ERROR` | 仅主入口：拷贝 B 失败或空问题路径写 `dinfo` 失败 |
+| `ACLSOLVER_STATUS_MAPPING_ERROR` | 仅主入口：Host/Device 间内存拷贝失败（`aclrtMemcpy` 拷贝 `B` 失败，或空问题路径写 `dinfo` 失败） |
 
 与同族 sgeqrf/sorgqr/sormqr 不同：`_bufferSize` 也检查 handle 非空（sgels_host.cpp:161，其内部 PlanWorkspace 透传子查询）；其无 dinfo 参数，参数错误仅以返回码表达。
 
