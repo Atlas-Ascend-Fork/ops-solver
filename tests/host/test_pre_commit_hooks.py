@@ -144,7 +144,21 @@ def _quoted_source_paths(test):
     """Return the repo-relative src/ paths a test file spells out as quoted literals."""
     text = (ROOT / test).read_text(encoding="utf-8")
     paths = []
-    paths.extend(re.findall(r'"(src/[^"]+)"', text))
+    for path in re.findall(r'"(src/[^"\\\s]+)"', text):
+        if "{op}" not in path:
+            paths.append(path)
+            continue
+        # f-string 模板（如 src/{op}/arch35/{op}_host.cpp）不是字面路径：{op} 只会取本文件里写成引号字面量（单/双引号）的名字，
+        # 逐个展开成实际存在的文件再核对；一个都没展开出来时必须报错，否则守卫会空过
+        expanded_paths = []
+        for name in sorted(set(re.findall(r'["\'](\w+)["\']', text))):
+            expanded = path.replace("{op}", name)
+            if (ROOT / expanded).is_file():
+                expanded_paths.append(expanded)
+        assert expanded_paths, (
+            f"{path} 未按引号字面量展开出任何实际文件，守卫无法核对它的触发锚"
+        )
+        paths.extend(expanded_paths)
     segments = re.findall(r'"src" / "(\w+)" / "([\w.]+)"', text)
     for folder, name in segments:
         paths.append("src/" + folder + "/" + name)
