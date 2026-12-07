@@ -1,2 +1,5 @@
+# Keep Bash scripts executable from WSL after a Windows Git checkout.
+*.sh text eol=lf
+
 # Preserve the original acceptance protocol header's CRLF bytes.
 tests/third_party/complex_qr/solver_adapter.h -text whitespace=cr-at-eol
