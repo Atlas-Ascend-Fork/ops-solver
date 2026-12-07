@@ -10,8 +10,7 @@ and thresholds unchanged. Supplementary tests do not replace them.
 
 Use the task-specified Ascend 950PR and CANN 9.0.0 build for development and
 testing. The revised package records Python 3.12.11, NumPy 2.3.3, SciPy 1.16.2
-and 64 OpenBLAS threads. Record the actual loaded BLAS libraries with
-`threadpoolctl.threadpool_info()`; package versions alone are insufficient.
+and 64 OpenBLAS threads.
 Source the selected CANN installation's `set_env.sh` first.
 
 The arch35 configure runs `find_package(LAPACK REQUIRED)`: a system LAPACK
@@ -24,6 +23,15 @@ export OPENBLAS_NUM_THREADS=64
 cmake -S . -B build -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE=Release -DBUILD_TEST=ON -DTEST_NAMES=complex_qr
 cmake --build build -j8
 export LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH"
+```
+
+Record the loaded BLAS libraries and thread counts with the same Python interpreter
+and thread settings used for the acceptance run. Install `threadpoolctl` in that
+environment if it is missing, then collect the JSON report:
+
+```bash
+"${PYTHON:-python3}" -m pip install threadpoolctl
+"${PYTHON:-python3}" -m threadpoolctl -i numpy scipy.linalg
 ```
 
 Executables and adapters are under `build/test/complex_qr/`. Other architectures
