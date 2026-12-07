@@ -413,6 +413,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^test/xlarft/xlarft_test\.cpp$|^tests/host/test_xlarft_test_sync\.py$
+      - id: cheevj-cli-parse-host-tests
+        name: cheevj_test CLI integer parsing Host tests
+        # cheevj_test 在 Host 编译（算子与运行时打桩）：neg/negzero 设备号与 deviceId/n 的严格解析（#1009）
+        entry: python -m pytest -q tests/host/test_cheevj_cli_parse.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^test/cheevj/cheevj_test\.cpp$|^test/utils/test_utils\.h$|^tests/host/test_cheevj_cli_parse\.py$
       - id: test-readme-soc-examples-tests
         name: Test README SoC example consistency Host tests
         # 测试 README 的 build.sh --run 示例 --soc 须与 test/<op>/CMakeLists.txt 的 SoC 门控一致
