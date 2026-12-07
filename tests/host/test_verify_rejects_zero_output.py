@@ -338,3 +338,28 @@ def test_cholesky_sample_fixture_matches_the_test_binary_constants(tmp_path):
     rhs = np.full(ld, padding, dtype=np.float32)
     rhs[:n] = 1
     assert np.array_equal(a, expected.ravel()) and np.array_equal(b, rhs)
+
+
+# ---------------------------------------------------------------------------
+# GETRS 校验脚本的非正尺寸拒绝：nrhs=-1 曾被 numpy 的 reshape(n, -1) 当作"待推断的未知维"，按输入文件的
+# 实际长度补齐后照常求解并打印 [Success] 退出 0；n / nrhs 为 0 与 n=-1 虽因 reshape 报错退出非 0，报的
+# 却是 numpy 的形状错误而不是参数错误。gen_data 侧的同一条契约见上面的 INVALID_SIZE_ARGS。
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("op", ["cgetrs", "sgetrs"])
+def test_getrs_verify_rejects_nonpositive_dimensions(tmp_path, op):
+    data = _prepare(tmp_path, op)
+    args = ["16", "4"]  # 与 CASES[op] 的 gen / verify 参数一致（16×4）
+    assert _run(data / "gen_data.py", args, tmp_path).returncode == 0
+    # 夹具自检：数据与 verify 参数一致时，正常调用不以参数错误退出
+    baseline = _run(data / "verify_result.py", args, tmp_path)
+    assert "must be positive" not in baseline.stdout + baseline.stderr
+    for n, nrhs in ((16, 0), (0, 4), (16, -1), (-1, 4)):
+        rejected = _run(data / "verify_result.py", [str(n), str(nrhs)], tmp_path)
+        combined = rejected.stdout + rejected.stderr
+        assert rejected.returncode != 0, f"{op}: n={n} nrhs={nrhs} 判通过\n{combined}"
+        assert "[Success]" not in combined, (
+            f"{op}: n={n} nrhs={nrhs} 出现 [Success]\n{combined}"
+        )
+        assert "must be positive" in combined, (
+            f"{op}: n={n} nrhs={nrhs} 未点名参数错误\n{combined}"
+        )
