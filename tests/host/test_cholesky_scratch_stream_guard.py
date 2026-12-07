@@ -278,27 +278,31 @@ int main() {
 """
 
 
-@pytest.fixture(scope="module", params=["cgetrf", "cgetri"])
-def complex_lu_overlap(request, tmp_path_factory):
-    """Compile one complex LU Host source against the stub, then map every scenario to its RESULT fields."""
+def run_lu_driver(tmp_path_factory, entry, driver):
+    """Compile src/<entry>/<entry>_host.cpp against LU_STUB with the given driver, then run the binary."""
     compiler = shutil.which("g++") or pytest.skip("Host g++ is required")
-    stubs = tmp_path_factory.mktemp("complex_lu_overlap")
+    stubs = tmp_path_factory.mktemp("complex_lu_" + entry)
     for name in ["acl", "tiling/platform"]:
         (stubs / name).mkdir(parents=True)
     (stubs / "acl/acl.h").write_text(LU_STUB)
     for name in ["acl/acl_rt.h", "tiling/platform/platform_ascendc.h"]:
         (stubs / name).write_text('#include "acl/acl.h"\n')
-    entry = request.param  # 被测源码固定为 src/<entry>/<entry>_host.cpp
-    out = stubs / entry
+    out = stubs / entry  # 被测源码固定为 src/<entry>/<entry>_host.cpp
     cmd = [compiler, "-std=c++17", "-x", "c++", "-DSCENARIO_" + entry, "-o", str(out)]
     cmd += ["-I" + str(stubs), "-I" + str(ROOT / "include"), "-I" + str(ROOT)]
     cmd += ["-include", str(ROOT / "src" / entry / f"{entry}_host.cpp"), "-"]
-    subprocess.run(cmd, input=LU_DRIVER, text=True, check=True)
-    run = subprocess.run([str(out)], capture_output=True, text=True, check=True)
+    subprocess.run(cmd, input=driver, text=True, check=True)
+    return subprocess.run([str(out)], capture_output=True, text=True, check=True)
+
+
+@pytest.fixture(scope="module", params=["cgetrf", "cgetri"])
+def complex_lu_overlap(request, tmp_path_factory):
+    """Compile one complex LU Host source against the stub, then map every scenario to its RESULT fields."""
+    run = run_lu_driver(tmp_path_factory, request.param, LU_DRIVER)
     rows = [line.split() for line in run.stdout.splitlines() if line[:6] == "RESULT"]
     results = {int(row[1]): [int(value) for value in row[2:]] for row in rows}
     assert len(results) == 4, run.stdout + run.stderr
-    return results, dict(enumerate(LU_EXPECTED.get(entry)))
+    return results, dict(enumerate(LU_EXPECTED.get(request.param)))
 
 
 # 场景 → (status, info, FillInfo 次数, 计算 kernel 次数)。0：A 与 Workspace 重叠；1：A 与 devInfo 重叠，info 保持哨兵；
@@ -315,4 +319,81 @@ def test_complex_lu_overlap_guard(complex_lu_overlap, mode):
     # 场景 0/1/2：A 与 Workspace / devInfo / pivots 重叠，守卫返回 INVALID_VALUE 且不下发计算 kernel；与 devInfo 重叠时
     # 区间不可信、不回写 info，其余按归参序号回写。场景 3 为正向对照，守卫误伤时正常调用会被拒或不下发 kernel。
     results, expected = complex_lu_overlap
+    assert results.get(mode) == expected.get(mode)
+
+
+# ---- 复数批量求逆入口的入参守卫与跨缓冲重叠校验（aclsolverCgetriBatched / aclsolverCmatinvBatched，#371 / #329）----
+# !916 只守护了单矩阵入口；这里经 run_lu_driver 用同一份桩编译两个 batched 翻译单元，每个场景输出一行 RESULT。
+BATCHED_DRIVER = r"""static aclFloatComplex g_block[1 << 15];
+static int g_fills = 0, g_kernels = 0, g_hostInfo[2] = {-99, -99};
+void ComplexSolverFillInfo(int* info, int count, int value, uint32_t, void*) {
+    for (++g_fills; count > 0; --count) *info++ = value;
+}
+void ComplexSolverGetri(ComplexSolverShape, const void*, const int*, const void*, int*, bool, uint32_t, void*) { ++g_kernels; }
+void ComplexSolverMatinv(ComplexSolverShape, const void*, const void*, int*, uint32_t, void*) { ++g_kernels; }
+extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = h; return ACLSOLVER_STATUS_SUCCESS; }
+int main() {
+    for (int mode = 0; mode < 11; ++mode) {
+        g_fills = g_kernels = 0;
+        g_attr.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
+        auto* base = reinterpret_cast<char*>(g_block);  // A[0] [0,128) A[1] [128,256)，C[0] [1024,1152) C[1] [1152,1280)
+        const aclFloatComplex* a[2] = {reinterpret_cast<aclFloatComplex*>(base), reinterpret_cast<aclFloatComplex*>(base + 128)};
+        aclFloatComplex* c[2] = {reinterpret_cast<aclFloatComplex*>(base + 1024), reinterpret_cast<aclFloatComplex*>(base + 1152)};
+        auto* pivots = reinterpret_cast<int*>(base + 4096);  // PivotArray [4096,4128)
+        int* info = reinterpret_cast<int*>(base + 8192);
+        int handle = 0, n = 4, lda = 4, batch = 2;  // handle 非空即已绑定流；n=4、batch=2（单个矩阵 128 字节）
+        if (mode == 1) pivots = reinterpret_cast<int*>(base + 144);  // 场景 1：PivotArray 落入 A[1]
+        if (mode == 2) info = reinterpret_cast<int*>(base + 1032);  // 场景 2：info 落入 C[0]
+        if (mode == 4) lda = 3;  // 场景 4：lda < n
+        if (mode == 7 || mode == 8) { a[0] = a[1] = nullptr; c[0] = c[1] = nullptr; }
+        if (mode == 7) batch = 0;  // 场景 7：batch=0
+        if (mode == 8) { n = 0; pivots = nullptr; }  // 场景 8：n=0
+        if (mode == 9) batch = -1;  // 场景 9：batch<0
+        if (mode == 10) c[0] = reinterpret_cast<aclFloatComplex*>(base);  // 场景 10：C[0] 落入 A[0]
+#ifdef SCENARIO_cgetri_batched
+        if (mode == 3) info = reinterpret_cast<int*>(base + 4112);  // 场景 3：info 落入 PivotArray
+        if (mode == 5) batch = ComplexSolver::MAX_BATCH + 1;  // 场景 5：batch 超上限
+#else
+        if (mode == 3) info = reinterpret_cast<int*>(base + 8);  // 场景 3：info 落入 A[0]
+        if (mode == 5) batch = ComplexSolver::MAX_BATCH_MATINV + 1;
+#endif
+        if (mode == 6) { g_attr.location.type = 1; info = g_hostInfo; }  // 场景 6：info 为 Host 指针
+        info[0] = info[1] = -99;  // 哨兵在重定向之后写入：Host 未回写时应保持不变
+#ifdef SCENARIO_cgetri_batched
+        auto status = aclsolverCgetriBatched(&handle, n, a, lda, pivots, c, 4, info, batch);
+#else
+        auto status = aclsolverCmatinvBatched(&handle, n, a, lda, c, 4, info, batch);
+#endif
+        std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), info[0], info[1], g_fills, g_kernels);
+    }
+}
+"""
+
+
+@pytest.fixture(scope="module", params=["cgetri_batched", "cmatinv_batched"])
+def complex_batched_inverse(request, tmp_path_factory):
+    """Compile one complex batched inverse Host source against LU_STUB, then map every scenario to its RESULT fields."""
+    run = run_lu_driver(tmp_path_factory, request.param, BATCHED_DRIVER)
+    rows = [line.split() for line in run.stdout.splitlines() if line[:6] == "RESULT"]
+    results = {int(row[1]): " ".join(row[2:]) for row in rows}
+    assert len(results) == 11, run.stdout + run.stderr
+    return results, dict(enumerate(BATCHED_EXPECTED.get(request.param).split("|")))
+
+
+# 场景 → 期望的 RESULT 字段（status info[0] info[1] FillInfo 次数 计算 kernel 次数）。0：正向对照（info 由 kernel
+# 回写，桩不模拟；cmatinv_batched 的场景 1 同）；重叠时区间含 info（2 / 3）不回写，否则按归参序号整批回写（1：-4；
+# 10：输出矩阵落入输入矩阵：-5 / -4）；4：lda<n 回写 -3；5：batch 超上限（1000000 / 10000000）、9：batch<0，只回写
+# info[0]（-8 / -7）；6：info 为 Host 指针，不下发；7：batch=0 直接成功、不触碰任何指针；8：n=0，info 全量回写 0。
+BATCHED_EXPECTED = {
+    "cgetri_batched": "0 -99 -99 0 1|3 -4 -4 1 0|3 -99 -99 0 0|3 -99 -99 0 0|3 -3 -3 1 0|3 -8 -99 1 0|"
+    "3 -99 -99 0 0|0 -99 -99 0 0|0 0 0 1 0|3 -8 -99 1 0|3 -5 -5 1 0",
+    "cmatinv_batched": "0 -99 -99 0 1|0 -99 -99 0 1|3 -99 -99 0 0|3 -99 -99 0 0|3 -3 -3 1 0|3 -7 -99 1 0|"
+    "3 -99 -99 0 0|0 -99 -99 0 0|0 0 0 1 0|3 -7 -99 1 0|3 -4 -4 1 0",
+}
+
+
+@pytest.mark.parametrize("mode", range(11))
+def test_complex_batched_inverse_guards(complex_batched_inverse, mode):
+    # 重叠视图按归参序号回写 info，归参为 info 自身时不回写；形状 / 上限 / Device 校验失败时不下发计算 kernel。
+    results, expected = complex_batched_inverse
     assert results.get(mode) == expected.get(mode)
