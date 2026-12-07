@@ -121,6 +121,23 @@ def test_exact_batched_inverse_with_cancellation(operator, tmp_path):
     assert run_comparison(operator, 2, 1, tmp_path).returncode == 0
 
 
+@pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
+@pytest.mark.parametrize("missing_inverse", (False, True))
+def test_batched_inverse_cannot_hide_zero_slot(operator, missing_inverse, tmp_path):
+    batch = 10_000
+    a = np.ones((batch, 1, 1), dtype=np.complex64)
+    output = a.copy()
+    if missing_inverse:
+        output[-1] = 0
+
+    write_inputs(operator, a, output, tmp_path)
+    run = run_comparison(operator, 1, batch, tmp_path)
+
+    assert run.returncode == int(missing_inverse), run.stdout + run.stderr
+    if missing_inverse:
+        assert "batch 9999: zero inverse output" in run.stdout + run.stderr
+
+
 @pytest.mark.parametrize("operator", OPERATORS)
 @pytest.mark.parametrize("case", CASES)
 def test_nonfinite_accuracy_is_not_a_tolerated_error(operator, case, tmp_path):

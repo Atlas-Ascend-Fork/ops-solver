@@ -53,6 +53,9 @@ def verify_result(A, invA, batchSize, N):
     total_different = 0
 
     for b in range(batchSize):
+        if not np.any(invA[b]):
+            print(f"batch {b}: zero inverse output cannot pass accuracy verification.")
+            return False
         output = inverse_product(A[b], invA[b]).reshape(-1)
         if not np.isfinite(output).all():
             print("Non-finite inverse product cannot pass accuracy verification.")

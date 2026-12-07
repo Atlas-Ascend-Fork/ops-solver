@@ -31,6 +31,27 @@ absolute_tol = 5e-3
 error_tol = 1e-4
 
 
+def print_mismatch(batch, index, expected, actual):
+    # 单位阵对角外的参考值为零，报告绝对误差（issue #243）。
+    difference = abs(actual - expected)
+    if expected != 0:
+        diff_desc = "rdiff: %.6f" % (difference / abs(expected))
+    else:
+        diff_desc = "absdiff: %.6f" % difference
+    print(
+        "batch: %d, data index: %08d, expected: %.9f%+.9fj, actual: %.9f%+.9fj, %s"
+        % (
+            batch,
+            index,
+            expected.real,
+            expected.imag,
+            actual.real,
+            actual.imag,
+            diff_desc,
+        )
+    )
+
+
 def verify_result(A, invA, batchSize, N):
     A = read_binary_strict(A, np.complex64, batchSize * N * N).reshape(batchSize, N, N)
     invA = read_binary_strict(invA, np.complex64, batchSize * N * N).reshape(
@@ -46,6 +67,9 @@ def verify_result(A, invA, batchSize, N):
     total_different = 0
 
     for b in range(batchSize):
+        if not np.any(invA[b]):
+            print(f"batch {b}: zero inverse output cannot pass accuracy verification.")
+            return False
         output = inverse_product(A[b], invA[b]).reshape(-1)
         if not np.isfinite(output).all():
             print("Non-finite inverse product cannot pass accuracy verification.")
@@ -64,27 +88,7 @@ def verify_result(A, invA, batchSize, N):
             if total_different + printed_this_run >= 32:
                 break
             real_index = different_element_indexes[index]
-            golden_data = golden[real_index]
-            output_data = output[real_index]
-            # 除零防护（issue #243）：golden 为单位阵，对角外位置为 0，相对差
-            # 分母为 0 时改打印绝对差，避免 ZeroDivisionError 吞掉全部明细
-            denom = abs(golden_data)
-            if denom != 0:
-                diff_desc = "rdiff: %.6f" % (abs(output_data - golden_data) / denom)
-            else:
-                diff_desc = "absdiff: %.6f" % abs(output_data - golden_data)
-            print(
-                "batch: %d, data index: %08d, expected: %.9f%+.9fj, actual: %.9f%+.9fj, %s"
-                % (
-                    b,
-                    real_index,
-                    golden_data.real,
-                    golden_data.imag,
-                    output_data.real,
-                    output_data.imag,
-                    diff_desc,
-                )
-            )
+            print_mismatch(b, real_index, golden[real_index], output[real_index])
             printed_this_run += 1
 
         total_elements += golden.size
