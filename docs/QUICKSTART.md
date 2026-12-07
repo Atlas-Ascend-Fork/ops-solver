@@ -1559,6 +1559,7 @@ for b in range(batchSize):
 
 os.makedirs(os.path.dirname(f"{_D}input/A_gm.bin"), exist_ok=True)
 os.makedirs(os.path.dirname(f"{_D}golden/Ainv_gm.bin"), exist_ok=True)
+os.makedirs(os.path.dirname(f"{_D}output/Ainv_gm.bin"), exist_ok=True)
 
 # 写入输入数据 (原始矩阵)；路径以 __file__ 所在目录为基准，与仓内脚本一致
 with open(f"{_D}input/A_gm.bin", "wb") as f:
