@@ -13,6 +13,7 @@ import re
 import sys
 from pathlib import Path
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,3 +70,97 @@ def test_zip_pairing_lengths_match(pair):
     assert len(set(lengths)) == 1, (
         f"line {line}: zip 配对长度不一致 {lengths}，会静默丢弃用例"
     )
+
+
+# fixtures.py 校验器的判定（read_case / verify_invalid_case / verify_residuals / lapack_ratio）：cpotrf_950 族
+# 五个接口的 CTest 都以它判 PASS，此前 tests/host 只守护用例计数与 zip 配对长度。
+
+
+def _write_case(root, invalid, damage=None):
+    """写一条 n=4、lda=ldb=6 的用例并返回其描述；damage 指定要改坏的输出。"""
+    for name in ("input", "output"):
+        (root / name).mkdir(parents=True, exist_ok=True)
+    status = fixtures.STATUS_INVALID_VALUE if invalid else fixtures.STATUS_SUCCESS
+    spec = fixtures.CaseSpec(
+        index=0, n=4, nrhs=1, batch=1, upper=False, lda=6, ldb=6, expected_status=status
+    )
+    a = np.full((1, spec.n, spec.lda), fixtures.PADDING_SENTINEL, dtype=np.complex64)
+    a[0, :, : spec.n] = np.arange(1, spec.n**2 + 1).reshape(spec.n, spec.n) * (1 + 2j)
+    b = np.full((1, 1, spec.ldb), fixtures.PADDING_SENTINEL, dtype=np.complex64)
+    b[0, 0, : spec.n] = 1 + np.arange(spec.n) * (2 + 1j)
+    for operand, original in (("A", a), ("B", b)):
+        output = original.copy()
+        if damage == operand + " padding":
+            output[0, 0, spec.n] = 0
+        elif damage == operand + " value":
+            output[0, 0, 0] = 99
+        original.tofile(root / "input" / f"{spec.index}-{operand}.bin")
+        output.tofile(root / "output" / f"{spec.index}-{operand}.bin")
+    for folder, value in (("input", status), ("output", status + (damage == "info"))):
+        np.array([value], np.int32).tofile(root / folder / f"{spec.index}-info.bin")
+    return spec
+
+
+@pytest.mark.parametrize(
+    "invalid,damage,message",
+    (
+        (False, "A padding", "A padding: 0"),
+        (False, "B padding", "B padding: 0"),
+        (False, "info", "info: 0"),
+        (True, "A value", "invalid-argument operand changed: 0/A"),
+        (True, "B value", "invalid-argument operand changed: 0/B"),
+        (True, "info", "invalid-argument info: 0"),
+    ),
+)
+def test_verifier_rejects_damaged_outputs(tmp_path, invalid, damage, message):
+    # 守护：成功用例的 A / B 行间隙 padding 须逐位不变、info 须等于预置值；非法参数用例的 A / B 须逐字节
+    # 不变、info 须等于预置的负值。回退任一比对后，越界写坏行间隙、改写只读操作数或写错 info 的输出仍判 PASS
+    spec = _write_case(tmp_path, invalid, damage)
+    with pytest.raises(RuntimeError, match=message):
+        if invalid:
+            fixtures.verify_invalid_case(tmp_path, spec)
+        else:
+            fixtures.read_case(tmp_path, "cpotrf", spec)
+
+
+@pytest.mark.parametrize("op,rejected", (("cpotrf", False), ("cpotrs", True)))
+def test_solve_input_must_stay_read_only(tmp_path, op, rejected):
+    # 守护：cpotrs 不得改写只读的 A。回退（去掉 read-only A 比对）后，把 A 整体覆盖掉的求解结果仍判 PASS；
+    # cpotrf 原地写回因子，同一处改写必须放行
+    spec = _write_case(tmp_path, False, "A value")
+    if rejected:
+        with pytest.raises(RuntimeError, match="read-only A: 0"):
+            fixtures.read_case(tmp_path, op, spec)
+    else:
+        fixtures.read_case(tmp_path, op, spec)
+
+
+def _record(case, cpu, ratio):
+    """返回一条 verify_residuals 的记录（单个矩阵）。"""
+    return {"case": case, "cpu_ratio": np.array([cpu]), "ratio": np.array([ratio])}
+
+
+@pytest.mark.parametrize("op", FIVE_INTERFACES)
+def test_verify_residuals_rejects_ratio_above_cpu_reference(op):
+    # 守护：设备输出的 LAPACK 残差比超过 5 倍 CPU 参考残差比（且不低于均值下限）即判负；回退（判过恒真、
+    # 系数或均值下限系数放宽到 1000）后，残差比 CPU 参考差 50 倍的输出仍判 PASS
+    with pytest.raises(RuntimeError, match="LAPACK residual: 0"):
+        fixtures.verify_residuals(op, [_record(0, 1.0, 50.0)])
+
+
+def test_inverse_residual_floor_keeps_threshold_when_reference_is_exact():
+    # 守护：cpotri 的阈值下限 0.1，CPU 参考残差比接近 0 时阈值不能跟着退化为 0；回退（去掉下限）后，
+    # 数值上正确的逆矩阵因阈值退化为 0 被误拒，而高于下限的残差仍须判负
+    fixtures.verify_residuals("cpotri", [_record(0, 0.0, 0.09)])
+    with pytest.raises(RuntimeError, match="LAPACK residual: 0"):
+        fixtures.verify_residuals("cpotri", [_record(0, 0.0, 0.5)])
+
+
+def test_cpotrf_residual_rejects_nonpositive_diagonal():
+    # 守护：cpotrf 因子的对角线须有限、实部为正、虚部为 0——L·Lᴴ 的重构残差对整行 / 整列变号不敏感，只能靠
+    # 显式检查拒绝；回退（去掉 np.where(invalid_diagonal, inf, ratio)）后，对角线为负的因子仍得到有限残差比并判 PASS
+    factor = 2 * np.eye(4, dtype=np.complex64)
+    original = factor @ factor.conj().T
+    assert fixtures.lapack_ratio("cpotrf", original, factor, None, False) < 1
+    factor[1, 1] = -2
+    assert np.isinf(fixtures.lapack_ratio("cpotrf", original, factor, None, False))
