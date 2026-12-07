@@ -126,8 +126,9 @@ extern "C"
      *
      * No device work is launched. Workspace counts are complex elements, not bytes.
      * All Cholesky matrices are column major; unselected triangles are not read.
-     * Compute calls and info writes are asynchronous on the handle stream, including
-     * the default stream. Check the host return status before interpreting info:
+     * Compute calls and info writes are asynchronous on the non-null stream bound via
+     * aclsolverSetStream (unbound/default streams are rejected with INVALID_VALUE). Check
+     * the host return status before interpreting info:
      * SUCCESS and completed stream: info=0 or a documented positive numerical result;
      * INVALID_VALUE with valid handle/stream/info: a negative argument index excluding
      * handle. For allocation, initialization or execution failures, info is undefined.
@@ -252,9 +253,10 @@ extern "C"
      *               May be null for n=0 or batchSize=0. For a non-empty problem every table slot must
      *               point to a valid writable RHS buffer.
      * @param ldb B column stride in complex elements, at least max(1,n); padding is preserved.
-     * @param info Non-null writable Device scalar, required even when n=0 or batchSize=0. It is set to
-     *             zero for an empty successful call; an invalid argument is reported as a negative
-     *             one-based parameter index (excluding handle) in this scalar. The order is
+     * @param info Non-null writable Device int array of at least max(1, batchSize) elements, required
+     *             even when n=0 or batchSize=0. info[0] is set to zero for an empty successful call; an
+     *             invalid argument is reported as a negative one-based parameter index (excluding handle)
+     *             in info[0]. The order is
      *             uplo,n,nrhs,Aarray,lda,Barray,ldb,info,batchSize, so invalid nrhs/n/lda/ldb/batchSize
      *             report -3/-2/-5/-7/-9 respectively.
      * @param batchSize Batch count, 0 <= batchSize <= 1000000; zero performs no matrix access. A negative
