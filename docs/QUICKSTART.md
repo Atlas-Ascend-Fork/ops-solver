@@ -86,7 +86,7 @@ ARCH=$(uname -m)
 ```bash
 bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 ```
-预期输出：step 1 的数据生成提示与 step 3 的 `[Success]`/`[PASS]` 结论，表明算子已成功部署并正确执行（测试二进制本身不打印矩阵，完整输出见下文「运行结果示例」）。
+预期输出包括 step 1 的数据生成提示和 step 3 的 `[Success]`/`[PASS]` 结论，表明构建目录中的算子库已通过样例校验（完整输出见下文「运行结果示例」）。`--run` 优先从 `build/` 加载本次编译的库。验证上一步安装的 run 包时，按「安装Solver算子包」中的说明，为用户工程配置安装目录下的头文件、链接库和运行时搜索路径，再运行该工程。
 
 > **Test Summary 三态语义**：`--run` 结束时输出 Passed / Failed / **Skipped** 三行汇总——
 > - **Passed**：测试二进制执行且结果校验通过；
