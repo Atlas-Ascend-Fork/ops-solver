@@ -9,6 +9,7 @@
  */
 
 #include <algorithm>
+#include <cerrno>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -45,6 +46,22 @@ void Check(const std::string &name, bool condition)
 }
 
 bool NearlyEqual(float left, float right, float tolerance) { return std::abs(left - right) <= tolerance; }
+
+// 严格命令行整数解析（issue #1147，口径同 cheevj_test 的 ParseCliInt）：
+// strtoll + errno 校验，非数字、残留字符、溢出（ERANGE）与空串一律拒绝
+bool ParseCliInt(const char *value, long long &out)
+{
+    errno = 0;
+    char *end = nullptr;
+    const long long parsed = value != nullptr ? std::strtoll(value, &end, 10) : 0;
+    const bool ok = value != nullptr && *value != '\0' && errno == 0 && end != value && *end == '\0';
+    if (!ok)
+    {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
 
 void CheckInvalidParameters()
 {
@@ -437,7 +454,15 @@ struct ContractAclContext
 
 int main(int argc, char **argv)
 {
-    const int deviceId = argc > 1 ? std::atoi(argv[1]) : 0;
+    // deviceId 严格解析（issue #1147）：非法参数报错拒绝并返回非 0，不执行
+    // ACL 初始化，不再静默落到设备 0 跑全量契约测试；未传参保持默认设备 0
+    long long deviceParsed = 0;
+    if (argc > 1 && (!ParseCliInt(argv[1], deviceParsed) || deviceParsed < INT32_MIN || deviceParsed > INT32_MAX))
+    {
+        std::cerr << "Error: invalid integer CLI argument." << std::endl;
+        return 1;
+    }
+    const int deviceId = argc > 1 ? static_cast<int>(deviceParsed) : 0;
 
     CheckInvalidParameters();
 
