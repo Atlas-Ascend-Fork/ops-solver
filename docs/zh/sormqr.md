@@ -117,7 +117,7 @@
     <tr>
         <td align="center">A</td>
         <td align="center">输入</td>
-        <td align="left">Sgeqrf 输出的 Householder 表示<br>数据类型仅支持 FLOAT32，<strong>列主序</strong>存放</td>
+        <td align="left">Sgeqrf 输出的 Householder 表示，逻辑形状为 [nq, k]，其中 nq = m（LEFT）或 n（RIGHT）<br>数据类型仅支持 FLOAT32，<strong>列主序</strong>存放，列间距由 lda 指定</td>
     </tr>
     <tr>
         <td align="center">lda</td>

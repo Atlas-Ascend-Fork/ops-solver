@@ -30,10 +30,10 @@ aclsolverStatus_t aclsolverCgetriBatched(
 | --- | --- | --- |
 | `handle` | Host，输入 | 已创建的 solver handle，使用其设置的 stream |
 | `n` | Host，输入 | `0 ≤ n ≤ 4096`；超限时返回 `ACLSOLVER_STATUS_INVALID_VALUE` |
-| `Aarray` | Device，输入 | 长度为 `batchSize` 的 Device 指针数组，每项指向列主序 LU 矩阵 |
+| `Aarray` | Device，输入 | `n > 0` 且 `batchSize > 0` 时为长度 `batchSize` 的 Device 指针数组，每项指向列主序 LU 矩阵；`n == 0` 时可为 `nullptr` |
 | `lda` | Host，输入 | `lda ≥ max(1, n)`；每个输入矩阵至少 `lda * n` 个复数元素 |
 | `PivotArray` | Device，输入 | 连续的 `n * batchSize` 个 `int`，第 `b` 组从 `PivotArray[b * n]` 开始；`nullptr` 表示所有矩阵均为无主元 LU |
-| `Carray` | Device，输出地址 | 长度为 `batchSize` 的 Device 指针数组，每项指向独立输出矩阵 |
+| `Carray` | Device，输出地址 | `n > 0` 且 `batchSize > 0` 时为长度 `batchSize` 的 Device 指针数组，每项指向独立输出矩阵；`n == 0` 时可为 `nullptr` |
 | `ldc` | Host，输入 | `ldc ≥ max(1, n)`；每个输出矩阵至少 `ldc * n` 个复数元素 |
 | `infoArray` | Device，输出 | 长度为 `batchSize` 的 `int` 数组，每个矩阵分别写状态 |
 | `batchSize` | Host，输入 | `0 ≤ batchSize ≤ 1000000`；超限或负值返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写 `infoArray[0]` = -8（batchSize 为第 8 个非 handle 参数，ErrorInfoCount 对负值/超限仅写首槽） |
@@ -47,7 +47,7 @@ aclsolverStatus_t aclsolverCgetriBatched(
 - 第 `k` 列主元满足 `k + 1 ≤ PivotArray[b * n + k] ≤ n`。非法主元对应 `infoArray[b] = -4`，函数返回 `ACLSOLVER_STATUS_INVALID_VALUE`；其他矩阵保留各自状态。
 - 当前实现同步 stream 回读指针元数据以校验地址与重叠；主元非空时还会同步回读 `info`。
 - 数值结果和 Device `infoArray` 在调用方 stream 同步后读取。返回成功不代表所有矩阵非奇异。
-- `batchSize == 0` 时在标量参数校验后直接成功；`n == 0` 且 batch 非空时清零 `infoArray`。
+- `batchSize == 0` 时在标量参数校验后直接成功；`n == 0` 且 batch 非空时，`Aarray`、`PivotArray`、`Carray` 可为 `nullptr`，只有有效 Device `infoArray`（至少 `batchSize` 个 `int`）必需并清零全部槽位；`lda`、`ldc` 仍须至少为 1。
 
 ## 返回值
 

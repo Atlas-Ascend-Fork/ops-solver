@@ -62,7 +62,7 @@ Solver Sgetri算子实现。
         <td align="center">A</td>
         <td align="center">[n,n]</td>
         <td align="center">FLOAT32</td>
-        <td align="left">Device列主序packed LU，须与主元对应</td>
+        <td align="left">Device列主序packed LU，须与主元对应；n=0时A可为nullptr且不访问</td>
         <td align="center">ND</td>
     </tr>
     <tr>
@@ -76,21 +76,21 @@ Solver Sgetri算子实现。
         <td align="center">devIpiv</td>
         <td align="center">[n]</td>
         <td align="center">INT32</td>
-        <td align="left">Device 1-based主元，nullptr表示不选主元的LU</td>
+        <td align="left">Device 1-based主元，nullptr表示不选主元的LU；n=0时devIpiv可为nullptr且不访问</td>
         <td align="center">ND</td>
     </tr>
     <tr>
         <td align="center">Workspace</td>
         <td align="center">[Lwork]</td>
         <td align="center">FLOAT32</td>
-        <td align="left">调用方分配的Device临时工作区</td>
+        <td align="left">调用方分配的Device临时工作区；n=0时Workspace可为nullptr且不访问</td>
         <td align="center">ND</td>
     </tr>
     <tr>
         <td align="center">Lwork</td>
         <td align="center">[1]</td>
         <td align="center">INT32</td>
-        <td align="left">workspace的FLOAT32元素数，Host标量</td>
+        <td align="left">workspace的FLOAT32元素数，Host标量；n=0时为0即可</td>
         <td align="center">\</td>
     </tr>
     <tr>
@@ -127,7 +127,7 @@ Solver Sgetri算子实现。
   - devIpiv为nullptr时按不选主元的LU解释输入；非空主元的第k项须处于[k+1,n]。
   - 先调用aclsolverSgetri_bufferSize；Lwork以FLOAT32元素计，查询输出在Host，workspace在Device。
   - 对n>0的aclsolverSgetri_bufferSize查询，A可传nullptr且不会读取矩阵内容；若传入非空A，则A须位于Device。
-  - n=0时成功返回并写devInfo=0；devInfo仍须为有效Device INT32。
+  - n=0时为不访问矩阵的空问题：A、devIpiv和Workspace可为nullptr，Lwork=0即可；仍须满足lda≥1，devInfo必须是有效Device INT32，接口写入devInfo=0。
 
 - 调用实现
 

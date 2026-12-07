@@ -77,7 +77,7 @@
     <tr>
         <td align="center">Aarray</td>
         <td align="center">输入</td>
-        <td align="left">Device上的Device指针数组，长度为batchSize；每项指向列主序FLOAT32 packed LU，矩阵分配至少lda*n个元素</td>
+        <td align="left">Device上的Device指针数组；n&gt;0且batchSize&gt;0时长度为batchSize，每项指向列主序FLOAT32 packed LU，矩阵分配至少lda*n个元素；n=0时可为nullptr</td>
     </tr>
     <tr>
         <td align="center">lda</td>
@@ -92,7 +92,7 @@
     <tr>
         <td align="center">Carray</td>
         <td align="center">输出</td>
-        <td align="left">Device上的Device指针数组，长度为batchSize；每项指向独立的列主序FLOAT32逆矩阵，分配至少ldc*n个元素</td>
+        <td align="left">Device上的Device指针数组；n&gt;0且batchSize&gt;0时长度为batchSize，每项指向独立的列主序FLOAT32逆矩阵，分配至少ldc*n个元素；n=0时可为nullptr</td>
     </tr>
     <tr>
         <td align="center">ldc</td>
@@ -116,7 +116,7 @@
   - 每个输入矩阵须为已分解LU，PivotArray须与分解结果对应；nullptr表示不选主元的LU。
   - 输入、输出矩阵均使用Device列主序，支持合法lda、ldc padding；各输出矩阵彼此不重叠，并与输入矩阵、主元、INFO及两组Device指针数组的有效访问范围不重叠。不同缓冲区可以位于同一Device分配的不同区域；输入矩阵之间允许只读区域重叠。
   - 指针数组本身和所指向的矩阵均在Device；输入矩阵可位于独立分配中。
-  - batchSize=0成功返回；n=0且batchSize>0时向全部INFO槽位写0。
+  - batchSize=0时在标量参数校验后成功返回；n=0且batchSize>0时，Aarray、PivotArray和Carray可为nullptr，只有有效Device infoArray（至少batchSize个INT32）必需并向全部槽位写0；lda、ldc仍须≥1。
   - 工作区由handle内部管理，计算接口没有调用方workspace参数。
   - 有效矩阵元素要求为有限FLOAT32数；A、主元和INFO须满足各自类型的对齐与容量要求。
   - INFO为Device输出；返回码报告参数、资源或执行状态。读取INFO及数值结果前同步handle关联的stream，并同时检查返回码和INFO。

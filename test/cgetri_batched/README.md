@@ -109,6 +109,7 @@ Solver CgetriBatched算子实现。
 
 - 算子约束：
   - 入参 n 的有效范围为 [0, 4096]，batchSize 的有效范围为 [0, 1000000]（docs/zh/cgetri_batched.md 与 src/cgetri_batched/cgetri_batched_host.cpp InvalidShape 现行口径）。
+  - 当 n=0 且 batchSize>0 时，Aarray、PivotArray、Carray 可传 nullptr；算子仍要求有效 Device infoArray（至少 batchSize 个 INT32）并将全部槽位置0，lda、ldc仍须至少为1。
   - lda >= max(1, n)、ldc >= max(1, n)，均支持合法 padding（不要求连续布局）。
   - Aarray/PivotArray/Carray/infoArray 均为 Device 内存：外层指针数组与各矩阵都在 Device。
   - infoArray 逐 batch 写入状态（非"未启用"）：0 表示成功，负值表示参数非法，正值表示该矩阵首个精确零主元位置。

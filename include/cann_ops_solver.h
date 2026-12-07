@@ -108,6 +108,13 @@ extern "C"
     aclsolverStatus_t aclsolverSgetri_bufferSize(aclsolverHandle_t handle, int n, float* A, int lda, int* Lwork);
     aclsolverStatus_t aclsolverSgetri(aclsolverHandle_t handle, int n, float* A, int lda, int* devIpiv,
                                       float* Workspace, int Lwork, int* devInfo);
+    /**
+     * Out-of-place inverse from LU. Aarray and Carray are Device arrays of Device pointers;
+     * PivotArray contains n * batchSize pivots, or is null for no pivoting. For n == 0 and
+     * batchSize > 0, Aarray, PivotArray and Carray may be null and are not accessed;
+     * infoArray must still provide batchSize Device integers and is cleared to zero.
+     * lda and ldc must remain at least 1.
+     */
     aclsolverStatus_t aclsolverSgetriBatched(aclsolverHandle_t handle, int n, const float* const Aarray[], int lda,
                                              const int* PivotArray, float* const Carray[], int ldc, int* infoArray,
                                              int batchSize);
@@ -684,7 +691,8 @@ extern "C"
      *          when nq > 4096 both this query and aclsolverSormqr return
      *          ACLSOLVER_STATUS_NOT_SUPPORTED. If m, n or k is zero, the query returns lwork = 0
      *          before the nq check and the execution entry succeeds as a no-op.
-     * @param A Householder representation from aclsolverSgeqrf. Not read by this query.
+     * @param A Householder representation from aclsolverSgeqrf with logical shape nq-by-k in
+     *          column-major storage. Not read by this query.
      * @param lda Leading dimension of A; must be at least max(1, nq).
      * @param tau Reflector scalars of length k. Not read by this query.
      * @param C Matrix acted on by op(Q). Not read by this query.
@@ -715,7 +723,8 @@ extern "C"
      * @param k Number of elementary reflectors; must satisfy 0 <= k <= nq (nq is m for side
      *          LEFT and n for side RIGHT); nq must be at most 4096, otherwise the call is
      *          rejected with ACLSOLVER_STATUS_NOT_SUPPORTED.
-     * @param A Input matrix in column-major storage holding the reflector vectors.
+     * @param A Input matrix in column-major storage holding the reflector vectors; its logical
+     *          shape is nq-by-k (nq is m for side LEFT and n for side RIGHT).
      * @param lda Leading dimension of A; must be at least max(1, nq).
      * @param tau Input array of k reflector scalars from aclsolverSgeqrf.
      * @param C Input/output matrix in column-major storage, overwritten in place.
@@ -934,7 +943,11 @@ extern "C"
      * or is null when every input is an unpivoted LU factor. infoArray is a Device int32
      * array with one status per batch: 0 for success, a positive first zero-pivot index,
      * or a negative invalid-argument index (excluding handle). A zero-order non-empty
-     * batch clears infoArray; a zero-size batch returns success after scalar validation. */
+     * batch requires only a valid Device infoArray of batchSize integers, which is cleared
+     * to zero; Aarray, PivotArray and Carray may then be null and are not accessed.
+     * When n exceeds 4096 with a valid batchSize, the negative argument code fills all
+     * batchSize slots; an invalid batchSize itself reports only infoArray[0]. A zero-size
+     * batch returns success after scalar validation. */
     aclsolverStatus_t aclsolverCgetriBatched(aclsolverHandle_t handle, int n, const aclFloatComplex* const Aarray[],
                                              int lda, const int* PivotArray, aclFloatComplex* const Carray[], int ldc,
                                              int* infoArray, int batchSize);

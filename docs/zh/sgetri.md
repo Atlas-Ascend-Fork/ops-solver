@@ -95,7 +95,7 @@
     <tr>
         <td align="center">A</td>
         <td align="center">输入/输出</td>
-        <td align="left">Device FLOAT32，逻辑shape为[n,n]；输入Sgetrf产生的packed LU，输出原始矩阵的逆；列主序A[c*lda+r]，分配至少lda*n个元素</td>
+        <td align="left">Device FLOAT32，逻辑shape为[n,n]；输入Sgetrf产生的packed LU，输出原始矩阵的逆；列主序A[c*lda+r]，分配至少lda*n个元素。n=0时A可为nullptr且不访问</td>
     </tr>
     <tr>
         <td align="center">lda</td>
@@ -105,17 +105,17 @@
     <tr>
         <td align="center">devIpiv</td>
         <td align="center">输入</td>
-        <td align="left">Device INT32，1-based行交换索引；nullptr表示不选主元，长度为n；须与输入LU对应</td>
+        <td align="left">Device INT32，1-based行交换索引；nullptr表示不选主元，长度为n且须与输入LU对应。n=0时devIpiv可为nullptr且不访问</td>
     </tr>
     <tr>
         <td align="center">Workspace</td>
         <td align="center">输入/临时</td>
-        <td align="left">Device FLOAT32工作区，与A、主元和INFO不重叠；容量至少为bufferSize返回的Lwork个元素</td>
+        <td align="left">Device FLOAT32工作区，与A、主元和INFO不重叠；容量至少为bufferSize返回的Lwork个元素。n=0时Workspace可为nullptr且不访问</td>
     </tr>
     <tr>
         <td align="center">Lwork</td>
         <td align="center">查询输出/计算输入</td>
-        <td align="left">bufferSize写Host int；计算接口按值接收工作区元素数，单位为FLOAT32元素</td>
+        <td align="left">bufferSize写Host int；计算接口按值接收工作区元素数，单位为FLOAT32元素；n=0时查询返回0，计算接口Lwork=0即可</td>
     </tr>
     <tr>
         <td align="center">devInfo</td>
@@ -130,7 +130,7 @@
   - devIpiv为nullptr时按不选主元的LU解释输入；非空主元的第k项须处于[k+1,n]。
   - 先调用aclsolverSgetri_bufferSize；Lwork以FLOAT32元素计，查询输出在Host，workspace在Device。
   - 对n>0的aclsolverSgetri_bufferSize查询，A可传nullptr且不会读取矩阵内容；若传入非空A，则A须位于Device。
-  - n=0时成功返回并写devInfo=0；devInfo仍须为有效Device INT32。
+  - n=0时为不访问矩阵的空问题：A、devIpiv和Workspace可为nullptr，Lwork=0即可；仍须满足lda≥1，devInfo必须是有效Device INT32，接口写入devInfo=0。
   - 有效矩阵元素要求为有限FLOAT32数；A、主元和INFO须满足各自类型的对齐与容量要求。
   - INFO为Device输出；返回码报告参数、资源或执行状态。读取INFO及数值结果前同步handle关联的stream，并同时检查返回码和INFO。
   - 部分Device元数据和有限值校验会同步调用方stream；矩阵数值计算在AI Core执行。

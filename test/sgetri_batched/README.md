@@ -59,7 +59,7 @@ Solver SgetriBatched算子实现。
         <td align="center">Aarray</td>
         <td align="center">[batchSize]</td>
         <td align="center">Device指针</td>
-        <td align="left">Device指针数组，所指矩阵为Device列主序packed LU</td>
+        <td align="left">Device指针数组，n&gt;0且batchSize&gt;0时所指矩阵为Device列主序packed LU；n=0时可为nullptr</td>
         <td align="center">ND</td>
     </tr>
     <tr>
@@ -102,7 +102,7 @@ Solver SgetriBatched算子实现。
         <td align="center">Carray</td>
         <td align="center">[batchSize]</td>
         <td align="center">Device指针</td>
-        <td align="left">Device指针数组，指向独立的Device列主序逆矩阵</td>
+        <td align="left">Device指针数组，n&gt;0且batchSize&gt;0时指向独立的Device列主序逆矩阵；n=0时可为nullptr</td>
         <td align="center">ND</td>
     </tr>
     <tr>
@@ -123,7 +123,7 @@ Solver SgetriBatched算子实现。
   - 每个输入矩阵须为已分解LU，PivotArray须与分解结果对应；nullptr表示不选主元的LU。
   - 输入、输出矩阵均使用Device列主序，支持合法lda、ldc padding；各输出矩阵彼此不重叠，并与输入矩阵、主元、INFO及两组Device指针数组的有效访问范围不重叠。不同缓冲区可以位于同一Device分配的不同区域；输入矩阵之间允许只读区域重叠。
   - 指针数组本身和所指向的矩阵均在Device；输入矩阵可位于独立分配中。
-  - batchSize=0成功返回；n=0且batchSize>0时向全部INFO槽位写0。
+  - batchSize=0时在标量参数校验后成功返回；n=0且batchSize>0时，Aarray、PivotArray和Carray可为nullptr，只有有效Device infoArray（至少batchSize个INT32）必需并向全部槽位写0；lda、ldc仍须≥1。
   - 工作区由handle内部管理，计算接口没有调用方workspace参数。
 
 - 调用实现
