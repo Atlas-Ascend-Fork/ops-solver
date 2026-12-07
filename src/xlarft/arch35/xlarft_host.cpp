@@ -110,6 +110,8 @@ aclsolverStatus_t CheckArgs(aclsolverParams_t params, aclsolverDirectMode_t dire
     return ACLSOLVER_STATUS_SUCCESS;
 }
 
+bool IsDevicePointer(const void *ptr);
+
 }  // namespace
 
 aclsolverStatus_t aclsolverXlarft_bufferSize(aclsolverHandle_t handle, aclsolverParams_t params,
@@ -130,16 +132,21 @@ aclsolverStatus_t aclsolverXlarft_bufferSize(aclsolverHandle_t handle, aclsolver
                   "aclsolverXlarft_bufferSize: workspaceInBytesOnDevice is nullptr.", ACLSOLVER_STATUS_INVALID_VALUE);
     SOLVER_ECHECK(workspaceInBytesOnHost != nullptr, "aclsolverXlarft_bufferSize: workspaceInBytesOnHost is nullptr.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
+    SOLVER_ECHECK(!IsDevicePointer(workspaceInBytesOnDevice),
+                  "aclsolverXlarft_bufferSize: workspaceInBytesOnDevice must be a Host pointer.",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
+    SOLVER_ECHECK(!IsDevicePointer(workspaceInBytesOnHost),
+                  "aclsolverXlarft_bufferSize: workspaceInBytesOnHost must be a Host pointer.",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
     const aclsolverStatus_t st =
         CheckArgs(params, direct, storev, n, k, dataTypeV, ldv, dataTypeTau, dataTypeT, ldt, computeType);
     if (st != ACLSOLVER_STATUS_SUCCESS)
     {
         return st;
     }
-    // host 侧不需要暂存：全部计算在 device 上
-    *workspaceInBytesOnHost = 0;
     if (n == 0 || k == 0)
     {
+        *workspaceInBytesOnHost = 0;
         *workspaceInBytesOnDevice = 0;
         return ACLSOLVER_STATUS_SUCCESS;
     }
@@ -150,12 +157,20 @@ aclsolverStatus_t aclsolverXlarft_bufferSize(aclsolverHandle_t handle, aclsolver
     SOLVER_ECHECK(k <= XLARFT_MAX_K, "aclsolverXlarft_bufferSize: k 超过当前 kernel 上限 256。",
                   ACLSOLVER_STATUS_NOT_SUPPORTED);
     const WsLayout ws = PlanWorkspace(n, k);
+    // host 侧不需要暂存：全部计算在 device 上
+    *workspaceInBytesOnHost = 0;
     *workspaceInBytesOnDevice = static_cast<size_t>(ws.total) * sizeof(float);
     return ACLSOLVER_STATUS_SUCCESS;
 }
 
 namespace
 {
+bool IsDevicePointer(const void *ptr)
+{
+    aclrtPtrAttributes attr{};
+    return aclrtPointerGetAttributes(ptr, &attr) == ACL_SUCCESS && attr.location.type == ACL_MEM_LOCATION_TYPE_DEVICE;
+}
+
 /// 取流、查核数，然后把 kernel 下发出去。
 ///
 /// MIX kernel 的 blockDim 以 AIC 块数为单位（每块配 2 个 AIV）。kernel 里 T 的行按
