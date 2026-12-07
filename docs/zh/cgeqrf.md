@@ -27,7 +27,7 @@
     A = Q \cdot R
     $$
 
-    其中$A$为$m \times n$阶单精度复数矩阵，$Q$为酉矩阵，$R$为上三角矩阵，满足$Q^H Q = I$。
+    其中$A$为$m \times n$阶单精度复数矩阵，$Q$为酉矩阵，$R$为$m \times n$上梯形矩阵（$m=n$时为上三角矩阵），满足$Q^H Q = I$。
     该接口使用Householder反射表示$Q$矩阵，输出的$R$矩阵和$Q$矩阵的Householder向量合并存储在$A$中，Householder反射系数存储在$tau$中。
 
 - 示例
