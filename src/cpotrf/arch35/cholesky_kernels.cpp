@@ -1598,6 +1598,10 @@ aclsolverStatus_t Finish(aclsolverHandle_t handle, int* info, int argument)
     {
         return ReportError(status, "cannot obtain Cholesky stream");
     }
+    if (stream == nullptr)
+    {
+        return ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "Cholesky handle has no bound stream");
+    }
     auto* platform = platform_ascendc::PlatformAscendCManager::GetInstance();
     uint64_t ubBytes = 0;
     if (platform)
