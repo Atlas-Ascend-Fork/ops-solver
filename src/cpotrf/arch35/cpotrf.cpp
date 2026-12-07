@@ -41,6 +41,11 @@ int InPlaceError(aclsolverFillMode_t uplo, int n, const aclsolverFloatComplex* a
 aclsolverStatus_t RunInPlace(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n, aclsolverFloatComplex* a,
                              int lda, aclsolverFloatComplex* work, int lwork, int* info, bool inverse)
 {
+    // 空句柄优先于 DeviceSpan 校验，避免 handle 为空时误先触发设备指针错误（对齐 Finish/QueryWorkspace 口径）。
+    if (!handle)
+    {
+        return ReportError(ACLSOLVER_STATUS_NOT_INITIALIZED, "Cholesky handle is null");
+    }
     int arg = InPlaceError(uplo, n, a, lda, work, lwork, info, inverse);
     // info 回写前校验设备范围（issue #670，对齐实数 spotrfBatched 的 CheckInfoSpan
     // 口径）：Finish 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会

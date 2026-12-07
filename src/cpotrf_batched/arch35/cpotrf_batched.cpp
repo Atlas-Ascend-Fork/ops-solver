@@ -14,6 +14,11 @@
 extern "C" aclsolverStatus_t aclsolverCpotrfBatched(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n,
                                                     aclsolverFloatComplex* array[], int lda, int* info, int batch)
 {
+    // 空句柄优先于 DeviceSpan 校验，避免 handle 为空时误先触发设备指针错误（对齐 Finish/QueryWorkspace 口径）。
+    if (!handle)
+    {
+        return Cholesky::ReportError(ACLSOLVER_STATUS_NOT_INITIALIZED, "Cholesky handle is null");
+    }
     int arg = Cholesky::FactorArg(uplo, n, array, lda, batch == 0);
     if (!arg && !info)
     {

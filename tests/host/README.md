@@ -65,6 +65,7 @@
 | test_cholesky_ctest_loader_path.py | cholesky 五个 NPU CTest 的 ENVIRONMENT 以「构建库目录」开头的 LD_LIBRARY_PATH（主库不带 RUNPATH 且依赖同目录的 libcholesky_simt.so，缺少时 ctest 直接报加载失败）；调用方未设置 LD_LIBRARY_PATH 时不留尾随空项（cmake 脚本模式探针执行被测代码块） | cholesky-ctest-loader-path-tests | test/cholesky/CMakeLists.txt、测试自身 |
 | test_cgeqrf_readme_run_behavior.py | test/cgeqrf/README.md 对 build.sh --run 实际行为与文件样例构建条件的描述守卫（不再把 `[Success] Case accuracy verification passed.` 当作 --run 的预期输出）；行为来源同步守卫（build.sh --run 对提供 run_tests.sh 的算子只执行该脚本，run_tests.sh 转交 complex_qr 的包运行脚本） | cgeqrf-readme-run-behavior-tests | build.sh、test/cgeqrf/README.md、test/cgeqrf/run_tests.sh、测试自身 |
 | test_gen_data_output_dir.py | cgetrf / cgetri_batched / cmatinv_batched 的 gen_data.py 在全新目录下运行后预建 output/（测试二进制经 std::ofstream 写入，不自建目录） | gen-data-output-dir-tests | test/cgetrf、cgetri_batched、cmatinv_batched 的 data/gen_data.py、测试自身 |
+| test_cpotrf_null_handle_order.py | aclsolverCpotrf / RunInPlace / aclsolverCpotrfBatched 先校验 handle 非空并返回 NOT_INITIALIZED，避免误先触发 Host info 的 DeviceSpan 报错 | cpotrf-null-handle-order-tests | src/cpotrf/arch35/cpotrf.cpp、src/cpotrf_batched/arch35/cpotrf_batched.cpp、测试自身 |
 | test_xlarft_test_sync.py | xlarft_test 参数校验段在合法调用后同步 handle 绑定的 stream（原先同步 nullptr 流，等不到已下发的内核），且 RunBadParams / main 逐层传入该 stream | xlarft-test-sync-guard-tests | test/xlarft/xlarft_test.cpp、测试自身 |
 
 ## 运行方式

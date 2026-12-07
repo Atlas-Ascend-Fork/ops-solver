@@ -461,6 +461,13 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^(test/sgels/scenario\.inc|tests/host/sgels_accuracy/verdict_test\.cpp|tests/host/test_sgels_accuracy_verdict\.py)$
+      - id: cpotrf-null-handle-order-tests
+        name: cpotrf null handle order tests
+        entry: python -m pytest -q tests/host/test_cpotrf_null_handle_order.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/cpotrf/arch35/cpotrf\.cpp|src/cpotrf_batched/arch35/cpotrf_batched\.cpp|tests/host/test_cpotrf_null_handle_order\.py)$
 
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
