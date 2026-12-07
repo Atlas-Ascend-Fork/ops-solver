@@ -77,10 +77,15 @@ using aclError = int; using aclrtStream = void*; inline const char* aclrtGetSocN
 constexpr int ACL_SUCCESS = 0, ACL_RT_THREAD_LEVEL = 0, ACL_MEM_LOCATION_TYPE_DEVICE = 0;
 constexpr int ACL_MEMCPY_DEVICE_TO_HOST = 1, ACL_MEMCPY_HOST_TO_DEVICE = 0; OK(aclrtGetDevice, (int* id), *id = 0)
 struct aclrtPtrAttributes { struct { int type; long long id; } location; };
-static aclrtPtrAttributes g_attr{{ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
+constexpr int ACL_MEM_LOCATION_TYPE_HOST = 1;
+extern const void* workspaceDeviceSize;
+extern const void* workspaceHostSize;
 OK(aclrtMemcpy, (void* d, size_t, const void* s, size_t, int), __builtin_memcpy(d,s,4)) OK(aclrtPeekAtLastError, (int))
 OK(aclrtMemGetAddressRange, (void* p, void** b, size_t* n), *b = p, *n = 1 << 30)
-OK(aclrtPointerGetAttributes, (const void*, aclrtPtrAttributes* a), *a = g_attr)
+OK(aclrtPointerGetAttributes, (const void* p, aclrtPtrAttributes* a),
+   a->location.type = p == workspaceDeviceSize || p == workspaceHostSize ? ACL_MEM_LOCATION_TYPE_HOST
+                                                                       : ACL_MEM_LOCATION_TYPE_DEVICE;
+   a->location.id = 0)
 int aclrtMemcpyAsync(void*, size_t, const void*, size_t, int, aclrtStream), aclrtSynchronizeStream(aclrtStream);
 int aclrtMallocHost(void**, size_t), aclrtFreeHost(void*);  // 只给声明：本驱动的调用路径不申请 / 释放 Host 暂存
 namespace platform_ascendc { struct PlatformAscendCManager { static PlatformAscendCManager* GetInstance() {
@@ -90,6 +95,8 @@ XL_DRIVER = r"""#include "cann_ops_solver.h"
 #include <cstdio>
 static float g_v[1 << 14], g_tau[1 << 10], g_t[1 << 16], g_w[1 << 20];
 static int g_kernels = 0, g_h;
+const void* workspaceDeviceSize;
+const void* workspaceHostSize;
 using I = int32_t; using L = int64_t; using U = uint32_t; using G = uint8_t*;  // G 与 utils/gm_addr.h 的 GM_ADDR 一致
 void xlarft_kernel_do(U, void*, G, G, G, G, I, I, I, I, I, U, L, L, L, L) { ++g_kernels; }
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = h; return {}; }
@@ -108,6 +115,8 @@ int main() {
             case 17: direct = ACLSOLVER_DIRECT_BACKWARD; break; case 18: ldv = 16; ldt = 8; break;
         }
         g_kernels = 0; size_t dev = SIZE_MAX, host = SIZE_MAX;
+        workspaceDeviceSize = &dev;
+        workspaceHostSize = &host;
         aclsolverStatus_t qs = aclsolverXlarft_bufferSize(h, params, direct, storev, n, k, dt, g_v, ldv, dt,
                                                           g_tau, dt, g_t, ldt, dt, &dev, &host);
         aclsolverStatus_t xs = aclsolverXlarft(h, params, direct, storev, n, k, dt, g_v, ldv, dt, g_tau,
@@ -116,11 +125,11 @@ int main() {
     }
 }
 """
-XL_GXX = ("-Iinclude", "-Wl,--unresolved-symbols=ignore-all")
+XL_GXX = ("-I", "include", "-Wl,--unresolved-symbols=ignore-all")
 XL_HOST = "src/xlarft/arch35/xlarft_host.cpp"
 XL_CASES = (
     "0 3 -1 -1 3 0|1 3 -1 -1 3 0|2 3 -1 -1 3 0|3 3 -1 -1 3 0|4 3 -1 -1 3 0|5 3 -1 -1 3 0|"
-    "6 3 -1 -1 3 0|7 7 -1 0 7 0|8 7 -1 0 7 0|9 3 -1 -1 3 0|10 3 -1 -1 3 0|11 0 0 0 0 0|"
+    "6 3 -1 -1 3 0|7 7 -1 -1 7 0|8 7 -1 -1 7 0|9 3 -1 -1 3 0|10 3 -1 -1 3 0|11 0 0 0 0 0|"
     "12 0 0 0 0 0|13 0 3584 0 9 0|14 0 3584 0 3 0|15 7 -1 -1 7 0|16 0 10752 0 0 1|"
     "17 0 3584 0 0 1|18 0 3584 0 0 1|19 0 3584 0 0 1"
 )
