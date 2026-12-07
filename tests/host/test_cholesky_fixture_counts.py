@@ -135,6 +135,32 @@ def test_solve_input_must_stay_read_only(tmp_path, op, rejected):
         fixtures.read_case(tmp_path, op, spec)
 
 
+@pytest.mark.parametrize("upper", (False, True))
+def test_cpotri_verifier_checks_unselected_triangle(tmp_path, upper):
+    for directory in ("input", "output", "golden"):
+        (tmp_path / directory).mkdir()
+    matrix = np.eye(2, dtype=np.complex64)[None]
+    coordinates = (1, 0) if upper else (0, 1)
+    row, column = coordinates
+    operand = matrix.copy()
+    operand[0, row, column] = -17 + 3j
+    for name in ("input", "output"):
+        folder = tmp_path / name
+        fixtures.pack(operand, 3).tofile(folder / "0-A.bin")
+        (folder / "0-B.bin").write_bytes(b"")
+        np.zeros(1, np.int32).tofile(folder / "0-info.bin")
+    (tmp_path / "input/manifest.tsv").write_text(f"0\t2\t0\t1\t{int(upper)}\t3\t3\t0\n")
+    np.savez(
+        tmp_path / "golden/0.npz", golden=matrix, original_a=operand, cpu_fp32=matrix
+    )
+    fixtures.verify(tmp_path, "cpotri")
+
+    operand[0, row, column] = 34 - 7j
+    fixtures.pack(operand, 3).tofile(tmp_path / "output/0-A.bin")
+    with pytest.raises(RuntimeError, match="unselected A triangle: 0"):
+        fixtures.verify(tmp_path, "cpotri")
+
+
 def _record(case, cpu, ratio):
     """返回一条 verify_residuals 的记录（单个矩阵）。"""
     return {"case": case, "cpu_ratio": np.array([cpu]), "ratio": np.array([ratio])}

@@ -577,6 +577,13 @@ def read_case(root, op, spec):
     if solve and not same_bits(a_input, a_output):
         raise RuntimeError(f"read-only A: {index}")
     matrices = a_output[:, :, :n].transpose(0, 2, 1)
+    if op == "cpotri":
+        unselected = np.tri(n, k=-1, dtype=bool)
+        if not spec.upper:
+            unselected = unselected.T
+        original = a_input[:, :, :n].transpose(0, 2, 1)
+        if not same_bits(original[:, unselected], matrices[:, unselected]):
+            raise RuntimeError(f"unselected A triangle: {index}")
     rhs = b_input[:, :, :n].transpose(0, 2, 1)
     output = b_output[:, :, :n].transpose(0, 2, 1) if solve else matrices
     return output, rhs, info
