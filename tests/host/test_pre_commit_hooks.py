@@ -264,3 +264,37 @@ def test_config_hook_anchors_the_tests_its_quoted_source_guard_reads():
         if not re.search(patterns[0], test):
             missed.append(f"改动 {test} 不会触发 {hook_id}")
     assert not missed, missed
+
+
+# 守卫某份文档的测试 → 运行它的 hook 与该测试读取的文件（文档及其说明的行为来源）
+README_GUARDING_HOOKS = (
+    (
+        "complex-qr-readme-build-type-tests",
+        "tests/host/test_complex_qr_readme_build_type.py",
+        ("CMakeLists.txt", "test/complex_qr/README.md"),
+    ),
+    (
+        "cgeqrf-readme-run-behavior-tests",
+        "tests/host/test_cgeqrf_readme_run_behavior.py",
+        ("build.sh", "test/cgeqrf/README.md", "test/cgeqrf/run_tests.sh"),
+    ),
+)
+
+
+def test_readme_guard_hooks_anchor_the_documents_they_guard():
+    # hook 的 files 必须匹配这些文件与测试自身，否则文档被改回旧说明、行为来源变了
+    # 而文档未同步（或只改测试）时，守卫不会在提交期运行
+    missed = []
+    for hook_id, test, documents in README_GUARDING_HOOKS:
+        patterns = []
+        entries = []
+        for hook in _hooks():
+            if hook["id"] == hook_id:
+                patterns.append(hook["files"])
+                entries.append(hook.get("entry", ""))
+        assert len(patterns) == 1, f"{hook_id} hook 缺失或重复"
+        assert test in entries[0], f"{hook_id} 的 entry 未运行 {test}"
+        for path in documents + (test,):
+            if not re.search(patterns[0], path):
+                missed.append(f"改动 {path} 不会触发 {hook_id}")
+    assert not missed, missed

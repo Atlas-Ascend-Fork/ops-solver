@@ -10,7 +10,10 @@
 
 from pathlib import Path
 
-README = Path(__file__).resolve().parents[2] / "test" / "cgeqrf" / "README.md"
+ROOT = Path(__file__).resolve().parents[2]
+README = ROOT / "test" / "cgeqrf" / "README.md"
+RUN_TESTS = ROOT / "test" / "cgeqrf" / "run_tests.sh"
+BUILD_SCRIPT = ROOT / "build.sh"
 RUN_SKIPS_BINARY = "`--run` 不运行文件样例的 `cgeqrf_test`"
 
 
@@ -27,3 +30,17 @@ def test_run_no_longer_promises_accuracy_verification_passed():
 def test_readme_states_run_does_not_execute_cgeqrf_test():
     """README 须写明 --run 不运行文件样例的 cgeqrf_test。"""
     assert RUN_SKIPS_BINARY in readme_text()
+
+
+def test_build_script_run_prefers_run_tests():
+    """README 所述 --run 行为的来源：build.sh --run 对提供 run_tests.sh 的算子只执行该脚本。"""
+    script = BUILD_SCRIPT.read_text(encoding="utf-8")
+    assert 'TEST_RUNNER="${BASE_PATH}/test/${op}/run_tests.sh"' in script
+    assert 'if [ -f "${TEST_RUNNER}" ]; then' in script
+
+
+def test_run_tests_delegates_to_package_runner():
+    """test/cgeqrf/run_tests.sh 仍转交 complex_qr 的包运行脚本，自身不运行 cgeqrf_test。"""
+    script = RUN_TESTS.read_text(encoding="utf-8")
+    assert "complex_qr/run_package.sh" in script
+    assert "cgeqrf_test" not in script

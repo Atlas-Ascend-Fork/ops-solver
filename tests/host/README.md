@@ -44,7 +44,7 @@
 | test_compare_and_report.py | compare_and_report 的 eps 双条件整体比对（#612 向量化语义） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_solve_lu.py | forward/backward/solve_lu 的 LU 参考解计算 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_pre_commit_hooks.py | .pre-commit-config.yaml 与本 README 的一致性：entry 文件存在、files 正则可匹配、登记行完整、hook id 不悬空、测试不被漏挂（#762）；cpack hook 内嵌的 makeself URL/SHA256 与 cmake/third_party/makeself-fetch.cmake 一致（#785） | pre-commit-config-tests | .pre-commit-config.yaml、tests/host/README.md、cmake/third_party/makeself-fetch.cmake、测试自身 |
-| test_complex_qr_readme_build_type.py | test/complex_qr/README.md 的 cmake 命令与「空 CMAKE_BUILD_TYPE」说明守卫（根 CMakeLists.txt 会把空值强制为 Release） | —（未挂接，手动运行） | — |
+| test_complex_qr_readme_build_type.py | test/complex_qr/README.md 的 cmake 命令与「空 CMAKE_BUILD_TYPE」说明守卫（根 CMakeLists.txt 会把空值强制为 Release） | complex-qr-readme-build-type-tests | CMakeLists.txt、test/complex_qr/README.md、测试自身 |
 | test_test_readme_soc_examples.py | 测试 README 中带 `--run` 的 build.sh 示例，其 `--soc` 须与 `test/<op>/CMakeLists.txt` 的 SoC 门控一致（950 专属 / A2/A3 专属；--run 经 run_tests.sh 的目录除外） | test-readme-soc-examples-tests | `test/<op>/README.md`、`test/<op>/CMakeLists.txt`、测试自身 |
 | test_cholesky_scratch_stream_guard.py | Cholesky::AcquireScratch 的空流守卫先于零工作区早退：未绑定流的 handle 在零工作区形状下同样返回 INVALID_VALUE，已绑定流时零工作区不分配、非零工作区分配并可复用（逐字抽取生产函数在 Host 编译执行，需 Host g++，环境缺失自动 skip） | cholesky-scratch-guard-tests | src/utils/aclsolver_scratch.cpp、测试自身 |
 | test_load_pivots.py | load_pivots 的 1-based 主元校验 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
@@ -62,7 +62,7 @@
 | test_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解和残差必须判 FAILED（-O0/-O2 双档；需要 C++17 编译器与 CANN 头文件，环境缺失或 UBSan 运行库缺失自动 skip） | sgels-accuracy-verdict-host-tests | test/sgels/sgels_test.cpp、test/utils/test_utils.h、tests/host/sgels_accuracy、测试自身 |
 | test_residual_test_cli.py | residual_test 的 --limit 0/-N、--iterations 负值与空用例集在进入设备前拒绝（argparse 退出码 2），正数 limit 恰运行该数量用例（#784） | residual-test-cli-tests | test/complex_solver/residual_test.py、测试自身 |
 | test_cholesky_ctest_loader_path.py | cholesky 五个 NPU CTest 的 ENVIRONMENT 以「构建库目录」开头的 LD_LIBRARY_PATH（主库不带 RUNPATH 且依赖同目录的 libcholesky_simt.so，缺少时 ctest 直接报加载失败）；调用方未设置 LD_LIBRARY_PATH 时不留尾随空项（cmake 脚本模式探针执行被测代码块） | cholesky-ctest-loader-path-tests | test/cholesky/CMakeLists.txt、测试自身 |
-| test_cgeqrf_readme_run_behavior.py | test/cgeqrf/README.md 对 build.sh --run 实际行为与文件样例构建条件的描述守卫（不再把 `[Success] Case accuracy verification passed.` 当作 --run 的预期输出） | —（未挂接，手动运行） | — |
+| test_cgeqrf_readme_run_behavior.py | test/cgeqrf/README.md 对 build.sh --run 实际行为与文件样例构建条件的描述守卫（不再把 `[Success] Case accuracy verification passed.` 当作 --run 的预期输出）；行为来源同步守卫（build.sh --run 对提供 run_tests.sh 的算子只执行该脚本，run_tests.sh 转交 complex_qr 的包运行脚本） | cgeqrf-readme-run-behavior-tests | build.sh、test/cgeqrf/README.md、test/cgeqrf/run_tests.sh、测试自身 |
 | test_gen_data_output_dir.py | cgetrf / cgetri_batched / cmatinv_batched 的 gen_data.py 在全新目录下运行后预建 output/（测试二进制经 std::ofstream 写入，不自建目录） | gen-data-output-dir-tests | test/cgetrf、cgetri_batched、cmatinv_batched 的 data/gen_data.py、测试自身 |
 | test_xlarft_test_sync.py | xlarft_test 参数校验段在合法调用后同步 handle 绑定的 stream（原先同步 nullptr 流，等不到已下发的内核），且 RunBadParams / main 逐层传入该 stream | xlarft-test-sync-guard-tests | test/xlarft/xlarft_test.cpp、测试自身 |
 

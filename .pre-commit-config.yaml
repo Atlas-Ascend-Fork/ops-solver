@@ -429,6 +429,22 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^test/[a-z0-9_]+/(README\.md|CMakeLists\.txt)$|^tests/host/test_test_readme_soc_examples\.py$
+      - id: complex-qr-readme-build-type-tests
+        name: complex_qr README build type guard Host tests
+        # 根 CMakeLists.txt 把空的 CMAKE_BUILD_TYPE 强制为 Release，README 不得再按「空值」描述 cmake 命令
+        entry: python -m pytest -q tests/host/test_complex_qr_readme_build_type.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^CMakeLists\.txt$|^test/complex_qr/README\.md$|^tests/host/test_complex_qr_readme_build_type\.py$
+      - id: cgeqrf-readme-run-behavior-tests
+        name: cgeqrf README build.sh --run behaviour guard Host tests
+        # build.sh --run 不运行文件样例的 cgeqrf_test，README 不得把其精度比对输出写成 --run 的预期结果
+        entry: python -m pytest -q tests/host/test_cgeqrf_readme_run_behavior.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(build\.sh|test/cgeqrf/(README\.md|run_tests\.sh)|tests/host/test_cgeqrf_readme_run_behavior\.py)$
 
       - id: sgels-scenario-verdict-host-tests
         name: sgels scenario verdict Host tests
