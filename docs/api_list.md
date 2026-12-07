@@ -75,7 +75,7 @@
     <td>✓</td>
     <td>✓</td>
     <td>AI Core</td>
-    <td>复数矩阵显式正交因子生成，由 Cgeqrf 产生的前 k 个 Householder 反射器构造 m × n 酉矩阵 Q，原地覆盖 A；要求 m >= n >= k >= 0，k=0 时输出单位矩阵前 n 列。</td>
+    <td>复数矩阵显式正交因子生成，由 Cgeqrf 产生的前 k 个 Householder 反射器构造完整酉矩阵的前 n 列，得到 m × n 的 Q 并原地覆盖 A；要求 m >= n >= k >= 0，k=0 时输出单位矩阵前 n 列。</td>
   </tr>
   <tr>
     <td>solver</td>

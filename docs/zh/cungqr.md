@@ -21,9 +21,9 @@
 
 ## 功能说明
 
-从 [Cgeqrf](cgeqrf.md) 产生的前 k 个 Householder 反射器构造显式 `m × n` 酉矩阵 Q，
+从 [Cgeqrf](cgeqrf.md) 产生的前 k 个 Householder 反射器构造完整酉矩阵的前 `n` 列，得到显式的 `m × n` 矩阵 Q，
 原地覆盖 A。要求 `m >= n >= k >= 0`，支持 k 小于 n；`k=0` 时输出单位矩阵的前 n 列。
-Q 的列满足 `QᴴQ = I`（浮点误差范围内）。
+Q 的列满足 `QᴴQ = I_n`（浮点误差范围内）。仅当 `m=n` 时，Q 本身为酉矩阵。
 
 - 示例 \
     输入"A"与"tau"为 [Cgeqrf 示例](cgeqrf.md)对矩阵
