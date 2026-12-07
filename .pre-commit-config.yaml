@@ -210,12 +210,12 @@ repos:
         files: ^tests/host/test_getrs_cleanup\.py$|^src/(sgetrs|cgetrs)/.*$|^src/utils/(real_lu_common|complex_solver_host|host_common)\.h$|^test/(sgetrs|cgetrs)/.*_test\.cpp$|^test/utils/test_utils\.h$
       - id: short-input-tests
         name: short input matrix rejection Host tests
-        # cheevj_test / cgeqrf_test 读取输入矩阵后校验实际读取字节数，截断的输入须报错退出
+        # cheevj_test / cgeqrf_test / cpotrf_test 读取输入矩阵后校验实际读取字节数，截断的输入须报错退出
         entry: python -m pytest -q tests/host/test_short_input.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(tests/host/test_short_input\.py|test/utils/test_utils\.h|test/(cheevj|cgeqrf)/[a-z]+_test\.cpp)$
+        files: ^(tests/host/test_short_input\.py|test/utils/test_utils\.h|test/(cheevj|cgeqrf|cpotrf)/\w+_test\.cpp)$
       - id: sgels-accuracy-verdict-host-tests
         name: sgels accuracy verdict Host tests
         # 编译整个 sgels_test 翻译单元；工具链无法链接 UBSan 时按环境缺失 skip（与其他 -fsanitize=undefined 测试一致）
