@@ -212,6 +212,10 @@ def verify_trans_cases(
     不影响其余档位判定，与既有单档 fixture 契约兼容。全部档位输出均缺失时判失败，
     避免算子未产出任何输出（调用失败/提前返回/路径不一致）被静默判过（检视采纳）。
     """
+    # Accumulate the Host reference without rounding the intermediate triangular solves.
+    reference_dtype = np.result_type(lu.dtype, rhs.dtype, np.float64)
+    lu = lu.astype(reference_dtype, copy=False)
+    rhs = rhs.astype(reference_dtype, copy=False)
     all_pass = True
     verified = 0
     for trans in trans_list:
@@ -227,7 +231,8 @@ def verify_trans_cases(
                 trans,
             )
             return False
-        reference = solve_lu(lu, rhs, piv, trans)
+        with np.errstate(over="ignore"):
+            reference = solve_lu(lu, rhs, piv, trans).astype(read_dtype)
         if not np.isfinite(reference).all():
             logging.info(
                 "trans=%d: Non-finite reference solution cannot pass accuracy verification.",
