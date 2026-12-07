@@ -535,11 +535,12 @@ def main():
         choices=["cgetrf", "cgetri", "cgetribatched", "cmatinvbatched"],
         required=True,
     )
-    parser.add_argument("--case-file")
-    parser.add_argument("--resident-regression", action="store_true")
-    parser.add_argument("--boundary-regression", action="store_true")
-    parser.add_argument("--panel-regression", action="store_true")
-    parser.add_argument("--adversarial-regression", action="store_true")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--case-file")
+    selection.add_argument("--resident-regression", action="store_true")
+    selection.add_argument("--boundary-regression", action="store_true")
+    selection.add_argument("--panel-regression", action="store_true")
+    selection.add_argument("--adversarial-regression", action="store_true")
     parser.add_argument("--iterations", type=int, default=0)
     parser.add_argument("--limit", type=int)
     parser.add_argument("--output", required=True)

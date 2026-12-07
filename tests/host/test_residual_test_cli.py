@@ -92,6 +92,14 @@ def test_invalid_cli_values_are_rejected_before_device(tmp_path, extra):
     assert not output.exists() or output.read_text(encoding="utf-8") == ""
 
 
+def test_case_file_and_generated_suite_are_mutually_exclusive(tmp_path):
+    run, output = run_driver(
+        tmp_path, TWO_CASES, ["--boundary-regression", "--limit", "1"]
+    )
+    assert run.returncode == 2, run.stdout + run.stderr
+    assert not output.exists()
+
+
 def test_empty_case_file_is_rejected(tmp_path):
     """case-file 的 cases 为空不得以 0 退出。"""
     run, _ = run_driver(tmp_path, [], [])
