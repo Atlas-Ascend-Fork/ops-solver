@@ -426,4 +426,21 @@ inline aclsolverStatus_t ValidateMatrices(const void* a, const void* c, ComplexS
     }
     return status;
 }
+
+inline aclsolverStatus_t RequireAscend950(const char* op)
+{
+    // 运行时 SoC 归属守卫（issue #1146，复数 QR ComplexQrRun 调用）：950 构建库被加载到
+    // 非 950 SoC 时必须在下发 kernel 前返回 ARCH_MISMATCH 契约错误码（各接口 md 返回值
+    // 说明承诺），不把 arch35 kernel 下发到错误硬件；非 950 构建经 cmake 桩在构建粒度
+    // 已拦截，此处补齐运行时兜底。口径与上方 Context 既有 SoC 块一致；Context 既有块
+    // 不收敛到本函数，因 LU 族四篇 md 以本头文件行号做锚点（docs source line reference
+    // 漂移门禁），改动其行数会连带漂移，超出本 issue 范围。
+    const char* soc = aclrtGetSocName();
+    if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0)
+    {
+        OP_LOGE(op, "requires Ascend950, actual SoC=%s", soc == nullptr ? "unknown" : soc);
+        return ACLSOLVER_STATUS_ARCH_MISMATCH;
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
+}
 }  // namespace ComplexSolver

@@ -195,6 +195,11 @@ aclsolverStatus_t ComplexQrRun(const ComplexQrPolicy& policy, aclsolverHandle_t 
     {
         return streamStatus;
     }
+    // 运行时 SoC 归属守卫（issue #1146，复用 ComplexSolver::RequireAscend950 与 LU 族
+    // Context 同款口径）：950 构建库加载到非 950 SoC 时拒绝执行并返回 ARCH_MISMATCH
+    // 契约错误码（各接口 md 返回值说明承诺），不把 arch35 kernel 下发到错误硬件引发
+    // AICORE 异常/挂死；单行守卫避免 ComplexQrRun 新增越限（nbnc 口径）。
+    if (const auto soc = ComplexSolver::RequireAscend950(policy.op); soc != ACLSOLVER_STATUS_SUCCESS) return soc;
     // info 回写前校验设备范围（issue #689，对齐 cgetrf/cpotrs 既有红线口径）：Report、
     // 空问题路径与 policy.validate/execute 均按设备地址语义写 info，Host 指针或容量不足
     // 会产生设备侧越界写；校验失败直接返回，不下发设备写。
