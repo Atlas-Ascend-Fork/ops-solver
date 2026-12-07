@@ -397,3 +397,100 @@ def test_complex_batched_inverse_guards(complex_batched_inverse, mode):
     # 重叠视图按归参序号回写 info，归参为 info 自身时不回写；形状 / 上限 / Device 校验失败时不下发计算 kernel。
     results, expected = complex_batched_inverse
     assert results.get(mode) == expected.get(mode)
+
+
+# ---- 复数 Cholesky 批量入口（src/{cpotrf_batched,cpotrs_batched}/arch35/*.cpp）的入参守卫 ----
+# 两个 Host 翻译单元与 src/utils/aclsolver_scratch.cpp（ReportError / AcquireScratch，含空流守卫）用 -include 整体编译到
+# 精简 ACL 桩上：FactorArg / SolveArg / DeviceSpan / LaunchStatus 为真实实现；设备侧的 Finish 与 Factor / Solve 为计数桩
+# （Finish 对空 info 拒绝、否则预写 info[0] = -argument）。RESULT 各列：场景 / status / info[0] / 预写 / kernel / 分配。
+CPLX_ACL_STUB = r"""#pragma once
+#include <cstdio>
+#include <cstdlib>
+using V = void*; using CV = const void*; using aclError = int; using aclrtStream = V; using aclrtEvent = V;
+using aclrtContext = V; constexpr int ACL_SUCCESS = 0, ACL_RT_THREAD_LEVEL = 0, ACL_MEM_MALLOC_HUGE_FIRST = 0;
+constexpr int ACL_MEM_LOCATION_TYPE_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1, ACL_MEMCPY_HOST_TO_DEVICE = 0;
+#define OK(name, arguments, ...) inline int name arguments { __VA_ARGS__; return ACL_SUCCESS; }
+struct aclrtPtrAttributes { struct { int type; long long id; } location; }; OK(aclrtFreeHost, (V p), std::free(p))
+int g_info[4]; static int g_unbound = 0, g_allocs = 0; static size_t g_span = 1 << 20;
+inline int aclrtPointerGetAttributes(CV p, aclrtPtrAttributes* a) {
+    *a = aclrtPtrAttributes{{ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
+    return ACL_SUCCESS; }
+OK(aclrtMemGetAddressRange, (V p, V* b, size_t* n), *b = p, *n = g_span) OK(aclrtGetDevice, (int* id), *id = 0)
+OK(aclrtPeekAtLastError, (int)) inline const char* aclrtGetSocName() { return "Ascend950PR"; }
+OK(aclrtMemcpy, (V, size_t, CV, size_t, int)) OK(aclrtMallocHost, (V* p, size_t n), *p = std::malloc(n))
+OK(aclrtMemcpyAsync, (V, size_t, CV, size_t, int, aclrtStream)) OK(aclrtSynchronizeStream, (aclrtStream))
+OK(aclrtGetMemInfo, (int, size_t* f, size_t* t), *f = *t = 1 << 30) OK(aclrtFree, (V p), std::free(p))
+inline int aclrtMalloc(void** p, size_t size, int) { ++g_allocs; *p = std::malloc(size); return *p == nullptr; }
+namespace platform_ascendc { struct PlatformAscendCManager { static PlatformAscendCManager* GetInstance() {
+    static PlatformAscendCManager instance; return &instance; } unsigned GetCoreNumAiv() { return 48; } }; }
+"""
+CPLX_DRIVER = r"""using C = aclsolverFloatComplex; static C g_a[1 << 17], g_b[1 << 12];
+static C *g_list[2] = {g_a, g_a + 40960}, *g_blist[2] = {g_b, g_b + 1024};
+static int g_writes = 0, g_kernels = 0;
+namespace Cholesky {
+aclsolverStatus_t Finish(aclsolverHandle_t, int* info, int argument) {
+    if (!info) return ACLSOLVER_STATUS_INVALID_VALUE;
+    *info = -argument; ++g_writes;
+    return argument ? ACLSOLVER_STATUS_INVALID_VALUE : ACLSOLVER_STATUS_SUCCESS; }
+#define STUB(name, arguments) void name arguments { ++g_kernels; }
+STUB(Factor, (aclrtStream, bool, int, C*, C**, int, int*, int, C*))
+STUB(Solve, (aclrtStream, bool, int, int, const C*, const C* const*, int, C*, C**, int, int, C*))
+bool UseBufferedSolve(int, int, int) { return false; }
+}  // namespace Cholesky
+extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = g_unbound ? nullptr : h;
+    return ACLSOLVER_STATUS_SUCCESS; }
+int main() { for (int mode = 0; mode < 19; ++mode) {
+    g_writes = g_kernels = g_allocs = g_unbound = 0; g_info[0] = -99; g_span = 1 << 20;
+    _aclsolver_handle st; aclsolverHandle_t handle = &st; aclsolverFillMode_t uplo = ACLSOLVER_FILL_MODE_UPPER;
+    int n = 200, nrhs = 1, batch = 2; int* info = g_info; C** list = g_list; C** blist = g_blist;
+    if (mode == 1) n = 4097; if (mode == 16) { n = 0; nrhs = 2; } int lda = n > 0 ? n : 1, ldb = lda;
+    if (mode == 0) uplo = aclsolverFillMode_t(2); if (mode == 2) list = nullptr; if (mode == 3) lda = 1;
+    if (mode == 4 || mode == 12) info = nullptr; if (mode == 5 || mode == 13) batch = -1; if (mode == 7) g_span = 4;
+    if (mode == 6 || mode == 14) { batch = 1000001; g_span = 1 << 24; } if (mode == 8) { batch = 0; list = nullptr; }
+    if (mode == 11) nrhs = 2; if (mode == 17) { batch = 0; list = nullptr; nrhs = 2; }
+    if (mode == 10 || mode == 18) g_unbound = 1;
+    aclsolverStatus_t status = ACLSOLVER_STATUS_INTERNAL_ERROR;
+    if (mode < 11) status = aclsolverCpotrfBatched(handle, uplo, n, list, lda, info, batch);
+    else status = aclsolverCpotrsBatched(handle, uplo, n, nrhs, list, lda, blist, ldb, info, batch);
+    std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), g_info[0], g_writes, g_kernels, g_allocs);
+} }
+"""
+
+
+@pytest.fixture(scope="module")
+def complex_cholesky_batched_binary(tmp_path_factory):
+    """Compile the complex Cholesky batched Host TUs onto a stub and map scenarios to RESULT fields."""
+    compiler = shutil.which("g++") or pytest.skip("g++ required")
+    stubs = tmp_path_factory.mktemp("complex_cholesky_batched")
+    for folder in ["acl", "tiling/platform"]:
+        (stubs / folder).mkdir(parents=True)
+    (stubs / "acl/acl.h").write_text(CPLX_ACL_STUB)
+    (stubs / "tiling/platform/platform_ascendc.h").write_text('#include "acl/acl.h"\n')
+    cmd = [compiler, "-std=c++17", "-x", "c++", "-o", str(stubs / "entries")]
+    cmd += ["-Wl,--unresolved-symbols=ignore-all", "-I" + str(stubs)]
+    cmd += ["-I" + str(ROOT / "include"), "-I" + str(ROOT)]
+    for unit in ["utils/aclsolver_scratch", "cpotrf_batched/arch35/cpotrf_batched"]:
+        cmd += ["-include", str(ROOT / "src" / (unit + ".cpp"))]
+    cmd += ["-include", str(ROOT / "src/cpotrs_batched/arch35/cpotrs_batched.cpp")]
+    subprocess.run(cmd + ["-"], input=CPLX_DRIVER, text=True, check=True)
+    run = subprocess.run(
+        [str(stubs / "entries")], capture_output=True, text=True, check=True
+    )
+    rows = [line.split() for line in run.stdout.splitlines() if line[0] == "R"]
+    assert len(rows) == 19, run.stdout + run.stderr
+    return {int(row[1]): " ".join(row[2:]) for row in rows}
+
+
+# 场景 → 期望的 RESULT 字段（哨兵 -99 = 未回写）。0~10：CpotrfBatched 的 uplo 非法 / n 超上限 / 数组缺失 / lda 下界 /
+# info 缺失 / 负 batch / batch 超上限 / info 容量按 batch 计 / batch=0 允许空数组 / 正向对照 / 未绑定流；11~18：
+# CpotrsBatched 的 nrhs≠1 / info 缺失 / 负 batch / batch 超上限 / 正向对照 / n=0 时 nrhs 不受限 / batch=0 / 未绑定流。
+CPLX_BATCHED_EXPECTED = (
+    "3 -1 1 0 0|3 -2 1 0 0|3 -3 1 0 0|3 -4 1 0 0|3 -99 0 0 0|3 -6 1 0 0|3 -6 1 0 0|3 -99 0 0 0|0 0 1 0 0|0 0 1 1 1|"
+    "3 0 1 0 0|3 -3 1 0 0|3 -99 0 0 0|3 -9 1 0 0|3 -9 1 0 0|0 0 1 1 1|0 0 1 0 0|0 0 1 0 0|3 0 1 0 0"
+)
+
+
+@pytest.mark.parametrize("mode", range(19))
+def test_complex_cholesky_batched_entry_guards(complex_cholesky_batched_binary, mode):
+    expected = dict(enumerate(CPLX_BATCHED_EXPECTED.split("|")))
+    assert complex_cholesky_batched_binary.get(mode) == expected.get(mode)
