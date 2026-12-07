@@ -318,7 +318,12 @@ bool RunEmpty(aclsolverHandle_t handle, int m, int n, int k)
     const aclsolverStatus_t st = aclsolverSorgqr(handle, m, n, k, nullptr, std::max(m, 1), nullptr, nullptr, lwork,
                                                  reinterpret_cast<int *>(info));
     int32_t got = -12345;
-    (void)aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST);
+    if (aclrtMemcpy(&got, sizeof(got), info, sizeof(got), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        printf("  空问题 m=%d n=%d k=%d: info D2H 回读失败\n", m, n, k);
+        aclrtFree(info);
+        return false;
+    }
     aclrtFree(info);
     const bool ok = (st == ACLSOLVER_STATUS_SUCCESS) && (lwork == 0) && (got == 0);
     printf("  空问题 m=%d n=%d k=%d: status=%d lwork=%d info=%d  %s\n", m, n, k, (int)st, lwork, got,

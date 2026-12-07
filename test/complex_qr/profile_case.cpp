@@ -375,6 +375,37 @@ void RunManifest(const std::string& path, int device, aclsolverHandle_t handle, 
 }
 }  // namespace
 
+// ACL/solver 资源守卫：构造后按序接管初始化标记，析构逆序释放。
+// 异常路径（RunManifest/Run/Check 抛出）不再跳过 handle/stream/device/finalize 释放。
+struct AclProfileGuard
+{
+    int device = 0;
+    bool initialized = false;
+    bool deviceSet = false;
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+
+    ~AclProfileGuard()
+    {
+        if (handle != nullptr)
+        {
+            (void)aclsolverDestroy(handle);
+        }
+        if (stream != nullptr)
+        {
+            (void)aclrtDestroyStream(stream);
+        }
+        if (deviceSet)
+        {
+            (void)aclrtResetDevice(device);
+        }
+        if (initialized)
+        {
+            (void)aclFinalize();
+        }
+    }
+};
+
 int main(int argc, char** argv)
 {
     try
@@ -393,25 +424,23 @@ int main(int argc, char** argv)
             }
         }
         int device = Integer(args.at("device"));
+        AclProfileGuard guard;
+        guard.device = device;
         Check(aclInit(nullptr));
+        guard.initialized = true;
         Check(aclrtSetDevice(device));
-        aclrtStream stream = nullptr;
-        Check(aclrtCreateStream(&stream));
-        aclsolverHandle_t handle = nullptr;
-        Check(aclsolverCreate(&handle));
-        Check(aclsolverSetStream(handle, stream));
+        guard.deviceSet = true;
+        Check(aclrtCreateStream(&guard.stream));
+        Check(aclsolverCreate(&guard.handle));
+        Check(aclsolverSetStream(guard.handle, guard.stream));
         if (args.count("manifest"))
         {
-            RunManifest(args.at("manifest"), device, handle, stream);
+            RunManifest(args.at("manifest"), device, guard.handle, guard.stream);
         }
         else
         {
-            Run(args, handle, stream);
+            Run(args, guard.handle, guard.stream);
         }
-        Check(aclsolverDestroy(handle));
-        Check(aclrtDestroyStream(stream));
-        Check(aclrtResetDevice(device));
-        Check(aclFinalize());
     }
     catch (const std::exception& error)
     {

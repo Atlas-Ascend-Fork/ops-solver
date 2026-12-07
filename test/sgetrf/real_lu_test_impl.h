@@ -441,7 +441,7 @@ inline Arguments ParseArguments(int argc, char** argv)
     {
         const std::string usage = std::string("usage: ") + TestName() + "_test [device_id]";
         Require(argc <= 2, usage.c_str());
-        args.device = argc == 2 ? std::stoi(argv[1]) : 0;
+        args.device = argc == 2 ? ParseInt(argv[1]) : 0;
         return args;
     }
     args.files = argc > 1 && std::strcmp(argv[1], "--files") == 0;
