@@ -135,6 +135,10 @@ def run_function(tmp_path, function, tool="", keep_missing=False):
     shims.mkdir(exist_ok=True)
     (shims / "ldconfig").write_text(LDCONFIG_STUB, encoding="utf-8")
     (shims / "ldconfig").chmod(0o755)
+    if tool == "pigz":
+        pigz = shims / "pigz"
+        pigz.write_text('#!/bin/bash\nprintf "pigz 2.8\\n"\n', encoding="utf-8")
+        pigz.chmod(0o755)
     script = tmp_path / "install_deps.sh"
     shutil.copyfile(ROOT / "install_deps.sh", script)
     driver = tmp_path / "function.sh"
