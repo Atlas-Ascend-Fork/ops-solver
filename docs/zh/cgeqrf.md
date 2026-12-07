@@ -146,7 +146,7 @@
 
 ## 调用示例
 
-- 完整代码示例：[aclsolverCgeqrf单精度复数矩阵QR分解示例](../../test/cgeqrf/cgeqrf_test.cpp)
+- Atlas A2/A3 的七参数 C++ 接口可参考下方调用片段。仓内文件测试 cgeqrf_test.cpp 的构建目标仅在 Ascend 950 上生成，[样例构建和运行说明](../../test/cgeqrf/README.md)中列出了两种平台各自的验证入口。
 
 - 核心调用步骤：
 
