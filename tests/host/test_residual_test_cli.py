@@ -278,3 +278,34 @@ def test_residual_case_requires_fresh_getrf_metadata(omission, message):
     with context:
         result = RESIDUAL.run_case(runtime, "cgetrf", {"n": 3, "lda": 4}, 0, 0)
         assert result["passed"]
+
+
+@pytest.mark.parametrize("op", ("cgetribatched", "cmatinvbatched"))
+@pytest.mark.parametrize("omit_last_slot", (False, True))
+def test_batched_repeat_requires_fresh_inverse_outputs(monkeypatch, op, omit_last_slot):
+    runtime = GetrfMetadataRuntime(None)
+
+    def prepare_invocation(_runtime, _op, data):
+        calls = 0
+        factors, pivots = RESIDUAL.reference_lu(data.original, data.pivot)
+        inverse, info = RESIDUAL.cgetri(factors, pivots)
+        assert info == 0
+
+        def invoke():
+            nonlocal calls
+            calls += 1
+            slots = data.batch - int(omit_last_slot and calls == 2)
+            data.dc[:slots, :, : data.n] = inverse.T
+            data.info[:] = 0
+
+        return invoke
+
+    monkeypatch.setattr(RESIDUAL, "batch_invocation", prepare_invocation)
+    context = (
+        pytest.raises(AssertionError, match="determinism failed")
+        if omit_last_slot
+        else nullcontext()
+    )
+    with context:
+        result = RESIDUAL.run_case(runtime, op, {"n": 3, "batch": 2, "ldc": 4}, 0, 0)
+        assert result["passed"]

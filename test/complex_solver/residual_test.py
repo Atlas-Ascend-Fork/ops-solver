@@ -49,6 +49,7 @@ BOUNDARY_ORDERS = (
     512,
 )
 
+BATCHED_INVERSE_OPS = ("cgetribatched", "cmatinvbatched")
 EPS = 2.0**-24
 PTR = ct.c_void_p
 INT = ct.c_int
@@ -268,7 +269,7 @@ def prepare_device(runtime, op, d):
     )
     d.initial_info = np.full(d.batch, -999, np.int32)
     d.info = runtime.allocate(d.initial_info)
-    d.dc = runtime.allocate(d.output) if "batched" in op else d.da
+    d.dc = runtime.allocate(d.output) if op in BATCHED_INVERSE_OPS else d.da
 
 
 def single_invocation(runtime, op, d):
@@ -367,7 +368,7 @@ def run_case(runtime, op, case, index, iterations):
     prepare_device(runtime, op, d)
     invoke = (
         batch_invocation(runtime, op, d)
-        if "batched" in op
+        if op in BATCHED_INVERSE_OPS
         else single_invocation(runtime, op, d)
     )
     started = time.monotonic()
@@ -376,10 +377,12 @@ def run_case(runtime, op, case, index, iterations):
     if np.any(values):
         raise AssertionError(f"Device info {values[:16]}")
     result = runtime.download(
-        d.dc, np.empty_like(d.output if "batched" in op else d.matrix)
+        d.dc, np.empty_like(d.output if op in BATCHED_INVERSE_OPS else d.matrix)
     )
     residual, limit = validate_result(runtime, op, d, result)
     runtime.upload(d.da, d.matrix)
+    if op in BATCHED_INVERSE_OPS:
+        runtime.upload(d.dc, d.output)
     runtime.upload(d.info, d.initial_info)
     if d.output_pivots is not None:
         runtime.upload(d.dp, d.output_pivots)
@@ -462,7 +465,7 @@ def rectangular_boundary_cases(pivots):
 
 def boundary_regression_cases(op):
     maximum = 32 if op == "cmatinvbatched" else 512
-    batched = "batched" in op
+    batched = op in BATCHED_INVERSE_OPS
     pivots = (True,) if op == "cmatinvbatched" else (False, True)
     cases = []
     batch = 3 if batched else 1
@@ -500,7 +503,7 @@ def adversarial_regression_cases(op):
             "n": n,
             "lda": n + 3,
             "ldc": n + 5,
-            "batch": 67 if "batched" in op else 1,
+            "batch": 67 if op in BATCHED_INVERSE_OPS else 1,
             "seed": 97 + seed,
             "normal": seed % 2 != 0,
             "dominant": False,
