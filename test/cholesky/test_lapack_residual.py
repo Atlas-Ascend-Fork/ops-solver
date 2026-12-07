@@ -88,6 +88,13 @@ class ResidualTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "physical slots differ"):
             evaluate(entry, arrays, dut)
 
+    def test_unused_triangle_does_not_affect_factor_or_inverse_residual(self):
+        for op, upper in product(("spotrf", "spotrfbatched", "spotri"), (False, True)):
+            with self.subTest(op=op, upper=upper):
+                result = np.eye(2, dtype=np.float32)
+                result[1 if upper else 0, 0 if upper else 1] = np.nan
+                self.assertEqual(paired(op, np.eye(2), result, upper)["ratio"], 0)
+
     def test_nonfinite_output_is_rejected(self):
         with self.assertRaises(ValueError):
             residual("spotrf", np.eye(2), np.full((2, 2), np.nan))

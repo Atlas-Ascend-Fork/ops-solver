@@ -28,6 +28,8 @@ def residual(op, a32, output, upper=False, b32=None):
     """Use the actual FP32 input, lifted to FP64; upper factors use U.T @ U."""
     a = symmetric(a32, upper)
     out = np.asarray(output, dtype=np.float64)
+    if not op.startswith("spotrs"):
+        out = np.triu(out) if upper else np.tril(out)
     if not np.isfinite(a).all() or not np.isfinite(out).all():
         raise ValueError("Nonfinite input/output in LAPACK numerical residual")
     n = len(a)
@@ -35,7 +37,7 @@ def residual(op, a32, output, upper=False, b32=None):
     if n < 1 or anorm <= 0:
         raise ValueError("Invalid matrix order or zero matrix norm")
     if op.startswith("spotrf"):
-        f = np.triu(out) if upper else np.tril(out)
+        f = out
         # The product also matches factors with a flipped row or column sign.
         if np.any(np.diag(f) <= 0):
             return float("inf")

@@ -165,7 +165,7 @@ python3 test/cholesky/data/verify_result.py
 |---|---|:---:|
 | `cholesky_c_api_smoke` | 全部五个计算接口、两个查询接口及 LOWER/UPPER；八项实数/复数共用句柄、同流/双流与未同步销毁回归 | 是 |
 | `cholesky_destroy_ownership` | 二十三项 Host 销毁回归：同步降级、首错、失败重试、LU 上下文恢复、实数池回调与复数缓冲区共存、实数 LU 校验暂存回收 | 否 |
-| `cholesky_lapack_residual` | 七项残差计算回归 | 否 |
+| `cholesky_lapack_residual` | 八项残差计算回归 | 否 |
 | `cholesky_numerical_boundaries` | 1、8、9、17、32、33、64、65、128、129、141、201、257、509、513、1025、2048 阶；五接口、LOWER/UPPER、batch=7、nrhs=17、padding=3，共 170 条 | 是 |
 | `cholesky_numerical_large` | 4096 阶；五接口、LOWER/UPPER、batch=1、nrhs=128、padding=8，共 10 条 | 是 |
 | `cholesky_runtime_failures` | 真实 NPU 调用配合四项分配/事件/启动状态故障注入；测试库仅通过独立进程 LD_PRELOAD 启用 | 是 |
