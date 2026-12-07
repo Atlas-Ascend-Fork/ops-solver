@@ -176,46 +176,175 @@
 
     int32_t main(int32_t argc, char *argv[])
     {
-        // 固定写法，acl 初始化
+        // 固定写法，acl 初始化与资源申请；任一步失败统一走 cleanup，按已完成步骤集中释放
         int32_t deviceId = 0;
         aclrtStream stream = nullptr;
-        aclInit(nullptr);
-        aclrtSetDevice(deviceId);
-        aclrtCreateStream(&stream);
-
-        // 创建 solver handle 并设置 stream
         aclsolverHandle_t handle = nullptr;
-        aclsolverCreate(&handle);
-        aclsolverSetStream(handle, stream);
-
-        // A、tau 来自先前的 aclsolverSgeqrf 调用
+        void *dA = nullptr, *dTau = nullptr, *dGeqrfWork = nullptr, *dWork = nullptr, *dInfo = nullptr;
+        int32_t factorInfo = 0;
+        int32_t status = ACL_SUCCESS;
         int m = 4, n = 4, k = 4;
         int lda = m;
+        float hostA[16] = {4.0f, 1.0f, 0.0f, 0.0f,
+                           1.0f, 4.0f, 1.0f, 0.0f,
+                           0.0f, 1.0f, 4.0f, 1.0f,
+                           0.0f, 0.0f, 1.0f, 4.0f};
         int lwork = 0;
-        aclsolverSorgqr_bufferSize(handle, m, n, k, nullptr, lda, nullptr, &lwork);
+        int geqrfLwork = 0;
 
-        void *dA = nullptr, *dTau = nullptr, *dWork = nullptr, *dInfo = nullptr;
-        aclrtMalloc(&dA, static_cast<size_t>(lda) * n * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
-        aclrtMalloc(&dTau, static_cast<size_t>(k) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
-        aclrtMalloc(&dWork, static_cast<size_t>(lwork) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
-        aclrtMalloc(&dInfo, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+        status = aclInit(nullptr);
+        if (status != ACL_SUCCESS)
+        {
+            return status;
+        }
+        status = aclrtSetDevice(deviceId);
+        if (status != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+        status = aclrtCreateStream(&stream);
+        if (status != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+
+        // 创建 solver handle 并设置 stream
+        status = aclsolverCreate(&handle);
+        if (status != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+        status = aclsolverSetStream(handle, stream);
+        if (status != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+
+        // 构造已初始化的列主序矩阵，并先用 aclsolverSgeqrf 生成合法的 Householder 表示与 tau
+        status = aclsolverSorgqr_bufferSize(handle, m, n, k, nullptr, lda, nullptr, &lwork);
+        if (status != ACLSOLVER_STATUS_SUCCESS)
+        {
+            LOG_PRINT("aclsolverSorgqr_bufferSize failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+
+        status = aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &geqrfLwork);
+        if (status != ACLSOLVER_STATUS_SUCCESS)
+        {
+            LOG_PRINT("aclsolverSgeqrf_bufferSize failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+
+        status = aclrtMalloc(&dA, static_cast<size_t>(lda) * n * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtMalloc dA failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        status = aclrtMalloc(&dTau, static_cast<size_t>(k) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtMalloc dTau failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        status = aclrtMalloc(&dGeqrfWork, static_cast<size_t>(geqrfLwork) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtMalloc dGeqrfWork failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        status = aclrtMalloc(&dWork, static_cast<size_t>(lwork) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtMalloc dWork failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        status = aclrtMalloc(&dInfo, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtMalloc dInfo failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+
+        status = aclrtMemcpy(dA, static_cast<size_t>(lda) * n * sizeof(float), hostA,
+                             static_cast<size_t>(lda) * n * sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+
+        // 先分解出 Householder 表示（aclsolverSgeqrf 的输出即 aclsolverSorgqr 的输入）
+        status = aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(dA), lda,
+                                 reinterpret_cast<float *>(dTau), reinterpret_cast<float *>(dGeqrfWork),
+                                 geqrfLwork, reinterpret_cast<int *>(dInfo));
+        if (status != ACLSOLVER_STATUS_SUCCESS)
+        {
+            LOG_PRINT("aclsolverSgeqrf failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        status = aclrtSynchronizeStream(stream);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        status = aclrtMemcpy(&factorInfo, sizeof(factorInfo), dInfo, sizeof(factorInfo), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtMemcpy failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        if (factorInfo != 0)
+        {
+            LOG_PRINT("aclsolverSgeqrf factorization failed. info: %d\n", factorInfo);
+            status = factorInfo;
+            goto cleanup;
+        }
 
         // 调用 aclsolverSorgqr
-        auto ret = aclsolverSorgqr(handle, m, n, k, reinterpret_cast<float *>(dA), lda,
-                                   reinterpret_cast<const float *>(dTau), reinterpret_cast<float *>(dWork), lwork,
-                                   reinterpret_cast<int *>(dInfo));
-        CHECK_RET(ret == ACLSOLVER_STATUS_SUCCESS, LOG_PRINT("aclsolverSorgqr failed. ERROR: %d\n", ret); return ret);
-        aclrtSynchronizeStream(stream);
+        status = aclsolverSorgqr(handle, m, n, k, reinterpret_cast<float *>(dA), lda,
+                                 reinterpret_cast<const float *>(dTau), reinterpret_cast<float *>(dWork), lwork,
+                                 reinterpret_cast<int *>(dInfo));
+        if (status != ACLSOLVER_STATUS_SUCCESS)
+        {
+            LOG_PRINT("aclsolverSorgqr failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        (void)aclrtSynchronizeStream(stream);
 
-        aclrtFree(dA); aclrtFree(dTau); aclrtFree(dWork); aclrtFree(dInfo);
-
-
-        // 释放资源
-        aclsolverDestroy(handle);
-        aclrtDestroyStream(stream);
-        aclrtResetDevice(deviceId);
-        aclFinalize();
-
-        return 0;
+    cleanup:
+        // 集中释放：先释放设备缓冲与 handle，再销毁 stream（与 cpotrf.md 示例一致）
+        if (dA != nullptr)
+        {
+            (void)aclrtFree(dA);
+        }
+        if (dTau != nullptr)
+        {
+            (void)aclrtFree(dTau);
+        }
+        if (dGeqrfWork != nullptr)
+        {
+            (void)aclrtFree(dGeqrfWork);
+        }
+        if (dWork != nullptr)
+        {
+            (void)aclrtFree(dWork);
+        }
+        if (dInfo != nullptr)
+        {
+            (void)aclrtFree(dInfo);
+        }
+        if (handle != nullptr)
+        {
+            (void)aclsolverDestroy(handle);
+        }
+        if (stream != nullptr)
+        {
+            (void)aclrtDestroyStream(stream);
+        }
+        (void)aclrtResetDevice(deviceId);
+        (void)aclFinalize();
+        return status;
     }
     ```

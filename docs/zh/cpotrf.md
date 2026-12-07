@@ -261,45 +261,84 @@
 
     ```cpp
     #include <complex>
+    #include <cstdint>
     #include "acl/acl.h"
     #include "cann_ops_solver.h"
 
-    int32_t main(int32_t argc, char *argv[])
+    int32_t main(int32_t /*argc*/, char* /*argv*/[])
     {
-        // 固定写法，acl初始化
+        // 固定写法，acl初始化与资源申请；任一步失败统一走 cleanup，按已完成步骤集中释放
         int32_t deviceId = 0;
         aclrtStream stream = nullptr;
-        aclInit(nullptr);
-        aclrtSetDevice(deviceId);
-        aclrtCreateStream(&stream);
-
-        // 创建solver handle并设置stream
         aclsolverHandle_t handle = nullptr;
-        CHECK_ACL(aclsolverCreate(&handle));
-        CHECK_ACL(aclsolverSetStream(handle, stream));
-
-        // 构造输入数据
-        int64_t n = 4;
-        size_t aMatrixFileSize = n * n * sizeof(float) * 2;
-        std::complex<float>* A;
-        aclrtMallocHost((void**)(&A), aMatrixFileSize);
-        // 填充A矩阵数据...
-
+        std::complex<float>* A = nullptr;
         int32_t infoVal = 0;
         int32_t *info = &infoVal;
+        int64_t n = 4;
+        size_t aMatrixFileSize = static_cast<size_t>(n) * n * sizeof(float) * 2;
+
+        int32_t ret = aclInit(nullptr);
+        if (ret != ACL_SUCCESS)
+        {
+            return ret;
+        }
+        ret = aclrtSetDevice(deviceId);
+        if (ret != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+        ret = aclrtCreateStream(&stream);
+        if (ret != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+
+        // 创建solver handle并设置stream
+        ret = aclsolverCreate(&handle);
+        if (ret != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+        ret = aclsolverSetStream(handle, stream);
+        if (ret != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+
+        // 构造输入数据
+        ret = aclrtMallocHost((void **)(&A), aMatrixFileSize);
+        if (ret != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+        // 填充A矩阵数据...
 
         // 调用 aclsolverCpotrf
-        auto ret = aclsolverCpotrf(handle, 'U', n, A, n, info);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCpotrf failed. ERROR: %d\n", ret); return ret);
+        ret = aclsolverCpotrf(handle, 'U', n, A, n, info);
+        if (ret != ACL_SUCCESS)
+        {
+            goto cleanup;
+        }
+        // 等待 stream 完成后读取输出
+        (void)aclrtSynchronizeStream(stream);
 
-        // 释放资源
-        aclrtFreeHost(A);
-        aclrtDestroyStream(stream);
-        aclsolverDestroy(handle);
-        aclrtResetDevice(deviceId);
-        aclFinalize();
-
-        return 0;
+    // 集中释放：先销毁 handle，再销毁 stream
+    cleanup:
+        if (A != nullptr)
+        {
+            (void)aclrtFreeHost(A);
+        }
+        if (handle != nullptr)
+        {
+            (void)aclsolverDestroy(handle);
+        }
+        if (stream != nullptr)
+        {
+            (void)aclrtDestroyStream(stream);
+        }
+        (void)aclrtResetDevice(deviceId);
+        (void)aclFinalize();
+        return ret;
     }
     ```
 
