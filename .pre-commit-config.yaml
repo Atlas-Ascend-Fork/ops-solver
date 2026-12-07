@@ -232,6 +232,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^tests/host/test_sormqr_accuracy_verdict\.py$|^test/sormqr/sormqr_test\.cpp$|^test/utils/\w+_utils\.h$
+      - id: sgeqrf-failure-verdict-tests
+        name: sgeqrf accuracy verdict Host tests
+        # 编译整个 sgeqrf_test 翻译单元并直接调用：SQRT01 判据对非有限 tau / 输出必须判失败，perf 模式内核失败须返回非 0
+        entry: python -m pytest -q tests/host/test_sgeqrf_failure_verdicts.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/host/test_sgeqrf_failure_verdicts\.py$|^test/(sgeqrf/sgeqrf_test\.cpp|utils/qr_test_utils\.h)$
       - id: read-binary-strict-tests
         name: read_binary_strict Host tests
         entry: python -m pytest -q tests/host/test_read_binary_strict.py tests/host/test_verify_inverse.py tests/host/test_run_verification.py
