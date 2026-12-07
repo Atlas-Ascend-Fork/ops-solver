@@ -98,3 +98,103 @@ def test_existing_pip3_skips_the_install_step(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "pip3 not found, installing python3-pip" not in result.stdout
     assert "Installing Python dependencies from" in result.stdout
+
+
+# ---------------------------------------------------------------------------
+# 其余安装器的守卫：pigz 的 tty 询问（#357）、openEuler 的 patch 分支（#359）、LAPACK 安装后复查、
+# version_ge 的预发布版本判定。真实脚本被 source 后单独调用：command -v / ldconfig 由函数与
+# PATH 桩隔离，run_command 只记录，不会调用任何包管理器。
+# ---------------------------------------------------------------------------
+FUNCTION_DRIVER = """set +eu
+source "$SCRIPT"
+OS=euler; PKG_MANAGER=dnf
+command() {
+    if [ "$1" = -v ] && [ -n "$TOOL" ] && [ "$2" = "$TOOL" ]; then
+        [ -e "$MARKER" ] && echo "$2" || return 127
+    else
+        builtin command "$@"
+    fi
+}
+run_command() { echo "[run_command] $*"; [ -n "${KEEP_MISSING:-}" ] || : > "$MARKER"; }
+$FUNCTION < /dev/null
+status=$?
+echo "exit=$status"
+exit "$status"
+"""
+# ldconfig 桩：标记文件出现（模拟包管理器安装成功）后才报告 liblapack.so
+LDCONFIG_STUB = (
+    "#!/bin/bash\n"
+    '[ -e "$MARKER" ] && printf "\\tliblapack.so.3 (libc6,x86-64) => /usr/lib/liblapack.so.3\\n"\n'
+    "exit 0\n"
+)
+
+
+def run_function(tmp_path, function, tool="", keep_missing=False):
+    """Call one installer of the real install_deps.sh; the tool named by `tool` is missing until installed."""
+    shims = tmp_path / "shims"
+    shims.mkdir(exist_ok=True)
+    (shims / "ldconfig").write_text(LDCONFIG_STUB, encoding="utf-8")
+    (shims / "ldconfig").chmod(0o755)
+    script = tmp_path / "install_deps.sh"
+    shutil.copyfile(ROOT / "install_deps.sh", script)
+    driver = tmp_path / "function.sh"
+    driver.write_text(FUNCTION_DRIVER, encoding="utf-8")
+    return subprocess.run(
+        [shutil.which("bash"), str(driver)],
+        cwd=str(tmp_path),
+        env=dict(
+            os.environ,
+            SCRIPT=str(script),
+            MARKER=str(tmp_path / "installed"),
+            TOOL=tool,
+            FUNCTION=function,
+            KEEP_MISSING="1" if keep_missing else "",
+            PATH=str(shims) + os.pathsep + os.environ.get("PATH", ""),
+        ),
+        input="",
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def test_pigz_prompt_is_skipped_when_stdin_is_not_a_tty(tmp_path):
+    # 非交互 stdin 下 read 遇 EOF 会触发 errexit（#357）：必须跳过询问继续安装
+    result = run_function(tmp_path, "install_pigz", tool="pigz")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[run_command] sudo dnf install -y pigz" in result.stdout
+    assert "pigz installed successfully" in result.stdout
+
+
+def test_patch_is_installed_on_openeuler(tmp_path):
+    # openEuler/EulerOS 由 dnf 安装（#359）：缺分支时未预装 patch 的环境直接失败退出
+    result = run_function(tmp_path, "install_patch", tool="patch")
+    assert "[run_command] sudo dnf install -y patch" in result.stdout
+    assert "patch installed successfully" in result.stdout
+
+
+def test_lapack_installation_is_rechecked_after_the_package_manager_call(tmp_path):
+    # 包管理器调用"成功"但 liblapack.so 仍不存在：不得报告安装成功（#373）
+    failed = run_function(tmp_path, "install_lapack", keep_missing=True)
+    assert failed.returncode == 1, failed.stdout + failed.stderr
+    assert "LAPACK installation failed" in failed.stdout
+    assert "LAPACK installed successfully" not in failed.stdout
+
+    installed = run_function(tmp_path, "install_lapack")
+    assert installed.returncode == 0, installed.stdout + installed.stderr
+    assert "[run_command] sudo dnf install -y lapack-devel" in installed.stdout
+    assert "LAPACK installed successfully" in installed.stdout
+
+
+def test_prerelease_version_does_not_satisfy_a_release_requirement(tmp_path):
+    # 当前版本是 rc / alpha 预发布而要求是正式版时必须判"不满足"，否则跳过安装或升级
+    for current, satisfied in (
+        ("3.18.0.rc1", False),
+        ("3.18.0.alpha001", False),
+        ("3.18.0", True),
+    ):
+        result = run_function(tmp_path, f"version_ge {current} 3.18.0")
+        assert (result.returncode == 0) is satisfied, (
+            current + "\n" + result.stdout + result.stderr
+        )
