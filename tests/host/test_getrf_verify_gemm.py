@@ -321,3 +321,93 @@ def test_single_wrong_pivot_entry_fails(tmp_path, operator, dtype):
     failed = run_verify(operator, 8, 8, tmp_path)
     assert failed.returncode == 1, failed.stdout + failed.stderr
     assert "Wrong Indices: 1," in failed.stdout
+
+
+VF_MATRICES = 3
+VF_INSN = re.compile(
+    r"MicroAPI::(?!UpdateMask|LocalMemBar)(\w+)(?:<[^>]*>)?\(([^;]*)\);"
+)
+VF_ADDR = re.compile(r"(\w+) \+ (\d+) \* matrices \+ lane")
+VF_CALC = {
+    "Neg": lambda _old, lhs, _rhs=0.0: -lhs,
+    "Mul": lambda _old, lhs, rhs: lhs * rhs,
+    "MulAddDst": lambda old, lhs, rhs: old + lhs * rhs,
+    "Sub": lambda _old, lhs, rhs: lhs - rhs,
+}
+
+
+def vf_function(header, name):
+    """从生成头文件中截取名为 name 的函数：从函数名起，到函数体收尾的右花括号之前。"""
+    start = header.index(f" void {name}(")
+    end = header.index("\n}\n", start)
+    return header[start:end]
+
+
+def run_vf_function(source, memory, lane):
+    """按单个 lane 解释执行一段 SmallLapackRowsVF 函数体；内存按（元素下标 * matrices + lane）寻址。"""
+    registers = {}
+    for op, raw in VF_INSN.findall(source):
+        args = raw.split(", ")[:-1]
+        if op == "Duplicate":
+            registers[args[0]] = float(args[1].rstrip("f"))
+        elif op in ("LoadAlign", "StoreAlign"):
+            address = args[1] if op == "LoadAlign" else args[0]
+            base, offset = VF_ADDR.fullmatch(address).groups()
+            index = int(offset) * VF_MATRICES + lane
+            if op == "LoadAlign":
+                registers[args[0]] = memory.get(base).item(index)
+            else:
+                memory.get(base)[index] = registers.get(args[1])
+        else:
+            operands = [registers.get(name) for name in args[1:]]
+            assert None not in operands, f"{op} 读取了未写入的寄存器 {args[1:]}"
+            assert op in VF_CALC, f"未支持的指令 {op}"
+            old = registers.get(args[0]) if op == "MulAddDst" else 0.0
+            registers[args[0]] = VF_CALC.get(op)(old, *operands)
+
+
+def vf_row_functions(header, order):
+    """按 SmallLapack{order}VF 包装函数里的调用顺序，返回它依次调用的各 Rows 函数的源码。"""
+    wrapper = vf_function(header, f"SmallLapack{order}VF")
+    return [
+        vf_function(header, f"SmallLapack{order}Rows{first}VF")
+        for first in re.findall(rf"SmallLapack{order}Rows(\d+)VF\(", wrapper)
+    ]
+
+
+def test_real_lu_fixed_vf_generator_inverts_small_lu(tmp_path):
+    """解释执行生成的 SmallLapack4VF / SmallLapack8VF，结果必须等于 (L·U)^{-1}。"""
+    # 守卫：scripts/generate_real_lu_fixed_vf.py 生成的直线代码的数值逻辑——取负（Neg）、乘加（MulAddDst）、
+    # lu 的行优先下标、对角线从 r 取倒数。回退后的现象：该脚本不被任何 local hook 锚定，tests/host 没有
+    # 用例运行它，Neg 丢失 / MulAddDst 退化成 Mul / 下标转置 / 对角线改读 lu 时 tests/host 仍全绿，
+    # 950 上 4 / 8 阶实数 LU 求逆结果错误，只能靠真机发现。
+    output = tmp_path / "real_lu_fixed_vf.hpp"
+    script = str(ROOT / "scripts" / "generate_real_lu_fixed_vf.py")
+    subprocess.run(
+        [sys.executable, script, "--output", str(output)],
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    header = output.read_text(encoding="utf-8")
+    rng = np.random.default_rng(7)
+    for order in (4, 8):
+        # lu：严格下三角是 L 的乘子、对角线是 U 的原始主元、严格上三角是 U；r 是对角线的倒数
+        lower = np.tril(rng.standard_normal((order, order)), -1)
+        upper = np.triu(rng.standard_normal((order, order)), 1)
+        pivots = rng.uniform(0.5, 2.0, order)
+        # 其余 lane 填充明显不同的数值：下标里丢掉 "* matrices" 时才会读错
+        lu = np.full(order * order * VF_MATRICES, 7.0)
+        lu[0::VF_MATRICES] = (lower + upper + np.diag(pivots)).reshape(-1)
+        r = np.full(order * VF_MATRICES, 7.0)
+        r[0::VF_MATRICES] = 1.0 / pivots
+        memory = {"lu": lu, "r": r, "x": np.full(order * order * VF_MATRICES, np.nan)}
+        for source in vf_row_functions(header, order):
+            run_vf_function(source, memory, lane=0)
+        actual = memory.get("x")[0::VF_MATRICES].reshape(order, order)
+        np.testing.assert_allclose(
+            actual,
+            np.linalg.inv((np.eye(order) + lower) @ (np.diag(pivots) + upper)),
+            rtol=1e-6,
+            atol=1e-7,
+        )
