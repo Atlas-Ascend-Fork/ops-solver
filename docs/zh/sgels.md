@@ -29,7 +29,7 @@
     $$
     \min_X \lVert A X - B \rVert_F, \qquad A \in \mathbb{R}^{m \times n},\ m \ge n
     $$
-    解法为 QR 分解：$A = Q R$，再 $X = R^{-1} (Q^T B)(1{:}n, :)$。
+    对满列秩矩阵，先计算 $A = Q R$，取 $R$ 的前 $n$ 行得到 $n \times n$ 上三角矩阵 $R_1$，再通过回代求解 $R_1 X = (Q^T B)(1{:}n, :)$。
 
 - 示例 \
     输入"dA"为与 [Sgetrf 示例](sgetrf.md)同一矩阵的 4 阶系数矩阵 $A_0$，"dB"为右端项：
