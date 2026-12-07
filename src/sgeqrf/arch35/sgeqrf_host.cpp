@@ -154,7 +154,8 @@ aclsolverStatus_t aclsolverSgeqrf_bufferSize(aclsolverHandle_t handle, int m, in
     // A 不参与尺寸推导（既不读内容也不读地址），因此允许传 nullptr：
     // 调用方常在分配 A 之前先查 workspace 尺寸，强制非空会让这种正常用法失败。
     (void)A;
-    SOLVER_ECHECK(Lwork != nullptr, "aclsolverSgeqrf_bufferSize invalid param 5: Lwork is nullptr.",
+    SOLVER_ECHECK(QRHostOutput(Lwork),
+                  "aclsolverSgeqrf_bufferSize invalid param 5: Lwork must be a non-null Host pointer.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     int32_t badIdx = 0;
     const aclsolverStatus_t st =

@@ -148,7 +148,8 @@ aclsolverStatus_t aclsolverSorgqr_bufferSize(aclsolverHandle_t handle, int m, in
     // 调用方常在分配之前先查 workspace 尺寸，强制非空会让这种正常用法失败。
     (void)A;
     (void)tau;
-    SOLVER_ECHECK(lwork != nullptr, "aclsolverSorgqr_bufferSize invalid param 7: lwork is nullptr.",
+    SOLVER_ECHECK(QRHostOutput(lwork),
+                  "aclsolverSorgqr_bufferSize invalid param 7: lwork must be a non-null Host pointer.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     int32_t badIdx = 0;
     if (CheckShape(static_cast<int32_t>(m), static_cast<int32_t>(n), static_cast<int32_t>(k), static_cast<int32_t>(lda),

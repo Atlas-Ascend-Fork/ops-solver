@@ -152,13 +152,13 @@ aclsolverStatus_t CheckShape(int32_t m, int32_t n, int32_t nrhs, int32_t ldda, i
 aclsolverStatus_t aclsolverSSgels_bufferSize(aclsolverHandle_t handle, int m, int n, int nrhs, float *dA, int ldda,
                                              float *dB, int lddb, float *dX, int lddx, void *dwork, size_t *lwork_bytes)
 {
-    // dA / dB / dX / dwork 不参与尺寸推导（既不读内容也不读地址），允许传 nullptr：
-    // 调用方常在分配之前先查 workspace 尺寸。
+    // dA / dB / dX / dwork 不参与尺寸推导，允许传 nullptr（调用方常在分配前先查 workspace 尺寸）。
     (void)dA;
     (void)dB;
     (void)dX;
     (void)dwork;
-    SOLVER_ECHECK(lwork_bytes != nullptr, "aclsolverSSgels_bufferSize invalid param 11: lwork_bytes is nullptr.",
+    SOLVER_ECHECK(QRHostOutput(lwork_bytes),
+                  "aclsolverSSgels_bufferSize invalid param 11: lwork_bytes must be a non-null Host pointer.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     SOLVER_ECHECK(handle != nullptr, "aclsolverSSgels_bufferSize: handle is nullptr.",
                   ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);

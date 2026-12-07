@@ -156,7 +156,8 @@ aclsolverStatus_t aclsolverSormqr_bufferSize(aclsolverHandle_t handle, aclsolver
     (void)A;
     (void)tau;
     (void)C;
-    SOLVER_ECHECK(lwork != nullptr, "aclsolverSormqr_bufferSize invalid param 11: lwork is nullptr.",
+    SOLVER_ECHECK(QRHostOutput(lwork),
+                  "aclsolverSormqr_bufferSize invalid param 11: lwork must be a non-null Host pointer.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     int32_t badIdx = 0;
     if (CheckShape(side, trans, static_cast<int32_t>(m), static_cast<int32_t>(n), static_cast<int32_t>(k),

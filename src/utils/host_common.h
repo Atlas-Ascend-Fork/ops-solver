@@ -70,6 +70,17 @@ inline aclsolverStatus_t ResolveEntryStream(aclsolverHandle_t handle, aclrtStrea
     return stream == nullptr ? ACLSOLVER_STATUS_INVALID_VALUE : ACLSOLVER_STATUS_SUCCESS;
 }
 
+/// _bufferSize 的 Lwork 是 Host 输出指针（对齐实数 LU 族 real_lu::Device(Lwork) 的守卫口径；复数 LU 族
+/// #960 与 Cholesky 族 #981 是同口径问题）：落在 Device 内存时库内直接解引用属于非法 Host 访问（真机为
+/// 段错误或写入被静默丢弃），须以 INVALID_VALUE 拒绝。空指针与"证实为 Device"的指针判否，归属查询失败按
+/// 未能证实放行。
+inline bool QRHostOutput(const void *lwork)
+{
+    aclrtPtrAttributes attributes{};
+    return lwork && (aclrtPointerGetAttributes(lwork, &attributes) != ACL_SUCCESS ||
+                     attributes.location.type != ACL_MEM_LOCATION_TYPE_DEVICE);
+}
+
 /// QR / 最小二乘五算子共用的设备指针归属与范围校验（issue #495）。
 ///
 /// 对齐 complex 家族的 DeviceSpan（cgetrf/cgetri 同款）与 real LU CheckSingle 的口径：
