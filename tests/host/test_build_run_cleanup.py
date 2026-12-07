@@ -100,7 +100,11 @@ def repository(tmp_path):
 
 def run_build(root, shims, operator=OPERATOR):
     """Run `build.sh --run` for one operator in the fake repository; return the completed process."""
-    env = dict(os.environ, PATH=str(shims) + os.pathsep + os.environ.get("PATH", ""))
+    env = dict(
+        os.environ,
+        PATH=str(shims) + os.pathsep + os.environ.get("PATH", ""),
+        ASCEND_HOME_PATH=str(root / "toolkit"),
+    )
     return subprocess.run(
         [str(root / "build.sh"), "--soc=ascend910b", f"--ops={operator}", "--run"],
         cwd=str(root),
