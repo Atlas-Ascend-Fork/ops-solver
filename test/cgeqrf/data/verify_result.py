@@ -225,8 +225,8 @@ def dqrt01_ratio(a_original, q_matrix, r_matrix, config=DEFAULT_VERIFY_CONFIG):
     resid_norm = matrix_one_norm(resid)
     del resid
 
-    if denom <= 0:
-        return 0.0
+    if denom == 0:
+        return 0.0 if resid_norm == 0 else float("inf")
     return float(np.float64(resid_norm) / denom)
 
 
@@ -472,9 +472,7 @@ def main():
     # 对齐 #202 read_binary_strict 口径直接失败（issue #464）：此前警告后零填充
     # 继续判定，tau 全缺失在 A=I 场景实测侥幸 [Success]。
     if tau.size != k:
-        raise ValueError(
-            f"corrupted tau file: expected {k} elements, got {tau.size}"
-        )
+        raise ValueError(f"corrupted tau file: expected {k} elements, got {tau.size}")
 
     logging.info("原始矩阵与算子输出已读入")
 

@@ -787,6 +787,17 @@ def test_cgeqrf_upper_triangle_error_fails_dqrt01(tmp_path):
     assert "[Failed]" in run.stdout + run.stderr
 
 
+@pytest.mark.parametrize(("r_entry", "exit_code"), [(0.0, 0), (1e-4, 1)])
+def test_cgeqrf_zero_input_requires_zero_residual(tmp_path, r_entry, exit_code):
+    n = 16
+    a = np.zeros((n, n), dtype=np.complex64)
+    r = a.copy()
+    r[0, 1] = r_entry
+    write_cgeqrf_fixture(tmp_path, a, r, np.zeros(n, dtype=np.complex64))
+    run = run_verifier("cgeqrf", [n, n], tmp_path)
+    assert run.returncode == exit_code, run.stdout + run.stderr
+
+
 def test_cgeqrf_accepts_column_major_files_of_nonsymmetric_matrix(tmp_path):
     # 非对称随机矩阵 + LAPACK cgeqrf 的精确输出（紧凑形式 + tau）：按列主序读回必须判过；
     # 校验脚本改成按 C 序读回时，精确的 QR 输出被误拒
