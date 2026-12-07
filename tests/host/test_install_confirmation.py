@@ -194,10 +194,16 @@ def test_invalid_invocations_are_rejected(package, arguments, suffix, message):
     assert "[do_install]" not in combined
 
 
-def test_package_without_libraries_is_not_reported_installed(package):
+@pytest.mark.parametrize("with_auxiliary", [False, True])
+def test_package_without_solver_library_is_not_reported_installed(
+    package, with_auxiliary
+):
     entry, target = package
-    (entry.parents[3] / "lib64" / "libops_solver.so").unlink()
+    lib_dir = entry.parents[3] / "lib64"
+    (lib_dir / "libops_solver.so").unlink()
+    if with_auxiliary:
+        (lib_dir / "libcholesky_simt.so").write_bytes(b"auxiliary")
     result = run(entry, target, "--install", "--quiet")
     assert result.returncode == 1, result.stdout + result.stderr
-    assert "No .so files found" in result.stdout + result.stderr
+    assert "Missing solver library" in result.stdout + result.stderr
     assert installed_files(target) == []

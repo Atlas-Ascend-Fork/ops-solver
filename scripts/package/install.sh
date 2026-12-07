@@ -214,6 +214,11 @@ do_install() {
     exit 1
   fi
 
+  if [ ! -f "${src_lib64}/libops_solver.so" ]; then
+    logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; Missing solver library: ${src_lib64}/libops_solver.so"
+    exit 1
+  fi
+
   if [ "${IS_QUIET}" != "y" ]; then
     logandprint "[INFO]: Installing ops_solver to ${target_dir}"
     logandprint "[INFO]: Continue? [y/n]"
@@ -258,11 +263,6 @@ do_install() {
       so_count=$((so_count + 1))
     fi
   done
-  if [ ${so_count} -eq 0 ]; then
-    restore_permissions
-    logandprint "[ERROR]: No .so files found in run package (expected in ${src_lib64})."
-    exit 1
-  fi
 
   # 复制头文件
   for f in "${src_include}"/*.h; do
