@@ -801,3 +801,83 @@ def test_batched_moderate_error_beyond_mismatch_allowance_is_rejected(
     run = run_comparison(operator, n, batch, tmp_path)
     assert run.returncode == 1, run.stdout + run.stderr
     assert "[Failed]" in run.stdout + run.stderr
+
+
+# ---------------------------------------------------------------------------
+# cgeqrf 校验脚本其余判定阈值的钉住。除 DQRT01（见上）之外的阈值都没有被现有用例触达：重构判据的混合容差
+# （RTOL / ATOL）、逐元素通过率下限（FAIL_RATIO）、ULP 锚定硬限的下限（HARD_LIMIT_FLOOR），以及 Q 的正交性
+# 上限（ORTHO_TOL）。下面每个夹具只让一条判据判负；阈值被放宽后同一份输出被判 [Success]。
+# ---------------------------------------------------------------------------
+CGEQRF_TINY_ERROR = 3e-4  # 混合容差(2 × 2^-13 ≈ 2.4e-4) < 偏差 < 容差放宽 8 倍后的阈值
+CGEQRF_SPREAD_ERROR = 5e-3  # 硬限之下；错配占比介于 FAIL_RATIO 与其 50 倍之间
+CGEQRF_LARGE_NORM = 1e4  # 让单个元素的中等偏差相对列范数很小，DQRT01 与通过率判据都放行
+CGEQRF_STRAY_TAU = 2e-4  # 平凡反射器被写回的非零 tau：Q 首列模长变成 1 - 2e-4
+
+
+def run_cgeqrf_cli(directory, a, factor, tau):
+    write_cgeqrf_fixture(directory, a, factor, tau)
+    return run_verifier("cgeqrf", [a.shape[0], a.shape[1]], directory)
+
+
+@pytest.mark.parametrize(
+    ("error", "rows"), ((CGEQRF_TINY_ERROR, 16), (CGEQRF_SPREAD_ERROR, 9))
+)
+def test_cgeqrf_zero_matrix_with_nonzero_factor_is_rejected(tmp_path, error, rows):
+    # A = 0 时 DQRT01 的分母为 0、直接返回比值 0（#854），Q = I 精确正交，5e-3 的偏差也在硬限之下：
+    # 重构判据是唯一能拒掉"把零矩阵分解成非零 R"的判据。3e-4 铺满上三角、5e-3 铺满前 9 行的上三角，
+    # 错配占比分别为 53% 与 42%：容差放宽 8 倍、通过率判据去掉或 FAIL_RATIO 放宽到 0.5 后都会判过
+    n = 16
+    zero = np.zeros((n, n), dtype=np.complex64)
+    factor = np.triu(np.full((n, n), error, dtype=np.complex64))
+    factor[rows:] = 0
+    run = run_cgeqrf_cli(tmp_path, zero, factor, np.zeros(n, dtype=np.complex64))
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "通过率低于" in run.stdout + run.stderr
+
+
+@pytest.mark.parametrize(("outlier", "passed"), ((5e-3, True), (5e-2, False)))
+def test_cgeqrf_single_outlier_on_large_norm_matrix(tmp_path, outlier, passed):
+    # A = 1e4·I、Q = I、R[0,1] 偏离 outlier：偏差相对列范数只有 1e-7 量级，DQRT01 放行；错配只占 1/256，
+    # 通过率与范数判据也放行——单个元素的绝对误差只由硬限下限（1e-2）把守。放宽到 1.0 后 5e-2 判过，
+    # 收紧到 1e-3 后 5e-3 被误拒
+    n = 16
+    a = np.eye(n, dtype=np.complex64) * CGEQRF_LARGE_NORM
+    factor = a.copy()
+    factor[0, 1] = outlier
+    run = run_cgeqrf_cli(tmp_path, a, factor, np.zeros(n, dtype=np.complex64))
+    assert run.returncode == (0 if passed else 1), run.stdout + run.stderr
+    assert ("[Success]" if passed else "[Failed]") in run.stdout + run.stderr
+
+
+def test_cgeqrf_moderate_residual_ratio_exceeds_dqrt01_floor(tmp_path):
+    # A = I、Q = I、R[0,1] = 2e-5：残差比值 e / (m·‖A‖₁·eps32) ≈ 21，高于 DQRT01 的阈值下限 10、低于上限 30；
+    # 偏差在混合容差以内、Q 精确正交，只有 DQRT01 判负。既有用例只证明了比值 105 被拒（阈值 ≤ 105）
+    n = 16
+    a = np.eye(n, dtype=np.complex64)
+    factor = a.copy()
+    factor[0, 1] = 2e-5
+    run = run_cgeqrf_cli(tmp_path, a, factor, np.zeros(n, dtype=np.complex64))
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "重构误差在可接受范围内" in run.stdout + run.stderr
+
+
+def test_cgeqrf_non_unitary_q_from_stray_tau_is_rejected(tmp_path):
+    # A = blockdiag(0, 随机块)：首列为零，LAPACK 的精确 QR 给出 tau[0] = 0、R 的首行为零。kernel 若给这个
+    # 平凡反射器写回非零的 tau[0]，用 cungqr 重建的 Q 首列模长变成 1 - 2e-4（max|Q^H Q - I| ≈ 4e-4），
+    # 而 A = QR 仍然精确成立：只有正交性判据判负，ORTHO_TOL 放宽 10 倍后判过
+    n = 16
+    rng = np.random.default_rng(11)
+    noise = rng.standard_normal
+    a = np.zeros((n, n), dtype=np.complex64)
+    a[1:, 1:] = noise((n - 1, n - 1)) + 1j * noise((n - 1, n - 1))
+    compact, tau, _work, info = scipy.linalg.lapack.cgeqrf(np.asfortranarray(a))
+    assert info == 0 and tau[0] == 0
+    exact = run_cgeqrf_cli(tmp_path / "exact", a, compact, tau)
+    assert exact.returncode == 0, exact.stdout + exact.stderr
+    stray = np.array(tau, dtype=np.complex64, copy=True)
+    stray[0] = CGEQRF_STRAY_TAU
+    run = run_cgeqrf_cli(tmp_path / "stray", a, compact, stray)
+    assert run.returncode == 1, run.stdout + run.stderr
+    # 夹具只让正交性判负：DQRT01 与重构判据都通过
+    assert "Q 非正交" in run.stdout + run.stderr
+    assert "重构误差在可接受范围内" in run.stdout + run.stderr
