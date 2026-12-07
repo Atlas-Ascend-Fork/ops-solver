@@ -456,6 +456,28 @@ def test_cpotrf_existing_finite_mismatch_fraction_is_preserved(tmp_path):
     assert "[Success]" in run.stdout
 
 
+@pytest.mark.parametrize("upper", (True, False))
+def test_cpotrf_negative_diagonal_is_not_a_tolerated_mismatch(tmp_path, upper):
+    n = 160
+    reference = np.eye(n, dtype=np.complex64)
+    result = reference.copy()
+    result[-1, -1] = -1
+    run = run_cpotrf_cli(tmp_path, upper, result, reference, n)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "nonpositive diagonal" in run.stdout + run.stderr
+
+
+@pytest.mark.parametrize("upper", (True, False))
+def test_cpotrf_nonreal_diagonal_is_not_a_tolerated_mismatch(tmp_path, upper):
+    n = 160
+    reference = np.eye(n, dtype=np.complex64)
+    result = reference.copy()
+    result[-1, -1] += 5j
+    run = run_cpotrf_cli(tmp_path, upper, result, reference, n)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "nonreal diagonal" in run.stdout + run.stderr
+
+
 def test_cpotrf_finite_match_passes(tmp_path):
     n = 4
     factor = np.triu(np.ones((n, n), dtype=np.complex64) * 3)

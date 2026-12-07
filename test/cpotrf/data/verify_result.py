@@ -93,6 +93,14 @@ def check_complex_matrix(uplo, n):
         )
         return False
 
+    diagonal = np.diag(A)
+    if np.any(diagonal.real <= 0):
+        logging.info("Cholesky factor has a nonpositive diagonal (uplo=%s).", uplo)
+        return False
+    if np.any(np.abs(diagonal.imag) > TOLERANCE):
+        logging.info("Cholesky factor has a nonreal diagonal (uplo=%s).", uplo)
+        return False
+
     # 只考虑三角部分的元素
     indices = np.argwhere(mask)  # (行, 列) 数组
     total = len(indices)
