@@ -291,7 +291,7 @@ inline bool LoadCaseRows(const char* path, std::vector<std::vector<double>>& row
 }
 
 /// 读用例清单并逐行回调：列数不足的行跳过，序号从 0 起连续递增。
-/// 读不到清单时报错并返回 false。各测试的全量扫描开头原先都抄了这一段。
+/// 读不到清单或没有可用用例时返回 false。
 template <class OnRow>
 bool ForEachCaseRow(const char* path, size_t minCols, OnRow&& onRow)
 {
@@ -305,6 +305,11 @@ bool ForEachCaseRow(const char* path, size_t minCols, OnRow&& onRow)
         if (row.size() >= minCols) {
             onRow(row, ++idx);
         }
+    }
+    if (idx < 0)
+    {
+        printf("用例清单没有可用行: %s\n", path);
+        return false;
     }
     return true;
 }
