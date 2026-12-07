@@ -202,7 +202,7 @@
         aclsolverSetStream(handle, stream);
 
         // 构造输入数据
-        int64_t n = 4;
+        int64_t n = 2;
         int64_t nrhs = 1;
         size_t aMatrixFileSize = n * n * sizeof(float);
         size_t bMatrixFileSize = n * nrhs * sizeof(float);
@@ -212,16 +212,23 @@
         aclrtMallocHost((void**)(&A), aMatrixFileSize);
         aclrtMallocHost((void**)(&B), bMatrixFileSize);
 
-        // 填充A矩阵数据...
-        // 填充B矩阵数据...
+        // Host 行主序的紧凑 LU 因子和对应右端项。
+        A[0] = 4.0f;
+        A[1] = 5.0f;
+        A[2] = 0.25f;
+        A[3] = 0.75f;
+        B[0] = 5.0f;
+        B[1] = 14.0f;
 
-        int32_t *ipiv = new int32_t[n];
+        int32_t *ipiv = new int32_t[n]{2, 2};  // 1-based 主元，第 1、2 行交换。
         int32_t infoVal = 0;
         int32_t *info = &infoVal;
 
         // 调用 aclsolverSgetrs
         auto ret = aclsolverSgetrs(handle, 0, n, nrhs, A, n, ipiv, B, nrhs, info);
         CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverSgetrs failed. ERROR: %d\n", ret); return ret);
+
+        // B[0] = 1，B[1] = 2。
 
         // 释放资源
         delete[] ipiv;
