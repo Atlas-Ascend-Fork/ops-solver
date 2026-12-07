@@ -164,12 +164,13 @@ PROGRAMS = {
 }
 
 
-def build_program(tmp_path, program):
+def build_program(tmp_path, program, source=None):
     """在 Host 上用打桩的 ACL 运行时与算子入口编译测试程序，返回二进制路径。"""
     compiler = shutil.which("g++") or shutil.which("c++")
     if not compiler:
         pytest.skip("Host C++17 compiler required")
-    source = PROGRAMS[program][0]
+    if source is None:
+        source = ROOT / "test" / PROGRAMS[program][0]
     (tmp_path / "acl").mkdir()
     (tmp_path / "acl/acl.h").write_text(ACL_STUB)
     (tmp_path / "stub.cpp").write_text(SOLVER_STUB)
@@ -182,7 +183,7 @@ def build_program(tmp_path, program):
             "-fdata-sections",
             "-I" + str(tmp_path),
             "-I" + str(ROOT / "include"),
-            str(ROOT / "test" / source),
+            str(source),
             str(tmp_path / "stub.cpp"),
             "-Wl,--gc-sections",
             "-o",
@@ -200,6 +201,32 @@ def run_binary(binary, argv):
     return subprocess.run(
         [str(binary), *argv], capture_output=True, text=True, check=False
     )
+
+
+@pytest.mark.parametrize(
+    ("size", "error"), [(7, "short input"), (8, ""), (9, "extra input")]
+)
+def test_complex_lu_reader_requires_exact_matrix_size(tmp_path, size, error):
+    source = tmp_path / "read_matrix.cpp"
+    header = (ROOT / "test/utils/complex_solver_test.h").as_posix()
+    source.write_text(
+        f'#include "{header}"\n'
+        "int main(int, char** argv) {\n"
+        "    try { ComplexSolverTest::ReadMatrix(argv[1], 1, 1, 1); }\n"
+        "    catch (const std::runtime_error& error) {\n"
+        "        std::cerr << error.what() << '\\n';\n"
+        "        return 1;\n"
+        "    }\n"
+        "    return 0;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    binary = build_program(tmp_path, "read_matrix", source)
+    fixture = tmp_path / "A_gm.bin"
+    fixture.write_bytes(bytes(size))
+    result = run_binary(binary, [str(fixture)])
+    assert result.returncode == (1 if error else 0), result.stdout + result.stderr
+    assert result.stderr.startswith(error) if error else result.stderr == ""
 
 
 def with_value_at(accepted, position, value):

@@ -127,6 +127,7 @@ inline std::vector<aclFloatComplex> ReadMatrix(const std::string& path, int m, i
     Require(bool(input), "open " + path);
     input.read(reinterpret_cast<char*>(rowMajor.data()), rowMajor.size() * sizeof(aclFloatComplex));
     Require(input.gcount() == static_cast<std::streamsize>(rowMajor.size() * sizeof(aclFloatComplex)), "short input");
+    Require(input.peek() == std::char_traits<char>::eof() && !input.bad(), "extra input or read error: " + path);
     std::vector<aclFloatComplex> columnMajor(rowMajor.size());
     for (int b = 0; b < batch; ++b)
         for (int row = 0; row < m; ++row)
@@ -202,11 +203,9 @@ inline void RunBatched(const Session& session, bool direct, int n, int batch, co
 {
     auto matrix = ReadMatrix("./test/" + op + "/data/input/A_gm.bin", n, n, batch);
     size_t bytes = matrix.size() * sizeof(aclFloatComplex);
-    DeviceBuffer a(bytes), c(bytes),
-        pivots(static_cast<size_t>(n) * static_cast<size_t>(batch) * sizeof(int)),
+    DeviceBuffer a(bytes), c(bytes), pivots(static_cast<size_t>(n) * static_cast<size_t>(batch) * sizeof(int)),
         info(static_cast<size_t>(batch) * sizeof(int));
-    DeviceBuffer aArray(static_cast<size_t>(batch) * sizeof(void*)),
-        cArray(static_cast<size_t>(batch) * sizeof(void*));
+    DeviceBuffer aArray(static_cast<size_t>(batch) * sizeof(void*)), cArray(static_cast<size_t>(batch) * sizeof(void*));
     a.Upload(matrix.data(), bytes);
     std::vector<aclFloatComplex*> inputs(batch), outputs(batch);
     for (int b = 0; b < batch; ++b)
