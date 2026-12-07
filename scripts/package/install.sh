@@ -219,6 +219,14 @@ do_install() {
     exit 1
   fi
 
+  local header
+  for header in cann_ops_solver.h cann_ops_solver_common.h; do
+    if [ ! -f "${src_include}/${header}" ]; then
+      logandprint "[ERROR]: ERR_NO:${FILE_NOT_EXIST}; Missing solver header: ${header}"
+      exit 1
+    fi
+  done
+
   if [ "${IS_QUIET}" != "y" ]; then
     logandprint "[INFO]: Installing ops_solver to ${target_dir}"
     logandprint "[INFO]: Continue? [y/n]"

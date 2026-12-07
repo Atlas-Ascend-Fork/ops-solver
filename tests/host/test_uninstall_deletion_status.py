@@ -161,6 +161,7 @@ def test_install_path_current_user_home_is_expanded(installation, tmp_path):
     (package / "include").mkdir()
     (package / "lib64" / "libops_solver.so").write_text("lib\n")
     (package / "include" / "cann_ops_solver.h").write_text("header\n")
+    (package / "include" / "cann_ops_solver_common.h").write_text("header\n")
     home = tmp_path / "home"
     home.mkdir()
     run = run_install(

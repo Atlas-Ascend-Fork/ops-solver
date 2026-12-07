@@ -30,7 +30,11 @@ def package(tmp_path):
     entry.parent.mkdir(parents=True)
     shutil.copyfile(ROOT / "scripts/package/install.sh", entry)
     shutil.copyfile(ROOT / "scripts/package/help.info", entry.with_name("help.info"))
-    for relative in ("lib64/libops_solver.so", "include/cann_ops_solver.h"):
+    for relative in (
+        "lib64/libops_solver.so",
+        "include/cann_ops_solver.h",
+        "include/cann_ops_solver_common.h",
+    ):
         path = tmp_path / "package" / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text("opaque payload\n", encoding="utf-8")
@@ -103,6 +107,7 @@ INSTALLED = sorted(
     (
         "cann/lib64/libops_solver.so",
         "cann/include/cann_ops_solver.h",
+        "cann/include/cann_ops_solver_common.h",
         "cann/share/info/ops_solver/version.info",
         "cann/share/info/ops_solver/install.sh",
         "cann/share/info/ops_solver/help.info",
@@ -206,4 +211,15 @@ def test_package_without_solver_library_is_not_reported_installed(
     result = run(entry, target, "--install", "--quiet")
     assert result.returncode == 1, result.stdout + result.stderr
     assert "Missing solver library" in result.stdout + result.stderr
+    assert installed_files(target) == []
+
+
+@pytest.mark.parametrize("header", ["cann_ops_solver.h", "cann_ops_solver_common.h"])
+def test_install_rejects_missing_public_header(package, header):
+    entry, target = package
+    (entry.parents[3] / "include" / header).unlink()
+    result = run(entry, target, "--install", "--quiet")
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert f"Missing solver header: {header}" in output
     assert installed_files(target) == []
