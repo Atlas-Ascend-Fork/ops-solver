@@ -298,3 +298,27 @@ def test_cli_rejects_unknown_jobz_uplo_and_matrix_kind(
     assert result.returncode == 1, result.stdout + result.stderr
     assert message in result.stdout, result.stdout + result.stderr
     assert "[Success]" not in result.stdout
+
+
+@pytest.mark.parametrize(
+    "scale,damaged",
+    [(1.0, [127]), (1e-6, [0]), (1.0, "all")],
+)
+def test_eigenvalue_mismatch_listing_uses_the_verdict_tolerance(
+    tmp_path, scale, damaged
+):
+    # 失配清单 print_eigenvalue_mismatches 必须与判定共用缩放后的 eigen_atol：特征值整体 1e-6 量级时判定
+    # atol = 5e-3·1e-6，唯一一个偏大 5% 的输出判负；清单若仍按固定 EIGEN_ATOL=5e-3 做 isclose，会把它
+    # 当成"在容差内"而不列出——判负报告里一行失配明细都没有。清单须恰好列出越限的下标（最多 32 个）
+    n = 128
+    golden = np.full(n, scale, dtype=np.float32)
+    output = golden.copy()
+    for index in range(n) if damaged == "all" else damaged:
+        output[index] = np.float32(scale * 1.05)
+    write_fixture(tmp_path, n, np.eye(n, dtype=np.complex64), golden)
+    (tmp_path / "test/cheevj/data/output/W_gm.bin").write_bytes(output.tobytes())
+    result = actual_cli(tmp_path, n, "diagonal")
+    assert result.returncode == 1, result.stdout + result.stderr
+    listed = re.findall(r"eigenvalue index: (\d{8})", result.stdout)
+    expected = range(32) if damaged == "all" else damaged
+    assert listed == [f"{index:08d}" for index in expected], result.stdout
