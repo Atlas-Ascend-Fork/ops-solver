@@ -273,6 +273,14 @@ repos:
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
         files: ^test/utils/lu_verify_utils\.py$|^tests/host/test_(solve_lu|load_pivots|contract_warning|compare_and_report|run_cli|l1norm)\.py$
+      - id: lu-test-cli-parse-tests
+        name: LU test programs CLI integer parsing Host tests
+        # 复数 LU 家族与 sgetrf_subnormal_pivot 测试程序的命令行整数须完整解析：非整数参数不能被截成前缀数字
+        entry: python -m pytest -q tests/host/test_lu_test_cli_parse.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(tests/host/test_lu_test_cli_parse\.py|test/(\w+/)*\w+_test\w*\.(cpp|h))$
       - id: cholesky-ctest-loader-path-tests
         name: Cholesky NPU CTest loader path Host tests
         # 主库不带 RUNPATH 且依赖同目录的 libcholesky_simt.so：cholesky 的 NPU CTest 必须把构建库
