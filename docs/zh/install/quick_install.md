@@ -28,7 +28,7 @@
    <img src="../figures/cloudIDE.png" alt="云平台"  width="750px" height="85px">
 
 2. 根据页面提示创建NPU环境并配置规格，启动云开发环境后，单击“`连接 > CANNLab`”进入一站式开发平台。
-  
+
    当前开源项目资源默认在`/mnt/workspace/gitCode/${gitCode_id}`目录下，\$\{gitCode\_id\}表示开发者个人gitCode账号。
 
    <img src="../figures/webIDE.png" alt="云平台"  width="1000px" height="150px">
@@ -52,10 +52,10 @@
 - 步骤2：从[昇腾镜像仓库](https://www.hiascend.com/developer/ascendhub/detail/17da20d1c2b6493cb38765adeba85884)拉取已预集成CANN软件包及`ops-solver`所需依赖的镜像。命令如下，根据实际架构选择：
 
     ```bash
-    # 示例：拉取ARM架构的CANN开发镜像
-    docker pull --platform=arm64 swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.10-ops
-    # 示例：拉取X86架构的CANN开发镜像
-    docker pull --platform=amd64 swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:8.5.0-910b-ubuntu22.04-py3.10-ops
+    # 示例：拉取ARM架构的CANN开发镜像（tag 以根目录 README 版本配套表为准）
+    docker pull --platform=arm64 swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:9.0.0-910b-ubuntu22.04-py3.10-ops
+    # 示例：拉取X86架构的CANN开发镜像（tag 以根目录 README 版本配套表为准）
+    docker pull --platform=amd64 swr.cn-south-1.myhuaweicloud.com/ascendhub/cann:9.0.0-910b-ubuntu22.04-py3.10-ops
     ```
 
 3.**运行Docker**
@@ -105,7 +105,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 > 说明：若《CANN快速安装》页面提供的命令以 `./` 开头执行 `.run` 包，请先对下载的 `.run` 包执行 `chmod +x` 赋予可执行权限。
 
 #### 安装基础依赖
- 	 
+
 本项目基础依赖如下，注意满足版本号要求。
 
 - python >= 3.7.0（建议版本 <= 3.10；测试数据脚本依赖 numpy/scipy，见 requirements.txt）
@@ -133,7 +133,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
     ```bash
     git clone -b ${tag_version} https://gitcode.com/cann/ops-solver.git
     ```
-    
+
 2. 安装依赖。
 
     请根据所用系统，使用包管理器（如 apt、yum）安装上述基础依赖。Python 三方库清单见源码根目录 `requirements.txt`，在源码根目录执行 `pip3 install -r requirements.txt` 安装；也可直接执行 `bash install_deps.sh` 一并安装系统依赖与 Python 依赖。

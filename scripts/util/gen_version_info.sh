@@ -13,6 +13,8 @@
 
 set -euo pipefail
 
+# $1（ascend_install_dir）空值同样拒绝（issue #930）：否则产出缺 compiler
+# 版本的 version.info 被打包静默带走，问题在产物层面才暴露
 if [ "$#" -ne 3 ] || [ -z "$1" ] || [ -z "$2" ] || [ -z "$3" ]; then
     echo "Usage: $0 <ascend_install_dir> <gen_file_dir> <run_pkg_version>" >&2
     exit 1

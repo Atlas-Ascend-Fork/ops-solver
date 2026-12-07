@@ -353,7 +353,9 @@ install_cmake() {
             if grep -q "release 7" /etc/redhat-release; then
                 run_command sudo $PKG_MANAGER install -y epel-release
                 run_command sudo $PKG_MANAGER install -y cmake3 make
-                run_command sudo ln -s /usr/bin/cmake3 /usr/bin/cmake
+                # -f 幂等覆盖：/usr/bin/cmake 已存在（发行版旧版 cmake 或上次安装
+                # 残留）时 ln 不加 -f 会报 File exists 中断安装（issue #925）
+                run_command sudo ln -sfn /usr/bin/cmake3 /usr/bin/cmake
             else
                 run_command sudo $PKG_MANAGER install -y cmake make
             fi

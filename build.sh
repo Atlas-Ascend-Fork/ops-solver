@@ -45,6 +45,8 @@ SUPPORT_COMPUTE_UNIT_SHORT=($(printf '%s\n' "${SUPPORT_COMPUTE_UNIT_SHORT[@]}" |
 # ==========================
 # 解析参数
 # ==========================
+# 参数解析先于 CANN 环境检查（issue #929）：未配置 CANN 环境时非法参数
+# 与 usage 提示仍可达，不先被环境报错拦截
 for arg in "$@"; do
     case $arg in
         --ops=*)

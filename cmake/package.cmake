@@ -77,6 +77,8 @@ function(pack _soc_version)
   elseif(_soc_lower MATCHES "^ascend310p")
     set(CPACK_CHIP_SHORT "310p")
   else()
+    # 未知 SOC_VERSION 打包会把 run 包误标为 950 芯片（issue #928）：
+    # 显式失败而非静默回退，白名单四档 SOC 打包产物命名不变
     message(FATAL_ERROR "Unsupported SOC_VERSION '${_soc_version}': expected ascend910b / ascend950 / ascend910_93 / ascend310p")
   endif()
   set(CPACK_PACKAGE_NAME "${PROJECT_NAME}")
