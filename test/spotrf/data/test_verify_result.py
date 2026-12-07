@@ -104,6 +104,18 @@ class SpotrfSampleVerificationTest(unittest.TestCase):
             result.tofile(self.output)
             self.assertEqual(self.verify(n, uplo), 0)
 
+    def test_large_finite_factor_passes(self):
+        diagonal = np.finfo(np.float32).max
+        matrix = np.array(
+            [[diagonal, diagonal / 100], [diagonal / 100, diagonal]], dtype=np.float32
+        )
+        self.generate(2)
+        matrix.tofile(self.root / "input/A_gm.bin")
+        for uplo in ("L", "U"):
+            with self.subTest(uplo=uplo):
+                operator_output(matrix, uplo).tofile(self.output)
+                self.assertEqual(self.verify(2, uplo), 0)
+
     def test_corrupt_results_are_rejected(self):
         matrix = self.generate()
         correct = operator_output(matrix, "L")

@@ -49,18 +49,17 @@ def main():
     # uplo=U leaves U in the upper triangle (A = U.T @ U). The other triangle is not part of
     # the result and is ignored.
     if args.uplo == "L":
-        factor = np.tril(result)
+        factor = np.tril(result).astype(np.float64)
         matrix = np.tril(matrix)
         reconstructed = np.tril(factor @ factor.T)
     else:
-        factor = np.triu(result)
+        factor = np.triu(result).astype(np.float64)
         matrix = np.triu(matrix)
         reconstructed = np.triu(factor.T @ factor)
     # 判据取按 n * ||A||_1 * eps32 归一化的重构残差 1-范数（LAPACK potrf 的后向误差界），FP64 计算：
     # 逐元素固定容差与矩阵阶数、尺度无关，大阶样本里半数小元素被清零的因子也能通过。
-    factor = factor.astype(np.float64)
     matrix = matrix.astype(np.float64)
-    residual = np.abs(reconstructed.astype(np.float64) - matrix)
+    residual = np.abs(reconstructed - matrix)
     max_residual = (
         float(np.max(residual)) if np.isfinite(residual).all() else float("inf")
     )
