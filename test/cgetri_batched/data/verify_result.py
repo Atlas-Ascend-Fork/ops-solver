@@ -14,8 +14,6 @@ import logging
 import os
 import sys
 
-import numpy as np
-
 # 日志流显式声明（issue #662）：verify_utils 不再在导入期 basicConfig，
 # 本脚本的输出流由自身决定（默认 stderr，与既有行为一致）。
 logging.basicConfig(level=logging.INFO, format="%(message)s")
@@ -23,75 +21,17 @@ logging.basicConfig(level=logging.INFO, format="%(message)s")
 sys.path.insert(
     0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils")
 )
-from verify_utils import inverse_product, read_binary_strict  # noqa: E402
+from verify_utils import verify_batched_inverse  # noqa: E402
 
 relative_tol = 5e-3
 absolute_tol = 5e-3
 error_tol = 1e-4
 
 
-def describe_difference(expected, actual):
-    # golden 为单位阵：非对角位置 expected 为 0 时相对差无定义（issue #698），
-    # 退化为绝对差，避免打印 inf 并触发 RuntimeWarning
-    scale = abs(expected)
-    if scale == 0:
-        return "absdiff: %.6f" % abs(actual - expected)
-    return "rdiff: %.6f" % (abs(actual - expected) / scale)
-
-
 def verify_result(A, invA, batchSize, N):
-    A = read_binary_strict(A, np.complex64, batchSize * N * N).reshape(batchSize, N, N)
-    invA = read_binary_strict(invA, np.complex64, batchSize * N * N).reshape(
-        batchSize, N, N
+    return verify_batched_inverse(
+        A, invA, batchSize, N, tolerances=(relative_tol, absolute_tol, error_tol)
     )
-
-    if not np.isfinite(A).all() or not np.isfinite(invA).all():
-        print("Non-finite input or inverse output cannot pass accuracy verification.")
-        return False
-
-    total_elements = 0
-    total_different = 0
-
-    for b in range(batchSize):
-        if not np.any(invA[b]):
-            print(f"batch {b}: zero inverse output cannot pass accuracy verification.")
-            return False
-        output = inverse_product(A[b], invA[b]).reshape(-1)
-        if not np.isfinite(output).all():
-            print("Non-finite inverse product cannot pass accuracy verification.")
-            return False
-        golden = np.eye(N).astype(np.complex64).reshape(-1)
-        different_element_results = np.isclose(
-            output, golden, rtol=relative_tol, atol=absolute_tol, equal_nan=True
-        )
-        different_element_indexes = np.flatnonzero(~different_element_results)
-
-        shown = 0
-        for real_index in different_element_indexes:
-            if total_different + shown >= 32:
-                break
-            golden_data = golden[real_index]
-            output_data = output[real_index]
-            print(
-                "batch: %d, data index: %08d, expected: %.9f%+.9fj, actual: %.9f%+.9fj, %s"
-                % (
-                    b,
-                    real_index,
-                    golden_data.real,
-                    golden_data.imag,
-                    output_data.real,
-                    output_data.imag,
-                    describe_difference(golden_data, output_data),
-                )
-            )
-            shown += 1
-
-        total_elements += golden.size
-        total_different += different_element_indexes.size
-
-    error_ratio = float(total_different) / total_elements
-    print("error ratio: %.4f, tolerance: %.4f" % (error_ratio, error_tol))
-    return error_ratio <= error_tol
 
 
 # 数据定位保持 cwd 相对路径（host 测试以 tmp_path 为 cwd 构造数据并运行，issue #448 口径）。

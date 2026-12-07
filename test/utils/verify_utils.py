@@ -98,6 +98,94 @@ def verify_inverse(input_path, inv_path, order, dtype, format_mismatch):
     return error_ratio <= ERROR_TOL
 
 
+def _describe_batched_difference(expected, actual):
+    scale = abs(expected)
+    if scale == 0:
+        return f"absdiff: {abs(actual - expected):.6f}"
+    return f"rdiff: {abs(actual - expected) / scale:.6f}"
+
+
+def _report_batched_mismatches(batch_idx, arrays, diff_indexes, already_failed):
+    golden, output = arrays
+    for shown, real_index in enumerate(diff_indexes):
+        if already_failed + shown >= MAX_PRINTED_MISMATCHES:
+            break
+        golden_data = golden[real_index]
+        output_data = output[real_index]
+        logging.info(
+            "batch: %d, data index: %08d, expected: %.9f%+.9fj, "
+            "actual: %.9f%+.9fj, %s",
+            batch_idx,
+            real_index,
+            golden_data.real,
+            golden_data.imag,
+            output_data.real,
+            output_data.imag,
+            _describe_batched_difference(golden_data, output_data),
+        )
+
+
+def _check_single_batch(batch_idx, mats, golden, tols):
+    if not np.any(mats[1][batch_idx]):
+        logging.info(
+            "batch %d: zero inverse output cannot pass accuracy verification.",
+            batch_idx,
+        )
+        return None
+    rtol, atol, total_different = tols
+    output = inverse_product(mats[0][batch_idx], mats[1][batch_idx]).reshape(-1)
+    if not np.isfinite(output).all():
+        logging.info("Non-finite inverse product cannot pass accuracy verification.")
+        return None
+    close = np.isclose(output, golden, rtol=rtol, atol=atol, equal_nan=True)
+    diff_indexes = np.flatnonzero(~close)
+    _report_batched_mismatches(
+        batch_idx, (golden, output), diff_indexes, total_different
+    )
+    return diff_indexes.size
+
+
+def verify_batched_inverse(
+    input_path,
+    inv_path,
+    batch_size,
+    order,
+    tolerances=(RELATIVE_TOL, ABSOLUTE_TOL, ERROR_TOL),
+):
+    """校验批量复数矩阵求逆结果（每个 batch 满足 A[b] @ invA[b] ≈ I）。"""
+    if batch_size <= 0 or order <= 0:
+        raise ValueError(
+            f"batchSize and N must be positive, got batchSize={batch_size}, N={order}"
+        )
+    rtol, atol, error_tol = tolerances
+    count = batch_size * order * order
+    mat_a = read_binary_strict(input_path, DTYPE_COMPLEX64, count).reshape(
+        batch_size, order, order
+    )
+    mat_inv = read_binary_strict(inv_path, DTYPE_COMPLEX64, count).reshape(
+        batch_size, order, order
+    )
+    if not np.isfinite(mat_a).all() or not np.isfinite(mat_inv).all():
+        logging.info(
+            "Non-finite input or inverse output cannot pass accuracy verification."
+        )
+        return False
+
+    golden = np.eye(order).astype(DTYPE_COMPLEX64).reshape(-1)
+    total_different = 0
+    for batch_idx in range(batch_size):
+        diff_count = _check_single_batch(
+            batch_idx, (mat_a, mat_inv), golden, (rtol, atol, total_different)
+        )
+        if diff_count is None:
+            return False
+        total_different += diff_count
+
+    error_ratio = float(total_different) / (batch_size * golden.size)
+    logging.info("error ratio: %.4f, tolerance: %.4f", error_ratio, error_tol)
+    return error_ratio <= error_tol
+
+
 def run_verification(input_path, inv_path, dtype, format_mismatch):
     """ST 验证入口：可选命令行参数指定矩阵阶数（默认 32），返回进程退出码。"""
     try:
