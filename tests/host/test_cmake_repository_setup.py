@@ -127,6 +127,55 @@ def bash_executable():
     return executable
 
 
+@pytest.mark.parametrize("sudo_present", (True, False))
+def test_dependency_install_with_optional_sudo(tmp_path, sudo_present):
+    driver = r"""
+source "$1"
+printf 'uid=%s\n' "$EUID"
+command() {
+    if [[ "$*" == '-v gawk' ]]; then
+        [[ -f "$BIN/dnf-called" ]]
+        return
+    fi
+    if [[ "$*" == '-v sudo' ]]; then
+        [[ "$SUDO_PRESENT" == 1 ]]
+        return
+    fi
+    builtin command "$@"
+}
+dnf() {
+    printf '%s\n' "$*" >> "$BIN/dnf-called"
+}
+sudo() {
+    if [[ "$SUDO_PRESENT" != 1 ]]; then
+        return 127
+    fi
+    printf '%s\n' "$*" >> "$BIN/sudo-called"
+    "$@"
+}
+OS=euler PKG_MANAGER=dnf install_gawk
+"""
+    result = subprocess.run(
+        [bash_executable(), "-c", driver, "install-gawk", str(INSTALLER)],
+        env=dict(os.environ, BIN=str(tmp_path), SUDO_PRESENT=str(int(sudo_present))),
+        capture_output=True,
+        text=True,
+    )
+    is_root = result.stdout.startswith("uid=0\n")
+    use_sudo = sudo_present or not is_root
+    command = "sudo dnf" if use_sudo else "dnf"
+    assert f"Executing command: {command} install -y gawk" in result.stdout
+    assert (tmp_path / "sudo-called").exists() == sudo_present
+    if sudo_present or is_root:
+        assert result.returncode == 0, result.stdout + result.stderr
+        assert (tmp_path / "dnf-called").read_text(
+            encoding="utf-8"
+        ) == "install -y gawk\n"
+    else:
+        assert result.returncode == 127, result.stdout + result.stderr
+        assert not (tmp_path / "dnf-called").exists()
+
+
 @pytest.fixture
 def install_cmake(tmp_path):
     tools = tmp_path / "tools"

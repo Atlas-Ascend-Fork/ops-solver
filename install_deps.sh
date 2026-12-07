@@ -13,7 +13,22 @@ PIGZ_SKIPPED=false
 
 set -euo pipefail
 
+runs_directly_as_root() {
+    (( EUID == 0 )) && ! command -v sudo &> /dev/null
+}
+
+run_privileged() {
+    if runs_directly_as_root; then
+        "$@"
+    else
+        sudo "$@"
+    fi
+}
+
 run_command() {
+    if [[ "${1:-}" == sudo ]] && runs_directly_as_root; then
+        shift
+    fi
     local cmd="$*"
     echo "Executing command: $cmd"
 
@@ -340,8 +355,8 @@ install_cmake() {
                     | awk -F: '/^pub:/{w=1;next} w&&length($10)==40{print $10; w=0}') || true
                 [[ "$key_fprs" == "4DBEBE3EEC96E7B8C6EC5BE99E92FDC6C5B9BA75" ]] \
                     || { echo "FATAL: Kitware GPG key fingerprint mismatch ($key_fprs); refuse to trust it." >&2; exit 1; }
-                printf '%s\n' "$key_asc" | gpg --batch --dearmor | sudo tee /usr/share/keyrings/kitware-archive-keyring.gpg >/dev/null
-                echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ bionic main' | sudo tee /etc/apt/sources.list.d/kitware.list >/dev/null
+                printf '%s\n' "$key_asc" | gpg --batch --dearmor | run_privileged tee /usr/share/keyrings/kitware-archive-keyring.gpg >/dev/null
+                echo 'deb [signed-by=/usr/share/keyrings/kitware-archive-keyring.gpg] https://apt.kitware.com/ubuntu/ bionic main' | run_privileged tee /etc/apt/sources.list.d/kitware.list >/dev/null
                 run_command sudo apt update
                 run_command sudo apt install -y cmake make
             else
