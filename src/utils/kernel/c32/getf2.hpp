@@ -370,7 +370,7 @@ class TransPose
         this->gatherQueue = inQueueSrc2;
         this->outQueueDst = outQueueDst;
     }
-    __aicore__ inline void Process1(int offsetSrc, int offsetDst, int blockM)
+    __aicore__ inline void Process1(uint64_t offsetSrc, int offsetDst, int blockM)
     {
         LocalTensor<uint32_t> gatherLocal = gatherQueue.AllocTensor<uint32_t>();
         DataCopy(gatherLocal, gather1, tileM * tileN);
@@ -396,7 +396,7 @@ class TransPose
         DataCopy(workGlobal[offsetDst], dstLocal, copyOutParams);
         outQueueDst.FreeTensor(dstLocal);
     }
-    __aicore__ inline void Process2(int offsetSrc, int offsetDst, int blockM)
+    __aicore__ inline void Process2(uint64_t offsetSrc, int offsetDst, int blockM)
     {
         LocalTensor<uint32_t> gatherLocal = gatherQueue.AllocTensor<uint32_t>();
         DataCopy(gatherLocal, gather2, tileM * tileN);

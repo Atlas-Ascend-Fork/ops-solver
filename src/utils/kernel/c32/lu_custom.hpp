@@ -104,7 +104,7 @@ class GTRF2Solver
             else if ((blockIdx + 8) * tileM <= blockM)
                 transposeM2 = blockM % tileM;
 
-            int srcOffset = (offsetM + blockIdx * tileM) * N + offsetN;
+            uint64_t srcOffset = static_cast<uint64_t>(offsetM + blockIdx * tileM) * static_cast<uint64_t>(N) + offsetN;
             int dstOffset = (totalBlocks - 1 - blockIdx) * tileM;
 
             if (transposeM1)
@@ -112,7 +112,8 @@ class GTRF2Solver
                 optranspose.Process1(srcOffset, dstOffset, transposeM1);
                 if (transposeM2)
                 {
-                    optranspose.Process1(srcOffset + 8 * tileM * N, dstOffset - 8 * tileM, transposeM2);
+                    optranspose.Process1(srcOffset + static_cast<uint64_t>(8) * tileM * N, dstOffset - 8 * tileM,
+                                         transposeM2);
                 }
             }
             CrossCoreSetFlag<0x0, PIPE_MTE3>(0x6);
@@ -131,7 +132,8 @@ class GTRF2Solver
                 optranspose.Process2(srcOffset, dstOffset, transposeM1);
                 if (transposeM2)
                 {
-                    optranspose.Process2(srcOffset + 8 * tileM * N, dstOffset - 8 * tileM, transposeM2);
+                    optranspose.Process2(srcOffset + static_cast<uint64_t>(8) * tileM * N, dstOffset - 8 * tileM,
+                                         transposeM2);
                 }
             }
         }
@@ -139,7 +141,7 @@ class GTRF2Solver
         {
             if (blockIdx) return;
 
-            int srcOffset = offsetM * N + offsetN;
+            uint64_t srcOffset = static_cast<uint64_t>(offsetM) * static_cast<uint64_t>(N) + offsetN;
             int dstOffset = 0;
             if (blockM == 512 || !offsetM)
             {

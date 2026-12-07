@@ -219,7 +219,7 @@ class CMatmulCustom
             {
                 tailM = min(singleCoreM - j * baseM, baseM);
                 AscendC::Load3DSetFMatrixCal(1, tailM, padList);
-                int offsetC_1 = offsetC + j * baseM * N + i * baseN;
+                uint64_t offsetC_1 = offsetC + static_cast<uint64_t>(j) * baseM * N + i * baseN;
                 LocalTensor<T> c1RealLocal = outBufCO1Real.Get<T>();
                 LocalTensor<T> c1ImagLocal = outBufCO1Imag.Get<T>();
                 for (int k = 0; k < kBlocks; k += stepK)
@@ -238,8 +238,8 @@ class CMatmulCustom
         tailK = baseK;
         const int cnt = min(kBlocks - k, stepK);
         AscendC::Load3DSetFMatrixBCal(1, baseK * cnt, padList);
-        const int offsetA_1 = offsetA + j * baseM * K + k * baseK;
-        const int offsetB_1 = offsetB + k * baseK * N + i * baseN;
+        const uint64_t offsetA_1 = offsetA + static_cast<uint64_t>(j) * baseM * K + k * baseK;
+        const uint64_t offsetB_1 = offsetB + static_cast<uint64_t>(k) * baseK * N + i * baseN;
         CopyInAReal(offsetA_1, cnt);
         CopyInBReal(offsetB_1, cnt);
         CopyInBImag(offsetB_1, cnt, 0);
@@ -337,7 +337,7 @@ class CMatmulCustom
 
 #include "gemm_segmented.inc"
 
-    __aicore__ inline void CopyInAReal(int offsetA_1, int cnt)
+    __aicore__ inline void CopyInAReal(uint64_t offsetA_1, int cnt)
     {
         LocalTensor<T> a1Local = inQueueA1Real.AllocTensor<T>();
         Nd2NzParams intriParamsMatA{1,
@@ -351,7 +351,7 @@ class CMatmulCustom
         DataCopy(a1Local, aRealGlobal[offsetA_1], intriParamsMatA);
         inQueueA1Real.EnQue(a1Local);
     }
-    __aicore__ inline void CopyInAPlane(GlobalTensor<T> source, int offsetA_1, int cnt)
+    __aicore__ inline void CopyInAPlane(GlobalTensor<T> source, uint64_t offsetA_1, int cnt)
     {
         LocalTensor<T> a1Local = inQueueA1Imag.AllocTensor<T>();
         Nd2NzParams intriParamsMatA{1,
@@ -365,7 +365,7 @@ class CMatmulCustom
         DataCopy(a1Local, source[offsetA_1], intriParamsMatA);
         inQueueA1Imag.EnQue(a1Local);
     }
-    __aicore__ inline void CopyInBReal(int offsetB_1, int cnt)
+    __aicore__ inline void CopyInBReal(uint64_t offsetB_1, int cnt)
     {
         LocalTensor<T> b1Local = inQueueB1Real.AllocTensor<T>();
         Nd2NzParams intriParamsMatB{
@@ -381,7 +381,7 @@ class CMatmulCustom
         DataCopy(b1Local, bRealGlobal[offsetB_1], intriParamsMatB);
         inQueueB1Real.EnQue(b1Local);
     }
-    __aicore__ inline void CopyInBImag(int offsetB_1, int cnt, int neg)
+    __aicore__ inline void CopyInBImag(uint64_t offsetB_1, int cnt, int neg)
     {
         LocalTensor<T> b1Local = inQueueB1Imag.AllocTensor<T>();
         Nd2NzParams intriParamsMatB{1,
@@ -447,7 +447,7 @@ class CMatmulCustom
         }
         inQueueB2.FreeTensor(b2Local);
     }
-    __aicore__ inline void CopyOut(const LocalTensor<T> &c1Local, int offsetC_1, int imag)
+    __aicore__ inline void CopyOut(const LocalTensor<T> &c1Local, uint64_t offsetC_1, int imag)
     {
         FixpipeParamsV220 fixpipeParams;
         fixpipeParams.nSize = tailN;

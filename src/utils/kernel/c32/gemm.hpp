@@ -108,14 +108,14 @@ class MatmulCustom
             Load3DSetFMatrixCal(1, baseM, padList);
             for (int j = 0; j < mFullBlocks; ++j)
             {
-                int offsetC_1 = offsetC + j * baseM * N + i * baseN;
+                uint64_t offsetC_1 = offsetC + static_cast<uint64_t>(j) * baseM * N + i * baseN;
                 LocalTensor<T> c1Local = outBufCO1.Get<T>();
                 for (int k = 0; k < kBlocks; k += stepK)
                 {
                     int cnt = min(kBlocks - k, stepK);
                     Load3DSetFMatrixBCal(1, baseK * cnt, padList);
-                    int offsetA_1 = offsetA + j * baseM * K + k * baseK;
-                    int offsetB_1 = offsetB + k * baseK * N + i * baseN;
+                    uint64_t offsetA_1 = offsetA + static_cast<uint64_t>(j) * baseM * K + k * baseK;
+                    uint64_t offsetB_1 = offsetB + static_cast<uint64_t>(k) * baseK * N + i * baseN;
                     CopyInA(offsetA_1, cnt);
                     CopyInB(offsetB_1, cnt);
                     LocalTensor<T> a1Local = inQueueA1.DeQue<T>();
@@ -132,20 +132,20 @@ class MatmulCustom
                 CopyOut(c1Local, offsetC_1);
             }
             if (!TailM) continue;
-            int _offsetA = offsetA + mFullBlocks * baseM * K;
-            int _offsetC = offsetC + mFullBlocks * baseM * N;
+            uint64_t _offsetA = offsetA + static_cast<uint64_t>(mFullBlocks) * baseM * K;
+            uint64_t _offsetC = offsetC + static_cast<uint64_t>(mFullBlocks) * baseM * N;
             int _baseM = baseM;
             baseM = TailM;
             sizeA = baseM * baseK;
             Load3DSetFMatrixCal(1, baseM, padList);
-            int offsetC_1 = _offsetC + i * baseN;
+            uint64_t offsetC_1 = _offsetC + i * baseN;
             LocalTensor<T> c1Local = outBufCO1.Get<T>();
             for (int k = 0; k < kBlocks; k += stepK)
             {
                 int cnt = min(kBlocks - k, stepK);
                 Load3DSetFMatrixBCal(1, baseK * cnt, padList);
-                int offsetA_1 = _offsetA + k * baseK;
-                int offsetB_1 = offsetB + k * baseK * N + i * baseN;
+                uint64_t offsetA_1 = _offsetA + k * baseK;
+                uint64_t offsetB_1 = offsetB + static_cast<uint64_t>(k) * baseK * N + i * baseN;
                 CopyInA(offsetA_1, cnt);
                 CopyInB(offsetB_1, cnt);
                 LocalTensor<T> a1Local = inQueueA1.DeQue<T>();
@@ -176,14 +176,14 @@ class MatmulCustom
         Load3DSetFMatrixCal(1, baseM, padList);
         for (int j = 0; j < mFullBlocks; ++j)
         {
-            int offsetC_1 = offsetC + j * baseM * N;
+            uint64_t offsetC_1 = offsetC + static_cast<uint64_t>(j) * baseM * N;
             LocalTensor<T> c1Local = outBufCO1.Get<T>();
             for (int k = 0; k < kBlocks; k += stepK)
             {
                 int cnt = min(kBlocks - k, stepK);
                 Load3DSetFMatrixBCal(1, baseK * cnt, padList);
-                int offsetA_1 = offsetA + j * baseM * K + k * baseK;
-                int offsetB_1 = offsetB + k * baseK * N;
+                uint64_t offsetA_1 = offsetA + static_cast<uint64_t>(j) * baseM * K + k * baseK;
+                uint64_t offsetB_1 = offsetB + static_cast<uint64_t>(k) * baseK * N;
                 CopyInA(offsetA_1, cnt);
                 CopyInB(offsetB_1, cnt);
                 LocalTensor<T> a1Local = inQueueA1.DeQue<T>();
@@ -200,20 +200,20 @@ class MatmulCustom
             CopyOut(c1Local, offsetC_1);
         }
         if (!TailM) return;
-        int _offsetA = offsetA + mFullBlocks * baseM * K;
-        int _offsetC = offsetC + mFullBlocks * baseM * N;
+        uint64_t _offsetA = offsetA + static_cast<uint64_t>(mFullBlocks) * baseM * K;
+        uint64_t _offsetC = offsetC + static_cast<uint64_t>(mFullBlocks) * baseM * N;
         int _baseM = baseM;
         baseM = TailM;
         sizeA = baseM * baseK;
         Load3DSetFMatrixCal(1, baseM, padList);
-        int offsetC_1 = _offsetC;
+        uint64_t offsetC_1 = _offsetC;
         LocalTensor<T> c1Local = outBufCO1.Get<T>();
         for (int k = 0; k < kBlocks; k += stepK)
         {
             int cnt = min(kBlocks - k, stepK);
             Load3DSetFMatrixBCal(1, baseK * cnt, padList);
-            int offsetA_1 = _offsetA + k * baseK;
-            int offsetB_1 = offsetB + k * baseK * N;
+            uint64_t offsetA_1 = _offsetA + k * baseK;
+            uint64_t offsetB_1 = offsetB + static_cast<uint64_t>(k) * baseK * N;
             CopyInA(offsetA_1, cnt);
             CopyInB(offsetB_1, cnt);
             LocalTensor<T> a1Local = inQueueA1.DeQue<T>();
@@ -234,7 +234,7 @@ class MatmulCustom
     }
 
    private:
-    __aicore__ inline void CopyInA(int offsetA_1, int cnt)
+    __aicore__ inline void CopyInA(uint64_t offsetA_1, int cnt)
     {
         LocalTensor<T> a1Local = inQueueA1.AllocTensor<T>();
         Nd2NzParams intriParamsMatA{1,
@@ -248,7 +248,7 @@ class MatmulCustom
         DataCopy(a1Local, aGlobal[offsetA_1], intriParamsMatA);
         inQueueA1.EnQue(a1Local);
     }
-    __aicore__ inline void CopyInB(int offsetB_1, int cnt)
+    __aicore__ inline void CopyInB(uint64_t offsetB_1, int cnt)
     {
         LocalTensor<T> b1Local = inQueueB1.AllocTensor<T>();
         Nd2NzParams intriParamsMatB{1,
@@ -326,7 +326,7 @@ class MatmulCustom
         inQueueA2.FreeTensor(a2Local);
         inQueueB2.FreeTensor(b2Local);
     }
-    __aicore__ inline void CopyOut(const LocalTensor<T> &c1Local, int offsetC_1)
+    __aicore__ inline void CopyOut(const LocalTensor<T> &c1Local, uint64_t offsetC_1)
     {
         FixpipeParamsV220 fixpipeParams;
         fixpipeParams.nSize = baseN;
