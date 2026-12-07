@@ -14,7 +14,7 @@
 
 ## 上下游接口
 
-输入因子来自 [Sgetrf LU 分解](sgetrf.md)——须先从 Device 复制到 Host 并重排为行主序（A[r*lda+c] = A_sgetrf[c*lda+r]）；求逆见 [Sgetri](sgetri.md)（Device 列主序直接复用）。
+Sgetrs 的输入为 Host 行主序 LU 因子和对应主元。仓内 Sgetrs 样例在 Atlas A2/A3 上运行，而 [Sgetrf](sgetrf.md) 与 [Sgetri](sgetri.md) 样例在 Ascend 950 上验证，三者没有同一机型的样例流程。在 A2/A3 上可在 Host 侧自行准备符合接口约定的紧凑 LU 因子及对应的 1-based 行交换索引。从已验证的 950 环境导入 Sgetrf 结果时，先取回因子和主元，再按 `luHost[r * ldaHost + c] = luColumnMajor[c * ldaDevice + r]` 将因子重排为 Host 行主序。
 
 ## 功能说明
 
@@ -127,7 +127,7 @@
     <tr>
         <td align="center">ipiv</td>
         <td align="center">输入</td>
-        <td align="left">置换矩阵的pivot信息，由aclsolverSgetrf输出，位于Host内存，主元为1-based行号且取值须在[1, n]。<br>数据类型支持int32_t，数据格式支持ND，shape为[n, 1]</td>
+        <td align="left">紧凑 LU 因子对应的行交换索引，位于 Host 内存。使用 1-based 行号，取值在 [1, n]。<br>数据类型支持int32_t，数据格式支持ND，shape为[n, 1]</td>
     </tr>
     <tr>
         <td align="center">B</td>
@@ -148,7 +148,7 @@
 
 - 算子约束：
   - 输入矩阵A必须为aclsolverSgetrf分解得到的packed LU因子，并按行主序传入：A(r, c)位于A[r * lda + c]。aclsolverSgetrf输出Device列主序因子；复用该结果时，须先复制到Host，再按逻辑坐标重排为行主序（A_sgetrs[r * lda + c] = A_sgetrf[c * lda_rf + r]），不能直接传入列主序缓冲区。
-  - ipiv必须为aclsolverSgetrf输出的pivot信息（1-based行号，取值须在[1, n]，非法值在设备下发前被拦截：返回ACL_ERROR_INVALID_PARAM且info置-4）。
+  - ipiv 必须为与输入 LU 因子对应的主元索引（1-based行号，取值须在[1, n]，非法值在设备下发前被拦截：返回ACL_ERROR_INVALID_PARAM且info置-4）。
   - 当前仅支持FLOAT32数据类型。
   - A、ipiv、B、info 均为 Host 内存；接口内部搬运至 Device 计算，返回前将解 X 写回 B（与本仓其余 dense solver 接口的 Device 缓冲契约不同，详见头文件中 aclsolverSgetrs 的契约注释）。
   - n、nrhs取值范围均为[1, 8192]，超出返回ACL_ERROR_INVALID_PARAM。

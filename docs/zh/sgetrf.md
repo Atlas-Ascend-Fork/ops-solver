@@ -22,7 +22,7 @@
 ## 上下游接口
 
 - [Sgetri 求逆](sgetri.md)：Device 列主序 packed LU 可直接复用（同为 Device 内存契约）；
-- [Sgetrs 求解](sgetrs.md)：须先将 packed LU 与主元从 Device 复制到 Host，再按逻辑坐标重排为行主序（A_sgetrs[r*lda+c] = A_sgetrf[c*lda+r]，见 Sgetrs 约束），不能直接传入 Device 列主序缓冲区。
+- [Sgetrs 求解](sgetrs.md)：仓内样例在 Atlas A2/A3 上运行，本接口样例在 Ascend 950 上验证。跨环境复用因子时，先取回 LU 与主元，再按 [Sgetrs 的布局说明](sgetrs.md#上下游接口)重排为 Host 行主序。
 
 ## 功能说明
 

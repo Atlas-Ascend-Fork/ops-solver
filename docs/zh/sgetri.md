@@ -21,7 +21,7 @@
 
 ## 上下游接口
 
-输入因子来自 [Sgetrf LU 分解](sgetrf.md)（Device 列主序 packed LU 直接复用）；基于因子求解见 [Sgetrs](sgetrs.md)（Host 行主序契约，须复制重排）。
+输入因子来自 [Sgetrf LU 分解](sgetrf.md)（Device 列主序 packed LU 直接复用）；基于因子求解见 [Sgetrs](sgetrs.md)（Atlas A2/A3 样例，跨环境使用时须把 LU 因子重排为 Host 行主序）。
 
 ## 功能说明
 
