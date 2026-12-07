@@ -259,8 +259,15 @@ def prepare_device(runtime, op, d):
     pivots = np.broadcast_to(
         (d.cpu_pivot + 1).astype(np.int32), (d.batch, min(d.m, d.n))
     ).copy()
-    d.dp = runtime.allocate(pivots) if d.pivot else None
-    d.info = runtime.allocate(np.zeros(d.batch, np.int32))
+    # GETRF writes one-based pivots. Inverse routines read the CPU pivots as input.
+    d.output_pivots = np.zeros_like(pivots) if op == "cgetrf" and d.pivot else None
+    d.dp = (
+        runtime.allocate(d.output_pivots if d.output_pivots is not None else pivots)
+        if d.pivot
+        else None
+    )
+    d.initial_info = np.full(d.batch, -999, np.int32)
+    d.info = runtime.allocate(d.initial_info)
     d.dc = runtime.allocate(d.output) if "batched" in op else d.da
 
 
@@ -373,6 +380,9 @@ def run_case(runtime, op, case, index, iterations):
     )
     residual, limit = validate_result(runtime, op, d, result)
     runtime.upload(d.da, d.matrix)
+    runtime.upload(d.info, d.initial_info)
+    if d.output_pivots is not None:
+        runtime.upload(d.dp, d.output_pivots)
     invoke()
     repeat = runtime.download(d.dc, np.empty_like(result))
     validate_metadata_repeat(runtime, d, values, pivots)

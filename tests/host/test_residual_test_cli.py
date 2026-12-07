@@ -12,7 +12,9 @@ import importlib.util
 import json
 import subprocess
 import sys
+from contextlib import nullcontext
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -211,3 +213,68 @@ def test_inverse_residual_is_normalized_by_the_inverse_norm():
     # 分母 = 4 · 2 · (1 + 2^-12)/2 · 2^-24，比值 1024/(1 + 2^-12)；漏掉逆矩阵范数时为 512
     residual = RESIDUAL.inverse_residual(identity * 2, inverse)
     assert residual == pytest.approx(1024, rel=1e-3)
+
+
+class GetrfMetadataRuntime:
+    """Substitute host buffers and LAPACK for device allocation and execution."""
+
+    handle = None
+
+    def __init__(self, omission):
+        self.solver = SimpleNamespace(
+            **{"aclsolverCgetrf_bufferSize": self.query, "aclsolverCgetrf": self.factor}
+        )
+        self.omission = omission
+        self.calls = 0
+
+    @staticmethod
+    def allocate(array):
+        return array.copy()
+
+    @staticmethod
+    def upload(pointer, array):
+        pointer[...] = array
+
+    @staticmethod
+    def download(pointer, array):
+        return pointer.reshape(array.shape).copy()
+
+    @staticmethod
+    def release():
+        pass
+
+    @staticmethod
+    def query(*_args):
+        return 0
+
+    def factor(self, _handle, m, _n, matrix, _lda, _workspace, pivot, info):
+        self.calls += 1
+        factors, pivots, status = cgetrf(matrix[0, :, :m].T)
+        matrix[0, :, :m] = factors.T
+        if self.omission != (self.calls, "pivot"):
+            pivot[0] = pivots + 1
+        if self.omission != (self.calls, "info"):
+            info[0] = status
+        return 0
+
+
+@pytest.mark.parametrize(
+    "omission, message",
+    [
+        (None, None),
+        ((1, "info"), "Device info"),
+        ((2, "info"), "info determinism failed"),
+        ((1, "pivot"), "invalid pivot"),
+        ((2, "pivot"), "pivot determinism failed"),
+    ],
+)
+def test_residual_case_requires_fresh_getrf_metadata(omission, message):
+    runtime = GetrfMetadataRuntime(omission)
+    context = (
+        pytest.raises((AssertionError, ValueError), match=message)
+        if message
+        else nullcontext()
+    )
+    with context:
+        result = RESIDUAL.run_case(runtime, "cgetrf", {"n": 3, "lda": 4}, 0, 0)
+        assert result["passed"]
