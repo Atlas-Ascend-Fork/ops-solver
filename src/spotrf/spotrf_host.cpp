@@ -40,14 +40,13 @@ constexpr int BLOCKDIM_MAX = 20;
 
 namespace
 {
-bool GenerateGather(int blockM, int blockN, uint8_t *gatherBuf)
+void GenerateGather(int blockM, int blockN, uint8_t *gatherBuf)
 {
     auto buf = reinterpret_cast<uint32_t *>(gatherBuf);
     int idx = 0;
     for (int i = 0; i < blockM; ++i)      // 64
         for (int j = 0; j < blockN; ++j)  // 128
             buf[idx++] = (j * blockM + i) * 4;
-    return true;
 }
 }  // namespace
 // 计算各对角块行 i 的 GEMM 配额 b[i] 与归一化工作量 workload[i]（原步骤 1/2 提取）
@@ -230,11 +229,7 @@ static aclError AllocAndUploadGather(SpotrfBuffers &buf, aclrtStream stream)
     CHECK_ACLRT(aclrtMallocHost((void **)(&buf.gatherbuf), 64 * 128 * sizeof(uint32_t)), ReleaseSpotrfBuffers(buf));
     CHECK_ACLRT(aclrtMalloc((void **)(&buf.gatherbufDevice), 64 * 128 * sizeof(uint32_t), ACL_MEM_MALLOC_HUGE_FIRST),
                 ReleaseSpotrfBuffers(buf));
-    if (!GenerateGather(64, 128, buf.gatherbuf))
-    {
-        ReleaseSpotrfBuffers(buf);
-        return ACL_ERROR_INTERNAL_ERROR;
-    }
+    GenerateGather(64, 128, buf.gatherbuf);
     CHECK_ACLRT(aclrtMemcpyAsync(buf.gatherbufDevice, 64 * 128 * sizeof(uint32_t), buf.gatherbuf,
                                  64 * 128 * sizeof(uint32_t), ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 SyncAndReleaseBuffers(buf, stream));
@@ -280,6 +275,35 @@ static aclError AllocAndUploadGemmWork(SpotrfBuffers &buf, int k, size_t offsetS
     CHECK_ACLRT(aclrtMemcpyAsync(buf.offsetIdxDevice, offsetIdxBytes, buf.offsetIdxHost, offsetIdxBytes,
                                  ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 SyncAndReleaseBuffers(buf, stream));
+    return ACL_SUCCESS;
+}
+
+// 依序分配并上传全部 host/device 缓冲。GenerateGemmWork 的 vector/priority_queue
+// 分配可抛 std::bad_alloc（issue #927）：在此捕获并转错误码，保证 C ABI 入口
+// aclsolverSpotrf 无异常穿透，对齐 cheevj issue #122 口径；失败路径统一
+// ReleaseSpotrfBuffers（幂等）。
+static aclError AllocSpotrfBuffers(SpotrfBuffers &buf, int n, int lda, size_t aMatrixWorkSize, size_t offsetSize, int k,
+                                   uint32_t numBlocks, aclrtStream stream)
+{
+    try
+    {
+        CHECK_ACLRT(AllocAndUploadMatrix(buf, n, lda, aMatrixWorkSize), ReleaseSpotrfBuffers(buf));
+        CHECK_ACLRT(AllocAndUploadGather(buf, stream), ReleaseSpotrfBuffers(buf));
+        CHECK_ACLRT(AllocAndUploadGemmWork(buf, k, offsetSize, static_cast<int>(numBlocks), stream),
+                    ReleaseSpotrfBuffers(buf));
+    }
+    catch (const std::bad_alloc &)
+    {
+        std::cerr << "spotrf host allocation failed for n=" << n << std::endl;
+        ReleaseSpotrfBuffers(buf);
+        return ACL_ERROR_INTERNAL_ERROR;
+    }
+    catch (const std::exception &e)
+    {
+        std::cerr << "spotrf unexpected host failure: " << e.what() << std::endl;
+        ReleaseSpotrfBuffers(buf);
+        return ACL_ERROR_INTERNAL_ERROR;
+    }
     return ACL_SUCCESS;
 }
 
@@ -361,9 +385,8 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
 
     SpotrfBuffers buf;
     buf.aHost = reinterpret_cast<uint8_t *>(A);
-    CHECK_ACLRT(AllocAndUploadMatrix(buf, N, static_cast<int>(lda), aMatrixWorkSize), ReleaseSpotrfBuffers(buf));
-    CHECK_ACLRT(AllocAndUploadGather(buf, stream), ReleaseSpotrfBuffers(buf));
-    CHECK_ACLRT(AllocAndUploadGemmWork(buf, k, offsetSize, static_cast<int>(numBlocks), stream),
+    // 分配阶段异常防护见 AllocSpotrfBuffers（issue #927）。
+    CHECK_ACLRT(AllocSpotrfBuffers(buf, N, static_cast<int>(lda), aMatrixWorkSize, offsetSize, k, numBlocks, stream),
                 ReleaseSpotrfBuffers(buf));
     // LaunchSpotrf 自管失败路径的释放（含同步失败故意滞留的口径），
     // 此处不再兜底释放，避免同步失败分支的滞留语义被调用方推翻（issue #350）。

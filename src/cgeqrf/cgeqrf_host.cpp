@@ -57,7 +57,7 @@
 
 typedef std::complex<float> complex64;
 
-bool GenerateGatherTiling(uint8_t* gatherBuf, uint8_t* eyeBuf)
+void GenerateGatherTiling(uint8_t* gatherBuf, uint8_t* eyeBuf)
 {
     auto buf = reinterpret_cast<uint32_t*>(gatherBuf);
     int offset = 64, stride = 2 * offset, columns = 32;
@@ -87,7 +87,6 @@ bool GenerateGatherTiling(uint8_t* gatherBuf, uint8_t* eyeBuf)
             }
         }
     }
-    return true;
 }
 
 aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_t n, std::complex<float>* A,
@@ -198,11 +197,7 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
     CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&gatherDevice), gatherSize, ACL_MEM_MALLOC_HUGE_FIRST),
                 syncAndCleanup());
 
-    if (!GenerateGatherTiling(gatherHost, eyeHost))
-    {
-        syncAndCleanup();
-        return ACL_ERROR_INTERNAL_ERROR;
-    }
+    GenerateGatherTiling(gatherHost, eyeHost);
 
     CHECK_ACLRT(aclrtMemcpyAsync(gatherDevice, gatherSize, gatherHost, gatherSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 syncAndCleanup());
