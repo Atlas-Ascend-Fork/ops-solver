@@ -49,6 +49,7 @@
 | test_cholesky_scratch_stream_guard.py | Cholesky::AcquireScratch 的空流守卫先于零工作区早退：未绑定流的 handle 在零工作区形状下同样返回 INVALID_VALUE，已绑定流时零工作区不分配、非零工作区分配并可复用（逐字抽取生产函数在 Host 编译执行，需 Host g++，环境缺失自动 skip） | cholesky-scratch-guard-tests | src/utils/aclsolver_scratch.cpp、测试自身 |
 | test_load_pivots.py | load_pivots 的 1-based 主元校验 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_contract_warning.py | contract_warning 超限提示 + resolve_data_dir 双布局 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
+| test_cheevj_benchmark_cleanup.py | cheevj_benchmark 提前退出时的资源释放：读不到输入矩阵、算子调用失败两条路径都以非 0 退出，且 `aclInit` / `aclrtSetDevice` / `aclrtCreateStream` / `aclrtMallocHost` / `aclsolverCreate` 申请的资源各释放一次；成功路径仍输出 `[SUMMARY]`（测试程序在 Host 编译，算子与运行时打桩并记录运行时调用；需 g++，环境缺失自动 skip） | cheevj-benchmark-cleanup-host-tests | test/cheevj/cheevj_benchmark.cpp、test/utils/test_utils.h、测试自身 |
 | test_run_cli.py | run_cli 的退出码语义（True→0 / False/异常→1） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test_cmake_test_env_fallback.py | test/CMakeLists.txt 对 build.sh 专有环境变量的回退：直接调用 cmake（未经 build.sh）时 LINUX_INCLUDE_PATH / EAGER_LIBRARY_PATH 回退到 CANN 安装路径，build.sh 导出的值优先，CANN 路径未知时保持为空（探针工程 add_subdirectory 仓库 test 目录后回显变量）；指定 FETCHCONTENT_SOURCE_DIR_CATLASS 时 CATLASS 头文件目录从所选源码目录导出 | test-cmake-env-fallback-tests | test/CMakeLists.txt、cmake/third_party/catlass-fetch.cmake、测试自身 |
 | test_l1norm.py | l1norm 列绝对值和最大值 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |

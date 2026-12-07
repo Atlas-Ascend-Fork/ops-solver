@@ -405,6 +405,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/utils/complex_solver_(kernel|register|row_register)\.hpp$|^src/cgetrf/cgetrf_kernel\.cpp$|^tests/host/(test_complex_divide_range|test_complex_pivot_range|complex_divide_range|complex_pivot_range)\.(py|cpp)$
+      - id: cheevj-benchmark-cleanup-host-tests
+        name: cheevj_benchmark early-exit cleanup Host tests
+        # cheevj_benchmark 在 Host 编译（算子与运行时打桩）：提前退出路径须释放已申请的运行时资源
+        entry: python -m pytest -q tests/host/test_cheevj_benchmark_cleanup.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^test/(cheevj/cheevj_benchmark\.cpp|utils/test_utils\.h)$|^tests/host/test_cheevj_benchmark_cleanup\.py
       - id: xlarft-test-sync-guard-tests
         name: xlarft_test handle-stream synchronization guard Host tests
         # 参数校验段的合法调用在 handle 绑定的 stream 上异步下发，其后必须同步该 stream（nullptr 是另一条流）
