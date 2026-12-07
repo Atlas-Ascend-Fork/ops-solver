@@ -52,6 +52,8 @@ def main() -> bool:
     n = int(sys.argv[1]) if len(sys.argv) > 1 else _DEFAULT_DIM
     nrhs = int(sys.argv[2]) if len(sys.argv) > 2 else _DEFAULT_DIM
 
+    if n <= 0 or nrhs <= 0:
+        raise ValueError(f"n and nrhs must be positive, got n={n}, nrhs={nrhs}")
     contract_warning(n, nrhs, _CONTRACT_LIMIT, "docs/zh/sgetrs.md")
     lu, b, piv = load_inputs(n, nrhs)
     if not all(np.isfinite(array).all() for array in (lu, b)):
