@@ -125,21 +125,30 @@ def reconstruct_hermitian_from_uplo(matrix, uplo):
 
 
 def apply_hermitian(matrix, vectors, matrix_kind):
-    if matrix_kind == "diagonal":
-        return np.diag(matrix).reshape(-1, 1) * vectors
-    if matrix_kind == "identity":
-        return vectors
+    if matrix_kind in {"diagonal", "identity"}:
+        diagonal = np.diag(matrix)
+        if np.count_nonzero(matrix) == np.count_nonzero(diagonal):
+            return diagonal.reshape(-1, 1) * vectors
     if matrix_kind in {"repeated", "clustered", "sparse_2x2"}:
-        result = np.zeros_like(vectors)
+        result = np.empty_like(vectors)
+        block_nonzeros = 0
         for first in range(0, matrix.shape[0], 2):
             end = min(first + 2, matrix.shape[0])
-            result[first:end, :] = matrix[first:end, first:end] @ vectors[first:end, :]
-        return result
+            block = matrix[first:end, first:end]
+            block_nonzeros += np.count_nonzero(block)
+            result[first:end, :] = block @ vectors[first:end, :]
+        if block_nonzeros == np.count_nonzero(matrix):
+            return result
     if matrix_kind == "circulant":
-        spectrum = np.fft.fft(matrix[:, 0])
-        return np.fft.ifft(
-            spectrum.reshape(-1, 1) * np.fft.fft(vectors, axis=0), axis=0
-        ).astype(np.complex64)
+        first_column = matrix[:, 0]
+        if all(
+            np.array_equal(matrix[:, column], np.roll(first_column, column))
+            for column in range(1, matrix.shape[1])
+        ):
+            spectrum = np.fft.fft(first_column)
+            return np.fft.ifft(
+                spectrum.reshape(-1, 1) * np.fft.fft(vectors, axis=0), axis=0
+            ).astype(np.complex64)
     return matrix @ vectors
 
 
