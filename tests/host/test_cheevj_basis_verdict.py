@@ -79,6 +79,30 @@ def test_cli_accepts_orthonormal_complex_basis(n, tmp_path):
     assert "[Success]" in result.stdout + result.stderr
 
 
+@pytest.mark.parametrize(
+    ("scale", "last_eigenvalue", "diagnostic"),
+    [
+        (1.0, 2.0, "[Success]"),
+        (2e38, np.inf, "Non-finite output eigenvalues"),
+        (2e38, 2.0, "Non-finite reference eigenvalues"),
+    ],
+)
+def test_values_only_checks_finite_eigenvalues(
+    tmp_path, scale, last_eigenvalue, diagnostic
+):
+    write_fixture(tmp_path, 2, np.eye(2, dtype=np.complex64))
+    data = tmp_path / "test/cheevj/data"
+    (data / "golden/W_golden.bin").unlink()
+    np.full((2, 2), scale, dtype=np.complex64).ravel(order="F").tofile(
+        data / "input/A_gm.bin"
+    )
+    np.asarray([0, last_eigenvalue], dtype=np.float32).tofile(data / "output/W_gm.bin")
+
+    result = actual_cli(tmp_path, 2, kind="random_hermitian", jobz="N")
+    assert result.returncode == (0 if diagnostic == "[Success]" else 1)
+    assert diagnostic in result.stdout, result.stdout + result.stderr
+
+
 def test_cli_report_routes_to_stdout(tmp_path):
     # issue #665：#661 修复后 verify 脚本声明 stream=sys.stdout，判定文本须落在
     # stdout 且 stderr 为空——合并流断言对日志流劫持不敏感，无法防回归。

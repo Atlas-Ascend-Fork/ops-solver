@@ -194,7 +194,14 @@ def verify_result(n, jobz, uplo, matrix_kind):
         read_complex64_column_major(INPUT_A_PATH, n), uplo
     )
     output_w = read_float32(OUTPUT_W_PATH, n)
+    if not np.isfinite(output_w).all():
+        LOGGER.info("Non-finite output eigenvalues cannot pass verification.")
+        return False
+
     golden_w = load_golden_eigenvalues(matrix, n)
+    if not np.isfinite(golden_w).all():
+        LOGGER.info("Non-finite reference eigenvalues cannot pass verification.")
+        return False
 
     sorted_ok = bool(np.all(np.diff(output_w) >= -SORT_ATOL))
     abs_error = np.abs(output_w - golden_w)
@@ -224,32 +231,29 @@ def verify_result(n, jobz, uplo, matrix_kind):
     if not eigen_ok:
         print_eigenvalue_mismatches(output_w, golden_w, eigen_atol)
 
-    residual_ok = True
-    orthogonal_ok = True
-    if jobz == "V":
-        output_v = read_complex64_column_major(OUTPUT_V_PATH, n)
-        residual = apply_hermitian(
-            matrix, output_v, matrix_kind
-        ) - output_v * output_w.reshape(1, n)
-        # 残差按 ‖A‖_F 归一，仅零矩阵回落到 1：此前 max(‖A‖_F, 1.0) 在 ‖A‖_F<1 时把
-        # 容差放大 1/‖A‖_F（1e-6 量级的矩阵旋转 1.2 rad 的错误特征向量也能通过）
-        matrix_norm = float(np.linalg.norm(matrix.astype(np.complex128), ord="fro"))
-        residual_norm = float(
-            np.linalg.norm(residual.astype(np.complex128), ord="fro")
-            / (matrix_norm if matrix_norm > 0 else 1.0)
-        )
-        orthogonal_norm = orthogonality_error(output_v)
-        residual_ok = residual_norm <= RESIDUAL_TOL
-        orthogonal_ok = orthogonal_norm <= ORTHOGONAL_TOL
-        LOGGER.info(
-            "residual norm: %.9e, tolerance: %.9e" % (residual_norm, RESIDUAL_TOL)
-        )
-        LOGGER.info(
-            "orthogonality norm: %.9e, tolerance: %.9e"
-            % (orthogonal_norm, ORTHOGONAL_TOL)
-        )
+    basis_ok = jobz != "V" or verify_eigenvectors(matrix, output_w, matrix_kind)
+    return sorted_ok and eigen_ok and basis_ok
 
-    return sorted_ok and eigen_ok and residual_ok and orthogonal_ok
+
+def verify_eigenvectors(matrix, output_w, matrix_kind):
+    n = matrix.shape[0]
+    output_v = read_complex64_column_major(OUTPUT_V_PATH, n)
+    residual = apply_hermitian(
+        matrix, output_v, matrix_kind
+    ) - output_v * output_w.reshape(1, n)
+    # 残差按 ‖A‖_F 归一，仅零矩阵回落到 1：此前 max(‖A‖_F, 1.0) 在 ‖A‖_F<1 时把
+    # 容差放大 1/‖A‖_F（1e-6 量级的矩阵旋转 1.2 rad 的错误特征向量也能通过）
+    matrix_norm = float(np.linalg.norm(matrix.astype(np.complex128), ord="fro"))
+    residual_norm = float(
+        np.linalg.norm(residual.astype(np.complex128), ord="fro")
+        / (matrix_norm if matrix_norm > 0 else 1.0)
+    )
+    orthogonal_norm = orthogonality_error(output_v)
+    LOGGER.info("residual norm: %.9e, tolerance: %.9e" % (residual_norm, RESIDUAL_TOL))
+    LOGGER.info(
+        "orthogonality norm: %.9e, tolerance: %.9e" % (orthogonal_norm, ORTHOGONAL_TOL)
+    )
+    return residual_norm <= RESIDUAL_TOL and orthogonal_norm <= ORTHOGONAL_TOL
 
 
 if __name__ == "__main__":
