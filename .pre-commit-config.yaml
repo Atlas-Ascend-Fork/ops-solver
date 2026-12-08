@@ -528,6 +528,14 @@ repos:
         pass_filenames: false
         files: ^(src/cpotrf/arch35/cpotrf\.cpp|src/cpotrf_batched/arch35/cpotrf_batched\.cpp|test/cpotrf/test_host_cpotrf_null_handle_order\.py)$
 
+      - id: spotrs-batched-empty-info-guard-tests
+        name: spotrs batched empty info guard tests
+        entry: python -m pytest -q test/cholesky/test_host_spotrs_batched_empty_info_guard.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/cholesky/arch35/cholesky_host\.cpp|test/cholesky/test_host_spotrs_batched_empty_info_guard\.py)$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6

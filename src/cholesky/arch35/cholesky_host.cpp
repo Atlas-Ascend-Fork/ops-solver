@@ -418,6 +418,63 @@ extern "C"
         return LaunchStatus();
     }
 
+    static int SpotrsBatchedArgError(aclsolverFillMode_t u, int n, int nrhs, float *a[], int lda, float *b[],
+                                     int ldb, const int *info, int count, bool used)
+    {
+        if (!Cholesky::ValidUplo(u))
+        {
+            return 1;
+        }
+        if (n < 0 || n > 4096)
+        {
+            return 2;
+        }
+        if (nrhs < 0 || (used && nrhs != 1))
+        {
+            return 3;
+        }
+        if (used && !a)
+        {
+            return 4;
+        }
+        if (lda < std::max(1, n))
+        {
+            return 5;
+        }
+        if (used && !b)
+        {
+            return 6;
+        }
+        if (ldb < std::max(1, n))
+        {
+            return 7;
+        }
+        if (!info)
+        {
+            return 8;
+        }
+        if (count < 0)
+        {
+            return 9;
+        }
+        return 0;
+    }
+
+    static aclsolverStatus_t GuardEmptyBatchedInfo(int *info, int count, aclrtStream stream)
+    {
+        if (count <= 0)
+        {
+            return Cholesky::LaunchStatus();
+        }
+        auto span = Cholesky::CheckInfoSpan(info, 1, "aclsolverSpotrsBatched", 8);
+        if (span != ACLSOLVER_STATUS_SUCCESS)
+        {
+            return span;
+        }
+        Cholesky::SetInfo(info, 0, 1, stream);
+        return Cholesky::LaunchStatus();
+    }
+
     aclsolverStatus_t aclsolverSpotrsBatched(aclsolverHandle_t handle, aclsolverFillMode_t u, int n, int nrhs,
                                              float *a[], int lda, float *b[], int ldb, int *info, int count)
     {
@@ -428,16 +485,7 @@ extern "C"
         if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
         auto *h = static_cast<_aclsolver_handle *>(handle);
         bool used = n > 0 && count > 0;
-        int error = !ValidUplo(u)                     ? 1
-                    : n < 0 || n > 4096               ? 2
-                    : nrhs < 0 || (used && nrhs != 1) ? 3
-                    : used && !a                      ? 4
-                    : lda < std::max(1, n)            ? 5
-                    : used && !b                      ? 6
-                    : ldb < std::max(1, n)            ? 7
-                    : !info                           ? 8
-                    : count < 0                       ? 9
-                                                      : 0;
+        int error = SpotrsBatchedArgError(u, n, nrhs, a, lda, b, ldb, info, count, used);
         if (error)
         {
             // 非法参数错误路径同样按 count 全量回写 info[0..count)（issue #681，对齐
@@ -462,7 +510,8 @@ extern "C"
         }
         else
         {
-            SetInfo(info, 0, 1, stream);
+            // count > 0 的空矩阵路径仅回写 info[0]，下发前同样做设备范围校验；count == 0 时不写 info。
+            return GuardEmptyBatchedInfo(info, count, stream);
         }
         if (used) Solve({nullptr, a, n, lda, int(u), 0, count}, {nullptr, b, n, ldb, 0, 0, count}, 1, info, stream);
         return LaunchStatus();

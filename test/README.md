@@ -87,6 +87,7 @@
 | test/common/test_host_gen_data_output_dir.py | cgetrf / cgetri_batched / cmatinv_batched 的 gen_data.py 在全新目录下运行后预建 output/（测试二进制经 std::ofstream 写入，不自建目录） | gen-data-output-dir-tests | test/cgetrf、cgetri_batched、cmatinv_batched 的 data/gen_data.py、测试自身 |
 | test/xlarft/test_host_xlarft_test_sync.py | xlarft_test 参数校验段在合法调用后同步 handle 绑定的 stream（原先同步 nullptr 流，等不到已下发的内核），且 RunBadParams / main 逐层传入该 stream | xlarft-test-sync-guard-tests | test/xlarft/xlarft_test.cpp、测试自身 |
 
+| test/cholesky/test_host_spotrs_batched_empty_info_guard.py | aclsolverSpotrsBatched 空矩阵分支在 count > 0 时写 info[0] 前校验设备范围，count == 0 时不写 info | spotrs-batched-empty-info-guard-tests | src/cholesky/arch35/cholesky_host.cpp、测试自身 |
 ## 运行方式
 
 ```bash
