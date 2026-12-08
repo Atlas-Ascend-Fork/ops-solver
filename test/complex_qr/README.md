@@ -54,9 +54,9 @@ iterations. Every case/kernel must satisfy GPU/NPU >= 0.35.
 ## Supplementary tests
 
 ```bash
-python test/complex_qr/smoke.py --library build/libops_solver.so --device 0
-python test/complex_qr/contracts.py --library build/libops_solver.so --device 0
-python test/complex_qr/blocked_apply_smoke.py --library build/libops_solver.so --device 0
+"${PYTHON:-python3}" test/complex_qr/smoke.py --library build/libops_solver.so --device 0
+"${PYTHON:-python3}" test/complex_qr/contracts.py --library build/libops_solver.so --device 0
+"${PYTHON:-python3}" test/complex_qr/blocked_apply_smoke.py --library build/libops_solver.so --device 0
 ```
 
 `contracts.py` checks invalid arguments, workspace overflow, nonfinite inputs,
