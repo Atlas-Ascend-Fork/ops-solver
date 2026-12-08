@@ -48,7 +48,7 @@
 
 2.**下载镜像**
 
-- 步骤1：以root用户登录宿主机。确保宿主机已安装Docker引擎（版本1.11.2及以上）。
+- 步骤1：以 root 用户登录宿主机。安装支持多平台镜像的 Docker。执行下方的 `docker pull --platform` 前，用 `docker version` 确认客户端和服务端可协商的 API 版本至少为 1.32。
 - 步骤2：从[昇腾镜像仓库](https://www.hiascend.com/developer/ascendhub/detail/17da20d1c2b6493cb38765adeba85884)拉取已预集成CANN软件包及`ops-solver`所需依赖的镜像。命令如下，根据实际架构选择：
 
     ```bash
