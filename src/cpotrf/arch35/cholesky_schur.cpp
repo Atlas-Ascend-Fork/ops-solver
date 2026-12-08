@@ -357,16 +357,26 @@ __global__ __aicore__ __cube__ void RealSolveProduct(GM_ADDR single, __gm__ cons
     }
     AscendC::PipeBarrier<PIPE_ALL>();
 }
+
+uint32_t GetAicCoreCount()
+{
+    auto* platform = platform_ascendc::PlatformAscendCManager::GetInstance();
+    return platform != nullptr ? platform->GetCoreNumAic() : 0U;
+}
 }  // namespace
 
 void Schur(aclrtStream stream, int rows, float* real, float* imag, int capacity, int batch, bool upper, int n,
            aclsolverFloatComplex* a, aclsolverFloatComplex** array, int lda, int offset, const int* info)
 {
-    uint32_t cores = platform_ascendc::PlatformAscendCManager::GetInstance()->GetCoreNumAic();
+    uint32_t cores = GetAicCoreCount();
     uint32_t tile = batch >= BATCH_THRESHOLD ? BATCH_SCHUR_TILE : SCHUR_TILE;
     uint32_t dimension = (rows + tile - 1) / tile;
     uint32_t tiles = dimension * (dimension + 1) / 2 * batch;
     uint32_t blocks = cores < tiles ? cores : tiles;
+    if (blocks == 0)
+    {
+        return;
+    }
     if (batch >= BATCH_THRESHOLD)
     {
         RealGram<BATCH_SCHUR_TILE><<<blocks, nullptr, stream>>>(
@@ -394,8 +404,12 @@ void SolveProduct(aclrtStream stream, bool upper, int n, int nrhs, const aclsolv
     uint64_t tiles =
         static_cast<uint64_t>((m + SCHUR_TILE - 1) / SCHUR_TILE) *
         (((activeRhs + CUBE_ALIGNMENT - 1) / CUBE_ALIGNMENT * CUBE_ALIGNMENT + SCHUR_TILE - 1) / SCHUR_TILE) * batch;
-    uint32_t cores = platform_ascendc::PlatformAscendCManager::GetInstance()->GetCoreNumAic();
+    uint32_t cores = GetAicCoreCount();
     uint32_t blocks = tiles < cores ? tiles : cores;
+    if (blocks == 0)
+    {
+        return;
+    }
     auto single = reinterpret_cast<uint8_t*>(const_cast<aclsolverFloatComplex*>(a));
     auto pointers = reinterpret_cast<const uint64_t*>(array);
     auto scratch = reinterpret_cast<uint8_t*>(work);
