@@ -4,7 +4,7 @@
 >
 > - **算子目录与源码前缀**：`src/` 下子目录名表示一类求解能力，目录内 `*_host.cpp`、`*_kernel.cpp` 等文件名前缀可能与目录名不同，以目录内实际文件为准。
 > - **架构子目录**：若某算子目录下存在 `${arch_dir}`（如 `arch35`、`arch20`），表示面向特定 NPU 架构的差异化实现，由顶层 CMake 按当前 `SOC_VERSION` 选择是否编入；若缺少该目录，通常表示当前实现未拆分架构专用源码。
-> - **测试工程**：`test/` 下用例需在配置工程时开启 `BUILD_TEST` 并设置 `TEST_NAMES`（分号分隔的算子测试子目录名）后才会参与构建，详见根目录 [CMakeLists.txt](../../../CMakeLists.txt) 与 [QuickStart](../../../docs/QUICKSTART.md)。
+> - **算子测试工程**：`test/<op>/` 下的 CMake 用例需在配置工程时开启 `BUILD_TEST` 并设置 `TEST_NAMES`（分号分隔的算子测试子目录名）后才会参与构建，详见根目录 [CMakeLists.txt](../../../CMakeLists.txt) 与 [QuickStart](../../../docs/QUICKSTART.md)。
 > - **构建输出目录**：`build/`、`build_out/` 等常为本地 CMake 生成目录，未必随源码一并提供，以本地构建配置为准。
 > - 若需补充算子或文档，欢迎参考 [贡献指南](../../../CONTRIBUTING.md)。
 
@@ -40,15 +40,17 @@
 ├── scripts                                             # 辅助脚本（打包、版本信息、检查等）
 │   ├── package
 │   └── util
-├── test                                                # 算子级测试（BUILD_TEST=ON 且配置 TEST_NAMES 时参与构建）
+├── test                                                # 算子测试、Host 回归及共享测试资源
 │   ├── CMakeLists.txt                                  # 按 TEST_NAMES 批量 add_subdirectory
+│   ├── README.md                                       # 按算子和共享模块组织的 Host 回归清单与运行方式
+│   ├── conftest.py                                     # Host 回归共用的 pytest fixture
 │   ├── common、utils                                   # 样例共享的测试基建（fixture_runner、验证与运行时工具等）
 │   └── ${op_name}
 │       ├── CMakeLists.txt
 │       ├── ${test_entry}.cpp                           # 可执行测试源文件
+│       ├── test_host_*.py                              # 可选，本算子的 Host 回归
 │       ├── data                                        # 可选，生成/校验数据脚本
 │       └── README.md                                   # 可选，本算子测试说明
-├── tests                                               # Host 侧回归测试（tests/host，pytest 驱动；部分用例挂接 pre-commit 门禁，依赖见 requirements.txt）
 ├── examples                                            # 预留示例目录
 ├── CMakeLists.txt                                      # 工程入口：ops_solver 库、安装规则、可选测试与打包
 ├── CONTRIBUTING.md                                     # 贡献指南

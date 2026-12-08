@@ -20,8 +20,8 @@
 #include <stdexcept>
 #include <vector>
 
-#include "../../tests/third_party/complex_qr/solver_adapter.h"
 #include "cann_ops_solver.h"
+#include "solver_adapter.h"
 
 namespace
 {

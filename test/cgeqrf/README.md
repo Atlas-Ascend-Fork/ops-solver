@@ -5,7 +5,7 @@ the real `aclsolverCgeqrf` Device column-major API. Transport buffers are compac
 Host row-major complex64. Output is packed QR, actual device info and tau.
 
 The unchanged protocol header and shared transport implementation are in
-`../../tests/third_party/complex_qr/solver_adapter.h` and `../complex_qr/adapter_impl.h`.
+`../complex_qr/solver_adapter.h` and `../complex_qr/adapter_impl.h`.
 Build with `cmake -S . -B build -DSOC_VERSION=ascend950 -DBUILD_TEST=ON -DTEST_NAMES=cgeqrf`
 and `cmake --build build -j8`. The adapter is `build/test/cgeqrf/libcgeqrf_adapter.so`.
 Selecting `TEST_NAMES=complex_qr` builds all four adapters under `test/complex_qr`.

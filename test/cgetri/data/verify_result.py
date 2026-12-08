@@ -40,7 +40,7 @@ def format_mismatch(index, expected, actual):
 
 if __name__ == "__main__":
     # 数据定位保持 cwd 相对路径（issue #448 口径）：host 测试
-    # （tests/host/test_nonfinite_accuracy_verdict.py）以 tmp_path 为 cwd 构造数据
+    # （test/utils/test_host_nonfinite_accuracy_verdict.py）以 tmp_path 为 cwd 构造数据
     # 并运行本脚本——若按 __file__ 解析会去脚本所在目录找 tmp_path 写的 input/（不存在）。
     # 本算子与其余 OPERATORS 算子、cheevj basis-verdict 均因 host 测试
     # cwd 数据流而保持 cwd 相对（host 测试以 tmp_path 为 cwd 构造数据）。

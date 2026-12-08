@@ -129,7 +129,7 @@
 
 3. 提交前本地质量门禁（pre-commit）
 
-   仓库通过 pre-commit 挂接本地质量门禁（见 [.pre-commit-config.yaml](./.pre-commit-config.yaml)），覆盖代码格式（clang-format、ruff）、拼写（codespell、typos）与 `tests/host/` 的 Host 回归测试族（覆盖面与运行方式见 [tests/host/README.md](./tests/host/README.md)）。提交 Pull-Request 前建议在仓库根目录执行：
+   仓库通过 pre-commit 挂接本地质量门禁（见 [.pre-commit-config.yaml](./.pre-commit-config.yaml)），覆盖代码格式（clang-format、ruff）、拼写（codespell、typos）与按算子和共享模块组织的 Host 回归测试（覆盖面与运行方式见 [test/README.md](./test/README.md)）。提交 Pull-Request 前建议在仓库根目录执行：
 
    ```bash
    pip install -r requirements.txt

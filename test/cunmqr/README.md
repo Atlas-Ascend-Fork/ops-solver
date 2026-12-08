@@ -7,7 +7,7 @@ transformed C and actual device info. LEFT/RIGHT and N/C are preserved. Input
 QR preparation is outside execute and outside target kernel timing.
 
 The unchanged protocol header and shared transport implementation are in
-`../../tests/third_party/complex_qr/solver_adapter.h` and `../complex_qr/adapter_impl.h`.
+`../complex_qr/solver_adapter.h` and `../complex_qr/adapter_impl.h`.
 Build with `cmake -S . -B build -DSOC_VERSION=ascend950 -DBUILD_TEST=ON -DTEST_NAMES=cunmqr`
 and `cmake --build build -j8`. The adapter is `build/test/cunmqr/libcunmqr_adapter.so`.
 Selecting `TEST_NAMES=complex_qr` builds all four adapters under `test/complex_qr`.

@@ -95,3 +95,14 @@ contracts, boundaries and memory guards; each is invoked by the standard test ru
 The shared ACL runtime and numerical helpers live in `test/common/complex_qr`.
 The obsolete development JSON-driver CLI has been removed; official package execution
 and the unchanged task verifier remain available through `run_package.sh`.
+
+## Official acceptance protocol header
+
+`solver_adapter.h` is the unchanged header distributed with the October
+Ascend 950 complex QR and least-squares community task's revised test package.
+The official generators, verifiers and cases remain external inputs; see
+[the test guide](REVISED_PACKAGE.md).
+
+Keep this file byte-for-byte identical to the official package, including CRLF
+line endings. It is an external protocol definition, not authored project
+implementation. The clang-format exclusion applies to this header only.
