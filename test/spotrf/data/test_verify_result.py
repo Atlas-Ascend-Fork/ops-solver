@@ -104,6 +104,18 @@ class SpotrfSampleVerificationTest(unittest.TestCase):
             result.tofile(self.output)
             self.assertEqual(self.verify(n, uplo), 0)
 
+    def test_residual_norm_counts_both_symmetric_entries(self):
+        self.generate(3)
+        matrix = np.eye(3, dtype=np.float32)
+        matrix.tofile(self.root / "input/A_gm.bin")
+        factor = matrix.copy()
+        factor[1, 0] = factor[2, 1] = 4e-6
+
+        for uplo, output in (("L", factor), ("U", factor.T)):
+            with self.subTest(uplo=uplo):
+                output.tofile(self.output)
+                self.assertEqual(self.verify(3, uplo), 1)
+
     def test_large_finite_factor_passes(self):
         diagonal = np.finfo(np.float32).max
         matrix = np.array(
