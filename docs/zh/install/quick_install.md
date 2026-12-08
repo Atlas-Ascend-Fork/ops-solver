@@ -109,7 +109,7 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 本项目基础依赖如下，注意满足版本号要求。
 
 - python >= 3.7.0（建议版本 <= 3.10；测试数据脚本依赖 numpy/scipy，见 requirements.txt）
-- gcc >= 7.3.0
+- gcc >= 7.3.0。使用 GCC 构建 sgetrf、sgetri、sgetri_batched、smatinv_batched 的测试程序时，需要 GCC 9 或更新版本的 g++ 和配套 libstdc++。这些程序使用 C++17 的 std::filesystem，当前测试目标未额外链接 libstdc++fs。
 - cmake >= 3.16.0；以下两种情况需要 cmake >= 3.18：
   1. 运行包含 sgetrf、sgetri、sgetri_batched、smatinv_batched 测试的 `bash build.sh --run`——这四个测试目录的 CMakeLists 显式声明了 `cmake_minimum_required(3.18)`，并在 `find_path`/`find_library` 中使用了 CMake 3.18 新增的 `REQUIRED` 参数；
   2. Ascend 950 系列 SOC 的构建（包括只编译库）——`cmake/third_party/catlass-fetch.cmake` 使用了 FetchContent 的 `SOURCE_SUBDIR` 选项（CMake 3.18 新增）。
