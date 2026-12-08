@@ -7,6 +7,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """Standard build.sh data hook for cpotrf_batched."""
 
+import argparse
 import sys
 from pathlib import Path
 
@@ -14,4 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "utils/cholesky"))
 from fixtures import generate  # noqa: E402
 
 if __name__ == "__main__":
+    if Path(sys.argv[0]).resolve() == Path(__file__).resolve():
+        parser = argparse.ArgumentParser(description="Generate cpotrf_batched data.")
+        parser.parse_args()
     generate(Path(__file__).resolve().parent)

@@ -60,6 +60,7 @@
 | test/common/test_host_test_readme_soc_examples.py | 测试 README 中带 `--run` 的 build.sh 示例，其 `--soc` 须与 `test/<op>/CMakeLists.txt` 的 SoC 门控一致（950 专属 / A2/A3 专属；--run 经 run_tests.sh 的目录除外） | test-readme-soc-examples-tests | `test/<op>/README.md`、`test/<op>/CMakeLists.txt`、测试自身 |
 | test/cholesky/test_host_complex_cholesky_batched_entry.py | 复数批量 Cholesky 入口的指针数组和 info | cholesky-host-entry-tests | 对应 Host 实现、测试自身 |
 | test/cholesky/test_host_cholesky_scratch_stream_guard.py | Cholesky::AcquireScratch 的空流守卫先于零工作区早退：未绑定流的 handle 在零工作区形状下同样返回 INVALID_VALUE，已绑定流时零工作区不分配、非零工作区分配并可复用（逐字抽取生产函数在 Host 编译执行，需 Host g++，环境缺失自动 skip） | cholesky-scratch-guard-tests | src/utils/aclsolver_scratch.cpp、测试自身 |
+| test/cholesky/test_host_cholesky_gen_data_cli.py | Cholesky 族 6 个 gen_data.py 的 `--help` / 非法参数零副作用退出与 `output/` 非测试文件保护守卫（#959） | cholesky-gen-data-cli-tests | test/utils/cholesky/fixtures.py、6 个 cholesky 族 gen_data.py、测试自身 |
 | test/common/test_host_getrs_entry_guards.py | Sgetrs 和 Cgetrs 的入参、流和主元 | getrs-cleanup-host-tests | 对应 Host 实现、测试自身 |
 | test/utils/test_host_load_pivots.py | load_pivots 的 1-based 主元校验 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test/sgetri/test_host_sgetri_entry_guards.py | Sgetri 的形状、设备指针和工作区 | real-lu-entry-guard-tests | 对应 Host 实现、测试自身 |

@@ -393,6 +393,13 @@ def generate(root, op=None):
     op = op or root.parent.name.replace("_batched", "Batched")
     op = normalize_op_name(op)
     base = unbatch_op(op)
+    existing = [
+        name
+        for name in ("input", "golden")
+        if (root / name).exists() and any((root / name).iterdir())
+    ]
+    if existing:
+        logging.info("Overwriting existing %s data in %s", "/".join(existing), root)
     for directory in ("input", "output", "golden"):
         (root / directory).mkdir(parents=True, exist_ok=True)
     manifest = []

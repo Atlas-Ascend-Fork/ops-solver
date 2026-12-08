@@ -450,6 +450,13 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/(cholesky|cpotrf|cpotri|cpotrf_batched|cpotrs|cpotrs_batched)/arch35/.*$|^src/utils/(aclsolver_scratch\.cpp|host_common\.h)$|^test/cholesky/test_host_cholesky_entry\.py$|^test/cholesky/test_host_complex_cholesky_batched_entry\.py$|^test/cholesky/test_host_complex_cholesky_entry\.py$|^test/cpotrs/test_host_cpotrs_entry_guards\.py$|^test/cholesky/entry_test_support\.py$
+      - id: cholesky-gen-data-cli-tests
+        name: Cholesky gen_data CLI and output cleanup guard Host tests
+        entry: python -m pytest -q test/cholesky/test_host_cholesky_gen_data_cli.py
+        language: python
+        additional_dependencies: [numpy, scipy, pytest]
+        pass_filenames: false
+        files: ^test/utils/cholesky/fixtures\.py$|^test/(cholesky|cpotrf_950|cpotrf_batched|cpotri|cpotrs|cpotrs_batched)/data/gen_data\.py$|^test/cholesky/test_host_cholesky_gen_data_cli\.py$
       - id: complex-qr-runtime-host-tests
         name: complex qr runtime host tests
         entry: python -m pytest -q test/complex_qr/test_host_complex_qr_runtime.py
