@@ -115,10 +115,15 @@ command() {
         builtin command "$@"
     fi
 }
-run_command() { echo "[run_command] $*"; [ -n "${KEEP_MISSING:-}" ] || : > "$MARKER"; }
+if [[ -n "${FAIL_INSTALL:-}" ]]; then
+    sudo() { echo "no match for pigz" >&2; return 42; }
+else
+    run_command() { echo "[run_command] $*"; [ -n "${KEEP_MISSING:-}" ] || : > "$MARKER"; }
+fi
 $FUNCTION < /dev/null
 status=$?
 echo "exit=$status"
+echo "pigz_skipped=$PIGZ_SKIPPED"
 exit "$status"
 """
 # ldconfig 桩：标记文件出现（模拟包管理器安装成功）后才报告 liblapack.so
@@ -129,7 +134,7 @@ LDCONFIG_STUB = (
 )
 
 
-def run_function(tmp_path, function, tool="", keep_missing=False):
+def run_function(tmp_path, function, tool="", keep_missing=False, fail_install=False):
     """Call one installer of the real install_deps.sh; the tool named by `tool` is missing until installed."""
     shims = tmp_path / "shims"
     shims.mkdir(exist_ok=True)
@@ -153,6 +158,7 @@ def run_function(tmp_path, function, tool="", keep_missing=False):
             TOOL=tool,
             FUNCTION=function,
             KEEP_MISSING="1" if keep_missing else "",
+            FAIL_INSTALL="1" if fail_install else "",
             PATH=str(shims) + os.pathsep + os.environ.get("PATH", ""),
         ),
         input="",
@@ -169,6 +175,14 @@ def test_pigz_prompt_is_skipped_when_stdin_is_not_a_tty(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert "[run_command] sudo dnf install -y pigz" in result.stdout
     assert "pigz installed successfully" in result.stdout
+
+
+def test_unavailable_pigz_does_not_abort_dependency_installation(tmp_path):
+    result = run_function(tmp_path, "install_pigz", tool="pigz", fail_install=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "no match for pigz" in result.stdout
+    assert "pigz installation failed, can be ignored" in result.stdout
+    assert "pigz_skipped=true" in result.stdout
 
 
 def test_patch_is_installed_on_openeuler(tmp_path):

@@ -423,16 +423,17 @@ install_pigz() {
     echo "Installing pigz..."
     case "$OS" in
         debian|rhel|euler)
-            run_command sudo $PKG_MANAGER install -y pigz
+            (run_command sudo "$PKG_MANAGER" install -y pigz) || PIGZ_SKIPPED=true
             ;;
         macos)
-            run_command brew install pigz
+            (run_command brew install pigz) || PIGZ_SKIPPED=true
             ;;
     esac
-    if command -v pigz &> /dev/null; then
+    if [[ "$PIGZ_SKIPPED" == "false" ]] && command -v pigz &> /dev/null; then
         curr_ver=$(pigz --version 2>&1 | awk '{print $2}')
         echo "pigz installed successfully"
     else
+        PIGZ_SKIPPED=true
         echo "pigz installation failed, can be ignored"
     fi
 }
