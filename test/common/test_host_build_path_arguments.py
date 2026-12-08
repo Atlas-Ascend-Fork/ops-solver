@@ -512,3 +512,24 @@ def test_relative_invocation_is_independent_of_cdpath(driver, kind):
     assert "CMakeLists.txt not found" not in run.stdout, run.stdout
     calls = recorded_calls(env)
     assert calls and calls[0][:4] == ["-S", str(repo), "-B", str(repo / "build")]
+
+
+@pytest.mark.parametrize("op", ("cgeqrf", "cungqr", "cunmqr", "ccgels"))
+def test_complex_qr_operator_runner_uses_shared_host_abi(tmp_path, op):
+    build = tmp_path / "shared build"
+    host_abi = build / "test/complex_qr/complex_qr_arch_mismatch"
+    host_abi.parent.mkdir(parents=True)
+    host_abi.write_text("#!/bin/bash\necho shared-host-abi\n")
+    host_abi.chmod(0o755)
+    script = REPO_ROOT / "test" / op / "run_tests.sh"
+    env = dict(os.environ, PYTHON="/bin/false")
+    env.pop("COMPLEX_QR_CASES_ROOT", None)
+    run = subprocess.run(
+        [bash_executable(), str(script), str(build)],
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stderr
+    assert run.stdout.strip() == "shared-host-abi"

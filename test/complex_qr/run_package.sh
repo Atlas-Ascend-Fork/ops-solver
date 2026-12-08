@@ -28,6 +28,9 @@ fi
 if [ -x "$build_dir/test/$op/${op}_arch_mismatch" ]; then
     exec "$build_dir/test/$op/${op}_arch_mismatch"
 fi
+if [ -x "$build_dir/test/complex_qr/complex_qr_arch_mismatch" ]; then
+    exec "$build_dir/test/complex_qr/complex_qr_arch_mismatch"
+fi
 if [ -z "$cases_root" ]; then
     exec "$python_bin" "$test_dir/../$op/test_${op}.py" --library "$build_dir/libops_solver.so" --device "${NPU_DEVICE_ID:-0}"
 fi
