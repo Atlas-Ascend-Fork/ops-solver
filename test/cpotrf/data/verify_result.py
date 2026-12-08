@@ -23,7 +23,7 @@ logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "utils"))
 from verify_utils import read_binary_strict  # noqa: E402
 
-TOLERANCE = 1e-4  # 绝对误差阈值
+TOLERANCE = 1e-4  # 相对因子最大模的误差阈值
 ERROR_TOL = 1e-4
 
 
@@ -56,23 +56,37 @@ def log_failed_samples(diff, abs_diff, failed_indices, num_failed):
         logging.info(f"  ... 还有 {num_failed - 10} 个不合格元素未显示")
 
 
+def factor_paths(uplo):
+    """Return the generated and reference factor files for the chosen triangle."""
+    names = {"U": ("U_gm.bin", "U_std.bin"), "L": ("L_gm.bin", "L_std.bin")}
+    return tuple(f"test/cpotrf/data/output/{name}" for name in names.get(uplo, ()))
+
+
+def require_files(paths):
+    for path in paths:
+        if not os.path.exists(path):
+            raise FileNotFoundError(f"错误: 文件 {path} 不存在")
+
+
+def validate_diagonal(matrix, tolerance, uplo):
+    diagonal = np.diag(matrix)
+    if np.any(diagonal.real <= 0):
+        logging.info("Cholesky factor has a nonpositive diagonal (uplo=%s).", uplo)
+        return False
+    if np.any(np.abs(diagonal.imag) > tolerance):
+        logging.info("Cholesky factor has a nonreal diagonal (uplo=%s).", uplo)
+        return False
+    return True
+
+
 def check_complex_matrix(uplo, n):
     if uplo not in ("U", "L"):
         raise ValueError(f"uplo must be 'U' or 'L', got {uplo!r}")
     if n <= 0:
         raise ValueError(f"n must be positive, got {n}")
-    # 选择文件名
-    if uplo == "U":
-        file_gm = "test/cpotrf/data/output/U_gm.bin"
-        file_std = "test/cpotrf/data/output/U_std.bin"
-    else:
-        file_gm = "test/cpotrf/data/output/L_gm.bin"
-        file_std = "test/cpotrf/data/output/L_std.bin"
-
-    # 检查文件是否存在
-    for f in (file_gm, file_std):
-        if not os.path.exists(f):
-            raise FileNotFoundError(f"错误: 文件 {f} 不存在")
+    # 选择文件名并检查文件是否存在
+    file_gm, file_std = factor_paths(uplo)
+    require_files((file_gm, file_std))
 
     # 加载矩阵
     logging.info(f"正在加载矩阵: {file_gm} ...")
@@ -93,12 +107,15 @@ def check_complex_matrix(uplo, n):
         )
         return False
 
-    diagonal = np.diag(A)
-    if np.any(diagonal.real <= 0):
-        logging.info("Cholesky factor has a nonpositive diagonal (uplo=%s).", uplo)
+    # 误差阈值跟随因子量级：固定绝对阈值在幅值远小于 1e-4 时会把 100 倍偏大的
+    # 因子判过，在幅值远大于 1e-4 时又会把 1 ULP 的正确因子判失败。
+    factor_scale = float(np.max(np.abs(B[mask])))
+    if factor_scale == 0:
+        logging.info("Cholesky reference factor is all zero (uplo=%s).", uplo)
         return False
-    if np.any(np.abs(diagonal.imag) > TOLERANCE):
-        logging.info("Cholesky factor has a nonreal diagonal (uplo=%s).", uplo)
+    tolerance = TOLERANCE * factor_scale
+
+    if not validate_diagonal(A, tolerance, uplo):
         return False
 
     # 只考虑三角部分的元素
@@ -111,7 +128,7 @@ def check_complex_matrix(uplo, n):
     abs_diff = np.abs(diff)
 
     # 判断合格
-    qualified = abs_diff[mask] <= TOLERANCE
+    qualified = abs_diff[mask] <= tolerance
     num_qualified = np.sum(qualified)
     num_failed = total - num_qualified
 
@@ -125,6 +142,7 @@ def check_complex_matrix(uplo, n):
         log_failed_samples(diff, abs_diff, indices[~qualified], num_failed)
     else:
         logging.info("\n所有三角元素误差均在容忍范围内！")
+    logging.info("误差阈值: %.6e (因子最大模 %.6e)", tolerance, factor_scale)
     return num_failed / total <= ERROR_TOL
 
 

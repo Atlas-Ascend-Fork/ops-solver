@@ -813,18 +813,20 @@ def test_cgeqrf_accepts_column_major_files_of_nonsymmetric_matrix(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# 精度容差常量的钉住。cpotrf 的 TOLERANCE（逐元素绝对误差 1e-4）与 ERROR_TOL（错配占比 1e-4）、
+# 精度容差常量的钉住。cpotrf 的 TOLERANCE（相对因子最大模 1e-4）与 ERROR_TOL（错配占比 1e-4）、
 # cgetri_batched / cmatinv_batched 的 relative_tol / absolute_tol（5e-3）与 error_tol（1e-4）都没有被
 # 现有用例触达：既有夹具的失配要么是 10% 量级（finite_outlier），要么整体为零。回退（放宽 10~100 倍）
 # 后，中等偏差的输出被判 [Success]，而 Host 回归 全量不变红。
 # ---------------------------------------------------------------------------
-CPOTRF_MODERATE_ERROR = 5e-4  # TOLERANCE(1e-4) < 偏差 < TOLERANCE 放宽 10 倍后的阈值
+CPOTRF_MODERATE_ERROR = (
+    5e-4  # TOLERANCE×因子最大模 3(3e-4) < 偏差 < 该阈值放宽 10 倍后的 3e-3
+)
 BATCHED_MODERATE_ERROR = 2e-2  # rtol + atol(1e-2) < 偏差 < 放宽 10 倍后的阈值
 CPOTRF_TOLERATED_FRACTION = 1e-2  # ERROR_TOL 放宽 100 倍后的占比上限
 
 
 def test_cpotrf_moderate_element_error_is_rejected(tmp_path):
-    # 单个元素偏 5e-4：在 TOLERANCE = 1e-4 下不合格，且 1/2080 的错配占比超过 ERROR_TOL = 1e-4；
+    # 单个元素偏 5e-4：在 TOLERANCE = 1e-4 × 因子最大模 3 = 3e-4 下不合格，且 1/2080 的错配占比超过 ERROR_TOL = 1e-4；
     # TOLERANCE 放宽 10 倍或 ERROR_TOL 放宽 100 倍后都会判过
     n = 64
     factor = np.triu(np.ones((n, n), dtype=np.complex64) * 3)
@@ -835,7 +837,41 @@ def test_cpotrf_moderate_element_error_is_rejected(tmp_path):
     assert "[Failed]" in run.stdout
     # 夹具自身的两个边界：错配占比落在 (ERROR_TOL, ERROR_TOL × 100) 内，元素偏差落在两个阈值之间
     assert 1e-4 < 1 / (n * (n + 1) / 2) <= CPOTRF_TOLERATED_FRACTION
-    assert 1e-4 < CPOTRF_MODERATE_ERROR < 1e-3
+    assert 1e-4 * 3 < CPOTRF_MODERATE_ERROR < 1e-3
+
+
+def test_cpotrf_small_factor_rejects_hundredfold_error(tmp_path):
+    # 因子量级 1e-6 时 TOLERANCE×scale=1e-10；偏差 1e-4 是参考元素的 100 倍，
+    # 固定 1e-4 的旧绝对阈值会判过，相对阈值必须判失败（#1149 第一类误判）。
+    n = 64
+    factor = np.triu(np.ones((n, n), dtype=np.complex64) * 1e-6)
+    gm = factor.copy()
+    gm[0, 1] = 1e-4
+    run = run_cpotrf_cli(tmp_path, True, gm, factor, n)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "[Failed]" in run.stdout
+
+
+def test_cpotrf_large_factor_accepts_one_ulp_rounding(tmp_path):
+    # 因子量级 1e4 时 TOLERANCE×scale=1.0；1 ULP≈9.77e-4 的舍入偏差应判过，
+    # 固定 1e-4 的旧绝对阈值会把它误拒（#1149 第二类误判）。
+    n = 64
+    factor = np.triu(np.ones((n, n), dtype=np.complex64) * 1e4)
+    gm = factor.copy()
+    gm[1, 2] += np.spacing(np.float32(1e4))
+    run = run_cpotrf_cli(tmp_path, True, gm, factor, n)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "[Success]" in run.stdout
+
+
+def test_cpotrf_zero_reference_factor_is_rejected(tmp_path):
+    # 参考三角区全零时不能因为 0-0 差值为 0 就判过，须走显式早退并报告全零提示。
+    n = 4
+    zero = np.zeros((n, n), dtype=np.complex64)
+    run = run_cpotrf_cli(tmp_path, True, zero, zero, n)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "Cholesky reference factor is all zero" in run.stdout
+    assert "[Failed]" in run.stdout
 
 
 @pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
