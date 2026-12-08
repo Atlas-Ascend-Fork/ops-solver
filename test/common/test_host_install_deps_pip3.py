@@ -102,13 +102,16 @@ def test_existing_pip3_skips_the_install_step(tmp_path):
 
 # ---------------------------------------------------------------------------
 # 其余安装器的守卫：pigz 的 tty 询问（#357）、openEuler 的 patch 分支（#359）、LAPACK 安装后复查、
-# version_ge 的预发布版本判定。真实脚本被 source 后单独调用：command -v / ldconfig 由函数与
+# version_ge 的预发布版本判定。真实脚本被 source 后单独调用：command -v / cmake 由函数与
 # PATH 桩隔离，run_command 只记录，不会调用任何包管理器。
 # ---------------------------------------------------------------------------
 FUNCTION_DRIVER = """set +eu
 source "$SCRIPT"
 OS=euler; PKG_MANAGER=dnf
 command() {
+    if [ "$1" = -v ] && [ -n "$NO_CMAKE" ] && [ "$2" = cmake ]; then
+        return 127
+    fi
     if [ "$1" = -v ] && [ -n "$TOOL" ] && [ "$2" = "$TOOL" ]; then
         [ -e "$MARKER" ] && echo "$2" || return 127
     else
@@ -126,20 +129,53 @@ echo "exit=$status"
 echo "pigz_skipped=$PIGZ_SKIPPED"
 exit "$status"
 """
-# ldconfig 桩：标记文件出现（模拟包管理器安装成功）后才报告 liblapack.so
-LDCONFIG_STUB = (
+# cmake 桩：标记文件出现（模拟包管理器安装成功）后 find_package(LAPACK) 才成功；
+# 只关心退出码，真实 CMake 探针在 install_lapack 内调用。
+CMAKE_STUB = (
     "#!/bin/bash\n"
-    '[ -e "$MARKER" ] && printf "\\tliblapack.so.3 (libc6,x86-64) => /usr/lib/liblapack.so.3\\n"\n'
-    "exit 0\n"
+    'printf "%s\\n" "$@" >> "$ARGS_FILE"\n'
+    'src=""; build=""\n'
+    'while [ "$#" -gt 0 ]; do\n'
+    '  case "$1" in -S) src="$2"; shift ;; -B) build="$2"; shift ;; esac\n'
+    "  shift\n"
+    "done\n"
+    'if [ "${CMAKE_MODE:-}" = "toolchain" ]; then\n'
+    '  echo "No CMAKE_C_COMPILER could be found." >&2\n'
+    "  exit 1\n"
+    "fi\n"
+    'if [ -z "$src" ] || [ -z "$build" ]; then\n'
+    '  echo "cmake stub: missing -S/-B" >&2\n'
+    "  exit 1\n"
+    "fi\n"
+    'grep -q "find_package(LAPACK REQUIRED)" "$src/CMakeLists.txt" || {\n'
+    '  echo "cmake stub: probe CMakeLists missing find_package(LAPACK REQUIRED)" >&2\n'
+    "  exit 1\n"
+    "}\n"
+    'mkdir -p "$build"\n'
+    'if [ -e "$MARKER" ]; then exit 0; fi\n'
+    'echo "Could NOT find BLAS (missing libblas.so)" >&2\n'
+    "exit 1\n"
 )
 
 
-def run_function(tmp_path, function, tool="", keep_missing=False, fail_install=False):
+def run_function(
+    tmp_path,
+    function,
+    tool="",
+    keep_missing=False,
+    fail_install=False,
+    no_cmake=False,
+    mktemp_fails=False,
+    cmake_mode="",
+):
     """Call one installer of the real install_deps.sh; the tool named by `tool` is missing until installed."""
     shims = tmp_path / "shims"
     shims.mkdir(exist_ok=True)
-    (shims / "ldconfig").write_text(LDCONFIG_STUB, encoding="utf-8")
-    (shims / "ldconfig").chmod(0o755)
+    (shims / "cmake").write_text(CMAKE_STUB, encoding="utf-8")
+    (shims / "cmake").chmod(0o755)
+    if mktemp_fails:
+        (shims / "mktemp").write_text("#!/bin/bash\nexit 1\n", encoding="utf-8")
+        (shims / "mktemp").chmod(0o755)
     if tool == "pigz":
         pigz = shims / "pigz"
         pigz.write_text('#!/bin/bash\nprintf "pigz 2.8\\n"\n', encoding="utf-8")
@@ -159,6 +195,10 @@ def run_function(tmp_path, function, tool="", keep_missing=False, fail_install=F
             FUNCTION=function,
             KEEP_MISSING="1" if keep_missing else "",
             FAIL_INSTALL="1" if fail_install else "",
+            NO_CMAKE="1" if no_cmake else "",
+            MKTEMP_FAILS="1" if mktemp_fails else "",
+            CMAKE_MODE=cmake_mode,
+            ARGS_FILE=str(tmp_path / "cmake-args.txt"),
             PATH=str(shims) + os.pathsep + os.environ.get("PATH", ""),
         ),
         input="",
@@ -193,16 +233,51 @@ def test_patch_is_installed_on_openeuler(tmp_path):
 
 
 def test_lapack_installation_is_rechecked_after_the_package_manager_call(tmp_path):
-    # 包管理器调用"成功"但 liblapack.so 仍不存在：不得报告安装成功（#373）
+    # 包管理器调用"成功"但 find_package(LAPACK) 仍失败：不得报告安装成功（#373）
     failed = run_function(tmp_path, "install_lapack", keep_missing=True)
     assert failed.returncode == 1, failed.stdout + failed.stderr
     assert "LAPACK installation failed" in failed.stdout
     assert "LAPACK installed successfully" not in failed.stdout
+    # 探针失败时的 cmake 原始诊断必须可见，不能把真实原因吞掉（#1155 评审意见）
+    assert "Could NOT find BLAS" in failed.stdout + failed.stderr
 
     installed = run_function(tmp_path, "install_lapack")
     assert installed.returncode == 0, installed.stdout + installed.stderr
     assert "[run_command] sudo dnf install -y lapack-devel" in installed.stdout
     assert "LAPACK installed successfully" in installed.stdout
+    # 桩记录真实入参并校验探针源文件，确认 -S/-B 与 find_package(LAPACK REQUIRED) 被覆盖
+    args = (tmp_path / "cmake-args.txt").read_text(encoding="utf-8").splitlines()
+    assert "-S" in args and "-B" in args, args
+    assert any(path.endswith("/build") for path in args), args
+
+
+def test_lapack_probe_missing_cmake_is_reported_as_toolchain_error(tmp_path):
+    # cmake 缺失是工具链问题，不能误报成 "LAPACK installation failed"
+    result = run_function(tmp_path, "install_lapack", no_cmake=True)
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert "cmake is not available" in result.stdout + result.stderr
+    assert "Cannot verify LAPACK" in result.stdout + result.stderr
+    assert "LAPACK installation failed" not in result.stdout
+
+
+def test_lapack_probe_config_failure_is_reported_as_toolchain_error(tmp_path):
+    # 编译器缺失等 CMake 配置错误不是 LAPACK 缺失，不能调用包管理器安装
+    result = run_function(tmp_path, "install_lapack", cmake_mode="toolchain")
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert "Cannot verify LAPACK" in output
+    assert "No CMAKE_C_COMPILER could be found." in output
+    assert "LAPACK installation failed" not in result.stdout
+    assert "[run_command] sudo dnf install -y lapack-devel" not in result.stdout
+
+
+def test_lapack_probe_tempdir_failure_has_its_own_diagnostic(tmp_path):
+    # mktemp 失败是环境问题，不能提示用户去修 CMake 工具链
+    result = run_function(tmp_path, "install_lapack", mktemp_fails=True)
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert "failed to create a temporary probe directory" in output
+    assert "fix the CMake toolchain" not in output
 
 
 def test_prerelease_version_does_not_satisfy_a_release_requirement(tmp_path):

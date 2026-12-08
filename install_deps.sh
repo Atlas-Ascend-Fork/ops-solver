@@ -486,16 +486,59 @@ install_patch() {
     fi
 }
 
+# 复数 QR/最小二乘的 complex_qr 测试目标在 Ascend 950 分支无条件
+# find_package(LAPACK REQUIRED)（test/complex_qr/CMakeLists.txt），依赖缺失时
+# 测试工程配置阶段直接失败且此前无任何安装/提示（issue #373）。库存在性不能用
+# ldconfig 的子串判断：liblapack.so.3 运行库也会命中 "liblapack.so"，但缺少
+# 无版本链接库/BLAS 时 find_package(LAPACK) 仍失败。这里用与消费者相同的 CMake
+# 探测判定，macOS 仍走 brew 清单。
+lapack_findable() {
+    local probe_dir probe_log probe_rc
+    if ! command -v cmake >/dev/null 2>&1; then
+        echo "LAPACK probe cannot run: cmake is not available" >&2
+        return 2
+    fi
+    if ! probe_dir=$(mktemp -d); then
+        echo "LAPACK probe cannot run: failed to create a temporary directory" >&2
+        return 3
+    fi
+    cat > "${probe_dir}/CMakeLists.txt" <<'PROBE'
+cmake_minimum_required(VERSION 3.16)
+project(lapack_probe C)
+find_package(LAPACK REQUIRED)
+PROBE
+    probe_log=$(cmake -S "${probe_dir}" -B "${probe_dir}/build" 2>&1) && probe_rc=0 || probe_rc=$?
+    rm -rf "${probe_dir}"
+    if [[ ${probe_rc} -eq 0 ]]; then
+        return 0
+    fi
+    # 让 "Could NOT find BLAS" 这类真实原因可见，避免把工具链问题误报为 LAPACK 缺失。
+    echo "LAPACK probe failed (cmake exit ${probe_rc}):" >&2
+    echo "${probe_log}" >&2
+    # 只有 FindBLAS/FindLAPACK 明确报告未找到库时才按缺库处理；编译器缺失、
+    # 版本过低、测试程序编译失败等配置错误都归为工具链问题。
+    if grep -Eq "Could NOT find (BLAS|LAPACK)|Could not find (BLAS|LAPACK)" <<< "${probe_log}"; then
+        return 1
+    fi
+    return 2
+}
+
 install_lapack() {
+    local lapack_rc
     echo -e "\n==== Checking LAPACK ===="
-    # 复数 QR/最小二乘的 complex_qr 测试目标在 Ascend 950 分支无条件
-    # find_package(LAPACK REQUIRED)（test/complex_qr/CMakeLists.txt），依赖缺失时
-    # 测试工程配置阶段直接失败且此前无任何安装/提示（issue #373）。库存在性无法用
-    # command -v 判断：Linux 走 ldconfig 缓存，macOS 走 brew 清单。
     if [[ "$(uname -s)" == "Linux" ]]; then
-        if ldconfig -p 2>/dev/null | grep -q "liblapack\.so"; then
+        if lapack_findable; then
             echo "LAPACK has been installed"
             return
+        else
+            lapack_rc=$?
+        fi
+        if [[ ${lapack_rc} -eq 2 ]]; then
+            echo "Cannot verify LAPACK: fix the CMake toolchain before retrying" >&2
+            exit 1
+        elif [[ ${lapack_rc} -eq 3 ]]; then
+            echo "Cannot verify LAPACK: failed to create a temporary probe directory" >&2
+            exit 1
         fi
     else
         if brew list --formula 2>/dev/null | grep -qx "lapack"; then
@@ -515,9 +558,22 @@ install_lapack() {
             run_command brew install lapack
             ;;
     esac
-    if [[ "$(uname -s)" == "Linux" ]] && ! ldconfig -p 2>/dev/null | grep -q "liblapack\.so"; then
-        echo "LAPACK installation failed, install manually (required by test/complex_qr on Ascend 950)"
-        exit 1
+    if [[ "$(uname -s)" == "Linux" ]]; then
+        if lapack_findable; then
+            lapack_rc=0
+        else
+            lapack_rc=$?
+        fi
+        if [[ ${lapack_rc} -eq 2 ]]; then
+            echo "Cannot verify LAPACK after installation: fix the CMake toolchain before retrying" >&2
+            exit 1
+        elif [[ ${lapack_rc} -eq 3 ]]; then
+            echo "Cannot verify LAPACK after installation: failed to create a temporary probe directory" >&2
+            exit 1
+        elif [[ ${lapack_rc} -ne 0 ]]; then
+            echo "LAPACK installation failed, install manually (required by test/complex_qr on Ascend 950)"
+            exit 1
+        fi
     fi
     echo "LAPACK installed successfully"
 }
