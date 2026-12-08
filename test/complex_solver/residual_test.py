@@ -568,10 +568,13 @@ def main():
         parser.error("--iterations must be non-negative")
     if not cases:
         parser.error("no case selected")
+    output_path = Path(args.output)
+    if args.case_file and output_path.exists() and output_path.samefile(args.case_file):
+        parser.error("--output must not overwrite --case-file")
     runtime = Runtime(args.library)
     failed = 0
     try:
-        with open(args.output, "w", encoding="utf-8") as output:
+        with output_path.open("w", encoding="utf-8") as output:
             for index, case in enumerate(cases[: args.limit]):
                 result = evaluate_case(runtime, args, case, index)
                 failed += not result["passed"]

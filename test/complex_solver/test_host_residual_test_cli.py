@@ -309,3 +309,11 @@ def test_batched_repeat_requires_fresh_inverse_outputs(monkeypatch, op, omit_las
     with context:
         result = RESIDUAL.run_case(runtime, op, {"n": 3, "batch": 2, "ldc": 4}, 0, 0)
         assert result["passed"]
+
+
+def test_output_cannot_overwrite_case_file(tmp_path):
+    case_file = tmp_path / "cases.json"
+    run, _ = run_driver(tmp_path, TWO_CASES, ["--output", str(case_file)])
+    assert run.returncode == 2, run.stdout + run.stderr
+    assert "--output must not overwrite --case-file" in run.stderr
+    assert json.loads(case_file.read_text(encoding="utf-8")) == {"cases": TWO_CASES}
