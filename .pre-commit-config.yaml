@@ -457,6 +457,13 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/(utils/complex_qr|ccgels)/arch35/.*$|^src/utils/host_common\.h$|^test/complex_qr/test_host_complex_qr_runtime\.py$
+      - id: ccgels-niter-host-guard-tests
+        name: ccgels niter Host guard tests
+        entry: python -m pytest -q test/ccgels/test_host_ccgels_niter_host_guard.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/utils/complex_qr/arch35/complex_qr_host\.cpp|test/ccgels/test_host_ccgels_niter_host_guard\.py)$
       - id: real-lu-entry-guard-tests
         name: real lu entry guard tests
         entry: python -m pytest -q test/sgetri/test_host_sgetri_entry_guards.py

@@ -134,6 +134,65 @@ aclsolverStatus_t ValidateDeviceInput(const ComplexQrPolicy& policy, const Compl
     return ACLSOLVER_STATUS_SUCCESS;
 }
 
+bool PrepareHostNiter(int* niter)
+{
+    if (!niter)
+    {
+        return true;
+    }
+    aclrtPtrAttributes attributes{};
+    // niter 为 Host 侧标量输出指针，传入 Device 指针时拒绝解引用，防止 Host 侧段错误。
+    if (aclrtPointerGetAttributes(niter, &attributes) == ACL_SUCCESS &&
+        attributes.location.type == ACL_MEM_LOCATION_TYPE_DEVICE)
+    {
+        return false;
+    }
+    *niter = 0;
+    return true;
+}
+
+aclsolverStatus_t PrepareEntry(const ComplexQrPolicy& policy, aclsolverHandle_t handle, const ComplexQrCall& c,
+                               void* workspace, size_t bytes, int* info, int* niter, aclrtStream& stream)
+{
+    if (!handle)
+    {
+        return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+    }
+    // 双段空流守卫（issue #897，对齐 complex_solver_host.h Context 的 #811 口径）：
+    // GetStream 失败透传底层错误码，未绑定流的 handle 在消费点拒绝执行，不再静默
+    // 改跑默认流。
+    const auto streamStatus = ResolveEntryStream(handle, stream);
+    if (streamStatus != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return streamStatus;
+    }
+    if (const auto soc = ComplexSolver::RequireAscend950(policy.op); soc != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return soc;
+    }
+    // info 回写前校验设备范围（issue #689，对齐 cgetrf/cpotrs 既有红线口径）：Report、
+    // 空问题路径与 policy.validate/execute 均按设备地址语义写 info，Host 指针或容量不足
+    // 会产生设备侧越界写；校验失败直接返回，不下发设备写。
+    if (info)
+    {
+        const auto span = ComplexSolver::DeviceSpan(info, sizeof(int), alignof(int), policy.op, policy.infoArgument);
+        if (span != ACLSOLVER_STATUS_SUCCESS)
+        {
+            return span;
+        }
+    }
+    const int error = CheckExecution(policy, c, workspace, bytes, niter);
+    if (!info || error)
+    {
+        return Report(stream, info, error ? error : policy.infoArgument);
+    }
+    if (!PrepareHostNiter(niter))
+    {
+        return Report(stream, info, policy.infoArgument - 1);
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+
 }  // namespace
 
 aclsolverStatus_t ComplexQrQueryBytes(const ComplexQrPolicy& policy, aclsolverHandle_t handle,
@@ -182,43 +241,11 @@ aclsolverStatus_t ComplexQrQuery(const ComplexQrPolicy& policy, aclsolverHandle_
 aclsolverStatus_t ComplexQrRun(const ComplexQrPolicy& policy, aclsolverHandle_t handle, const ComplexQrCall& c,
                                void* workspace, size_t bytes, int* info, int* niter)
 {
-    if (!handle)
-    {
-        return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
-    }
     aclrtStream stream = nullptr;
-    // 双段空流守卫（issue #897，对齐 complex_solver_host.h Context 的 #811 口径）：
-    // GetStream 失败透传底层错误码，未绑定流的 handle 在消费点拒绝执行，不再静默
-    // 改跑默认流。
-    const auto streamStatus = ResolveEntryStream(handle, stream);
-    if (streamStatus != ACLSOLVER_STATUS_SUCCESS)
+    const auto prepStatus = PrepareEntry(policy, handle, c, workspace, bytes, info, niter, stream);
+    if (prepStatus != ACLSOLVER_STATUS_SUCCESS)
     {
-        return streamStatus;
-    }
-    // 运行时 SoC 归属守卫（issue #1146，复用 ComplexSolver::RequireAscend950 与 LU 族
-    // Context 同款口径）：950 构建库加载到非 950 SoC 时拒绝执行并返回 ARCH_MISMATCH
-    // 契约错误码（各接口 md 返回值说明承诺），不把 arch35 kernel 下发到错误硬件引发
-    // AICORE 异常/挂死；单行守卫避免 ComplexQrRun 新增越限（nbnc 口径）。
-    if (const auto soc = ComplexSolver::RequireAscend950(policy.op); soc != ACLSOLVER_STATUS_SUCCESS) return soc;
-    // info 回写前校验设备范围（issue #689，对齐 cgetrf/cpotrs 既有红线口径）：Report、
-    // 空问题路径与 policy.validate/execute 均按设备地址语义写 info，Host 指针或容量不足
-    // 会产生设备侧越界写；校验失败直接返回，不下发设备写。
-    if (info)
-    {
-        const auto span = ComplexSolver::DeviceSpan(info, sizeof(int), alignof(int), policy.op, policy.infoArgument);
-        if (span != ACLSOLVER_STATUS_SUCCESS)
-        {
-            return span;
-        }
-    }
-    const int error = CheckExecution(policy, c, workspace, bytes, niter);
-    if (!info || error)
-    {
-        return Report(stream, info, error ? error : policy.infoArgument);
-    }
-    if (niter)
-    {
-        *niter = 0;
+        return prepStatus;
     }
     if (policy.empty(c))
     {

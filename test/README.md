@@ -24,6 +24,7 @@
 | test/cheevj/test_host_cheevj_cli_parse.py | cheevj_test 命令行整数解析（#1009）：neg/negzero 的设备号与主流程的 deviceId / n 严格解析，非数字、残留字符、超出 int32 的值以 1 退出；未传设备号、显式 0 与 n / jobz / uplo 的取值校验行为不变（测试程序在 Host 编译，算子与运行时打桩；需 g++，环境缺失自动 skip） | cheevj-cli-parse-host-tests | test/cheevj/cheevj_test.cpp、test/utils/test_utils.h、测试自身 |
 | test/cheevj/test_host_cheevj_basis_verdict.py | cheevj verify 的正交基接受/非正交基拒绝/非有限基拒绝语义，以及判定文本的 stdout 路由（#665） | cheevj-basis-verdict-tests | test/cheevj/data/verify_result.py、测试自身 |
 | test/complex_qr/test_host_complex_qr_runtime.py | 四个复数 QR 入口的设备缓冲与零维边界 | complex-qr-runtime-host-tests | 对应 Host 实现、测试自身 |
+| test/ccgels/test_host_ccgels_niter_host_guard.py | ComplexQrRun / aclsolverCCgels 在写 *niter = 0 前拦截 Device 指针并回写 -12 到 info，避免 Host 侧直接解引用导致崩溃 | ccgels-niter-host-guard-tests | src/utils/complex_qr/arch35/complex_qr_host.cpp、测试自身 |
 | test/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py | numerical_checks.device_factor 的 devInfo 哨兵：算子不写 info 时不得凭清零的新分配内存判过，写入 0 时正常通过（#782） | complex-qr-devinfo-sentinel-tests | test/common/complex_qr/numerical_checks.py、test/complex_qr/smoke.py、contracts.py、测试自身 |
 | test/common/test_host_cmake_repository_setup.py | install_deps.sh 的 CMake 仓库配置与失败路径 | install-deps-cmake-repository-tests | install_deps.sh、测试自身 |
 | test/complex_qr/test_host_complex_qr_package_accuracy.py | package_accuracy.load_cases 对空用例集的拒绝（#766） | complex-qr-package-accuracy-tests | test/complex_qr/package_accuracy.py、测试自身 |
