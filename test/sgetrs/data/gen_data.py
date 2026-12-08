@@ -38,7 +38,7 @@ os.makedirs(input_dir, exist_ok=True)
 os.makedirs(output_dir, exist_ok=True)
 
 # 1. 生成随机可逆的 n×n 矩阵 A (float32)
-np.random.seed(149)  # 与 sgetrf 使用相同种子以保证一致性
+np.random.seed(149)  # 固定本样例的随机数据
 A = np.random.randint(1, 11, size=(n, n)).astype(np.float32)
 
 # 确保矩阵可逆（通过对角占优）

@@ -160,7 +160,7 @@ Solver Sgetrs算子实现。
 
 > **精度判定口径**：`verify_result.py` 以 `error_tol = 1e-4` 为判据（参考解与实际解逐元素比较，绝对误差和相对误差同时超 eps（eps = 1e-3）的元素占比 ≤ 0.01% 判通过，即万分之一）。
 
-> **确定性**：`gen_data.py` 固定 `np.random.seed(149)`（与 sgetrf/cgetrf 同种子保证 LU 因子一致性）——产物逐字节可复现。
+> **确定性**：`gen_data.py` 固定 `np.random.seed(149)`。同一环境和参数下可复现本样例数据。脚本先增强对角并打乱行，再用 SciPy 生成对应的 LU 因子和主元，不能把 GETRF 独立样例的分解输出直接当作本样例的输入。
 
 > **trans 多档覆盖（issue #637）**：测试二进制按文档承诺的 trans 取值逐档执行（实数 0：AX=B、1：AᵀX=B），每档执行前从备份恢复右端项 B；输出按档落盘 `output/X_gm.bin`（trans=0）与 `output/X_gm_trans1.bin`（trans=1）。`verify_result.py` 逐档读取对应输出并与转置链参考解比对（共享工具 `lu_verify_utils.solve_lu(..., trans=...)`），`gen_data.py` 同样按档生成 `golden.bin` / `golden_trans1.bin`。仅提供 `X_gm.bin` 的历史 fixture（如 Host 单测）自动只回归 trans=0 档。
 
