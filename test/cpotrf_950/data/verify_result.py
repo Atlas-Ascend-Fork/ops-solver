@@ -14,4 +14,4 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "utils/cholesky"))
 from fixtures import verify  # noqa: E402
 
 if __name__ == "__main__":
-    verify(Path(__file__).resolve().parent, "cpotrf")
+    verify(Path(__file__).resolve().parent, "cpotrf", require_complete=True)

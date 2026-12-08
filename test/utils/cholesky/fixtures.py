@@ -663,11 +663,16 @@ def verify_case(root, op, row):
     return record
 
 
-def verify(root, op=None):
+def verify(root, op=None, *, require_complete=False):
     op = normalize_op_name(op or root.parent.name)
     rows = (root / "input/manifest.tsv").read_text().splitlines()
     if not rows:
         raise RuntimeError("no cases verified")
+    if require_complete:
+        expected_ids = sorted(spec.index for spec in case_specs(op))
+        manifest_ids = sorted(int(row.split()[0]) for row in rows)
+        if manifest_ids != expected_ids:
+            raise RuntimeError(f"incomplete or duplicate cases in {op} manifest")
     records = [verify_case(root, op, row) for row in rows]
     verify_residuals(op, [record for record in records if record is not None])
     logging.info(json.dumps({"op": op, "verified_cases": len(rows), "pass": True}))

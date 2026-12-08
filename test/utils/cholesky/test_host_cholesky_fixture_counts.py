@@ -10,6 +10,8 @@
 
 import ast
 import re
+import runpy
+import shutil
 import sys
 from pathlib import Path
 
@@ -189,3 +191,23 @@ def test_cpotrf_residual_rejects_nonpositive_diagonal():
     assert fixtures.lapack_ratio("cpotrf", original, factor, None, False) < 1
     factor[1, 1] = -2
     assert np.isinf(fixtures.lapack_ratio("cpotrf", original, factor, None, False))
+
+
+@pytest.mark.parametrize("duplicate", (False, True))
+def test_verify_rejects_incomplete_manifest(tmp_path, monkeypatch, duplicate):
+    wrapper = FIXTURES_DIR.parents[1] / "cpotrf_950" / "data" / "verify_result.py"
+    entry = tmp_path / "verify_result.py"
+    shutil.copyfile(wrapper, entry)
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    specs = [fixtures.CaseSpec(i, 0, 0, 1, False, 0, 0) for i in range(2)]
+    monkeypatch.setattr(fixtures, "case_specs", lambda op: specs)
+    fixtures.generate(tmp_path, "cpotrf")
+    for source in (tmp_path / "input").glob("*.bin"):
+        shutil.copyfile(source, tmp_path / "output" / source.name)
+    runpy.run_path(str(entry), run_name="__main__")
+
+    manifest = tmp_path / "input" / "manifest.tsv"
+    first_row = manifest.read_text().splitlines(keepends=True)[0]
+    manifest.write_text(first_row * (2 if duplicate else 1))
+    with pytest.raises(RuntimeError, match="incomplete or duplicate cases"):
+        runpy.run_path(str(entry), run_name="__main__")
