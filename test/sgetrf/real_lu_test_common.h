@@ -307,7 +307,9 @@ inline void RunFileCase(Runtime& runtime, int m, int n, bool inverse)
     int actualInfo = FileFactor(runtime, m, n, matrix, workspace, pivots, info);
     if (inverse)
     {
+        Require(actualInfo == 0, "file-mode Sgetrf reported INFO=" + std::to_string(actualInfo));
         actualInfo = FileInverse(runtime, n, workElements, matrix, workspace, pivots, info);
+        Require(actualInfo == 0, "file-mode Sgetri reported INFO=" + std::to_string(actualInfo));
     }
     Require(aclrtMemcpy(columnMajor.data(), bytes, matrix.value, bytes, ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
             "result readback failed");
