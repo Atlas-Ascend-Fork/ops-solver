@@ -37,7 +37,8 @@ if("arch35" IN_LIST SOC_ARCH_DIRS AND NOT QR_TEST_REGISTERED)
     # 选项需 CMake 3.22，本仓声明的最低版本为 3.16（CMakeLists.txt），低版本 ctest
     # 会因未知选项直接失败（issue #321）。
     add_test(NAME ${QR_ADAPTER_TARGET}_independent
-        COMMAND bash -c "unset COMPLEX_QR_CASES_ROOT; exec bash '${CMAKE_SOURCE_DIR}/test/${QR_ADAPTER_TARGET}/run_tests.sh' '${CMAKE_BINARY_DIR}'")
+        COMMAND bash -c "unset COMPLEX_QR_CASES_ROOT; exec bash \"$1\" \"$2\""
+            _ "${CMAKE_SOURCE_DIR}/test/${QR_ADAPTER_TARGET}/run_tests.sh" "${CMAKE_BINARY_DIR}")
     set_tests_properties(${QR_ADAPTER_TARGET}_independent PROPERTIES
         RESOURCE_LOCK solver_npu TIMEOUT 600 LABELS "npu;operator")
     set_property(GLOBAL PROPERTY _CQR_TEST_${QR_ADAPTER_TARGET} TRUE)
