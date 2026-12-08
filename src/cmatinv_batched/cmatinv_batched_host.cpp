@@ -40,9 +40,12 @@ aclsolverStatus_t aclsolverCmatinvBatched(aclsolverHandle_t handle, int n, const
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     int bad = InvalidShape(n, lda, ldc, batchSize);
     if (bad != 0)
+    {
+        // info 缓冲校验的日志标注用 info 自身的归参 6（issue #1183，非 950 家族默认 7 入口）。
         return ComplexSolver::Reject(OP_NAME, bad, info,
                                      ComplexSolver::ErrorInfoCount(batchSize, ComplexSolver::MAX_BATCH_MATINV), stream,
-                                     blocks);
+                                     blocks, 6);
+    }
     if (batchSize == 0) return ACLSOLVER_STATUS_SUCCESS;
     status = ComplexSolver::DeviceSpan(info, static_cast<uint64_t>(batchSize) * sizeof(int), alignof(int), OP_NAME, 6);
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
@@ -52,10 +55,10 @@ aclsolverStatus_t aclsolverCmatinvBatched(aclsolverHandle_t handle, int n, const
         return ComplexSolver::LaunchStatus(OP_NAME);
     }
     status = ComplexSolver::PointerArgument(A, false, OP_NAME, 2, info, batchSize, stream, blocks,
-                                            static_cast<uint64_t>(batchSize) * sizeof(uint64_t), alignof(uint64_t));
+                                            static_cast<uint64_t>(batchSize) * sizeof(uint64_t), alignof(uint64_t), 6);
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     status = ComplexSolver::PointerArgument(C, false, OP_NAME, 4, info, batchSize, stream, blocks,
-                                            static_cast<uint64_t>(batchSize) * sizeof(uint64_t), alignof(uint64_t));
+                                            static_cast<uint64_t>(batchSize) * sizeof(uint64_t), alignof(uint64_t), 6);
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     ComplexSolverShape shape{n, n, lda, ldc, batchSize};
     // 跨缓冲重叠校验（issue #371，对齐实数 batched 家族全区间口径）：info 与 A/C 指针
@@ -67,7 +70,7 @@ aclsolverStatus_t aclsolverCmatinvBatched(aclsolverHandle_t handle, int n, const
     status = ComplexSolver::ValidateMatrices(A, C, shape, 2, 4, bad, stream, OP_NAME, extraViews, 1);
     if (status == ACLSOLVER_STATUS_INVALID_VALUE)
     {
-        return bad == 6 ? status : ComplexSolver::Reject(OP_NAME, bad, info, batchSize, stream, blocks);
+        return bad == 6 ? status : ComplexSolver::Reject(OP_NAME, bad, info, batchSize, stream, blocks, 6);
     }
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     ComplexSolverMatinv(shape, A, C, info, blocks, stream);

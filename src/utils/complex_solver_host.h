@@ -174,12 +174,13 @@ inline aclsolverStatus_t CompleteGetri(const int* pivots, const int* info, int c
     return status;
 }
 
-inline aclsolverStatus_t Reject(const char* op, int argument, int* info, int count, aclrtStream stream, uint32_t blocks)
+inline aclsolverStatus_t Reject(const char* op, int argument, int* info, int count, aclrtStream stream, uint32_t blocks,
+                                int infoArgument = 7)
 {
     OP_LOGE(op, "invalid argument %d", argument);
     if (info != nullptr && count > 0)
     {
-        auto status = DeviceSpan(info, static_cast<uint64_t>(count) * sizeof(int), alignof(int), op, argument);
+        auto status = DeviceSpan(info, static_cast<uint64_t>(count) * sizeof(int), alignof(int), op, infoArgument);
         if (status == ACLSOLVER_STATUS_INTERNAL_ERROR) return status;
         if (status != ACLSOLVER_STATUS_SUCCESS) return ACLSOLVER_STATUS_INVALID_VALUE;
     }
@@ -194,11 +195,12 @@ inline aclsolverStatus_t Reject(const char* op, int argument, int* info, int cou
 
 inline aclsolverStatus_t PointerArgument(const void* pointer, bool optional, const char* op, int argument, int* info,
                                          int count, aclrtStream stream, uint32_t blocks, uint64_t bytes = 1,
-                                         size_t alignment = 1)
+                                         size_t alignment = 1, int infoArgument = 7)
 {
     if (pointer == nullptr && optional) return ACLSOLVER_STATUS_SUCCESS;
     auto status = DeviceSpan(pointer, bytes, alignment, op, argument);
-    if (status == ACLSOLVER_STATUS_INVALID_VALUE) return Reject(op, argument, info, count, stream, blocks);
+    if (status == ACLSOLVER_STATUS_INVALID_VALUE)
+        return Reject(op, argument, info, count, stream, blocks, infoArgument);
     return status;
 }
 
@@ -425,6 +427,34 @@ inline aclsolverStatus_t ValidateMatrices(const void* a, const void* c, ComplexS
         OP_LOGE(op, "pointer metadata release failed");
     }
     return status;
+}
+
+// 本地视图两两重叠校验（issue #1184，收敛 cgetrf/cgetri 各自内联的同构循环为单一实现）：
+// 视图两两比对，与归参为 infoArgument（devInfo）的视图重叠时其区间本身不可信，不回写
+// info、直接返回 INVALID_VALUE；其余重叠经 Reject 按视图归参上报。Reject/PointerArgument
+// 的 info 缓冲校验日志同样以 infoArgument 标注（issue #1183）：info 缓冲非法时不得复用
+// 数据参数序号误导排障，950 家族各入口 devInfo 参数约定为 7，非 7 入口（cmatinv_batched
+// 的 info 为参数 6）显式传入。调用前各视图应已通过 PointerArgument/DeviceSpan 校验
+// （同上方 CheckExtraViewOverlaps 的前置口径），bytes 为 0 的缺省视图跳过比对。
+inline aclsolverStatus_t CheckViewOverlaps(const ExtraView* views, size_t count, const char* op, int infoArgument,
+                                           int* info, int infoCount, aclrtStream stream, uint32_t blocks)
+{
+    for (size_t i = 0; i < count; ++i)
+    {
+        for (size_t j = i + 1; j < count; ++j)
+        {
+            if (views[i].bytes != 0 && views[j].bytes != 0 &&
+                Overlap(views[i].data, views[i].bytes, views[j].data, views[j].bytes))
+            {
+                if (views[j].argument == infoArgument)
+                {
+                    return ACLSOLVER_STATUS_INVALID_VALUE;
+                }
+                return Reject(op, views[j].argument, info, infoCount, stream, blocks, infoArgument);
+            }
+        }
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
 }
 
 inline aclsolverStatus_t RequireAscend950(const char* op)
