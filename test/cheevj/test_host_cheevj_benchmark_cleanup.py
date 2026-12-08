@@ -164,7 +164,8 @@ def run(binary, cwd, arguments):
     names = []
     for line in result.stderr.splitlines():
         if line.startswith("CALL "):
-            names.append(line.removeprefix("CALL "))
+            # str.removeprefix 需要 Python 3.9；仓库声明 Python >= 3.7，改回切片。
+            names.append(line[len("CALL "):])
     return result.returncode, result.stdout + result.stderr, names
 
 
