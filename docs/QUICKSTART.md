@@ -18,7 +18,7 @@
 
 ## 环境准备
 
-**[环境部署](zh/install/quick_install.md)**：完成软件包安装和源码下载。本指南后续构建命令固定使用 `--soc=ascend950`；环境部署文档中的 Docker 示例仅适用于 Atlas A2（910B，镜像 `8.5.0-910b`），不能直接用于这些 950 命令。若使用该 Docker 环境，应改用与 910B 和其 CANN 版本匹配的构建流程及 run 包名。
+**[环境部署](zh/install/quick_install.md)**：完成软件包安装和源码下载。本指南后续构建命令固定使用 `--soc=ascend950`；环境部署文档中的 Docker 示例仅适用于 Atlas A2（910B，镜像 `9.0.0-910b`），不能直接用于这些 950 命令。若使用该 Docker 环境，应改用与 910B 和其 CANN 版本匹配的构建流程及 run 包名。
 
 > **说明**：当前CANNLab或Docker环境默认最新商发版CANN包；如需体验master分支最新能力，可手动安装CANN包，注意软件与源码版本配套。
 
