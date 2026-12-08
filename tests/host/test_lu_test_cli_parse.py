@@ -7,6 +7,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """复数 LU 家族四个测试程序与 sgetrf_subnormal_pivot_test 的命令行整数严格解析：程序在 Host 编译，运行时与算子打桩。"""
 
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -68,7 +69,8 @@ inline int aclrtDestroyStream(aclrtStream) { return 0; }
 """
 SOLVER_STUB = r"""#include <acl/acl.h>
 #include "cann_ops_solver.h"
-// 会话与算子入口桩：命令行用例不会走到算子调用，这里一律返回成功
+#include <cstdio>
+// Runtime and operator stubs used by the CLI and factorization status tests.
 aclsolverStatus_t aclsolverCreate(aclsolverHandle_t* handle)
 {
     *handle = new int(1);
@@ -100,8 +102,10 @@ aclsolverStatus_t aclsolverCgetrf_bufferSize(aclsolverHandle_t, int, int, aclFlo
     *Lwork = 0;
     return ACLSOLVER_STATUS_SUCCESS;
 }
-aclsolverStatus_t aclsolverCgetrf(aclsolverHandle_t, int, int, aclFloatComplex*, int, aclFloatComplex*, int*, int*)
+aclsolverStatus_t aclsolverCgetrf(aclsolverHandle_t, int, int, aclFloatComplex*, int, aclFloatComplex*, int*, int* info)
 {
+    const char* result = std::getenv("SOLVER_LU_FACTOR_INFO");
+    *info = result ? std::atoi(result) : 0;
     return ACLSOLVER_STATUS_SUCCESS;
 }
 aclsolverStatus_t aclsolverCgetri_bufferSize(aclsolverHandle_t, int, aclFloatComplex*, int, int* Lwork)
@@ -113,9 +117,15 @@ aclsolverStatus_t aclsolverCgetri(aclsolverHandle_t, int, aclFloatComplex*, int,
 {
     return ACLSOLVER_STATUS_SUCCESS;
 }
-aclsolverStatus_t aclsolverCgetriBatched(aclsolverHandle_t, int, const aclFloatComplex* const*, int, const int*,
-                                         aclFloatComplex* const*, int, int*, int)
+aclsolverStatus_t aclsolverCgetriBatched(aclsolverHandle_t, int n, const aclFloatComplex* const* inputs, int,
+                                       const int*, aclFloatComplex* const* outputs, int, int* info, int batch)
 {
+    std::puts("batch inversion reached");
+    for (int i = 0; i < batch; ++i)
+    {
+        std::copy_n(inputs[i], n * n, outputs[i]);
+        info[i] = 0;
+    }
     return ACLSOLVER_STATUS_SUCCESS;
 }
 aclsolverStatus_t aclsolverCmatinvBatched(aclsolverHandle_t, int, const aclFloatComplex* const*, int,
@@ -261,6 +271,27 @@ def test_non_integer_argument_is_rejected(tmp_path, program):
     outcome = run_binary(binary, accepted)
     assert "invalid integer argument" not in outcome.stdout + outcome.stderr
     assert "must be an integer" not in outcome.stdout + outcome.stderr
+
+
+@pytest.mark.parametrize("factor_info", [0, 1])
+def test_cgetri_batched_checks_factorization_before_inversion(tmp_path, factor_info):
+    binary = build_program(tmp_path, "cgetri_batched")
+    data = tmp_path / "test/cgetri_batched/data"
+    (data / "input").mkdir(parents=True)
+    (data / "output").mkdir()
+    (data / "input/A_gm.bin").write_bytes(bytes(16))
+    result = subprocess.run(
+        [str(binary), "0", "1", "2"],
+        cwd=tmp_path,
+        env=dict(os.environ, SOLVER_LU_FACTOR_INFO=str(factor_info)),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == factor_info, output
+    assert ("batch inversion reached" in output) == (factor_info == 0), output
+    assert ("nonzero Device info from Cgetrf" in output) == (factor_info != 0), output
 
 
 @pytest.mark.parametrize("program", sorted(PROGRAMS))

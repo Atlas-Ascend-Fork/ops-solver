@@ -159,6 +159,10 @@ inline void Factor(const Session& session, int m, int n, aclFloatComplex* matrix
                           pivots, info),
           "Cgetrf");
     session.Sync();
+    int factorInfo = 0;
+    Check(aclrtMemcpy(&factorInfo, sizeof(factorInfo), info, sizeof(factorInfo), ACL_MEMCPY_DEVICE_TO_HOST),
+          "download Cgetrf info");
+    Require(factorInfo == 0, "nonzero Device info from Cgetrf");
 }
 
 inline void CheckInfo(const DeviceBuffer& info, int batch)
@@ -175,7 +179,6 @@ inline void RunSingle(const Session& session, bool inverse, int m, int n, const 
     DeviceBuffer a(bytes), pivots(std::min(m, n) * sizeof(int)), info(sizeof(int));
     a.Upload(matrix.data(), bytes);
     Factor(session, m, n, a.As<aclFloatComplex>(), m, pivots.As<int>(), info.As<int>());
-    CheckInfo(info, 1);
     if (inverse)
     {
         int elements = 0;
