@@ -75,10 +75,10 @@ info 的写入分两类。Host 参数校验失败时 `batchSize>0` 向全部槽�
 ```cpp
 Check(aclsolverSpotrsBatched(handle, uplo, n, 1, dAarray, lda, dBarray, ldb, dInfo, batchSize));
 Check(aclrtSynchronizeStream(stream));
-std::vector<int> info(batchSize);
-Check(aclrtMemcpy(info.data(), info.size() * sizeof(int), dInfo,
-                  info.size() * sizeof(int), ACL_MEMCPY_DEVICE_TO_HOST));
-// 各槽位 info[b] == 0 且所有因子有效时，各 Barray 槽位保存对应解向量。
+int solveInfo = 0;
+Check(aclrtMemcpy(&solveInfo, sizeof(solveInfo), dInfo, sizeof(solveInfo),
+                  ACL_MEMCPY_DEVICE_TO_HOST));
+// 求解成功且所有因子有效时，solveInfo == 0，各 Barray 槽位保存对应解向量。
 ```
 
 ## 编译运行
