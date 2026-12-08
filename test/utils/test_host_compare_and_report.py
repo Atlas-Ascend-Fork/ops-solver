@@ -106,6 +106,20 @@ def test_zero_reference_reports_no_division_warning():
         assert compare_and_report(zero, zero + 1e-2, 4, 3) is False
 
 
+def test_zero_reference_complex_solution_does_not_raise():
+    """复数全零参考解（零右端项 cgetrs）应走实数分母，不能因复数比较抛 TypeError。"""
+    zero = np.zeros((4, 3), dtype=np.complex64)
+    assert compare_and_report(zero, zero.copy(), 4, 3) is True
+    assert compare_and_report(zero, zero + 1e-2, 4, 3) is False
+
+
+def test_wide_dynamic_range_keeps_small_element_floor_bounded():
+    """参考解含 1e15 量级元素时，1e-6 量级元素的相对误差下限不得被全局 scale 放大。"""
+    x_ref = np.array([[1.0e15, 1.0e-6]], dtype=np.float64)
+    x = np.array([[1.0e15, 0.5]], dtype=np.float64)
+    assert compare_and_report(x_ref, x, 1, 2) is False
+
+
 def test_finite_complex_solution_above_float32_magnitude():
     expected = np.array([[3e38 + 3e38j]], dtype=np.complex64)
     assert compare_and_report(expected, expected, 1, 1)
@@ -125,3 +139,24 @@ def test_one_bad_element_in_a_thousand_fails():
     x = x_ref.copy()
     x[0, 0] = 2.0
     assert compare_and_report(x_ref, x, 40, 25) is False
+
+
+def test_subfloor_magnitude_solution_rejects_zero_output():
+    """参考解整体小于 _DENOM_FLOOR 时，相对误差仍须按参考量级计算，全零输出必败。"""
+    x_ref = np.array([[1.0e-15]], dtype=np.float32)
+    assert compare_and_report(x_ref, x_ref.copy(), 1, 1) is True
+    assert compare_and_report(x_ref, np.zeros_like(x_ref), 1, 1) is False
+
+
+def test_small_scale_solution_tolerates_ulp_noise_at_near_zero_element():
+    """1e-6 量级解中近零元素的 float32 舍入噪声不得被相对项放大成假阴性。
+
+    abs_tol 与分母下限都按同一 scale 收缩，噪声仍低于 abs_tol 时只可能通过；
+    该用例固定 “小量级 + 近零元素” 的边界，防止后续把下限改成与 abs_tol 脱钩。
+    """
+    x_ref = np.array([[1.0e-6], [1.0e-18]], dtype=np.float32)
+    x = x_ref.copy()
+    x[1, 0] = np.float32(1.0e-12)
+    assert compare_and_report(x_ref, x, 2, 1) is True
+    # 同一量级下，全零输出仍须被拒绝
+    assert compare_and_report(x_ref, np.zeros_like(x_ref), 2, 1) is False

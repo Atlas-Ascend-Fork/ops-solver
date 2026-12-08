@@ -277,12 +277,20 @@ def compare_and_report(x_ref: np.ndarray, x: np.ndarray, n: int, nrhs: int) -> b
     x_ref = x_ref.astype(compare_dtype, copy=False)
     x = x.astype(compare_dtype, copy=False)
     abs_err = np.abs(x_ref - x)
-    denom = np.where(np.abs(x_ref) > _DENOM_FLOOR, np.abs(x_ref), np.float32(1.0))
+    # 相对误差分母的零值下限跟随参考解整体量级：固定 1e-12 下限在整体解小于
+    # 1e-12 时把相对误差压到 1e-15 量级，全零输出会通过双条件判定。
+    scale = float(np.max(np.abs(x_ref))) if x_ref.size else 0.0
+    if scale == 0:
+        # 全零参考解：分母取实数的 1，避免复数 dtype 让 rel_err 变成复数后无法比较。
+        denom = np.ones_like(np.abs(x_ref))
+    else:
+        # 下限只跟随不超过单位量级的参考解；参考解更大时封顶，防止宽动态范围下
+        # 小子式元素的相对误差被全局量级压到 EPS 以下而放松判定。
+        denom = np.maximum(np.abs(x_ref), _DENOM_FLOOR * min(1.0, scale))
     rel_err = abs_err / denom
     # 绝对误差项随参考解整体量级缩放：getrs 的对角占优输入使 ‖X‖∝1/n，
     # cgetrs n≥512 时 max|X_ref|<EPS，固定 EPS 的绝对项把全零输出判过。
     # 参考解不小于单位量级时口径不变（min(1, scale)），更小时绝对项同比例收紧
-    scale = float(np.max(np.abs(x_ref))) if x_ref.size else 0.0
     abs_tol = EPS * min(1.0, scale)
     bad = (abs_err > abs_tol) & (rel_err > EPS)
     cnt = int(bad.sum())
