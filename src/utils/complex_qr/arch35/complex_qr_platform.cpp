@@ -10,16 +10,24 @@
 #include "../complex_qr.h"
 #include "acl/acl.h"
 #include "tiling/platform/platform_ascendc.h"
+namespace {
+platform_ascendc::PlatformAscendC* GetComplexQrPlatform()
+{
+    const char* soc = aclrtGetSocName();
+    return soc != nullptr ? platform_ascendc::PlatformAscendCManager::GetInstance(soc) : nullptr;
+}
+} // namespace
+
 uint32_t ComplexQrVectorCores()
 {
-    auto platform = platform_ascendc::PlatformAscendCManager::GetInstance(aclrtGetSocName());
+    auto* platform = GetComplexQrPlatform();
     uint32_t count = platform ? platform->GetCoreNumAiv() : 0;
     return count ? count : 1;
 }
 
 uint32_t ComplexQrCubeCores()
 {
-    auto platform = platform_ascendc::PlatformAscendCManager::GetInstance(aclrtGetSocName());
+    auto* platform = GetComplexQrPlatform();
     uint32_t count = platform ? platform->GetCoreNumAic() : 0;
     return count ? count : 1;
 }
