@@ -181,7 +181,7 @@ Solver Cgeqrf算子实现。
 
   ```bash
   python3 test/cgeqrf/data/gen_data.py 1024 256
-  LD_LIBRARY_PATH="build:${LD_LIBRARY_PATH}" build/test/cgeqrf/cgeqrf_test 0 1024 256
+  LD_LIBRARY_PATH="build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" build/test/cgeqrf/cgeqrf_test 0 1024 256
   python3 test/cgeqrf/data/verify_result.py 1024 256
   ```
 

@@ -173,7 +173,7 @@ Solver Sgetrf算子实现。
 - 已构建后直接运行，参数为设备号：
 
   ```bash
-  LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build/test/sgetrf/sgetrf_test 0
+  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetrf/sgetrf_test 0
   ```
 
 - 独立构建本目录，链接已固定的算子库：
@@ -182,7 +182,7 @@ Solver Sgetrf算子实现。
   cmake -S test/sgetrf -B build-sgetrf \
     -DOPS_SOLVER_LIBRARY="$PWD/build/libops_solver.so"
   cmake --build build-sgetrf -j8
-  LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build-sgetrf/sgetrf_test 0
+  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build-sgetrf/sgetrf_test 0
   ```
 
   如需链接其他位置的固定算子库，替换 `OPS_SOLVER_LIBRARY`；CANN头文件及ascendcl由当前环境查找。
@@ -193,7 +193,7 @@ Solver Sgetrf算子实现。
 
 ```bash
 python3 test/sgetrf/data/gen_data.py 32 32
-LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build/test/sgetrf/sgetrf_test --files 32 32 0
+LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetrf/sgetrf_test --files 32 32 0
 python3 test/sgetrf/data/verify_result.py 32 32
 ```
 
@@ -207,7 +207,7 @@ python3 test/sgetrf/data/verify_result.py 32 32
 `bash build.sh --soc=ascend950 --ops=sgetrf --run` 在基础测试成功后自动执行该专项；也可单独运行：
 
 ```bash
-LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build/test/sgetrf/sgetrf_subnormal_pivot_test 0
+LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetrf/sgetrf_subnormal_pivot_test 0
 ```
 
 专项检查实际Device主元及INFO、有限的LU输出和原有相对残差。任一用例失败会令测试入口返回失败。

@@ -116,7 +116,7 @@ bash build.sh --soc=ascend950 --ops=cholesky
 
 使用统一头文件 `cann_ops_solver.h`，链接 `ops_solver` 和 CANN `ascendcl`。
 部署时将两个库放在同一目录，并将该目录和 CANN lib64 加入加载路径；
-安装后示例为 `export LD_LIBRARY_PATH="$PWD/build_out/lib64:${LD_LIBRARY_PATH}"`。
+安装后示例为 `export LD_LIBRARY_PATH="$PWD/build_out/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"`。
 运行库不需要 CATLASS 源码。
 
 ### 标准样例
@@ -152,7 +152,7 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
 ```bash
 # 仅 950 构建产出 cholesky_test（非 950 构建产出 cholesky_arch_mismatch_test 替身）
 python3 test/cholesky/data/gen_data.py
-LD_LIBRARY_PATH="build:${LD_LIBRARY_PATH}" build/test/cholesky/cholesky_test
+LD_LIBRARY_PATH="build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" build/test/cholesky/cholesky_test
 python3 test/cholesky/data/verify_result.py
 ```
 

@@ -157,7 +157,7 @@ Solver SmatinvBatched算子实现。
 - 已构建后直接运行，参数为设备号：
 
   ```bash
-  LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build/test/smatinv_batched/smatinv_batched_test 0
+  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/smatinv_batched/smatinv_batched_test 0
   ```
 
 - 独立构建本目录，链接已固定的算子库：
@@ -166,7 +166,7 @@ Solver SmatinvBatched算子实现。
   cmake -S test/smatinv_batched -B build-smatinv_batched \
     -DOPS_SOLVER_LIBRARY="$PWD/build/libops_solver.so"
   cmake --build build-smatinv_batched -j8
-  LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build-smatinv_batched/smatinv_batched_test 0
+  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build-smatinv_batched/smatinv_batched_test 0
   ```
 
   如需链接其他位置的固定算子库，替换 `OPS_SOLVER_LIBRARY`；CANN头文件及ascendcl由当前环境查找。

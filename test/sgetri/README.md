@@ -169,7 +169,7 @@ Solver Sgetri算子实现。
 - 已构建后直接运行，参数为设备号：
 
   ```bash
-  LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build/test/sgetri/sgetri_test 0
+  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetri/sgetri_test 0
   ```
 
 - 独立构建本目录，链接已固定的算子库：
@@ -178,7 +178,7 @@ Solver Sgetri算子实现。
   cmake -S test/sgetri -B build-sgetri \
     -DOPS_SOLVER_LIBRARY="$PWD/build/libops_solver.so"
   cmake --build build-sgetri -j8
-  LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build-sgetri/sgetri_test 0
+  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build-sgetri/sgetri_test 0
   ```
 
   如需链接其他位置的固定算子库，替换 `OPS_SOLVER_LIBRARY`；CANN头文件及ascendcl由当前环境查找。
@@ -189,7 +189,7 @@ Solver Sgetri算子实现。
 
 ```bash
 python3 test/sgetri/data/gen_data.py 32
-LD_LIBRARY_PATH="$PWD/build:$LD_LIBRARY_PATH" ./build/test/sgetri/sgetri_test --files 32 0
+LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetri/sgetri_test --files 32 0
 python3 test/sgetri/data/verify_result.py 32
 ```
 

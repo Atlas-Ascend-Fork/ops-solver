@@ -40,7 +40,7 @@ Householder、特征向量组装和三对角向量实现分别按算法职责收
 ## API contract gate
 
 ```bash
-LD_LIBRARY_PATH=build:${LD_LIBRARY_PATH} \
+LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
   ./build/test/cheevj/cheevj_contract_test 0
 ```
 
@@ -59,7 +59,7 @@ bash build.sh --ops=cheevj --soc=ascend910b --run
 
 ```bash
 python3 test/cheevj/data/gen_data.py 128 V L 42 random_hermitian
-LD_LIBRARY_PATH=build:${LD_LIBRARY_PATH} ./build/test/cheevj/cheevj_test 0 128 V L
+LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/test/cheevj/cheevj_test 0 128 V L
 python3 test/cheevj/data/verify_result.py 128 V L random_hermitian
 ```
 
@@ -88,7 +88,7 @@ ldd -r build/libops_solver.so
 
 ```bash
 python3 test/cheevj/data/gen_data.py 2048 N U 42 random_hermitian
-LD_LIBRARY_PATH=build:${LD_LIBRARY_PATH} \
+LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
   ./build/test/cheevj/cheevj_benchmark 0 2048 N U 2 7
 ```
 
@@ -100,5 +100,5 @@ Build and run it with:
 
 ```bash
 cmake --build build --target cheevj_small_scale_host_test -j2
-LD_LIBRARY_PATH=build:${LD_LIBRARY_PATH} ./build/test/cheevj/cheevj_small_scale_host_test
+LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/test/cheevj/cheevj_small_scale_host_test
 ```
