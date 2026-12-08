@@ -550,6 +550,14 @@ repos:
         pass_filenames: false
         files: ^(src/cholesky/arch35/cholesky_host\.cpp|test/cholesky/test_host_spotrs_batched_empty_info_guard\.py)$
 
+      - id: complex-qr-buffer-guard-tests
+        name: complex qr bufferSize lwork guard tests
+        entry: python -m pytest -q test/complex_qr/test_host_complex_qr_buffer_guard.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/utils/complex_qr/arch35/complex_qr_host\.cpp|src/utils/host_common\.h|test/complex_qr/test_host_complex_qr_buffer_guard\.py)$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6

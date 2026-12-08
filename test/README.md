@@ -90,6 +90,8 @@
 | test/xlarft/test_host_xlarft_test_sync.py | xlarft_test 参数校验段在合法调用后同步 handle 绑定的 stream（原先同步 nullptr 流，等不到已下发的内核），且 RunBadParams / main 逐层传入该 stream | xlarft-test-sync-guard-tests | test/xlarft/xlarft_test.cpp、测试自身 |
 
 | test/cholesky/test_host_spotrs_batched_empty_info_guard.py | aclsolverSpotrsBatched 空矩阵分支在 count > 0 时写 info[0] 前校验设备范围，count == 0 时不写 info | spotrs-batched-empty-info-guard-tests | src/cholesky/arch35/cholesky_host.cpp、测试自身 |
+| test/complex_qr/test_host_complex_qr_buffer_guard.py | ComplexQrQueryBytes / ComplexQrQuery 复用 QRHostOutput 拒绝 Device 侧 lwork 输出指针，避免 Host 解引用崩溃 | complex-qr-buffer-guard-tests | src/utils/complex_qr/arch35/complex_qr_host.cpp、src/utils/host_common.h、测试自身 |
+
 ## 运行方式
 
 ```bash

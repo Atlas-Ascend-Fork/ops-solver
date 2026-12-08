@@ -202,7 +202,7 @@ aclsolverStatus_t ComplexQrQueryBytes(const ComplexQrPolicy& policy, aclsolverHa
     {
         return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
     }
-    if (!bytes || policy.check(call))
+    if (!QRHostOutput(bytes) || policy.check(call))
     {
         return ACLSOLVER_STATUS_INVALID_VALUE;
     }
@@ -220,7 +220,7 @@ aclsolverStatus_t ComplexQrQuery(const ComplexQrPolicy& policy, aclsolverHandle_
     {
         return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
     }
-    if (!elements)
+    if (!QRHostOutput(elements))
     {
         return ACLSOLVER_STATUS_INVALID_VALUE;
     }
