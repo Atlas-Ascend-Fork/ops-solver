@@ -165,7 +165,7 @@ __aicore__ inline void SmallInverse::LoadSeparate(GM_ADDR input, int first, int 
         GlobalTensor<float> matrix;
         matrix.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(address));
         uint64_t sourceGap = static_cast<uint64_t>(lda - n) * sizeof(float);
-        if (sourceGap > 0xffffffffULL)
+        if (sourceGap > 0xffffULL)
         {
             for (int col = 0; col < n; ++col)
             {
@@ -196,7 +196,7 @@ __aicore__ inline void SmallInverse::StoreSeparate(GM_ADDR output, int first, in
         GlobalTensor<float> matrix;
         matrix.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(address));
         uint64_t destinationGap = static_cast<uint64_t>(ldc - n) * sizeof(float);
-        if (destinationGap > 0xffffffffULL)
+        if (destinationGap > 0xffffULL)
         {
             for (int col = 0; col < n; ++col)
             {
