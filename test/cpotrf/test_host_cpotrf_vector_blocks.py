@@ -95,6 +95,7 @@ static aclrtPtrAttributes g_device = {{ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
 static int aclrtPointerGetAttributes(const void*, aclrtPtrAttributes* attr) { *attr = g_device; return ACL_SUCCESS; }
 static int aclrtMemGetAddressRange(void* p, void** b, size_t* n) { *b = p; *n = 1UL << 32; return ACL_SUCCESS; }
 static int aclrtMemcpyAsync(void* d, size_t, const void* s, size_t n, int, aclrtStream) { memcpy(d, s, n); return 0; }
+static int aclrtMemsetAsync(void* d, size_t, int value, size_t n, aclrtStream) { memset(d, value, n); return 0; }
 static int aclrtGetCurrentContext(aclrtContext* context) { *context = nullptr; return ACL_SUCCESS; }
 #define OK(name, params) static int name params { return ACL_SUCCESS; }
 OK(aclrtPeekAtLastError, (int)) OK(aclrtSynchronizeStream, (aclrtStream))

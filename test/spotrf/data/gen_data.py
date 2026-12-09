@@ -21,6 +21,12 @@ def main():
     parser.add_argument(
         "--n", type=int, default=255, help="matrix dimension (default: 255)"
     )
+    parser.add_argument(
+        "--uplo",
+        choices=("L", "U"),
+        default="L",
+        help="triangle of A that holds the factor, matching the operator's uplo (default: L)",
+    )
     args = parser.parse_args()
     if not 1 <= args.n <= 8192:
         parser.error("--n must be between 1 and 8192")
