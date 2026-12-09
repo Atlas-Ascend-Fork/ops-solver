@@ -40,6 +40,7 @@ constexpr int32_t QR_COLUMNS = 2;
 // 参与面板分解的 AIV 核数。实测：最忙核的工作量 ∝ 面板宽度、与怎么切核无关，
 // 多给核不会更快、只会增加核间会合次数；32*2=64 的面板宽度同时匹配 cube 的 K。
 constexpr int32_t QR_ALIGN_BD = 32;
+static_assert(QR_ALIGN_BD * QR_COLUMNS <= 256, "panel width > 256 requires splitting W/W2 into two buffers");
 
 // workspace 各区段的起始按 512B（128 个 float）对齐
 constexpr int64_t QR_WS_ALIGN = 128;
