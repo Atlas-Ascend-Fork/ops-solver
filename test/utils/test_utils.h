@@ -310,19 +310,36 @@ inline bool allclose(const std::complex<float> *a, const std::complex<float> *b,
 template <typename T>
 aclError LoadGetrsInputs(const std::string &dataDir, int n, int nrhs, T **a, T **b, int32_t **ipiv)
 {
-    size_t aMatrixFileSize = static_cast<size_t>(n) * n * sizeof(T);
-    size_t ipivFileSize = static_cast<size_t>(n) * sizeof(int32_t);
-    size_t bMatrixFileSize = static_cast<size_t>(n) * nrhs * sizeof(T);
+    if (n <= 0 || nrhs <= 0)
+    {
+        LOG_PRINT("Invalid getrs dimensions: n=%d nrhs=%d.\n", n, nrhs);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    const size_t nCount = static_cast<size_t>(n);
+    const size_t nrhsCount = static_cast<size_t>(nrhs);
+    const size_t maxElems = static_cast<size_t>(-1) / sizeof(T);
+    if (nCount > maxElems / nCount || nCount > maxElems / nrhsCount)
+    {
+        LOG_PRINT("Getrs buffer size overflow: n=%d nrhs=%d.\n", n, nrhs);
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    size_t aMatrixFileSize = nCount * nCount * sizeof(T);
+    size_t ipivFileSize = nCount * sizeof(int32_t);
+    size_t bMatrixFileSize = nCount * nrhsCount * sizeof(T);
+    size_t actualSize = 0;
     CHECK_ACL(aclrtMallocHost((void **)a, aMatrixFileSize));
-    CHECK_RET(ReadFile(dataDir + "/input/A_gm.bin", aMatrixFileSize, *a, aMatrixFileSize),
+    actualSize = aMatrixFileSize;
+    CHECK_RET(ReadFile(dataDir + "/input/A_gm.bin", actualSize, *a, aMatrixFileSize) && actualSize == aMatrixFileSize,
               LOG_PRINT("ReadFile A_gm.bin failed.\n");
               return ACL_ERROR_INVALID_PARAM);
     CHECK_ACL(aclrtMallocHost((void **)b, bMatrixFileSize));
-    CHECK_RET(ReadFile(dataDir + "/input/B_gm.bin", bMatrixFileSize, *b, bMatrixFileSize),
+    actualSize = bMatrixFileSize;
+    CHECK_RET(ReadFile(dataDir + "/input/B_gm.bin", actualSize, *b, bMatrixFileSize) && actualSize == bMatrixFileSize,
               LOG_PRINT("ReadFile B_gm.bin failed.\n");
               return ACL_ERROR_INVALID_PARAM);
     CHECK_ACL(aclrtMallocHost((void **)ipiv, ipivFileSize));
-    CHECK_RET(ReadFile(dataDir + "/input/W_gm.bin", ipivFileSize, *ipiv, ipivFileSize),
+    actualSize = ipivFileSize;
+    CHECK_RET(ReadFile(dataDir + "/input/W_gm.bin", actualSize, *ipiv, ipivFileSize) && actualSize == ipivFileSize,
               LOG_PRINT("ReadFile W_gm.bin failed.\n");
               return ACL_ERROR_INVALID_PARAM);
     return ACL_SUCCESS;

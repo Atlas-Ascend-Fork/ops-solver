@@ -70,6 +70,10 @@ int main(int argc, char** argv)
         std::cerr << "Error: invalid integer CLI argument." << std::endl;
         return 1;
     }
+    if (deviceId < 0 || N <= 0 || NRHS <= 0) {
+        std::cerr << "Error: deviceId must be >= 0 and N, NRHS must be > 0." << std::endl;
+        return 1;
+    }
 
     aclrtStream stream = nullptr;
     aclsolverHandle_t handle = nullptr;

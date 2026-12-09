@@ -7,9 +7,9 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """Fault injection against complete getrs Host sources; no device execution."""
 
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
 
@@ -242,13 +242,11 @@ extern "C" aclError aclsolverCgetrs(aclsolverHandle_t handle, const uint64_t, co
 """
 
 
-@pytest.mark.parametrize("operator", ["sgetrs", "cgetrs"])
-def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
-    """`<op>_test neg [device]` 必须进入负向守卫用例并以 0 退出；非整数参数仍以 1 退出。"""
+def _compile_getrs_program(tmp_path, operator):
     compiler = shutil.which("g++")
     if not compiler:
         pytest.skip("g++ is required to build the getrs test programs on Host")
-    (tmp_path / "acl").mkdir()
+    (tmp_path / "acl").mkdir(exist_ok=True)
     (tmp_path / "acl/acl.h").write_text(NEG_ACL_STUB)
     (tmp_path / "acl/acl_rt.h").write_text('#include "acl.h"\n')
     (tmp_path / "stub.cpp").write_text(NEG_SOLVER_STUB)
@@ -259,11 +257,18 @@ def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
         "-I" + str(ROOT / "include"),
     ]
     source = str(ROOT / "test" / operator / f"{operator}_test.cpp")
-    binary = tmp_path / "test"
+    binary = tmp_path / f"{operator}_test"
     subprocess.run(
         [compiler, *include, source, str(tmp_path / "stub.cpp"), "-o", str(binary)],
         check=True,
     )
+    return binary
+
+
+@pytest.mark.parametrize("operator", ["sgetrs", "cgetrs"])
+def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
+    """`<op>_test neg [device]` 必须进入负向守卫用例并以 0 退出；非整数参数仍以 1 退出。"""
+    binary = _compile_getrs_program(tmp_path, operator)
 
     def run(*arguments):
         return subprocess.run(
@@ -280,6 +285,123 @@ def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
     assert run("neg", "2147483647").returncode == 0
     invalid = run("abc")
     assert invalid.returncode == 1 and "invalid integer CLI argument" in invalid.stderr
+
+
+def _write_getrs_inputs(tmp_path, operator, n=4, nrhs=2):
+    elem_bytes = 4 if operator == "sgetrs" else 8
+    input_dir = tmp_path / "test" / operator / "data" / "input"
+    output_dir = tmp_path / "test" / operator / "data" / "output"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    sizes = {
+        "A_gm.bin": n * n * elem_bytes,
+        "B_gm.bin": n * nrhs * elem_bytes,
+        "W_gm.bin": n * 4,
+    }
+    for name, size in sizes.items():
+        (input_dir / name).write_bytes(bytes(size))
+    return input_dir, sizes
+
+
+@pytest.mark.parametrize("operator", ["sgetrs", "cgetrs"])
+def test_getrs_cli_rejects_nonpositive_dims_and_negative_device(tmp_path, operator):
+    """sgetrs_test / cgetrs_test 必须拒绝负数 deviceId 与非正 N/NRHS，不进入 ACL 初始化。"""
+    binary = _compile_getrs_program(tmp_path, operator)
+    _write_getrs_inputs(tmp_path, operator, 4, 2)
+
+    valid = subprocess.run(
+        [str(binary), "0", "4", "2"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert valid.returncode == 0, valid.stdout + valid.stderr
+
+    for bad_args in (
+        ("-1", "4", "2"),
+        ("0", "0", "2"),
+        ("0", "-4", "2"),
+        ("0", "4", "0"),
+        ("0", "4", "-2"),
+    ):
+        rejected = subprocess.run(
+            [str(binary), *bad_args],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert rejected.returncode == 1
+        assert "ReadFile" not in rejected.stdout + rejected.stderr
+        assert "Error:" in rejected.stderr
+
+
+@pytest.mark.parametrize("operator", ["sgetrs", "cgetrs"])
+@pytest.mark.parametrize("truncated_file", ["A_gm.bin", "B_gm.bin", "W_gm.bin"])
+def test_getrs_load_inputs_rejects_truncated_binary_files(
+    tmp_path, operator, truncated_file
+):
+    """LoadGetrsInputs 必须校验 ReadFile 实际读取字节数等于预期字节数，拒绝截断文件。"""
+    binary = _compile_getrs_program(tmp_path, operator)
+    input_dir, sizes = _write_getrs_inputs(tmp_path, operator, 4, 2)
+    (input_dir / truncated_file).write_bytes(bytes(sizes[truncated_file] - 4))
+    truncated = subprocess.run(
+        [str(binary), "0", "4", "2"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert truncated.returncode != 0
+    assert f"ReadFile {truncated_file} failed." in truncated.stdout + truncated.stderr
+
+
+def test_load_getrs_inputs_guards_nonpositive_and_size_overflow(tmp_path):
+    """LoadGetrsInputs 本身必须拦截 n<=0、nrhs<=0 及 size_t 字节乘法溢出，不触发 Host 分配。"""
+    compiler = shutil.which("g++")
+    if not compiler:
+        pytest.skip("g++ is required to test LoadGetrsInputs directly on Host")
+    (tmp_path / "acl").mkdir()
+    (tmp_path / "acl/acl.h").write_text(NEG_ACL_STUB)
+    (tmp_path / "acl/acl_rt.h").write_text('#include "acl.h"\n')
+    driver = tmp_path / "load_guard.cpp"
+    driver.write_text(
+        r"""#include <climits>
+#include <cstdio>
+#include "test/utils/test_utils.h"
+int main() {
+    float *a = nullptr, *b = nullptr;
+    int32_t *ipiv = nullptr;
+    aclFloatComplex *ca = nullptr, *cb = nullptr;
+    int r0 = LoadGetrsInputs<float>(".", 0, 1, &a, &b, &ipiv);
+    int r1 = LoadGetrsInputs<float>(".", -4, 1, &a, &b, &ipiv);
+    int r2 = LoadGetrsInputs<float>(".", 4, 0, &a, &b, &ipiv);
+    int r3 = LoadGetrsInputs<float>(".", 4, -2, &a, &b, &ipiv);
+    int r4 = LoadGetrsInputs<aclFloatComplex>(".", INT_MAX, 1, &ca, &cb, &ipiv);
+    std::printf("RESULT %d %d %d %d %d %d\n", r0, r1, r2, r3, r4, allocations);
+    return 0;
+}
+""",
+        encoding="utf-8",
+    )
+    binary = tmp_path / "load_guard"
+    subprocess.run(
+        [
+            compiler,
+            "-std=c++17",
+            "-I" + str(ROOT),
+            "-I" + str(tmp_path),
+            "-I" + str(ROOT / "include"),
+            str(driver),
+            "-o",
+            str(binary),
+        ],
+        check=True,
+    )
+    run = subprocess.run([str(binary)], capture_output=True, text=True, check=True)
+    line = next(l for l in run.stdout.splitlines() if l.startswith("RESULT "))
+    assert line == "RESULT 1 1 1 1 1 0", run.stdout + run.stderr
 
 
 @pytest.mark.parametrize("argument", range(4))
