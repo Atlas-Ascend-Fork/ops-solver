@@ -71,7 +71,7 @@ aclsolverStatus_t aclsolverCpotri(aclsolverHandle_t handle, aclsolverFillMode_t 
 
 ## 约束与状态
 
-矩阵采用列主序。LOWER 使用 L，UPPER 使用 U；未选择的三角不参与数学计算。只对所选三角承诺计算结果，lda 填充区保持不变。
+矩阵采用列主序。LOWER 使用 L，UPPER 使用 U；未选择的三角不参与数学计算。只对所选三角承诺计算结果，lda 填充区保持不变。补全完整逆矩阵时，另一侧应使用对应共轭转置值（Hermitian 逆），不能直接复制所选三角。
 
 计算在调用方 stream 上异步执行；查询接口不启动设备任务。调用方应等待 stream 完成后读取输出，并先销毁 handle，再销毁 stream。
 
