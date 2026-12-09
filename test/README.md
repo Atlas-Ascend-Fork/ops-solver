@@ -77,6 +77,7 @@
 | test/cpotrf/test_host_cpotrf_vector_blocks.py | cpotrf 的 VectorBlocks 平台/核数守卫：平台单例未初始化、AIV 核数非正、task 数非正时至少返回 1 个 block，不下发无效 blockDim（#940 回归；逐字抽取生产函数在 Host 编译执行，需 Host g++，环境缺失自动 skip） | cholesky-vector-blocks-tests | src/cpotrf/arch35/cholesky_device.h、测试自身 |
 | test/cpotrf/test_host_cpotrf_null_handle_order.py | aclsolverCpotrf / RunInPlace / aclsolverCpotrfBatched 先校验 handle 非空并返回 NOT_INITIALIZED，避免误先触发 Host info 的 DeviceSpan 报错 | cpotrf-null-handle-order-tests | src/cpotrf/arch35/cpotrf.cpp、src/cpotrf_batched/arch35/cpotrf_batched.cpp、测试自身 |
 | test/common/test_host_getrs_cleanup.py | getrs Host 源码全量故障注入：copy/memset/enqueue/sync 失败路径逐一独占回收（需 Host g++，环境缺失自动 skip） | getrs-cleanup-host-tests | src/sgetrs、src/cgetrs、real_lu_common/complex_solver_host/host_common 头文件、测试自身 |
+| test/common/test_host_check_finite_launch.py | CheckFinite 发射状态消费与 flags 归零兜底故障注入：发射失败不回拷未初始化标记、不误拒合法输入（#1182；需 Host g++，环境缺失自动 skip） | check-finite-launch-host-tests | src/utils/real_lu_common.h、测试自身 |
 | test/common/test_host_real_qr_lwork.py | 实数 QR 与最小二乘工作区查询的 Host 输出指针 | real-qr-host-entry-tests | 对应 Host 实现、测试自身 |
 | test/common/test_host_doc_line_references.py | docs/zh 返回值表 21 处「文件:行号」引用在 ±2 行容差内仍指向被引代码（#763） | doc-line-references-tests | src/utils 下的公共头、各算子 arch35 目录（含 sgeqrf）与 sgetrf/sgetri 的 host.cpp、docs/zh/*.md、测试自身 |
 | test/common/test_host_real_qr_entry_guards.py | 实数 QR 族的形状、查询和工作区 | real-qr-host-entry-tests | 对应 Host 实现、测试自身 |

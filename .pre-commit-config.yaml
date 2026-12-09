@@ -229,6 +229,15 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^test/common/test_host_getrs_cleanup\.py$|^src/(sgetrs|cgetrs)/.*$|^src/utils/(real_lu_common|complex_solver_host|host_common)\.h$|^test/(sgetrs|cgetrs)/.*_test\.cpp$|^test/utils/test_utils\.h$|^test/common/test_host_getrs_entry_guards\.py$|^test/common/acl_device_pointer_stub\.h$
+      - id: check-finite-launch-host-tests
+        name: CheckFinite launch-status consumption Host tests
+        # CheckFinite 的发射状态消费与 flags 归零兜底（#1182）：发射失败不得回拷未初始化
+        # 标记误拒合法输入；源码级故障注入，缺 Host g++ 时自动 skip
+        entry: python -m pytest -q test/common/test_host_check_finite_launch.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/utils/real_lu_common\.h$|^test/common/test_host_check_finite_launch\.py$|^test/common/acl_device_pointer_stub\.h$
       - id: short-input-tests
         name: short input matrix rejection Host tests
         # cheevj_test / cgeqrf_test / cpotrf_test 读取输入矩阵后校验实际读取字节数，截断的输入须报错退出

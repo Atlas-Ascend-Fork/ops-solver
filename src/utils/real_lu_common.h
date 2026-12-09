@@ -98,6 +98,27 @@ inline aclsolverStatus_t CheckSingle(aclsolverHandle_t handle, int m, int n, flo
                              {info, sizeof(int), 7}};
     return CheckViewOverlaps(handle, info, 1, views);
 }
+// flags 分配并流序归零兜底（issue #1182）：aclrtMalloc 不清零，若发射状态被忽略，D2H
+// 回拷的未初始化 garbage 非零值会把合法输入误判为含 NaN/Inf；memsetAsync 排在 finite
+// kernel 之前（同一流内有序），不增加 host 阻塞往返，任何异常路径都不再依赖未写的
+// 标记值。失败时已释放缓冲（或未分配），status 返回对应错误码并返回 nullptr。
+inline void *AllocZeroedFlags(int blocks, aclrtStream stream, aclsolverStatus_t &status)
+{
+    void *flags = nullptr;
+    if (aclrtMalloc(&flags, blocks * sizeof(int), ACL_MEM_MALLOC_NORMAL_ONLY) != ACL_SUCCESS)
+    {
+        status = ACLSOLVER_STATUS_ALLOC_FAILED;
+        return nullptr;
+    }
+    if (aclrtMemsetAsync(flags, blocks * sizeof(int), 0, blocks * sizeof(int), stream) != ACL_SUCCESS)
+    {
+        aclrtFree(flags);
+        status = ACLSOLVER_STATUS_EXECUTION_FAILED;
+        return nullptr;
+    }
+    status = ACLSOLVER_STATUS_SUCCESS;
+    return flags;
+}
 inline aclsolverStatus_t CheckFinite(aclsolverHandle_t handle, const void *a, int m, int n, int lda, int batch,
                                      bool arrays, int *info, int argument)
 {
@@ -118,12 +139,23 @@ inline aclsolverStatus_t CheckFinite(aclsolverHandle_t handle, const void *a, in
     {
         return ACLSOLVER_STATUS_ALLOC_FAILED;
     }
-    void *flags = nullptr;
-    if (aclrtMalloc(&flags, blocks * sizeof(int), ACL_MEM_MALLOC_NORMAL_ONLY) != ACL_SUCCESS)
+    aclsolverStatus_t status = ACLSOLVER_STATUS_SUCCESS;
+    void *flags = AllocZeroedFlags(blocks, Stream(handle), status);
+    if (flags == nullptr)
     {
-        return ACLSOLVER_STATUS_ALLOC_FAILED;
+        return status;
     }
     real_lu_finite_do(a, flags, m, n, lda, batch, arrays, blocks, Stream(handle));
+    // 发射状态消费（issue #1182，对齐 real_lu::Launched 的口径）：发射失败时不再回拷
+    // flags 判定输入合法性（info 不被 garbage 污染）。Launched() 基于不清理的 peek
+    // 语义，错误可能早于本次发射（kernel 仍可能在途写 flags）：经 staging.Sync 先同步
+    // 排空在途任务再释放，同步也失败时由 Sync 转入句柄隔离槽（有界泄漏优于
+    // use-after-free）；排空结果不改变已确定的发射失败结论，统一按 EXECUTION_FAILED 返回。
+    if (Launched() != ACLSOLVER_STATUS_SUCCESS)
+    {
+        staging.Sync(ACL_SUCCESS, flags);
+        return ACLSOLVER_STATUS_EXECUTION_FAILED;
+    }
     aclError copy = aclrtMemcpyAsync(staging.data, blocks * sizeof(int), flags, blocks * sizeof(int),
                                      ACL_MEMCPY_DEVICE_TO_HOST, Stream(handle));
     auto sync = staging.Sync(copy, flags);
