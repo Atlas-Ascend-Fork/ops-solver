@@ -1,0 +1,35 @@
+name: ops-solver_host_ut
+
+on:
+  workflow_call:
+    inputs:
+      timeout_minutes:
+        required: false
+        type: number
+        default: 40
+
+jobs:
+  JOB_host_ut:
+    name: HostUT
+    steps:
+      - name: Checkout
+        identifier: process_checkout
+        uses: checkout
+        with:
+          ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+          allow-unsafe-pr-checkout: true
+      - name: Run all Host UT
+        timeout-minutes: ${{ inputs.timeout_minutes }}
+        env:
+          UT_TIMEOUT_SECONDS: 2340
+          SOLVER_MAKESELF_CACHE: /tmp/ops-solver-ci-makeself
+        run: |
+          set -e
+          cd "${{ steps.process_checkout.outputs.path }}"
+          python3 -m pip install -r requirements.txt
+          bash scripts/ci/prepare_makeself.sh
+          export SOLVER_MAKESELF_PATH="${SOLVER_MAKESELF_CACHE}"
+          bash scripts/ci/run_host_ut.sh --skip-install
+    runs-on: ['self-hosted', 'arch=x64', 'spec=xlarge']
+    container:
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/ubuntu20.04.05_x86:k8s_v1.1006

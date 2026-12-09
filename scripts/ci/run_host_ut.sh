@@ -1,0 +1,72 @@
+#!/bin/bash
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+# Run all Host pytest cases without an NPU. The workflow step also limits dependency setup.
+set -euo pipefail
+
+ROOT_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "${ROOT_PATH}"
+SKIP_INSTALL=OFF
+PYTEST_ARGS=()
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --skip-install)
+            SKIP_INSTALL=ON
+            shift
+            ;;
+        --)
+            shift
+            PYTEST_ARGS+=("$@")
+            break
+            ;;
+        *)
+            PYTEST_ARGS+=("$1")
+            shift
+            ;;
+    esac
+done
+
+PYTHON_BIN=${PYTHON:-python3}
+UT_TIMEOUT_SECONDS=${UT_TIMEOUT_SECONDS:-2340}
+case "${UT_TIMEOUT_SECONDS}" in
+    ''|*[!0-9]*)
+        echo "[ERROR] UT_TIMEOUT_SECONDS must be a positive integer" >&2
+        exit 2
+        ;;
+esac
+if [ "${UT_TIMEOUT_SECONDS}" -lt 1 ]; then
+    echo "[ERROR] UT_TIMEOUT_SECONDS must be a positive integer" >&2
+    exit 2
+fi
+
+if [ "${SKIP_INSTALL}" != ON ]; then
+    "${PYTHON_BIN}" -m pip install -r requirements.txt
+fi
+"${PYTHON_BIN}" -c 'import pytest' >/dev/null
+
+# Use CANN's packaged makeself when available; no unverified download is needed.
+if [ -z "${SOLVER_MAKESELF_PATH:-}" ] && [ -n "${ASCEND_HOME_PATH:-}" ]; then
+    for arch in aarch64-linux x86_64-linux; do
+        candidate="${ASCEND_HOME_PATH}/${arch}/tikcpp/ascendc_kernel_cmake/fwk_modules/util/makeself"
+        if [ -f "${candidate}/makeself.sh" ] && [ -f "${candidate}/makeself-header.sh" ]; then
+            export SOLVER_MAKESELF_PATH="${candidate}"
+            break
+        fi
+    done
+fi
+
+# Ascend libraries in LD_LIBRARY_PATH can interfere with Host-only numpy/libffi.
+set +e
+env -u LD_LIBRARY_PATH timeout --signal=TERM --kill-after=30s "${UT_TIMEOUT_SECONDS}s" \
+    "${PYTHON_BIN}" -m pytest -q -o "python_files=test_host_*.py" test/ --tb=short "${PYTEST_ARGS[@]}"
+status=$?
+set -e
+if [ "${status}" -eq 124 ] || [ "${status}" -eq 137 ]; then
+    echo "[ERROR] Host UT exceeded ${UT_TIMEOUT_SECONDS}s (including collection and execution)" >&2
+fi
+exit "${status}"

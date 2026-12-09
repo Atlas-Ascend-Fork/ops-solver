@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+"""Select a small, relevant set of device smoke tests from changed paths."""
+
+import argparse
+import logging
+import sys
+from pathlib import Path, PurePosixPath
+from typing import List, Set, Tuple
+
+CI_SELFTEST_OP = "spotrf"
+COMPLEX_QR_OPS = {"cgeqrf", "cungqr", "cunmqr", "ccgels"}
+COMMON_TEST_PREFIXES = ("test/utils/", "test/common/")
+BUILD_SYSTEM_FILES = {"build.sh", "CMakeLists.txt", "test/CMakeLists.txt"}
+BUILD_SYSTEM_PREFIXES = ("cmake/", "include/")
+HARMLESS_PREFIXES = ("docs/",)
+HARMLESS_SUFFIXES = (".md",)
+
+
+def discover_ops(root: Path) -> Set[str]:
+    test_root = root / "test"
+    return {
+        path.parent.name
+        for path in test_root.glob("*/CMakeLists.txt")
+        if path.parent.name not in {"utils", "common"}
+    }
+
+
+def _mapping_ops(paths: List[str]) -> Set[str]:
+    result = set()
+    for path in paths:
+        parts = PurePosixPath(path).parts
+        if len(parts) > 2 and parts[0] in {"src", "test"}:
+            result.add(parts[1])
+    return result
+
+
+def _normalize_path(path: str) -> str:
+    path = path.strip()
+    while path.startswith("./"):
+        path = path[2:]
+    return path
+
+
+def _is_harmless(path: str) -> bool:
+    """Recognized documentation-only paths that cannot affect device tests."""
+    return path.startswith(HARMLESS_PREFIXES) or path.endswith(HARMLESS_SUFFIXES)
+
+
+def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
+    """Return sorted tests and a stable reason: selected, all or none."""
+    paths = sorted({_normalize_path(path) for path in paths if _normalize_path(path)})
+    if not paths:
+        return [], "none"
+
+    if any(path.startswith(("src/utils/",) + COMMON_TEST_PREFIXES) for path in paths):
+        return sorted(available), "all"
+    selected = _mapping_ops(paths) & available
+    ignored = {"utils", "common"}
+    unknown = sorted(_mapping_ops(paths) - available - ignored)
+    if unknown:
+        raise ValueError(
+            f"no test CMakeLists.txt for changed operators: {', '.join(unknown)}"
+        )
+
+    if any(
+        path in BUILD_SYSTEM_FILES or path.startswith(BUILD_SYSTEM_PREFIXES)
+        for path in paths
+    ):
+        # Public API changes affect every implementation; keep the full smoke set bounded by its deadlines.
+        return sorted(available), "all"
+    for path in paths:
+        if path.startswith(("test/complex_qr/", "test/complex_solver/")):
+            selected.update(
+                (COMPLEX_QR_OPS | {"complex_qr", "complex_solver"}) & available
+            )
+        if path.startswith((".gitcode/workflows/", "scripts/ci/")):
+            if CI_SELFTEST_OP not in available:
+                raise ValueError(
+                    f"CI self-test operator is unavailable: {CI_SELFTEST_OP}"
+                )
+            selected.add(CI_SELFTEST_OP)
+    if selected:
+        return sorted(selected & available), "selected"
+    # Fail closed: only recognized documentation-only changes may skip the
+    # device smoke; every unmatched path keeps the full operator set.
+    if all(_is_harmless(path) for path in paths):
+        return [], "none"
+    return sorted(available), "all"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "filelist", type=Path, help="one repository-relative path per line"
+    )
+    parser.add_argument(
+        "--root", type=Path, default=Path(__file__).resolve().parents[2]
+    )
+    args = parser.parse_args()
+    try:
+        paths = args.filelist.read_text(encoding="utf-8").splitlines()
+        selected, reason = select_ops(paths, discover_ops(args.root))
+    except (OSError, ValueError) as error:
+        parser.exit(1, f"[ERROR] {error}\n")
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
+    logging.info("reason=%s", reason)
+    logging.info("ops=%s", ",".join(selected))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

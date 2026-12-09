@@ -1,0 +1,314 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+"""Fast, device-free examples for the CI selector and smoke driver."""
+
+import importlib.util
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+SELECTOR = ROOT / "scripts/ci/select_ops.py"
+AVAILABLE = {
+    "spotrf",
+    "sgetri",
+    "cgeqrf",
+    "cungqr",
+    "cunmqr",
+    "ccgels",
+    "complex_qr",
+    "complex_solver",
+}
+
+COMPLEX_AVAILABLE = AVAILABLE - {"spotrf", "sgetri"}
+spec = importlib.util.spec_from_file_location("select_ops", SELECTOR)
+select_module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(select_module)
+
+
+@pytest.mark.parametrize(
+    ("paths", "expected", "reason"),
+    [
+        (
+            ["./src/sgetri/sgetri_host.cpp\r", "./test/sgetri/data/gen_data.py"],
+            ["sgetri"],
+            "selected",
+        ),
+        (
+            ["scripts/ci/run_smoke.sh", "src/sgetri/sgetri_host.cpp"],
+            ["sgetri", "spotrf"],
+            "selected",
+        ),
+        (["docs/QUICKSTART.md", "README.md"], [], "none"),
+        (["src/utils/common.h"], sorted(AVAILABLE), "all"),
+        (["test/utils/test_utils.h"], sorted(AVAILABLE), "all"),
+        (["include/cann_ops_solver.h"], sorted(AVAILABLE), "all"),
+        ([".gitcode/workflows/smoke_action.yml"], ["spotrf"], "selected"),
+        (["test/complex_qr/smoke.py"], sorted(COMPLEX_AVAILABLE), "selected"),
+    ],
+)
+def test_select_relevant_smoke(paths, expected, reason):
+    selected, actual_reason = select_module.select_ops(paths, AVAILABLE)
+    assert selected == expected
+    assert actual_reason == reason
+
+
+def test_selector_rejects_unknown_operator():
+    with pytest.raises(ValueError, match="no test CMakeLists"):
+        select_module.select_ops(["src/not_an_operator/kernel.cpp"], AVAILABLE)
+
+
+def test_selector_does_not_treat_top_level_files_as_unknown_operators():
+    selected, reason = select_module.select_ops(
+        ["src/README.md", "test/README.md"], AVAILABLE
+    )
+    assert selected == []
+    assert reason == "none"
+
+
+def test_selector_discovers_real_operator_tests():
+    available = select_module.discover_ops(ROOT)
+    assert "spotrf" in available
+    assert "utils" not in available
+    assert "common" not in available
+
+
+def make_smoke_repository(
+    directory, sleep_seconds=0, binary_mode="pass", build_log="", target_dir=False
+):
+    scripts = directory / "scripts/ci"
+    scripts.mkdir(parents=True)
+    for name in ("run_smoke.sh", "smoke_suite.sh", "select_ops.py"):
+        shutil.copy2(ROOT / "scripts/ci" / name, scripts / name)
+    data = directory / "test/spotrf/data"
+    data.mkdir(parents=True)
+    (data.parent / "CMakeLists.txt").write_text("# fixture\n", encoding="utf-8")
+    (data / "gen_data.py").write_text(
+        "import pathlib, sys\n"
+        "assert sys.argv[1:] == ['--n', '16']\n"
+        "pathlib.Path('test/spotrf/data/output').mkdir(parents=True, exist_ok=True)\n"
+        "pathlib.Path('test/spotrf/data/input.bin').write_bytes(b'input')\n",
+        encoding="utf-8",
+    )
+    (data / "verify_result.py").write_text(
+        "import sys\nassert sys.argv[1:] == ['--n', '16']\n", encoding="utf-8"
+    )
+    (directory / "build.sh").write_text(
+        "#!/bin/bash\n"
+        "printf '%s\\n' \"$*\" > build-invocation.txt\n"
+        f"printf '%s\\n' '{build_log}'\n"
+        "mkdir -p build/test/spotrf\n"
+        + (
+            "mkdir -p build/test/spotrf/CMakeFiles/spotrf_test.dir\n"
+            if target_dir
+            else ""
+        )
+        + (
+            ""
+            if binary_mode == "missing"
+            else "printf '#!/bin/bash\\n"
+            + (
+                "exit 7\\n"
+                if binary_mode == "fail"
+                else 'printf "16 16\\\\n" > test/spotrf/data/output/result.txt\\n'
+                + f"sleep {sleep_seconds}\\n"
+            )
+            + "' > build/test/spotrf/spotrf_test\nchmod +x build/test/spotrf/spotrf_test\n"
+        ),
+        encoding="utf-8",
+    )
+    (directory / "build.sh").chmod(0o755)
+
+
+def run_smoke(directory, *args, timeout=20):
+    env = dict(
+        os.environ,
+        PYTHON=sys.executable,
+        SMOKE_TIMEOUT_SECONDS="15",
+        SMOKE_TEST_TIMEOUT_SECONDS="2",
+        SOC_VERSION="ascend910b",
+    )
+    return subprocess.run(
+        [str(directory / "scripts/ci/run_smoke.sh"), *args],
+        cwd=directory,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=timeout,
+        check=False,
+    )
+
+
+def test_small_spotrf_sample_builds_once_and_passes(tmp_path):
+    make_smoke_repository(tmp_path)
+    result = run_smoke(tmp_path, "spotrf")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "build-invocation.txt").read_text().strip() == (
+        "--soc=ascend910b --ops=spotrf"
+    )
+    assert (
+        tmp_path / "test/spotrf/data/output/result.txt"
+    ).read_text().strip() == "16 16"
+    assert "[PASS] spotrf" in result.stdout
+
+
+def test_pr_filelist_selects_only_changed_operator_and_selftest(tmp_path):
+    make_smoke_repository(tmp_path)
+    filelist = tmp_path / "changes.txt"
+    filelist.write_text("scripts/ci/run_smoke.sh\n", encoding="utf-8")
+    result = run_smoke(tmp_path, str(filelist))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "reason=selected, ops=spotrf" in result.stdout
+
+
+def test_unexpected_missing_binary_fails(tmp_path):
+    make_smoke_repository(tmp_path, binary_mode="missing")
+    result = run_smoke(tmp_path, "spotrf")
+    assert result.returncode != 0
+    assert "expected test executable is missing" in result.stderr
+
+
+def test_declared_soc_gate_is_the_only_missing_binary_skip(tmp_path):
+    make_smoke_repository(
+        tmp_path,
+        binary_mode="missing",
+        build_log="spotrf tests require Atlas A2/A3, skipping on ascend910b",
+    )
+    result = run_smoke(tmp_path, "spotrf")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "declared unsupported" in result.stdout
+
+
+def test_unconditional_warning_with_target_requires_binary(tmp_path):
+    make_smoke_repository(
+        tmp_path,
+        binary_mode="missing",
+        target_dir=True,
+        build_log="spotrf tests require Atlas A2/A3, skipping on ascend910b",
+    )
+    result = run_smoke(tmp_path, "spotrf")
+    assert result.returncode != 0
+    assert "expected test executable is missing" in result.stderr
+
+
+def test_all_selection_runs_discovered_operators(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "sgetrs", data_scripts=True)
+    result = run_smoke(tmp_path, "all")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "reason=all" in result.stdout
+    assert "[PASS] sgetrs" in result.stdout
+    assert "[PASS] spotrf" in result.stdout
+
+
+def test_all_selection_fails_closed_when_discovery_breaks(tmp_path):
+    make_smoke_repository(tmp_path)
+    (tmp_path / "test/spotrf/CMakeLists.txt").unlink()
+    result = run_smoke(tmp_path, "all")
+    assert result.returncode == 2
+    assert "refusing to report success" in result.stderr
+    assert not (tmp_path / "build-invocation.txt").exists()
+
+
+def test_test_failure_is_not_masked_by_verification(tmp_path):
+    make_smoke_repository(tmp_path, binary_mode="fail")
+    result = run_smoke(tmp_path, "spotrf")
+    assert result.returncode == 7
+    assert "Smoke failed with exit code 7" in result.stderr
+
+
+def test_document_only_changes_skip_device_smoke(tmp_path):
+    make_smoke_repository(tmp_path)
+    filelist = tmp_path / "changes.txt"
+    filelist.write_text("README.md\ndocs/QUICKSTART.md\n", encoding="utf-8")
+    result = run_smoke(tmp_path, str(filelist))
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "No device smoke test is needed" in result.stdout
+    assert not (tmp_path / "build-invocation.txt").exists()
+
+
+def test_per_operator_timeout_is_enforced(tmp_path):
+    make_smoke_repository(tmp_path, sleep_seconds=10)
+    result = run_smoke(tmp_path, "spotrf")
+    assert result.returncode in {124, 137}, result.stdout + result.stderr
+    assert "exceeded" in result.stderr
+
+
+def add_operator(directory, op, data_scripts=False, subnormal=False):
+    """Add an executable-recording suite to the minimal repository fixture."""
+    test_dir = directory / "test" / op
+    (test_dir / "data").mkdir(parents=True)
+    (test_dir / "CMakeLists.txt").write_text("# fixture\n", encoding="utf-8")
+    recorder = (
+        '#!/bin/bash\nprintf "%s" "$0" >> execution.log\n'
+        'if [ "$#" -gt 0 ]; then printf " <%s>" "$@" >> execution.log; fi\n'
+        'printf "\\n" >> execution.log\n'
+    )
+    binary_dir = directory / "build" / "test" / op
+    binary_dir.mkdir(parents=True)
+    binaries = [f"{op}_test"]
+    if subnormal:
+        binaries.append("sgetrf_subnormal_pivot_test")
+    for name in binaries:
+        binary = binary_dir / name
+        binary.write_text(recorder, encoding="utf-8")
+        binary.chmod(0o755)
+    if data_scripts:
+        for name in ("gen_data.py", "verify_result.py"):
+            (test_dir / "data" / name).write_text(
+                "from pathlib import Path\n"
+                f"Path('execution.log').open('a').write('{name}\\n')\n",
+                encoding="utf-8",
+            )
+
+
+def test_regular_data_suite_matches_build_sh_defaults(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "sgetrs", data_scripts=True)
+    result = run_smoke(tmp_path, "sgetrs")
+    assert result.returncode == 0, result.stdout + result.stderr
+    execution = (tmp_path / "execution.log").read_text()
+    assert "gen_data.py\n" in execution
+    assert "sgetrs_test\n" in execution
+    assert "sgetrs_test <" not in execution
+    assert "verify_result.py\n" in execution
+
+
+def test_real_lu_suite_runs_subnormal_regression_without_arguments(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "sgetrf", subnormal=True)
+    result = run_smoke(tmp_path, "sgetrf")
+    assert result.returncode == 0, result.stdout + result.stderr
+    execution = (tmp_path / "execution.log").read_text()
+    assert "sgetrf_test\n" in execution
+    assert "sgetrf_subnormal_pivot_test\n" in execution
+    assert "sgetrf_test <" not in execution
+
+
+def test_suite_without_data_scripts_is_build_only(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "complex_solver")
+    result = run_smoke(tmp_path, "complex_solver")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "build-only check" in result.stdout
+    assert not (tmp_path / "execution.log").exists()
+
+
+def test_empty_pr_filelist_fails_instead_of_passing(tmp_path):
+    make_smoke_repository(tmp_path)
+    filelist = tmp_path / "changes.txt"
+    filelist.write_text("", encoding="utf-8")
+    result = run_smoke(tmp_path, str(filelist))
+    assert result.returncode == 2
+    assert "changed-file list is empty" in result.stderr
+    assert not (tmp_path / "build-invocation.txt").exists()

@@ -73,6 +73,13 @@ repos:
 
   - repo: local
     hooks:
+      - id: ci-smoke-tests
+        name: CI selector and smoke runner Host tests
+        entry: python -m pytest -q test/common/test_host_ci_smoke.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^scripts/ci/|^\.gitcode/workflows/|^test/common/test_host_ci_smoke\.py$
       - id: complex-qr-devinfo-sentinel-tests
         name: Complex QR devInfo/niter sentinel Host tests
         entry: python -m pytest -q test/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py

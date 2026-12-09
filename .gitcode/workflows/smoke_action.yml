@@ -1,0 +1,85 @@
+name: ops-solver_pre_smoke
+
+on:
+  workflow_call:
+    inputs:
+      timeout_minutes:
+        required: false
+        type: number
+        default: 40
+      soc_version:
+        required: false
+        type: string
+        default: ascend910b
+      image_version:
+        required: true
+        type: string
+      target_branch:
+        required: false
+        type: string
+        default: ""
+
+jobs:
+  JOB_pre_smoke:
+    name: PreSmoke
+    permissions:
+      repository: read
+      id-token: write
+    steps:
+      - name: Checkout
+        identifier: process_checkout
+        uses: checkout
+        with:
+          ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+          allow-unsafe-pr-checkout: true
+      - name: oidc_auth
+        uses: huaweicloud-oidc-auth
+        with:
+          audience: ${{ secrets.audience }}
+          agency_urn: ${{ secrets.agency_urn }}
+          provider_urn: ${{ secrets.provider_urn }}
+          region: cn-north-4
+          duration: 3600
+      - name: Download PR changed-file list
+        uses: obs-download
+        with:
+          endpoint: https://obs.cn-north-4.myhuaweicloud.com
+          bucket: ascend-ci
+          key: ${{ env.obs_path }}/pr_filelist.txt
+          path: ${{ steps.process_checkout.outputs.path }}
+      - name: Select and run smoke tests
+        timeout-minutes: ${{ inputs.timeout_minutes }}
+        env:
+          SOC_VERSION: ${{ inputs.soc_version }}
+          SMOKE_TIMEOUT_SECONDS: 2340
+          SMOKE_TEST_TIMEOUT_SECONDS: 240
+        run: |
+          set -e
+          echo "==== PreSmoke gate: target_branch=${{ inputs.target_branch }} ===="
+          export WORKSPACE="${{ steps.process_checkout.outputs.path }}"
+          cd "${WORKSPACE}"
+          test -f pr_filelist.txt
+          bash scripts/ci/run_smoke.sh pr_filelist.txt
+      - name: Package NPU logs
+        if: always()
+        run: |
+          cd "${{ steps.process_checkout.outputs.path }}"
+          if [ -d /root/ascend/log ]; then
+            tar -zcf slog.tar.gz -C /root/ascend log
+          else
+            tar -zcf slog.tar.gz --files-from /dev/null
+          fi
+      - name: Upload NPU logs
+        if: always()
+        uses: obs-upload
+        with:
+          endpoint: https://obs.cn-north-4.myhuaweicloud.com
+          bucket: ascend-ci
+          artifact-path: "${{ steps.process_checkout.outputs.path }}/slog*.tar.gz"
+          object-prefix: ${{ env.obs_path }}/presmoke/plog/
+    # The branch name is passed explicitly as an input so the job-level
+    # condition stays deterministic instead of depending on caller env context.
+    if: ${{ inputs.target_branch == 'master' }}
+    runs-on: ['self-hosted', 'npu=1', 'smoke=204']
+    container:
+      image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/${{ inputs.image_version }}

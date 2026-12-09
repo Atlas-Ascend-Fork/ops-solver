@@ -72,6 +72,29 @@ stages:
     pre:
     - type: auto
     fail-fast: false
+  stage3:
+    name: Test
+    jobs:
+      JOB_host_ut:
+        name: HostUT
+        uses: .gitcode/workflows/ut_action.yml
+        with:
+          timeout_minutes: 40
+      JOB_pre_smoke:
+        name: PreSmoke
+        permissions:
+          repository: read
+          id-token: write
+        uses: .gitcode/workflows/smoke_action.yml
+        with:
+          timeout_minutes: 40
+          soc_version: ascend910b
+          image_version: ${{ jobs.JOB_image.outputs.PreSmoke_A900 }}
+          target_branch: ${{ env.TARGET_BRANCH }}
+    pre:
+    - type: auto
+    # Run UT and smoke concurrently; their shared wall-clock budget is 40 minutes.
+    fail-fast: false
 
 post:
   jobs:
