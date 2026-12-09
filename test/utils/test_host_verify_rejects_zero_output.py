@@ -316,7 +316,12 @@ def test_cholesky_family_gen_data_hooks_pass_the_expected_operator(monkeypatch):
     monkeypatch.setitem(sys.modules, "fixtures", stub)
     for name, _ in CHOLESKY_FAMILY:
         gen_data = ROOT / "test" / name / "data" / "gen_data.py"
-        runpy.run_path(str(gen_data), run_name="__main__")
+        # runpy.run_path 会把 sys.argv[0] 换成脚本路径但保留 pytest 的其余参数。
+        # 薄封装以 argv[0] == __file__ 判定“作为脚本执行”后调用 argparse，pytest 的
+        # `-q <file>` 会被当成脚本参数而失败；按真实脚本调用方式只保留脚本路径。
+        with monkeypatch.context() as patch:
+            patch.setattr(sys, "argv", [str(gen_data)])
+            runpy.run_path(str(gen_data), run_name="__main__")
     assert len(recorded) == len(CHOLESKY_FAMILY)
     for (name, operator), passed in zip(CHOLESKY_FAMILY, recorded):
         assert (passed or name.replace("_batched", "Batched")) == operator, name
