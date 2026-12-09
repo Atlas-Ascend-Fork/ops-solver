@@ -6,7 +6,7 @@ PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。两个可复用
 
 - workflow：`.gitcode/workflows/ut_action.yml`。
 - 入口：`bash scripts/ci/run_host_ut.sh --skip-install`；本地省略 `--skip-install` 会安装 `requirements.txt`。
-- 范围：全量 `test/` 主机回归（`python_files=test_host_*` 收集规则），不需要 NPU。pytest 进程超时 2340 秒，workflow 步骤连依赖安装一起限制 40 分钟；脚本默认与 workflow 注入一致，可用 `UT_TIMEOUT_SECONDS` 调整。
+- 范围：全量 `test/` 主机回归（显式排除依赖 `torch_npu` 的 `test/cholesky/test_runtime_failures.py`，同时覆盖非 `test_host_*.py` 命名的纯 Host 校验套件），不需要 NPU。pytest 进程超时 2340 秒，workflow 步骤连依赖安装一起限制 40 分钟；脚本默认与 workflow 注入一致，可用 `UT_TIMEOUT_SECONDS` 调整。
 - CPack 用例使用经 SHA256 校验的固定版本 makeself，缓存由 `scripts/ci/prepare_makeself.sh` 准备；本地有 CANN 时也可自动使用其 makeself。
 - `LD_LIBRARY_PATH` 仅在 Host pytest 进程内清除，避免 Ascend 库干扰 numpy/libffi。
 

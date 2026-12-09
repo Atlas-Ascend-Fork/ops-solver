@@ -325,3 +325,44 @@ def test_empty_pr_filelist_fails_instead_of_passing(tmp_path):
     assert result.returncode == 2
     assert "changed-file list is empty" in result.stderr
     assert not (tmp_path / "build-invocation.txt").exists()
+
+
+def test_run_host_ut_collects_all_host_suites_without_python_files_filter(tmp_path):
+    """run_host_ut.sh must not filter by python_files=test_host_*.py and must ignore test_runtime_failures.py."""
+    bash_bin = shutil.which("bash")
+    if not bash_bin:
+        pytest.skip("bash is required")
+    recorded = tmp_path / "pytest-args.txt"
+    fake_python = tmp_path / "fake_python.sh"
+    fake_python.write_text(
+        "#!/bin/bash\n"
+        'if [ "${1:-}" = "-c" ]; then\n'
+        "    exit 0\n"
+        "fi\n"
+        'printf "%s\\n" "$@" > "${RECORDED_ARGS}"\n',
+        encoding="utf-8",
+    )
+    fake_python.chmod(0o700)
+    env = dict(
+        os.environ,
+        PYTHON=str(fake_python),
+        RECORDED_ARGS=str(recorded),
+        UT_TIMEOUT_SECONDS="30",
+    )
+    result = subprocess.run(
+        [bash_bin, str(ROOT / "scripts/ci/run_host_ut.sh"), "--skip-install"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=20,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    args = recorded.read_text(encoding="utf-8").splitlines()
+    assert not any("python_files=" in arg for arg in args)
+    assert "test/" in args
+    assert "--ignore=test/cholesky/test_runtime_failures.py" in args
+    doc = (ROOT / "docs/zh/ci_tests.md").read_text(encoding="utf-8")
+    assert "python_files=test_host_" not in doc
+    assert "test/cholesky/test_runtime_failures.py" in doc

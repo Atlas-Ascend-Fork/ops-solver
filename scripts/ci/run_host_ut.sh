@@ -63,7 +63,7 @@ fi
 # Ascend libraries in LD_LIBRARY_PATH can interfere with Host-only numpy/libffi.
 set +e
 env -u LD_LIBRARY_PATH timeout --signal=TERM --kill-after=30s "${UT_TIMEOUT_SECONDS}s" \
-    "${PYTHON_BIN}" -m pytest -q -o "python_files=test_host_*.py" test/ --tb=short "${PYTEST_ARGS[@]}"
+    "${PYTHON_BIN}" -m pytest -q test/ --ignore=test/cholesky/test_runtime_failures.py --tb=short "${PYTEST_ARGS[@]}"
 status=$?
 set -e
 if [ "${status}" -eq 124 ] || [ "${status}" -eq 137 ]; then
