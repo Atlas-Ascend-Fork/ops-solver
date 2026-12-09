@@ -284,6 +284,19 @@ def test_regular_data_suite_matches_build_sh_defaults(tmp_path):
     assert "verify_result.py\n" in execution
 
 
+def test_cgetrs_smoke_passes_selected_device(tmp_path, monkeypatch):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "cgetrs", data_scripts=True)
+    monkeypatch.setenv("DEVICE_ID", "3")
+    result = run_smoke(tmp_path, "cgetrs")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "execution.log").read_text().splitlines() == [
+        "gen_data.py",
+        f"{tmp_path}/build/test/cgetrs/cgetrs_test <3>",
+        "verify_result.py",
+    ]
+
+
 def test_real_lu_suite_runs_subnormal_regression_without_arguments(tmp_path):
     make_smoke_repository(tmp_path)
     add_operator(tmp_path, "sgetrf", subnormal=True)

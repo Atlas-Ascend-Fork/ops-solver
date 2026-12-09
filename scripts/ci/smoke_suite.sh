@@ -80,6 +80,11 @@ for op in "$@"; do
                 run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" bash -c \
                     '"$1" "$2" --n 16 && "$3" "$4" 16 16 && "$1" "$5" --n 16' _ \
                     "${PYTHON_BIN}" "${gen_script}" "${binary}" "${DEVICE_ID}" "${verify_script}"
+            elif [ "${op}" = cgetrs ]; then
+                # Cgetrs accepts the device ID as its first argument; keep the default sizes.
+                run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" bash -c \
+                    '"$1" "$2" && "$3" "$4" && "$1" "$5"' _ \
+                    "${PYTHON_BIN}" "${gen_script}" "${binary}" "${DEVICE_ID}" "${verify_script}"
             else
                 # Match build.sh: regular data-driven binaries use their built-in defaults.
                 run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" bash -c \
