@@ -105,9 +105,9 @@ def parse_arguments():
     )
     parser.add_argument(
         "--dtype",
-        choices=["complex64", "complex128"],
+        choices=["complex64"],
         default="complex64",
-        help="输出复数类型，默认值为 complex64",
+        help="输出复数类型；测试二进制与 verify_result.py 按 float32 交错读取，仅支持 complex64",
     )
     parser.add_argument(
         "--input-file",
