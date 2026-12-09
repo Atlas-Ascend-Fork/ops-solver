@@ -3,10 +3,6 @@ name: ops-solver_pre_smoke
 on:
   workflow_call:
     inputs:
-      timeout_minutes:
-        required: false
-        type: number
-        default: 40
       soc_version:
         required: false
         type: string
@@ -14,10 +10,6 @@ on:
       image_version:
         required: true
         type: string
-      target_branch:
-        required: false
-        type: string
-        default: ""
 
 jobs:
   JOB_pre_smoke:
@@ -25,6 +17,7 @@ jobs:
     permissions:
       repository: read
       id-token: write
+    needs: []
     steps:
       - name: Checkout
         identifier: process_checkout
@@ -48,14 +41,12 @@ jobs:
           key: ${{ env.obs_path }}/pr_filelist.txt
           path: ${{ steps.process_checkout.outputs.path }}
       - name: Select and run smoke tests
-        timeout-minutes: ${{ inputs.timeout_minutes }}
         env:
           SOC_VERSION: ${{ inputs.soc_version }}
           SMOKE_TIMEOUT_SECONDS: 2340
           SMOKE_TEST_TIMEOUT_SECONDS: 240
         run: |
           set -e
-          echo "==== PreSmoke gate: target_branch=${{ inputs.target_branch }} ===="
           export WORKSPACE="${{ steps.process_checkout.outputs.path }}"
           cd "${WORKSPACE}"
           test -f pr_filelist.txt
@@ -77,9 +68,7 @@ jobs:
           bucket: ascend-ci
           artifact-path: "${{ steps.process_checkout.outputs.path }}/slog*.tar.gz"
           object-prefix: ${{ env.obs_path }}/presmoke/plog/
-    # The branch name is passed explicitly as an input so the job-level
-    # condition stays deterministic instead of depending on caller env context.
-    if: ${{ inputs.target_branch == 'master' }}
+    if: env.TARGET_BRANCH == 'master'
     runs-on: ['self-hosted', 'npu=1', 'smoke=204']
     container:
       image: swr.cn-south-1.myhuaweicloud.com/pre_smoke/${{ inputs.image_version }}

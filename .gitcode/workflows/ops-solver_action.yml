@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
   pull_request_comment:
     types: [created]
-    branches: [ '*' ]
+    branches: [ '**' ]
     comments: [ '^/?compile(@[A-Za-z0-9._-]+)?$' ]
   pr_comment:
     types: [ created ]
@@ -24,7 +24,7 @@ env:
   MERGE_ID: ${{ atomgit.event.pull_request.number }}
   TARGET_BRANCH: ${{ atomgit.base_ref }}
   SOURCE_BRANCH: ${{ atomgit.head_ref }}
-  obs_path: "${{ vars.OBS_PATH }}/${{ env.MERGE_ID }}"
+  obs_path: "${{ env.org_name }}/${{ env.repo_name }}/ci/package/${{ env.MERGE_ID }}"
   online: ${{ vars.APPLY_LABEL }}
 
 stages:
@@ -65,6 +65,7 @@ stages:
           repository: read
           id-token: write
         name: CodeCheck_staticcheck_md_check
+        needs: []
         uses: .gitcode/workflows/staticcheck_action.yml
         with:
           check_type: 'md_check'
@@ -77,23 +78,20 @@ stages:
     jobs:
       JOB_host_ut:
         name: HostUT
+        needs: []
         uses: .gitcode/workflows/ut_action.yml
-        with:
-          timeout_minutes: 40
       JOB_pre_smoke:
         name: PreSmoke
         permissions:
           repository: read
           id-token: write
+        needs: []
         uses: .gitcode/workflows/smoke_action.yml
         with:
-          timeout_minutes: 40
           soc_version: ascend910b
           image_version: ${{ jobs.JOB_image.outputs.PreSmoke_A900 }}
-          target_branch: ${{ env.TARGET_BRANCH }}
     pre:
     - type: auto
-    # Run UT and smoke concurrently; their shared wall-clock budget is 40 minutes.
     fail-fast: false
 
 post:
