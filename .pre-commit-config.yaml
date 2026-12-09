@@ -298,12 +298,14 @@ repos:
       - id: cholesky-ctest-loader-path-tests
         name: Cholesky NPU CTest loader path Host tests
         # 主库不带 RUNPATH 且依赖同目录的 libcholesky_simt.so：cholesky 的 NPU CTest 必须把构建库
-        # 目录前置到 LD_LIBRARY_PATH，且调用方未设置该变量时不留尾随空项
+        # 目录前置到 LD_LIBRARY_PATH，且调用方未设置该变量时不留尾随空项。
+        # 用例还会在 Host 编译 src/cholesky/cholesky_unsupported.cpp 与
+        # test/cholesky/unsupported_test.cpp，两者变更必须触发（#1016 遗留锚）。
         entry: python -m pytest -q test/cholesky/test_host_cholesky_ctest_loader_path.py
         language: python
         additional_dependencies: [cmake, pytest]
         pass_filenames: false
-        files: ^test/cholesky/CMakeLists\.txt$|^test/cholesky/test_host_cholesky_ctest_loader_path\.py$|^test/conftest\.py$
+        files: ^src/cholesky/cholesky_unsupported\.cpp$|^test/cholesky/unsupported_test\.cpp$|^test/cholesky/CMakeLists\.txt$|^test/cholesky/test_host_cholesky_ctest_loader_path\.py$|^test/conftest\.py$
       - id: cholesky-vector-blocks-tests
         name: cpotrf VectorBlocks guard Host tests
         # !799（#940）的 VectorBlocks 守卫：平台单例未初始化 / AIV 核数非正 / task 数非正时不得返回非正 block 数
