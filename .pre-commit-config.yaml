@@ -134,11 +134,11 @@ repos:
         files: ^src/cheevj/cheevj_host\.cpp$|^src/utils/pivot_check\.h$|^test/cheevj/test_host_cheevj_host_buffer_guard\.py$|^test/cheevj/cheevj_host_source\.py$|^test/common/acl_device_pointer_stub\.h$
       - id: cheevj-basis-verdict-tests
         name: Cheevj basis verdict Host tests
-        entry: python -m pytest -q test/cheevj/test_host_cheevj_basis_verdict.py
+        entry: python -m pytest -q test/cheevj/test_host_cheevj_basis_verdict.py test/cheevj/test_host_cheevj_structured_residual.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/cheevj/(README\.md|data/verify_result\.py)$|^test/cheevj/test_host_cheevj_basis_verdict\.py$
+        files: ^test/cheevj/(README\.md|data/verify_result\.py)$|^test/cheevj/test_host_cheevj_basis_verdict\.py$|^test/cheevj/test_host_cheevj_structured_residual\.py$
       - id: complex-qr-package-accuracy-tests
         name: Complex QR package accuracy loader Host tests
         entry: python -m pytest -q test/complex_qr/test_host_complex_qr_package_accuracy.py

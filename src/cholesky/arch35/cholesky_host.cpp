@@ -303,6 +303,127 @@ int BatchedError(int u, int n, const float *const *a, int ld, const int *info, i
     if (count < 0) return 6;
     return 0;
 }
+// 批量指针数组视图（issue #1181）：array 为 Device 指针数组本身，argument 为元素矩阵
+// 的归参序号（与各入口 MatrixError/ArgError 的编号一致），footprint 为元素矩阵的
+// 逻辑足迹字节数（ld*nrhs 列数×行距口径，对齐 sgels/ccgels 家族），readOnly 标记
+// 只读输入视图（同向读-读重叠不构成竞态）。
+struct BatchedArrayView
+{
+    const void *array;
+    int argument;
+    uint64_t footprint;
+    bool readOnly;
+};
+struct BatchedInterval
+{
+    uintptr_t begin;
+    uintptr_t end;
+    size_t view;
+};
+// 非空槽逻辑足迹重叠比对（issue #1181，对齐实数 batched 家族 CheckIntervals 的全区间
+// 口径与 CheckRanges 的排序线性扫描复杂度）：nullptr 空槽维持现状放行（Device 侧仍按
+// info=-3/-4/-6 语义逐矩阵回写）；区间按 begin 排序后线性扫掠，读-读同向重叠不构成
+// 竞态放行，读写/写写重叠拒绝，归参取后一区间（扫掠序）的视图 argument，无重叠返回 0。
+// 排序扫掠保证大批量（count 无上限）下复杂度 O(n log n)，不退化为平方级 Host 阻塞。
+aclsolverStatus_t OverlapBadSlot(const uint64_t *slots, int count, const BatchedArrayView *views, size_t viewCount,
+                                 int *bad)
+{
+    *bad = 0;
+    std::vector<BatchedInterval> intervals;
+    try
+    {
+        intervals.reserve(static_cast<size_t>(count) * viewCount);
+    }
+    catch (const std::bad_alloc &)
+    {
+        return ACLSOLVER_STATUS_ALLOC_FAILED;
+    }
+    for (size_t v = 0; v < viewCount; ++v)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            if (slots[v * count + i] == 0) continue;
+            auto begin = static_cast<uintptr_t>(slots[v * count + i]);
+            intervals.push_back({begin, begin + views[v].footprint, v});
+        }
+    }
+    std::sort(intervals.begin(), intervals.end(), [](const BatchedInterval &x, const BatchedInterval &y)
+              { return x.begin < y.begin || (x.begin == y.begin && x.view < y.view); });
+    uintptr_t readEnd = 0;
+    uintptr_t writeEnd = 0;
+    for (const auto &span : intervals)
+    {
+        if (views[span.view].readOnly)
+        {
+            if (span.begin < writeEnd)
+            {
+                *bad = views[span.view].argument;
+                return ACLSOLVER_STATUS_INVALID_VALUE;
+            }
+            readEnd = std::max(readEnd, span.end);
+        }
+        else
+        {
+            if (span.begin < readEnd || span.begin < writeEnd)
+            {
+                *bad = views[span.view].argument;
+                return ACLSOLVER_STATUS_INVALID_VALUE;
+            }
+            writeEnd = std::max(writeEnd, span.end);
+        }
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+// 批量指针数组防御校验（issue #1181，对齐 ComplexSolver::ReadPointerArrays + ValidateMatrices
+// 与 real_lu ArrayValidation 家族口径）：先按 count*8 字节校验数组本身的设备归属与容量，
+// 再下载全部元素（缓冲先清零，部分下载失败时残留值不得参与比对），对非空槽按排序扫掠
+// 比对逻辑足迹重叠。归参失败经 Error() 按 count 全量回写 info 并返回 INVALID_VALUE，
+// 不再进入 kernel；元素下载/同步失败属执行层故障（对齐 ReadPointerArrays 的 #672 口径）
+// 返回 EXECUTION_FAILED 且不回写 info。
+aclsolverStatus_t CheckBatchedArrays(const char *op, Handle *h, int *info, int count, const BatchedArrayView *views,
+                                     size_t viewCount)
+{
+    for (size_t v = 0; v < viewCount; ++v)
+    {
+        auto span = ComplexSolver::DeviceSpan(views[v].array, static_cast<uint64_t>(count) * sizeof(uint64_t),
+                                              alignof(uint64_t), op, views[v].argument);
+        if (span == ACLSOLVER_STATUS_INVALID_VALUE)
+        {
+            return Error(h, info, views[v].argument, BatchedErrorCount(count));
+        }
+        if (span != ACLSOLVER_STATUS_SUCCESS) return span;
+    }
+    const size_t pointerBytes = static_cast<size_t>(count) * sizeof(uint64_t);
+    void *host = nullptr;
+    if (aclrtMallocHost(&host, pointerBytes * viewCount) != ACL_SUCCESS)
+    {
+        return ACLSOLVER_STATUS_ALLOC_FAILED;
+    }
+    auto *slots = static_cast<uint64_t *>(host);
+    std::fill_n(slots, pointerBytes * viewCount / sizeof(uint64_t), 0U);
+    aclError copy = ACL_SUCCESS;
+    for (size_t v = 0; copy == ACL_SUCCESS && v < viewCount; ++v)
+    {
+        copy = aclrtMemcpyAsync(slots + v * count, pointerBytes, views[v].array, pointerBytes,
+                                ACL_MEMCPY_DEVICE_TO_HOST, h->stream);
+    }
+    aclError sync = copy == ACL_SUCCESS ? aclrtSynchronizeStream(h->stream) : ACL_SUCCESS;
+    if (copy != ACL_SUCCESS || sync != ACL_SUCCESS)
+    {
+        OP_LOGE(op, "pointer metadata copy/sync failed: %d/%d", copy, sync);
+        aclrtFreeHost(host);
+        return ACLSOLVER_STATUS_EXECUTION_FAILED;
+    }
+    int bad = 0;
+    auto overlap = OverlapBadSlot(slots, count, views, viewCount, &bad);
+    aclrtFreeHost(host);
+    if (overlap == ACLSOLVER_STATUS_INVALID_VALUE && bad != 0)
+    {
+        OP_LOGE(op, "batch matrix footprint of argument %d overlaps another matrix", bad);
+        return Error(h, info, bad, BatchedErrorCount(count));
+    }
+    return overlap;
+}
 }  // namespace
 }  // namespace Cholesky
 
@@ -354,6 +475,13 @@ extern "C"
             if (count) SetInfo(info, 0, count, stream);
             return count ? LaunchStatus() : ACLSOLVER_STATUS_SUCCESS;
         }
+        // 指针数组防御校验（issue #1181，对齐 ComplexSolver::ReadPointerArrays/ValidateMatrices
+        // 与 real_lu ArrayValidation 家族口径）：Host 指针数组/容量不足在此拒绝，矩阵足迹
+        // 重叠（分解为就地写，重叠即多核并发写竞态）显式拒绝；空槽维持现状放行，Device 侧
+        // 仍按 info=-3 语义逐矩阵回写。校验失败不再进入 kernel。
+        const BatchedArrayView views[] = {{a, 3, static_cast<uint64_t>(ld) * n * sizeof(float), false}};
+        auto arrays = CheckBatchedArrays("aclsolverSpotrfBatched", h, info, count, views, 1);
+        if (arrays != ACLSOLVER_STATUS_SUCCESS) return arrays;
         MatrixBatch batch{nullptr, a, n, ld, int(u), 0, count};
         if (n <= PANEL)
         {
@@ -418,8 +546,8 @@ extern "C"
         return LaunchStatus();
     }
 
-    static int SpotrsBatchedArgError(aclsolverFillMode_t u, int n, int nrhs, float *a[], int lda, float *b[],
-                                     int ldb, const int *info, int count, bool used)
+    static int SpotrsBatchedArgError(aclsolverFillMode_t u, int n, int nrhs, float *a[], int lda, float *b[], int ldb,
+                                     const int *info, int count, bool used)
     {
         if (!Cholesky::ValidUplo(u))
         {
@@ -506,6 +634,15 @@ extern "C"
             auto span = ComplexSolver::DeviceSpan(info, static_cast<uint64_t>(count) * sizeof(int), alignof(int),
                                                   "aclsolverSpotrsBatched", 8);
             if (span != ACLSOLVER_STATUS_SUCCESS) return span;
+            // 指针数组防御校验（issue #1181，口径同 aclsolverSpotrfBatched）：a/b 数组
+            // 本身与元素矩阵足迹校验；a 为只读输入，同向（a 内部槽位）重叠按实数 batched
+            // 家族 CheckIntervals 的读-读放行口径不拒绝，a-b 与 b-b 重叠（读写/写写竞态）
+            // 显式拒绝；空槽维持现状放行（Device 侧按 info=-4/-6 语义回写）。B 足迹按
+            // 列数×行距（ldb*nrhs，本入口 nrhs 恒为 1）与 a 的 ld*n 口径区分。
+            const BatchedArrayView views[] = {{a, 4, static_cast<uint64_t>(lda) * n * sizeof(float), true},
+                                              {b, 6, static_cast<uint64_t>(ldb) * nrhs * sizeof(float), false}};
+            auto arrays = CheckBatchedArrays("aclsolverSpotrsBatched", h, info, count, views, 2);
+            if (arrays != ACLSOLVER_STATUS_SUCCESS) return arrays;
             SetSolveInfo(info, a, b, count, stream);
         }
         else
