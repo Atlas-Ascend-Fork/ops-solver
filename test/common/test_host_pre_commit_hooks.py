@@ -116,6 +116,26 @@ def test_every_host_test_runs_under_a_hook_or_is_declared_unhooked():
     )
 
 
+def test_readme_full_run_covers_non_test_host_suites():
+    # 全量命令若按 test_host_*.py 过滤，会漏掉 5 个同样纯 Host、已挂 pre-commit 的校验套件
+    # 共 21 项（test/cholesky/test_data_verify.py 等不按 test_host_*.py 命名）；唯一需要
+    # torch_npu 设备环境的 pytest 套件必须显式排除，不能靠文件名过滤顺带排除。
+    commands = [
+        line
+        for line in README.read_text(encoding="utf-8").splitlines()
+        if line.startswith("env -u LD_LIBRARY_PATH python3 -m pytest")
+    ]
+    assert len(commands) == 1, f"README 应恰有一条全量命令，实际：{commands}"
+    command = commands[0]
+    assert "python_files=" not in command, (
+        "README 全量命令不得按 python_files 过滤，否则会漏跑非 test_host_*.py 的 Host 套件："
+        + command
+    )
+    assert "--ignore=test/cholesky/test_runtime_failures.py" in command, (
+        "README 全量命令须显式排除唯一需要 torch_npu 的 pytest 套件：" + command
+    )
+
+
 def test_readme_count_hook_anchors_every_script_it_counts():
     # cholesky_lapack_residual 的 add_test 命令行引用的每个 .py 都被用例计数测试消费，
     # 必须被 cholesky-readme-count-tests 的 files 匹配，否则改动这些脚本不会触发计数守卫

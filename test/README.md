@@ -55,7 +55,7 @@
 | test/utils/test_host_compare_and_report.py | compare_and_report 的 eps 双条件整体比对（#612 向量化语义） | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
 | test/cgetrf/test_host_cgetrf_entry_guards.py | Cgetrf 的入参及工作区查询 | complex-lu-entry-guard-tests | 对应 Host 实现、测试自身 |
 | test/utils/test_host_solve_lu.py | forward/backward/solve_lu 的 LU 参考解计算 | lu-verify-utils-tests | test/utils/lu_verify_utils.py、测试自身 |
-| test/common/test_host_pre_commit_hooks.py | .pre-commit-config.yaml 与本 README 的一致性：entry 文件存在、files 正则可匹配、登记行完整、hook id 不悬空、测试不被漏挂（#762）；cpack hook 内嵌的 makeself URL/SHA256 与 cmake/third_party/makeself-fetch.cmake 一致（#785） | pre-commit-config-tests | .pre-commit-config.yaml、test/README.md、cmake/third_party/makeself-fetch.cmake、测试自身 |
+| test/common/test_host_pre_commit_hooks.py | .pre-commit-config.yaml 与本 README 的一致性：entry 文件存在、files 正则可匹配、登记行完整、hook id 不悬空、测试不被漏挂（#762）；cpack hook 内嵌的 makeself URL/SHA256 与 cmake/third_party/makeself-fetch.cmake 一致（#785）；README「全量」命令不按 test_host_*.py 过滤（防止漏跑非同名 Host 套件） | pre-commit-config-tests | .pre-commit-config.yaml、test/README.md、cmake/third_party/makeself-fetch.cmake、测试自身 |
 | test/complex_qr/test_host_complex_qr_readme_build_type.py | test/complex_qr/README.md 的 cmake 命令与「空 CMAKE_BUILD_TYPE」说明守卫（根 CMakeLists.txt 会把空值强制为 Release） | complex-qr-readme-build-type-tests | CMakeLists.txt、test/complex_qr/README.md、测试自身 |
 | test/common/test_host_test_readme_soc_examples.py | 测试 README 中带 `--run` 的 build.sh 示例，其 `--soc` 须与 `test/<op>/CMakeLists.txt` 的 SoC 门控一致（950 专属 / A2/A3 专属；--run 经 run_tests.sh 的目录除外） | test-readme-soc-examples-tests | `test/<op>/README.md`、`test/<op>/CMakeLists.txt`、测试自身 |
 | test/cholesky/test_host_complex_cholesky_batched_entry.py | 复数批量 Cholesky 入口的指针数组和 info | cholesky-host-entry-tests | 对应 Host 实现、测试自身 |
@@ -96,7 +96,9 @@
 
 ```bash
 # 全量（注意剥离可能污染 numpy/libffi 的 Ascend LD_LIBRARY_PATH，见下）
-env -u LD_LIBRARY_PATH python3 -m pytest -q -o 'python_files=test_host_*.py' test/
+# 只按 test_host_*.py 过滤会漏掉 5 个同样纯 Host、已挂 pre-commit 的校验套件共 21 项；
+# 唯一需要设备环境的 pytest 套件是 test/cholesky/test_runtime_failures.py，显式排除即可。
+env -u LD_LIBRARY_PATH python3 -m pytest -q test/ --ignore=test/cholesky/test_runtime_failures.py
 
 # 单文件
 python3 -m pytest -q test/common/test_host_build_path_arguments.py
