@@ -102,7 +102,7 @@ repos:
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/(cgetrf|sgetrf)/data/verify_result\.py$|^test/utils/getrf_verify_utils\.py$|^test/utils/test_host_getrf_verify_gemm\.py$|^src/(sgetrf|sgetri)/[a-z]+_host\.cpp$|^test/sgetrf/test_host_sgetrf_entry_guards\.py$
+        files: ^test/(cgetrf|sgetrf)/data/verify_result\.py$|^test/utils/getrf_verify_utils\.py$|^test/utils/test_host_getrf_verify_gemm\.py$|^src/(sgetrf|sgetri)/[a-z]+_host\.cpp$|^test/sgetrf/test_host_sgetrf_entry_guards\.py$|^scripts/generate_real_lu_fixed_vf\.py$
       - id: cgeqrf-gen-data-tests
         name: cgeqrf gen_data zero column Host tests
         entry: python -m pytest -q test/cgeqrf/test_host_cgeqrf_gen_data.py
@@ -286,7 +286,7 @@ repos:
         language: python
         additional_dependencies: [cmake, pytest]
         pass_filenames: false
-        files: ^(test/CMakeLists\.txt|[\w/]*catlass-fetch\.cmake|test/common/test_host_cmake_test_env_fallback\.py)$|^test/conftest\.py$
+        files: ^(test/CMakeLists\.txt|[\w/]*catlass-fetch\.cmake|test/complex_qr/adapter\.cmake|test/common/test_host_cmake_test_env_fallback\.py)$|^test/conftest\.py$
       - id: verify-zero-output-tests
         name: verify chain rejects all-zero outputs Host tests
         # 12 算子 verify_result.py 对全零输出必败（含 golden 正向对照，issue #747），
@@ -329,7 +329,7 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/cpotrf/arch35/cholesky_device\.h$|^test/cpotrf/test_host_cpotrf_vector_blocks\.py$
+        files: ^src/cpotrf/arch35/cholesky_device\.h$|^src/(sgetri_batched|smatinv_batched)/[a-z_]+_host\.cpp$|^src/utils/real_lu_common\.h$|^test/cpotrf/test_host_cpotrf_vector_blocks\.py$
       - id: pre-commit-config-tests
         name: pre-commit config and Host test index consistency tests
         # hook entry 文件存在、files 正则可匹配、README 登记完整、hook id 不悬空、测试未被漏挂（#762）

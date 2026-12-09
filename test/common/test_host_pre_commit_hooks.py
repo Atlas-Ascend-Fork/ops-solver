@@ -230,16 +230,44 @@ def test_getrs_hook_anchors_the_test_programs_it_builds():
 
 def test_env_fallback_hook_anchors_the_catlass_fetch_cmake_it_includes():
     # test_host_cmake_test_env_fallback.py 在探针工程里 include 仓库的
-    # cmake/third_party/catlass-fetch.cmake，守住「CATLASS 头文件目录从所选源码目录导出」；
-    # hook 的 files 必须匹配该文件，否则只改它时该守卫不会在提交期运行
+    # cmake/third_party/catlass-fetch.cmake 与 test/complex_qr/adapter.cmake；
+    # hook 的 files 必须匹配这些文件，否则只改它们时该守卫不会在提交期运行
     hook_id = "test-cmake-env-fallback-tests"
     patterns = []
     for hook in _hooks():
         if hook["id"] == hook_id:
             patterns.append(hook["files"])
     assert len(patterns) == 1, f"{hook_id} hook 缺失或重复"
-    path = "cmake/third_party/catlass-fetch.cmake"
-    assert re.search(patterns[0], path), f"{path} 改动不会触发 {hook_id}"
+    for path in (
+        "cmake/third_party/catlass-fetch.cmake",
+        "test/complex_qr/adapter.cmake",
+    ):
+        assert re.search(patterns[0], path), f"{path} 改动不会触发 {hook_id}"
+
+
+def test_hooks_anchor_all_non_src_and_batched_real_lu_sources():
+    # getrf-verify-gemm-tests 执行 scripts/generate_real_lu_fixed_vf.py，
+    # cholesky-vector-blocks-tests 编译 sgetri_batched / smatinv_batched Host 入口及 real_lu_common.h，
+    # 对应 hook 的 files 必须匹配这些被守卫的源文件。
+    expected = (
+        ("getrf-verify-gemm-tests", ("scripts/generate_real_lu_fixed_vf.py",)),
+        (
+            "cholesky-vector-blocks-tests",
+            (
+                "src/sgetri_batched/sgetri_batched_host.cpp",
+                "src/smatinv_batched/smatinv_batched_host.cpp",
+                "src/utils/real_lu_common.h",
+            ),
+        ),
+    )
+    missed = []
+    for hook_id, paths in expected:
+        patterns = [hook["files"] for hook in _hooks() if hook["id"] == hook_id]
+        assert len(patterns) == 1, f"{hook_id} hook 缺失或重复"
+        for path in paths:
+            if not re.search(patterns[0], path):
+                missed.append(f"改动 {path} 不会触发 {hook_id}")
+    assert not missed, missed
 
 
 def test_cpack_hook_makeself_pin_matches_fetch_cmake():
