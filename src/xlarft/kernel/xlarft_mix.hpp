@@ -165,10 +165,18 @@ __aicore__ inline void XlarftStoreT(
         }
         AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
-        AscendC::DataCopyExtParams cpT{
-            static_cast<uint16_t>(cnt), static_cast<uint32_t>(sizeof(float)), 0,
-            (ldt - 1u) * static_cast<uint32_t>(sizeof(float)), 0};
-        AscendC::DataCopyPad(Tg[static_cast<uint64_t>(lo) * ldt + r], sp, cpT);
+        const uint64_t dstGapBytes = (ldt > 0u) ? static_cast<uint64_t>(ldt - 1u) * sizeof(float) : 0u;
+        if (dstGapBytes <= 65535u) {
+            AscendC::DataCopyExtParams cpT{
+                static_cast<uint16_t>(cnt), static_cast<uint32_t>(sizeof(float)), 0,
+                static_cast<uint32_t>(dstGapBytes), 0};
+            AscendC::DataCopyPad(Tg[static_cast<uint64_t>(lo) * ldt + r], sp, cpT);
+        } else {
+            for (uint32_t t = 0; t < cnt; ++t) {
+                AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(sizeof(float)), 0, 0, 0};
+                AscendC::DataCopyPad(Tg[static_cast<uint64_t>(lo + t) * ldt + r], sp[t * 8u], cp);
+            }
+        }
         AscendC::SetFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE3_S>(EVENT_ID0);
     }
