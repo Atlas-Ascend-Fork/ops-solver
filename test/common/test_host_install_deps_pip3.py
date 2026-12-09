@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""install_deps.sh installs python3-pip when pip3 is missing and fails loudly if it stays missing (#911)."""
+"""Regression tests for installing Python dependencies with the selected interpreter."""
 
 import os
 import shutil
@@ -27,8 +27,8 @@ echo "exit=$?"
 """
 
 
-def run_driver(tmp_path, on_install="", with_pip3=False):
-    """Run install_python_deps from the real script with a PATH that has no pip3 unless requested."""
+def run_driver(tmp_path, on_install="", with_pip3=False, with_pip_module=False):
+    """Run the real install function with independent Python and pip3 stand-ins."""
     bash = shutil.which("bash")
     if bash is None:
         # 缺少 bash 时守卫无法执行，不能以 skip 伪装成通过
@@ -37,6 +37,14 @@ def run_driver(tmp_path, on_install="", with_pip3=False):
     binary_dir.mkdir(exist_ok=True)
     for tool in ("dirname", "chmod"):  # pip3 stays absent unless with_pip3
         shutil.copy2(shutil.which(tool), binary_dir / tool)
+    python = binary_dir / "python3"
+    python.write_text(
+        '#!/bin/bash\n[[ "$*" == "-m pip --version" && -f "$BIN/pip-ready" ]]\n',
+        encoding="utf-8",
+    )
+    python.chmod(0o755)
+    if with_pip_module:
+        (binary_dir / "pip-ready").touch()
     if with_pip3:
         pip3 = binary_dir / "pip3"
         pip3.write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
@@ -70,34 +78,38 @@ def run_driver(tmp_path, on_install="", with_pip3=False):
     )
 
 
-def test_missing_pip3_installs_python3_pip_first(tmp_path):
-    create_pip3 = 'printf "#!/bin/bash\\nexit 0\\n" > "$BIN/pip3"; chmod +x "$BIN/pip3"'
-
-    result = run_driver(tmp_path, on_install=create_pip3)
+def test_missing_module_bootstraps_pip_even_when_pip3_exists(tmp_path):
+    result = run_driver(tmp_path, on_install=': > "$BIN/pip-ready"', with_pip3=True)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "pip3 not found, installing python3-pip" in result.stdout
+    assert "pip is missing for python3, installing python3-pip" in result.stdout
     assert "[run_command] sudo dnf install -y python3-pip" in result.stdout
     assert "Installing Python dependencies from" in result.stdout
     assert "exit=0" in result.stdout
 
 
-def test_pip3_still_missing_after_install_fails_loudly(tmp_path):
+def test_pip_module_still_missing_after_install_fails_loudly(tmp_path):
     result = run_driver(tmp_path, on_install="true")
 
     output = result.stdout + result.stderr
-    assert "pip3 is still missing after the installation attempt" in output
+    assert "pip is still missing for python3 after installation" in output
     # the script exits from inside install_python_deps, so no trailing "exit=" line is printed
     assert result.returncode == 1
     assert "exit=0" not in result.stdout
 
 
-def test_existing_pip3_skips_the_install_step(tmp_path):
-    result = run_driver(tmp_path, with_pip3=True)
+def test_existing_pip_module_skips_bootstrap_without_pip3_launcher(tmp_path):
+    result = run_driver(tmp_path, with_pip_module=True)
 
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "pip3 not found, installing python3-pip" not in result.stdout
+    assert "[run_command] sudo dnf install -y python3-pip" not in result.stdout
     assert "Installing Python dependencies from" in result.stdout
+
+
+def test_dependencies_use_selected_python_when_pip3_is_also_in_path(tmp_path):
+    result = run_driver(tmp_path, with_pip3=True, with_pip_module=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[run_command] python3 -m pip install -r" in result.stdout
 
 
 # ---------------------------------------------------------------------------
