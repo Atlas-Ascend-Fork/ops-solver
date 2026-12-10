@@ -108,6 +108,8 @@ aclError CheckCgetrsArgs(const uint64_t trans, const int64_t n, const int64_t nr
     SOLVER_ECHECK(!HasDeviceBuffer(A, B, ipiv, info),
                   "aclsolverCgetrs invalid param: A, B, ipiv and info must be Host buffers.",
                   ACL_ERROR_INVALID_PARAM);
+    SOLVER_ECHECK(reinterpret_cast<uintptr_t>(info) % alignof(int32_t) == 0,
+                  "aclsolverCgetrs invalid param: info is not aligned for int32_t.", ACL_ERROR_INVALID_PARAM);
     // ipiv 内容校验对齐 getri 链路防御口径（issue #299），实现见 utils/pivot_check.h
     if (!ValidatePivots(ipiv, n, info, "aclsolverCgetrs"))
     {
