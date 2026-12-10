@@ -189,7 +189,7 @@ def test_real_run_starts_install_script(packaged_run, tmp_path):
     # in the help header: the .run still passes the checksum, but --install never reaches it.
     install_path = "--install-path=" + str(tmp_path / "installed")
     run = subprocess.run(
-        [archive, "--install", "--quiet", install_path],
+        [archive, "--nox11", "--install", "--quiet", install_path],
         cwd=tmp_path,
         capture_output=True,
         text=True,
