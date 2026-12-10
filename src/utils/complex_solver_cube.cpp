@@ -335,23 +335,32 @@ void ComplexSolverCubeUpdate(ComplexSolverShape shape, ComplexSolverUpdateGeomet
                              const void* c, const int* info, bool batched, bool inverse, int begin, int end,
                              uint32_t blocks, void* stream)
 {
+    if (geometry.lastRow <= geometry.firstRow || shape.n <= geometry.firstColumn || shape.batch <= 0 || blocks == 0)
+    {
+        return;
+    }
     geometry.rowTiles =
         (geometry.lastRow - geometry.firstRow + COMPLEX_SOLVER_CUBE_ROWS - 1) / COMPLEX_SOLVER_CUBE_ROWS;
     geometry.columnTiles =
         (shape.n - geometry.firstColumn + COMPLEX_SOLVER_CUBE_COLUMNS - 1) / COMPLEX_SOLVER_CUBE_COLUMNS;
     geometry.tasks = static_cast<uint64_t>(geometry.rowTiles) * geometry.columnTiles * shape.batch;
+    uint32_t cubeBlocks = blocks > 1 ? blocks / 2 : blocks;
+    uint32_t used = ComplexSolverUsedBlocks(geometry.tasks, cubeBlocks);
+    if (used == 0)
+    {
+        return;
+    }
+    auto* aPtr = reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(a));
+    auto* cPtr = reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(c));
+    auto* infoPtr = reinterpret_cast<__gm__ int*>(reinterpret_cast<uintptr_t>(info));
     if (end - begin <= COMPLEX_SOLVER_PANEL)
     {
-        complex_cube_update<32><<<ComplexSolverUsedBlocks(geometry.tasks, blocks / 2), nullptr, stream>>>(
-            shape, geometry, reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(a)),
-            reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(c)),
-            reinterpret_cast<__gm__ int*>(reinterpret_cast<uintptr_t>(info)), batched, inverse, begin, end);
+        complex_cube_update<32><<<used, nullptr, stream>>>(shape, geometry, aPtr, cPtr, infoPtr, batched, inverse, begin,
+                                                           end);
     }
     else
     {
-        complex_cube_update<64><<<ComplexSolverUsedBlocks(geometry.tasks, blocks / 2), nullptr, stream>>>(
-            shape, geometry, reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(a)),
-            reinterpret_cast<__gm__ uint8_t*>(reinterpret_cast<uintptr_t>(c)),
-            reinterpret_cast<__gm__ int*>(reinterpret_cast<uintptr_t>(info)), batched, inverse, begin, end);
+        complex_cube_update<64><<<used, nullptr, stream>>>(shape, geometry, aPtr, cPtr, infoPtr, batched, inverse, begin,
+                                                           end);
     }
 }
