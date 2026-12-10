@@ -581,3 +581,36 @@ def test_complex_qr_operator_runner_uses_shared_host_abi(tmp_path, op):
     )
     assert run.returncode == 0, run.stderr
     assert run.stdout.strip() == "shared-host-abi"
+
+
+@pytest.mark.parametrize(
+    "script,extra",
+    [
+        *(
+            ("test/" + op + "/run_tests.sh", [])
+            for op in ("cgeqrf", "cungqr", "cunmqr", "ccgels")
+        ),
+        ("test/complex_qr/run_tests.sh", []),
+        ("test/complex_qr/run_package.sh", ["cgeqrf"]),
+    ],
+)
+def test_relative_complex_qr_runner_ignores_cdpath(tmp_path, script, extra):
+    build = tmp_path / "build"
+    abi = build / "test/complex_qr/complex_qr_public_abi"
+    abi.parent.mkdir(parents=True)
+    abi.write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    abi.chmod(0o755)
+    python_stub = tmp_path / "python-stub"
+    python_stub.write_text('#!/bin/bash\ntest -f "$1"\n', encoding="utf-8")
+    python_stub.chmod(0o755)
+    env = dict(os.environ, CDPATH=".", PYTHON=str(python_stub))
+    env.pop("COMPLEX_QR_CASES_ROOT", None)
+    run = subprocess.run(
+        [bash_executable(), script, *extra, str(build)],
+        cwd=REPO_ROOT,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr

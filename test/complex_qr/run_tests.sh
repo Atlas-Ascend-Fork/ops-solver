@@ -8,7 +8,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 set -euo pipefail
 
-test_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+test_dir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 build_dir=${1:?Usage: run_tests.sh BUILD_DIR}
 device=${NPU_DEVICE_ID:-0}
 python_bin=${PYTHON:-python3}

@@ -13,7 +13,7 @@ build_dir=${2:?build directory required}
 case "$op" in cgeqrf|cungqr|cunmqr|ccgels) ;; *) exit 2 ;; esac
 package_op=$op
 if [ "$op" = ccgels ]; then package_op=cgels; fi
-test_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+test_dir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 cases_root=${COMPLEX_QR_CASES_ROOT:-}
 results=${COMPLEX_QR_RESULTS:-$build_dir/package-results}
 python_bin=${PYTHON:-python3}
