@@ -56,7 +56,8 @@ def _is_harmless(path: str) -> bool:
 
 def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
     """Return sorted tests and a stable reason: selected, all or none."""
-    paths = sorted({_normalize_path(path) for path in paths if _normalize_path(path)})
+    normalized = {_normalize_path(path) for path in paths}
+    paths = sorted(path for path in normalized if path and not _is_harmless(path))
     if not paths:
         return [], "none"
 
@@ -89,10 +90,7 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
             selected.add(CI_SELFTEST_OP)
     if selected:
         return sorted(selected & available), "selected"
-    # Fail closed: only recognized documentation-only changes may skip the
-    # device smoke; every unmatched path keeps the full operator set.
-    if all(_is_harmless(path) for path in paths):
-        return [], "none"
+    # Run all smoke tests for unrecognized paths that could affect execution.
     return sorted(available), "all"
 
 

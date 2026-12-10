@@ -385,3 +385,18 @@ def test_run_host_ut_collects_all_host_suites_without_python_files_filter(tmp_pa
     doc = (ROOT / "docs/zh/ci_tests.md").read_text(encoding="utf-8")
     assert "python_files=test_host_" not in doc
     assert "test/cholesky/test_runtime_failures.py" in doc
+
+
+def test_selector_ignores_documentation_when_selecting_smoke():
+    assert select_module.select_ops(["test/common/README.md"], AVAILABLE) == (
+        [],
+        "none",
+    )
+    assert select_module.select_ops(
+        [
+            "src/new_operator/README.md",
+            "test/common/README.md",
+            "src/sgetri/sgetri_host.cpp",
+        ],
+        AVAILABLE,
+    ) == (["sgetri"], "selected")
