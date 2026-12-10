@@ -272,27 +272,45 @@ def add_operator(directory, op, data_scripts=False, subnormal=False):
             )
 
 
-def test_regular_data_suite_matches_build_sh_defaults(tmp_path):
+def test_data_suite_without_device_argument_matches_build_sh_defaults(tmp_path):
     make_smoke_repository(tmp_path)
-    add_operator(tmp_path, "sgetrs", data_scripts=True)
-    result = run_smoke(tmp_path, "sgetrs")
+    add_operator(tmp_path, "cholesky", data_scripts=True)
+    result = run_smoke(tmp_path, "cholesky")
     assert result.returncode == 0, result.stdout + result.stderr
     execution = (tmp_path / "execution.log").read_text()
     assert "gen_data.py\n" in execution
-    assert "sgetrs_test\n" in execution
-    assert "sgetrs_test <" not in execution
+    assert "cholesky_test\n" in execution
+    assert "cholesky_test <" not in execution
     assert "verify_result.py\n" in execution
 
 
-def test_cgetrs_smoke_passes_selected_device(tmp_path, monkeypatch):
+@pytest.mark.parametrize(
+    "operator",
+    [
+        "cgetrf",
+        "cgetri",
+        "cgetri_batched",
+        "cgetrs",
+        "cheevj",
+        "cmatinv_batched",
+        "cpotrf",
+        "cpotrf_950",
+        "cpotrf_batched",
+        "cpotri",
+        "cpotrs",
+        "cpotrs_batched",
+        "sgetrs",
+    ],
+)
+def test_data_suite_passes_selected_device(tmp_path, monkeypatch, operator):
     make_smoke_repository(tmp_path)
-    add_operator(tmp_path, "cgetrs", data_scripts=True)
+    add_operator(tmp_path, operator, data_scripts=True)
     monkeypatch.setenv("DEVICE_ID", "3")
-    result = run_smoke(tmp_path, "cgetrs")
+    result = run_smoke(tmp_path, operator)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (tmp_path / "execution.log").read_text().splitlines() == [
         "gen_data.py",
-        f"{tmp_path}/build/test/cgetrs/cgetrs_test <3>",
+        f"{tmp_path}/build/test/{operator}/{operator}_test <3>",
         "verify_result.py",
     ]
 

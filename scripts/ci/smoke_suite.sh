@@ -80,16 +80,17 @@ for op in "$@"; do
                 run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" bash -c \
                     '"$1" "$2" --n 16 && "$3" "$4" 16 16 && "$1" "$5" --n 16' _ \
                     "${PYTHON_BIN}" "${gen_script}" "${binary}" "${DEVICE_ID}" "${verify_script}"
-            elif [ "${op}" = cgetrs ]; then
-                # Cgetrs accepts the device ID as its first argument; keep the default sizes.
-                run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" bash -c \
-                    '"$1" "$2" && "$3" "$4" && "$1" "$5"' _ \
-                    "${PYTHON_BIN}" "${gen_script}" "${binary}" "${DEVICE_ID}" "${verify_script}"
             else
-                # Match build.sh: regular data-driven binaries use their built-in defaults.
+                # These binaries take device ID first and default to zero when it is omitted.
+                device_args=()
+                case "${op}" in
+                    cgetrf|cgetri|cgetri_batched|cgetrs|cheevj|cmatinv_batched|cpotrf|cpotrf_950|cpotrf_batched|cpotri|cpotrs|cpotrs_batched|sgetrs)
+                        device_args=("${DEVICE_ID}")
+                        ;;
+                esac
                 run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" bash -c \
-                    '"$1" "$2" && "$3" && "$1" "$4"' _ \
-                    "${PYTHON_BIN}" "${gen_script}" "${binary}" "${verify_script}"
+                    '"$1" "$2" && "$3" "${@:5}" && "$1" "$4"' _ \
+                    "${PYTHON_BIN}" "${gen_script}" "${binary}" "${verify_script}" "${device_args[@]}"
             fi
             ;;
     esac
