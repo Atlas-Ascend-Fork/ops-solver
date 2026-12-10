@@ -132,14 +132,22 @@ bool XlarftAlloc(aclsolverHandle_t handle, const XCase &c, const std::vector<flo
         return false;
     }
     const size_t vBytes = Vh.size() * sizeof(float);
+    const size_t vAllocBytes = std::max<size_t>(Vh.size(), 1) * sizeof(float);
     const size_t tauBytes = std::max<size_t>(tauH.size(), 1) * sizeof(float);
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->V), vBytes, ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->tau), tauBytes, ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf->T), c.TBytes(), ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(
-        aclrtMalloc(reinterpret_cast<void **>(&buf->ws), std::max<size_t>(*devBytes, 1), ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMemcpy(buf->V, vBytes, Vh.data(), vBytes, ACL_MEMCPY_HOST_TO_DEVICE));
-    TEST_CHECK(aclrtMemcpy(buf->tau, tauBytes, tauH.data(), tauH.size() * sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE));
+    if (aclrtMalloc(reinterpret_cast<void **>(&buf->V), vAllocBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->tau), tauBytes, ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->T), c.TBytes(), ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf->ws), std::max<size_t>(*devBytes, 1), ACL_MEM_MALLOC_HUGE_FIRST) !=
+            ACL_SUCCESS ||
+        (vBytes > 0 && aclrtMemcpy(buf->V, vAllocBytes, Vh.data(), vBytes, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS) ||
+        (!tauH.empty() &&
+         aclrtMemcpy(buf->tau, tauBytes, tauH.data(), tauH.size() * sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE) !=
+             ACL_SUCCESS))
+    {
+        printf("  XlarftAlloc 设备内存分配或上传失败\n");
+        buf->Free();
+        return false;
+    }
     return true;
 }
 
@@ -491,14 +499,19 @@ bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
         return false;
     }
     Buffers buf;
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.V), static_cast<size_t>(kBpLdv) * kBpK * sizeof(float),
-                           ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.tau), static_cast<size_t>(kBpK) * sizeof(float),
-                           ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.T), static_cast<size_t>(kBpLdt) * kBpK * sizeof(float),
-                           ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(
-        aclrtMalloc(reinterpret_cast<void **>(&buf.ws), std::max<size_t>(devBytes, 1), ACL_MEM_MALLOC_HUGE_FIRST));
+    if (aclrtMalloc(reinterpret_cast<void **>(&buf.V), static_cast<size_t>(kBpLdv) * kBpK * sizeof(float),
+                    ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf.tau), static_cast<size_t>(kBpK) * sizeof(float),
+                    ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf.T), static_cast<size_t>(kBpLdt) * kBpK * sizeof(float),
+                    ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf.ws), std::max<size_t>(devBytes, 1), ACL_MEM_MALLOC_HUGE_FIRST) !=
+            ACL_SUCCESS)
+    {
+        printf("  RunBadParams 设备内存分配失败\n");
+        buf.Free();
+        return false;
+    }
 
     bool ok = true;
     CheckHandleAndModes(handle, buf, devBytes, &ok);
