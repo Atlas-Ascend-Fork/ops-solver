@@ -76,7 +76,7 @@ endif()
 set_tests_properties(cholesky_c_api_smoke cholesky_numerical_boundaries
     cholesky_numerical_large cholesky_contracts cholesky_runtime_failures PROPERTIES
     LABELS "cholesky;npu"
-    RESOURCE_LOCK cholesky_npu
+    RESOURCE_LOCK solver_npu
     TIMEOUT 1200
     ENVIRONMENT "LD_LIBRARY_PATH=${CHOLESKY_TEST_LD_LIBRARY_PATH};OPENBLAS_NUM_THREADS=8;OMP_NUM_THREADS=8")
 set_tests_properties(cholesky_lapack_residual PROPERTIES

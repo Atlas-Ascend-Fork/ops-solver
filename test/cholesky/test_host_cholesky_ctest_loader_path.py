@@ -131,3 +131,17 @@ def test_cpu_ctests_keep_their_registration():
     )
     assert faults, "CMakeLists 缺少 cholesky_runtime_failures 的注册"
     assert 'env "LD_PRELOAD=$<TARGET_FILE:cholesky_runtime_faults>"' in faults.group(1)
+
+
+def test_cholesky_and_complex_qr_share_the_npu_resource_lock():
+    files = (
+        CMAKE_FILE,
+        ROOT / "test/complex_qr/CMakeLists.txt",
+        ROOT / "test/complex_qr/adapter.cmake",
+    )
+    locks = []
+    for path in files:
+        lock = re.search(r"\bRESOURCE_LOCK\s+(\w+)", path.read_text(encoding="utf-8"))
+        assert lock is not None, path
+        locks.append(lock.group(1))
+    assert len(set(locks)) == 1, locks
