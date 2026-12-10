@@ -4,9 +4,11 @@
 
 ## 精度与多面板专项
 
+以下以默认安装路径和物理设备 0 为例。请按实际安装位置和要使用的设备替换前两行。
+
 ```bash
-source <cann>/set_env.sh
-export ASCEND_RT_VISIBLE_DEVICES=<device>
+source /usr/local/Ascend/cann/set_env.sh
+export ASCEND_RT_VISIBLE_DEVICES=0
 build_dir="$PWD/build-complex-solver"
 cmake -S . -B "$build_dir" -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_TEST=ON -DTEST_NAMES=complex_solver
