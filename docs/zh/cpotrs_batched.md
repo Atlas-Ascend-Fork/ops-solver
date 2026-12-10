@@ -43,7 +43,7 @@ aclsolverStatus_t aclsolverCpotrsBatched(aclsolverHandle_t handle, aclsolverFill
 
 ## 约束与状态
 
-矩阵采用列主序。LOWER 使用 L，UPPER 使用 U；未选择的三角不参与数学计算。只对所选三角承诺计算结果；求解结果 X 为完整的 n×nrhs 矩阵（批量接口每个矩阵为 n×1），不会按所选三角裁剪。lda/ldb 填充区保持不变。
+矩阵采用列主序。uplo 仅选择输入因子的三角：LOWER 读取 L，UPPER 读取 U。求解结果写入每个 B 的完整 n×1 逻辑区域，lda/ldb 填充区保持不变。
 
 计算在调用方 stream 上异步执行；本接口没有公开 workspace 查询接口，内部工作区由 handle 管理。调用方应等待 stream 完成后读取输出，并先销毁 handle，再销毁 stream。
 
