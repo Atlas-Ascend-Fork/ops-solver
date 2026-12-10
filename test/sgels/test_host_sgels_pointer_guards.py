@@ -102,6 +102,7 @@ struct PlatformAscendCManager {
         return &inst;
     }
     unsigned GetCoreNumAic() { return 2; }
+    unsigned GetCoreNumAiv() { return 4; }
 };
 }
 """
@@ -206,7 +207,6 @@ def sgels_binary(tmp_path_factory):
         str(out),
         "-I" + str(stubs),
         "-I" + str(ROOT / "include"),
-        "-I" + str(ROOT / "src" / "utils"),
         "-I" + str(SGELS_SRC.parent.parent / "kernel"),
         "-include",
         str(SGELS_SRC),
