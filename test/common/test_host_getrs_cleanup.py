@@ -60,6 +60,10 @@ inline int aclrtSynchronizeStream(aclrtStream) {
     inFlight = false;
     return ACL_SUCCESS;
 }
+inline int aclrtSynchronizeDevice() {
+    // The existing stream-failure cases do not model a successful device fallback.
+    return 98;
+}
 inline int aclrtPeekAtLastError(int) {
     return failure == "enqueue" || failure == "enqueue_sync" ? 96 : ACL_SUCCESS;
 }
@@ -400,7 +404,7 @@ int main() {
         check=True,
     )
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=True)
-    line = next(l for l in run.stdout.splitlines() if l.startswith("RESULT "))
+    line = next(row for row in run.stdout.splitlines() if row.startswith("RESULT "))
     assert line == "RESULT 1 1 1 1 1 0", run.stdout + run.stderr
 
 
