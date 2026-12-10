@@ -335,10 +335,11 @@ def test_suite_without_data_scripts_is_build_only(tmp_path):
     assert not (tmp_path / "execution.log").exists()
 
 
-def test_empty_pr_filelist_fails_instead_of_passing(tmp_path):
+@pytest.mark.parametrize("contents", ["", "\n \r\n\t\n"])
+def test_empty_pr_filelist_fails_instead_of_passing(tmp_path, contents):
     make_smoke_repository(tmp_path)
     filelist = tmp_path / "changes.txt"
-    filelist.write_text("", encoding="utf-8")
+    filelist.write_text(contents, encoding="utf-8")
     result = run_smoke(tmp_path, str(filelist))
     assert result.returncode == 2
     assert "changed-file list is empty" in result.stderr
