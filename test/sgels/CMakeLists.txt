@@ -31,6 +31,8 @@ target_link_libraries(sgels_test PRIVATE
 )
 
 # 全量 case 清单（取自任务包 cases.json）要和二进制同目录，sweep 模式默认读 ./data/
+file(GLOB case_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/data/*.txt")
+set_property(TARGET sgels_test APPEND PROPERTY LINK_DEPENDS ${case_lists})
 add_custom_command(TARGET sgels_test POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/data $<TARGET_FILE_DIR:sgels_test>/data
