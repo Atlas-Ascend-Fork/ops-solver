@@ -72,8 +72,8 @@ static void FillWorkQuota(int n, int blockNum, std::vector<int> &b, std::vector<
     }
     for (int i = 1; i <= len; ++i)
     {
-        int num = static_cast<int>(b[i - 1]) * n * (n - 1) * (n - 2);
-        int denom = 6LL * total;
+        const int64_t num = static_cast<int64_t>(b[i - 1]) * n * (n - 1) * (n - 2);
+        const int64_t denom = 6LL * total;
         workload[i - 1] = static_cast<int>((num + denom - 1) / denom);
     }
 }
@@ -82,11 +82,16 @@ static void FillWorkQuota(int n, int blockNum, std::vector<int> &b, std::vector<
 static void EmitGemmTile(uint32_t *aOffset, uint32_t *bOffset, uint32_t *cOffset, int &idx, int n, int blocksize, int y,
                          int x, int z, int count)
 {
+    const uint64_t bs = static_cast<uint64_t>(blocksize);
+    const uint64_t rowStride = bs * static_cast<uint64_t>(n) * bs;
     for (int ptr = 1; ptr <= count; ++ptr)
     {
-        aOffset[idx] = y * blocksize * n * blocksize + x * blocksize;
-        bOffset[idx] = aOffset[idx] + (z - ptr) * blocksize;
-        cOffset[idx] = x * blocksize * n * blocksize + x * blocksize + (z - ptr) * blocksize;
+        const uint64_t colOff = static_cast<uint64_t>(z - ptr) * bs;
+        const uint64_t aOff = static_cast<uint64_t>(y) * rowStride + static_cast<uint64_t>(x) * bs;
+        aOffset[idx] = static_cast<uint32_t>(aOff);
+        bOffset[idx] = static_cast<uint32_t>(aOff + colOff);
+        cOffset[idx] =
+            static_cast<uint32_t>(static_cast<uint64_t>(x) * rowStride + static_cast<uint64_t>(x) * bs + colOff);
         idx++;
     }
 }
@@ -373,12 +378,9 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
     int blockM = 32;
     int blocksize = 128;
     int k = (N + blocksize - 1) / blocksize;
-    size_t offsetSize =
-        static_cast<size_t>(k) * static_cast<size_t>(k - 1) * static_cast<size_t>(k - 2) / 6U * sizeof(int);
-    if (k < 3)
-    {
-        offsetSize = static_cast<size_t>(k) * sizeof(int);
-    }
+    const size_t offsetSize =
+        k < 3 ? static_cast<size_t>(k) * sizeof(int)
+              : static_cast<size_t>(k) * static_cast<size_t>(k - 1) * static_cast<size_t>(k - 2) / 6U * sizeof(int);
     const size_t padN = static_cast<size_t>((N + blocksize - 1) / blocksize) * static_cast<size_t>(blocksize);
     const size_t padLda = static_cast<size_t>((lda + blocksize - 1) / blocksize) * static_cast<size_t>(blocksize);
     size_t aMatrixWorkSize = padN * padLda * sizeof(float);
