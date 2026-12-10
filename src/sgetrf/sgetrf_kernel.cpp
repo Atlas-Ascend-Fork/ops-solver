@@ -15,55 +15,50 @@
 using namespace RealLuKernel;
 extern "C" int real_lu_vector_cores();
 
-namespace
+namespace {
+__aicore__ inline void PrepareFiniteMask(
+    LocalTensor<float> scratch, LocalTensor<uint8_t> mask, int lda, int m, int chunk)
 {
-__aicore__ inline void PrepareFiniteMask(LocalTensor<float> scratch, LocalTensor<uint8_t> mask, int lda, int m,
-                                         int chunk)
-{
-    if (lda == 0)
-    {
+    if (lda == 0) {
         return;
     }
-    if (lda < 0 || lda == m)
-    {
+    if (lda < 0 || lda == m) {
         return;
     }
-    for (int i = 0; i < chunk; ++i)
-    {
+    for (int i = 0; i < chunk; ++i) {
         scratch.SetValue(i, i % lda < m ? 1.0f : 0.0f);
     }
     Fence<HardEvent::S_V>();
     CompareScalar(mask, scratch, 0.5f, CMPMODE::GT, chunk);
     PipeBarrier<PIPE_V>();
 }
-__aicore__ inline int LoadFiniteColumn(LocalTensor<float> raw, GlobalTensor<uint64_t> pointers, GM_ADDR input,
-                                       bool arrays, int64_t job, int m, int n, int lda)
+__aicore__ inline int LoadFiniteColumn(
+    LocalTensor<float> raw, GlobalTensor<uint64_t> pointers, GM_ADDR input, bool arrays, int64_t job, int m, int n,
+    int lda)
 {
-    if (n == 0)
-    {
+    if (n == 0) {
         return 0;
     }
-    if (n < 0)
-    {
+    if (n < 0) {
         return 0;
     }
     int index = job / n, column = job % n;
     GlobalTensor<float> matrix;
-    uint64_t address = arrays
-                           ? pointers.GetValue(index)
-                           : reinterpret_cast<uint64_t>(input) + static_cast<uint64_t>(index) * lda * n * sizeof(float);
-    matrix.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(address));
+    uint64_t address = arrays ?
+                           pointers.GetValue(index) :
+                           reinterpret_cast<uint64_t>(input) + static_cast<uint64_t>(index) * lda * n * sizeof(float);
+    matrix.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(address));
     Load(raw, matrix[static_cast<int64_t>(column) * lda], m);
     return m;
 }
-__aicore__ inline bool NonFiniteChunk(LocalTensor<float> raw, LocalTensor<float> diff, LocalTensor<float> scratch,
-                                      LocalTensor<float> sum, LocalTensor<uint8_t> mask, int count, bool padding)
+__aicore__ inline bool NonFiniteChunk(
+    LocalTensor<float> raw, LocalTensor<float> diff, LocalTensor<float> scratch, LocalTensor<float> sum,
+    LocalTensor<uint8_t> mask, int count, bool padding)
 {
     Fence<HardEvent::S_V>();
     Sub(diff, raw, raw, count);
     PipeBarrier<PIPE_V>();
-    if (padding)
-    {
+    if (padding) {
         Duplicate(raw, 0.0f, count);
         PipeBarrier<PIPE_V>();
         Select(diff, mask, diff, raw, SELMODE::VSEL_TENSOR_TENSOR_MODE, count);
@@ -74,12 +69,11 @@ __aicore__ inline bool NonFiniteChunk(LocalTensor<float> raw, LocalTensor<float>
     float value = sum.GetValue(0);
     return value != value;
 }
-__aicore__ inline int LoadFiniteChunk(LocalTensor<float> raw, GlobalTensor<float> a, GlobalTensor<uint64_t> pointers,
-                                      GM_ADDR input, bool arrays, bool linear, int64_t job, int64_t total, int chunk,
-                                      int m, int n, int lda)
+__aicore__ inline int LoadFiniteChunk(
+    LocalTensor<float> raw, GlobalTensor<float> a, GlobalTensor<uint64_t> pointers, GM_ADDR input, bool arrays,
+    bool linear, int64_t job, int64_t total, int chunk, int m, int n, int lda)
 {
-    if (linear)
-    {
+    if (linear) {
         int64_t first = job * chunk;
         int count = total - first < chunk ? total - first : chunk;
         Load(raw, a[first], count);
@@ -90,21 +84,19 @@ __aicore__ inline int LoadFiniteChunk(LocalTensor<float> raw, GlobalTensor<float
 __aicore__ inline void StoreFiniteResult(GM_ADDR flags, LocalTensor<int> scratch, int bad)
 {
     GlobalTensor<int> result;
-    result.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(flags));
+    result.SetGlobalBuffer(reinterpret_cast<__gm__ int*>(flags));
     StoreInt(result[GetBlockIdx()], scratch, bad);
 }
-}  // namespace
+} // namespace
 
-__global__ __aicore__ void real_lu_finite_kernel(GM_ADDR input, GM_ADDR flags, int m, int n, int lda, int batch,
-                                                 bool arrays)
+__global__ __aicore__ void real_lu_finite_kernel(
+    GM_ADDR input, GM_ADDR flags, int m, int n, int lda, int batch, bool arrays)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
-    if (lda == 0)
-    {
+    if (lda == 0) {
         return;
     }
-    if (m <= 0 || n <= 0 || lda < 0 || batch <= 0)
-    {
+    if (m <= 0 || n <= 0 || lda < 0 || batch <= 0) {
         return;
     }
     TPipe pipe;
@@ -118,35 +110,31 @@ __global__ __aicore__ void real_lu_finite_kernel(GM_ADDR input, GM_ADDR flags, i
     auto sum = sumBuf.Get<float>();
     auto mask = maskBuf.Get<uint8_t>();
     GlobalTensor<float> a;
-    a.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(input));
+    a.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(input));
     GlobalTensor<uint64_t> pointers;
-    pointers.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t *>(input));
+    pointers.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(input));
     bool linear = !arrays && lda <= 8192;
     int chunk = linear ? 8192 / lda * lda : m;
-    if (chunk <= 0)
-    {
+    if (chunk <= 0) {
         return;
     }
-    if (linear)
-    {
+    if (linear) {
         PrepareFiniteMask(scratch, mask, lda, m, chunk);
     }
     int64_t total = static_cast<int64_t>(batch) * lda * n;
     int64_t jobs = linear ? (total + chunk - 1) / chunk : static_cast<int64_t>(batch) * n;
     int bad = 0;
-    for (int64_t job = GetBlockIdx(); job < jobs; job += GetBlockNum())
-    {
+    for (int64_t job = GetBlockIdx(); job < jobs; job += GetBlockNum()) {
         int count = LoadFiniteChunk(raw, a, pointers, input, arrays, linear, job, total, chunk, m, n, lda);
-        if (NonFiniteChunk(raw, diff, scratch, sum, mask, count, linear && lda != m))
-        {
+        if (NonFiniteChunk(raw, diff, scratch, sum, mask, count, linear && lda != m)) {
             bad = 1;
             break;
         }
     }
     StoreFiniteResult(flags, sumBuf.Get<int>(), bad);
 }
-extern "C" void real_lu_finite_do(GM_ADDR a, GM_ADDR flags, int m, int n, int lda, int batch, bool arrays, int blocks,
-                                  aclrtStream stream)
+extern "C" void real_lu_finite_do(
+    GM_ADDR a, GM_ADDR flags, int m, int n, int lda, int batch, bool arrays, int blocks, aclrtStream stream)
 {
     real_lu_finite_kernel<<<blocks, nullptr, stream>>>(a, flags, m, n, lda, batch, arrays);
 }
@@ -159,21 +147,19 @@ __global__ __aicore__ void real_lu_fill_info_kernel(GM_ADDR info, int count, int
     pipe.InitBuffer(buffer, 4096);
     auto local = buffer.Get<int>();
     GlobalTensor<int> output;
-    output.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(info));
+    output.SetGlobalBuffer(reinterpret_cast<__gm__ int*>(info));
     Duplicate(local, value, 1024);
     Fence<HardEvent::V_MTE3>();
     for (int64_t begin = static_cast<int64_t>(GetBlockIdx()) * 1024; begin < count;
-         begin += static_cast<int64_t>(GetBlockNum()) * 1024)
-    {
+         begin += static_cast<int64_t>(GetBlockNum()) * 1024) {
         int size = count - begin < 1024 ? count - begin : 1024;
         DataCopyExtParams copy{1, static_cast<uint32_t>(size * sizeof(int)), 0, 0, 0};
         DataCopyPad(output[begin], local, copy);
     }
     Fence<HardEvent::MTE3_S>();
 }
-namespace
-{
-__aicore__ inline void ConfigureFactorLayout(int m, int n, int steps, int &stride, bool &localMatrix)
+namespace {
+__aicore__ inline void ConfigureFactorLayout(int m, int n, int steps, int& stride, bool& localMatrix)
 {
 #if defined(REAL_LU_REGISTER_LAYOUT_950)
     // The full local matrix needs one scratch column. The unused GM-path
@@ -182,8 +168,7 @@ __aicore__ inline void ConfigureFactorLayout(int m, int n, int steps, int &strid
     constexpr int FACTOR_950_LOCAL_BYTES = 237568;
     int vectorStride = (m + 63) / 64 * 64;
     int64_t vectorLocalBytes = (static_cast<int64_t>(vectorStride) * (n + 1) + Align(steps) + 16) * sizeof(float);
-    if (vectorLocalBytes <= FACTOR_950_LOCAL_BYTES)
-    {
+    if (vectorLocalBytes <= FACTOR_950_LOCAL_BYTES) {
         stride = vectorStride;
         localMatrix = true;
     }
@@ -195,43 +180,37 @@ __aicore__ inline void ConfigureFactorLayout(int m, int n, int steps, int &strid
     (void)localMatrix;
 #endif
 }
-__aicore__ inline void UpdateGlobalFactorColumns(GlobalTensor<float> a, LocalTensor<float> col,
-                                                 LocalTensor<float> other, int m, int n, int lda, int k, int p,
-                                                 float diagonal)
+__aicore__ inline void UpdateGlobalFactorColumns(
+    GlobalTensor<float> a, LocalTensor<float> col, LocalTensor<float> other, int m, int n, int lda, int k, int p,
+    float diagonal)
 {
-    for (int j = 0; j < n; ++j)
-    {
-        if (j == k || (j < k && p == k))
-        {
+    for (int j = 0; j < n; ++j) {
+        if (j == k || (j < k && p == k)) {
             continue;
         }
         Load(other, a[static_cast<int64_t>(j) * lda], m);
         Swap(other, k, p);
-        if (j > k && diagonal != 0 && k + 1 < m)
-        {
+        if (j > k && diagonal != 0 && k + 1 < m) {
             UpdateColumn(other, col, k, m, other.GetValue(k));
         }
         Store(a[static_cast<int64_t>(j) * lda], other, m);
     }
 }
-__aicore__ inline int FactorGlobal(GlobalTensor<float> a, LocalTensor<float> col, LocalTensor<float> other,
-                                   LocalTensor<float> reduction, LocalTensor<int> piv, int m, int n, int lda, int steps,
-                                   bool pivoting)
+__aicore__ inline int FactorGlobal(
+    GlobalTensor<float> a, LocalTensor<float> col, LocalTensor<float> other, LocalTensor<float> reduction,
+    LocalTensor<int> piv, int m, int n, int lda, int steps, bool pivoting)
 {
     int state = 0;
-    for (int k = 0; k < steps; ++k)
-    {
+    for (int k = 0; k < steps; ++k) {
         Load(col, a[static_cast<int64_t>(k) * lda], m);
         int p = PivotRF(col, other, reduction, k, m, pivoting);
         piv.SetValue(k, p + 1);
         Swap(col, k, p);
         float diagonal = col.GetValue(k);
-        if (diagonal == 0 && state == 0)
-        {
+        if (diagonal == 0 && state == 0) {
             state = k + 1;
         }
-        if (diagonal != 0 && k + 1 < m)
-        {
+        if (diagonal != 0 && k + 1 < m) {
             ScaleColumnRF(col, other, reduction, k, m, diagonal);
         }
         Store(a[static_cast<int64_t>(k) * lda], col, m);
@@ -239,22 +218,20 @@ __aicore__ inline int FactorGlobal(GlobalTensor<float> a, LocalTensor<float> col
     }
     return state;
 }
-__aicore__ inline int FactorLoadedMatrix(GlobalTensor<float> a, LocalTensor<float> mat, LocalTensor<float> col,
-                                         LocalTensor<int> piv, LocalTensor<float> reduction, int m, int n, int lda,
-                                         int stride, bool pivoting)
+__aicore__ inline int FactorLoadedMatrix(
+    GlobalTensor<float> a, LocalTensor<float> mat, LocalTensor<float> col, LocalTensor<int> piv,
+    LocalTensor<float> reduction, int m, int n, int lda, int stride, bool pivoting)
 {
-    for (int j = 0; j < n; ++j)
-    {
+    for (int j = 0; j < n; ++j) {
         Load(mat[j * stride], a[static_cast<int64_t>(j) * lda], m);
     }
     int state = FactorLocalRF(mat, col, m, n, stride, piv, pivoting, reduction);
-    for (int j = 0; j < n; ++j)
-    {
+    for (int j = 0; j < n; ++j) {
         Store(a[static_cast<int64_t>(j) * lda], mat[j * stride], m);
     }
     return state;
 }
-}  // namespace
+} // namespace
 
 __global__ __aicore__ void real_lu_factor_kernel(GM_ADDR matrix, int m, int n, int lda, GM_ADDR pivot, GM_ADDR info)
 {
@@ -275,21 +252,20 @@ __global__ __aicore__ void real_lu_factor_kernel(GM_ADDR matrix, int m, int n, i
     auto piv = pivBuf.Get<int>();
     auto tmp = infoBuf.Get<int>();
     GlobalTensor<float> a;
-    a.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(matrix));
-    int state = localMatrix
-                    ? FactorLoadedMatrix(a, mat, col, piv, infoBuf.Get<float>(), m, n, lda, stride, pivot != nullptr)
-                    : FactorGlobal(a, col, other, infoBuf.Get<float>(), piv, m, n, lda, steps, pivot != nullptr);
-    if (pivot != nullptr)
-    {
+    a.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(matrix));
+    int state = localMatrix ?
+                    FactorLoadedMatrix(a, mat, col, piv, infoBuf.Get<float>(), m, n, lda, stride, pivot != nullptr) :
+                    FactorGlobal(a, col, other, infoBuf.Get<float>(), piv, m, n, lda, steps, pivot != nullptr);
+    if (pivot != nullptr) {
         GlobalTensor<int> out;
-        out.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(pivot));
+        out.SetGlobalBuffer(reinterpret_cast<__gm__ int*>(pivot));
         Fence<HardEvent::S_MTE3>();
         DataCopyExtParams copy{1, static_cast<uint32_t>(steps * sizeof(int)), 0, 0, 0};
         DataCopyPad(out, piv, copy);
         Fence<HardEvent::MTE3_S>();
     }
     GlobalTensor<int> result;
-    result.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(info));
+    result.SetGlobalBuffer(reinterpret_cast<__gm__ int*>(info));
     StoreInt(result, tmp, state);
 }
 extern "C" void real_lu_fill_info_do(GM_ADDR info, int count, int value, aclrtStream stream)
@@ -304,14 +280,13 @@ extern "C" void real_lu_factor_do(GM_ADDR a, int m, int n, int lda, GM_ADDR piv,
 
 // A short first panel determines the pivots and unit-lower factor. Independent
 // trailing column tiles then apply P and solve L*U=P*A in parallel.
-__global__ __aicore__ void real_lu_thin_panel_kernel(GM_ADDR matrix, GM_ADDR workspace, GM_ADDR pivot, GM_ADDR info,
-                                                     int m, int lda)
+__global__ __aicore__ void real_lu_thin_panel_kernel(
+    GM_ADDR matrix, GM_ADDR workspace, GM_ADDR pivot, GM_ADDR info, int m, int lda)
 {
     KERNEL_TASK_TYPE_DEFAULT(KERNEL_TYPE_AIV_ONLY);
     TPipe pipe;
     int stride = 8;
-    while (stride < m)
-    {
+    while (stride < m) {
         stride *= 2;
     }
     TBuf<TPosition::VECCALC> factorBuf, columnBuf, pivBuf, infoBuf;
@@ -322,47 +297,40 @@ __global__ __aicore__ void real_lu_thin_panel_kernel(GM_ADDR matrix, GM_ADDR wor
     auto factor = factorBuf.Get<float>(), column = columnBuf.Get<float>();
     auto piv = pivBuf.Get<int>();
     GlobalTensor<float> a, w;
-    a.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(matrix));
-    w.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace));
-    for (int col = 0; col < m; ++col)
-    {
+    a.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(matrix));
+    w.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
+    for (int col = 0; col < m; ++col) {
         Load(factor[col * stride], a[static_cast<int64_t>(col) * lda], m);
     }
     int state = FactorLocal(factor, column, m, m, stride, piv, pivot != nullptr);
     Store(w, factor, stride * m);
-    for (int col = 0; col < m; ++col)
-    {
+    for (int col = 0; col < m; ++col) {
         Store(a[static_cast<int64_t>(col) * lda], factor[col * stride], m);
     }
     GlobalTensor<int> internal, external, result;
-    internal.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(workspace) + stride * m);
-    result.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(info));
+    internal.SetGlobalBuffer(reinterpret_cast<__gm__ int*>(workspace) + stride * m);
+    result.SetGlobalBuffer(reinterpret_cast<__gm__ int*>(info));
     Fence<HardEvent::S_MTE3>();
     DataCopyExtParams copy{1, static_cast<uint32_t>(m * sizeof(int)), 0, 0, 0};
     DataCopyPad(internal, piv, copy);
-    if (pivot != nullptr)
-    {
-        external.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(pivot));
+    if (pivot != nullptr) {
+        external.SetGlobalBuffer(reinterpret_cast<__gm__ int*>(pivot));
         DataCopyPad(external, piv, copy);
     }
     Fence<HardEvent::MTE3_S>();
     StoreInt(result, infoBuf.Get<int>(), state);
 }
 
-namespace
-{
-class ThinColumns
-{
-   public:
-    __aicore__ inline ThinColumns(TPipe &pipe, GM_ADDR matrix, GM_ADDR workspace, int m, int lda) : m(m), lda(lda)
+namespace {
+class ThinColumns {
+public:
+    __aicore__ inline ThinColumns(TPipe& pipe, GM_ADDR matrix, GM_ADDR workspace, int m, int lda) : m(m), lda(lda)
     {
-        while (stride < m)
-        {
+        while (stride < m) {
             stride *= 2;
         }
         entries = stride * lanes;
-        for (int s = stride; s > 1; s /= 2)
-        {
+        for (int s = stride; s > 1; s /= 2) {
             ++shift;
         }
         pipe.InitBuffer(rawBuf, entries * sizeof(float));
@@ -377,9 +345,9 @@ class ThinColumns
         tmp = tmpBuf.Get<float>();
         index = indexBuf.Get<uint32_t>();
         piv = pivBuf.Get<int>();
-        a.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(matrix));
-        w.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(workspace));
-        p.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(workspace) + stride * m);
+        a.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(matrix));
+        w.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(workspace));
+        p.SetGlobalBuffer(reinterpret_cast<__gm__ int*>(workspace) + stride * m);
         Load(factor, w, stride * m);
         DataCopyExtParams pivotCopy{1, static_cast<uint32_t>(m * sizeof(int)), 0, 0, 0};
         DataCopyPadExtParams<int> pivotPad{true, 0, static_cast<uint8_t>(Align(m) - m), 0};
@@ -394,21 +362,20 @@ class ThinColumns
         StoreColumns(first, count);
     }
 
-   private:
+private:
     __aicore__ inline void LoadRows(int first, int count)
     {
         CreateVecIndex(index.ReinterpretCast<int>(), 0, lanes);
         PipeBarrier<PIPE_V>();
         ShiftLeft(index, index, static_cast<uint32_t>(shift + 2), lanes);
         PipeBarrier<PIPE_V>();
-        for (int row = 1; row < stride; ++row)
-        {
+        for (int row = 1; row < stride; ++row) {
             Adds(index[row * lanes].ReinterpretCast<int>(), index.ReinterpretCast<int>(), row * 4, lanes);
         }
         Fence<HardEvent::V_MTE2>();
-        DataCopyExtParams copy{static_cast<uint16_t>(count), static_cast<uint32_t>(m * sizeof(float)),
-                               static_cast<uint32_t>((lda - m) * sizeof(float)),
-                               static_cast<uint32_t>((stride - Align(m)) / 8), 0};
+        DataCopyExtParams copy{
+            static_cast<uint16_t>(count), static_cast<uint32_t>(m * sizeof(float)),
+            static_cast<uint32_t>((lda - m) * sizeof(float)), static_cast<uint32_t>((stride - Align(m)) / 8), 0};
         DataCopyPadExtParams<float> pad{true, 0, static_cast<uint8_t>(Align(m) - m), 0};
         DataCopyPad(raw, a[static_cast<int64_t>(first) * lda], copy, pad);
         Fence<HardEvent::MTE2_V>();
@@ -417,11 +384,9 @@ class ThinColumns
     }
     __aicore__ inline void ApplyPivots()
     {
-        for (int k = 0; k < m; ++k)
-        {
+        for (int k = 0; k < m; ++k) {
             int selected = piv.GetValue(k) - 1;
-            if (selected == k)
-            {
+            if (selected == k) {
                 continue;
             }
             Fence<HardEvent::S_V>();
@@ -434,14 +399,11 @@ class ThinColumns
     }
     __aicore__ inline void SolveRows()
     {
-        for (int k = 0; k < m; ++k)
-        {
-            if (factor.GetValue(k * stride + k) == 0.0f)
-            {
+        for (int k = 0; k < m; ++k) {
+            if (factor.GetValue(k * stride + k) == 0.0f) {
                 continue;
             }
-            for (int row = k + 1; row < m; ++row)
-            {
+            for (int row = k + 1; row < m; ++row) {
                 float coefficient = -factor.GetValue(k * stride + row);
                 Fence<HardEvent::S_V>();
                 Axpy(rows[row * lanes], rows[k * lanes], coefficient, lanes);
@@ -457,8 +419,7 @@ class ThinColumns
         Duplicate(tmp.ReinterpretCast<int>(), stride - 1, lanes);
         PipeBarrier<PIPE_V>();
         ShiftRight(raw.ReinterpretCast<uint32_t>(), index, static_cast<uint32_t>(shift), entries);
-        for (int start = 0; start < entries; start += lanes)
-        {
+        for (int start = 0; start < entries; start += lanes) {
             And(index[start].ReinterpretCast<int>(), index[start].ReinterpretCast<int>(), tmp.ReinterpretCast<int>(),
                 lanes);
         }
@@ -471,9 +432,9 @@ class ThinColumns
         PipeBarrier<PIPE_V>();
         Gather(raw, rows, index, 0, entries);
         Fence<HardEvent::V_MTE3>();
-        DataCopyExtParams store{static_cast<uint16_t>(count), static_cast<uint32_t>(m * sizeof(float)),
-                                static_cast<uint32_t>((stride - Align(m)) / 8),
-                                static_cast<uint32_t>((lda - m) * sizeof(float)), 0};
+        DataCopyExtParams store{
+            static_cast<uint16_t>(count), static_cast<uint32_t>(m * sizeof(float)),
+            static_cast<uint32_t>((stride - Align(m)) / 8), static_cast<uint32_t>((lda - m) * sizeof(float)), 0};
         DataCopyPad(a[static_cast<int64_t>(first) * lda], raw, store);
         Fence<HardEvent::MTE3_S>();
     }
@@ -486,7 +447,7 @@ class ThinColumns
     GlobalTensor<float> a, w;
     GlobalTensor<int> p;
 };
-}  // namespace
+} // namespace
 
 __global__ __aicore__ void real_lu_thin_columns_kernel(GM_ADDR matrix, GM_ADDR workspace, int m, int n, int lda)
 {
@@ -495,18 +456,26 @@ __global__ __aicore__ void real_lu_thin_columns_kernel(GM_ADDR matrix, GM_ADDR w
     ThinColumns op(pipe, matrix, workspace, m, lda);
     constexpr int lanes = 512;
     int tiles = (n - m + lanes - 1) / lanes;
-    for (int tile = GetBlockIdx(); tile < tiles; tile += GetBlockNum())
-    {
+    for (int tile = GetBlockIdx(); tile < tiles; tile += GetBlockNum()) {
         int first = m + tile * lanes;
         int count = n - first < lanes ? n - first : lanes;
         op.Run(first, count);
     }
 }
 
-extern "C" void real_lu_thin_factor_do(GM_ADDR a, GM_ADDR workspace, int m, int n, int lda, GM_ADDR piv, GM_ADDR info,
-                                       aclrtStream stream)
+extern "C" void real_lu_thin_factor_do(
+    GM_ADDR a, GM_ADDR workspace, int m, int n, int lda, GM_ADDR piv, GM_ADDR info, aclrtStream stream)
 {
+    if (m <= 0 || n <= 0 || lda <= 0) {
+        return;
+    }
     real_lu_thin_panel_kernel<<<1, nullptr, stream>>>(a, workspace, piv, info, m, lda);
-    real_lu_thin_columns_kernel<<<std::min(real_lu_vector_cores(), (n - m + 511) / 512), nullptr, stream>>>(
-        a, workspace, m, n, lda);
+    if (n > m) {
+        int tiles = (n - m + 511) / 512;
+        int cores = real_lu_vector_cores();
+        int blocks = tiles < cores ? tiles : cores;
+        if (blocks > 0) {
+            real_lu_thin_columns_kernel<<<blocks, nullptr, stream>>>(a, workspace, m, n, lda);
+        }
+    }
 }
