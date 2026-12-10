@@ -86,7 +86,7 @@ cmake -S . -B build -DSOC_VERSION=Ascend950PR_9579 \
 cmake --build build -j16
 ```
 
-> 不设置 `CATLASS_HOME` 时，构建会自动获取固定提交的 CATLASS 头文件（见上表）；只有显式设置了 `CATLASS_HOME`（须含 `include/catlass`）才会改用该目录。
+> 950 构建始终校验并解包固定提交的 CATLASS 归档。离线构建请按[缓存准备说明](../cholesky/README.md#环境和依赖)放置官方归档；`CATLASS_HOME` 只指定优先搜索的头文件目录。
 
 ### 4. 运行
 
