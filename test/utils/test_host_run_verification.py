@@ -18,7 +18,6 @@ from pathlib import Path
 
 import numpy as np
 import pytest
-
 from verify_utils import run_verification
 
 
@@ -85,6 +84,13 @@ def test_nonfinite_output_fails(monkeypatch):
         broken.tofile(inv_path)
         monkeypatch.setattr(sys, "argv", ["verify_result.py", str(order)])
         assert run_verification(input_path, inv_path, np.float32, _mismatch) == 1
+
+
+def test_unexpected_argument_cannot_pass_verification(tmp_path, monkeypatch, caplog):
+    input_path, inv_path = _write_pair(tmp_path, 8, 0.5)
+    monkeypatch.setattr(sys, "argv", ["verify_result.py", "8", "unexpected"])
+    assert run_verification(input_path, inv_path, np.float32, _mismatch) == 1
+    assert "at most one matrix order argument" in caplog.text
 
 
 if __name__ == "__main__":

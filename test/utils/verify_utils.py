@@ -189,6 +189,8 @@ def verify_batched_inverse(
 def run_verification(input_path, inv_path, dtype, format_mismatch):
     """ST 验证入口：可选命令行参数指定矩阵阶数（默认 32），返回进程退出码。"""
     try:
+        if len(sys.argv) > 2:
+            raise ValueError("expected at most one matrix order argument")
         order = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_MATRIX_ORDER
         passed = verify_inverse(input_path, inv_path, order, dtype, format_mismatch)
     except Exception as err:
