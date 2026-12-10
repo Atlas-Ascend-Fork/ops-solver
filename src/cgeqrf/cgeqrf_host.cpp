@@ -108,6 +108,9 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
                   ACL_ERROR_INVALID_PARAM);
     SOLVER_ECHECK(m <= INT32_MAX && n <= INT32_MAX, "aclsolverCgeqrf invalid param: m or n exceeds int32 range.",
                   ACL_ERROR_INVALID_PARAM);
+    SOLVER_ECHECK(static_cast<size_t>(lda) <= SIZE_MAX / sizeof(complex64),
+                  "aclsolverCgeqrf invalid param: lda * sizeof(complex64) exceeds size_t range.",
+                  ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
     // GetStream 失败被吞时 stream 落 nullptr，随后被误报为 invalid param 而非透传底层错误码；
     // 这里校验返回值并透传，对齐 getrs/spotrf 家族的修复口径（issue #311/#326，本修复见 #345）。
@@ -138,7 +141,9 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
                   ACL_ERROR_INVALID_PARAM);
 
     constexpr int MAX_PANEL_SIZE = 128;
-    size_t aSize = static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(complex64);
+    size_t aColBytes = static_cast<size_t>(M) * sizeof(complex64);
+    size_t aLdaBytes = static_cast<size_t>(lda) * sizeof(complex64);
+    size_t aSize = aColBytes * static_cast<size_t>(N);
     size_t aPadSize = static_cast<size_t>(padM) * static_cast<size_t>(padN) * sizeof(float) * 2;
     size_t tauSize = static_cast<size_t>(minMN) * sizeof(complex64);
     // 内核写 tau 时按补齐后的 minMN（64 对齐）寻址，设备侧需按 max(minMN, min(padM, padN)) 分配并清零，
@@ -185,8 +190,8 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
     };
 
     CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&aDevice), aSize, ACL_MEM_MALLOC_HUGE_FIRST), cleanup());
-    CHECK_ACLRT(aclrtMemcpy2dAsync(aDevice, M * sizeof(complex64), aHost, lda * sizeof(complex64),
-                                   M * sizeof(complex64), N, ACL_MEMCPY_HOST_TO_DEVICE, stream),
+    CHECK_ACLRT(aclrtMemcpy2dAsync(aDevice, aColBytes, aHost, aLdaBytes, aColBytes, static_cast<size_t>(N),
+                                   ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 cleanup());
 
     CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&aPadDevice), aPadSize, ACL_MEM_MALLOC_HUGE_FIRST),
@@ -231,8 +236,8 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
     // cpotrf/spotrf 口径：有界泄漏优于 UAF）；成功路径末尾的 cleanup() 不变。
     CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
 
-    CHECK_ACLRT(aclrtMemcpy2dAsync(aHost, lda * sizeof(complex64), aDevice, M * sizeof(complex64),
-                                   M * sizeof(complex64), N, ACL_MEMCPY_DEVICE_TO_HOST, stream),
+    CHECK_ACLRT(aclrtMemcpy2dAsync(aHost, aLdaBytes, aDevice, aColBytes, aColBytes, static_cast<size_t>(N),
+                                   ACL_MEMCPY_DEVICE_TO_HOST, stream),
                 cleanup());
     // 上方 aclrtMemcpy2dAsync 在 stream 上异步在飞，tauHost 回拷失败时须先同步确认落定再释放，防 UAF（对齐 issue
     // #443）。
