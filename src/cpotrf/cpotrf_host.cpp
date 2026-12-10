@@ -246,10 +246,12 @@ static void SyncAndReleaseBuffers(CpotrfBuffers& buf, aclrtStream stream)
 // A 矩阵上载：HBM 侧按 2*N 个 float 行宽，host 侧按 2*lda 个 float 行宽
 aclError AllocAndUploadMatrix(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t workSize, aclrtStream stream)
 {
-    CHECK_ACLRT(aclrtMalloc((void**)&buf.aDevice, 2 * N * N * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMemcpy2dAsync(buf.aDevice, 2 * N * sizeof(float), buf.aHost, 2 * lda * sizeof(float),
-                                   2 * N * sizeof(float), N, ACL_MEMCPY_HOST_TO_DEVICE, stream),
+    const size_t nBytes = 2U * static_cast<size_t>(N) * sizeof(float);
+    const size_t ldaBytes = 2U * static_cast<size_t>(lda) * sizeof(float);
+    const size_t aBytes = nBytes * static_cast<size_t>(N);
+    CHECK_ACLRT(aclrtMalloc((void**)&buf.aDevice, aBytes, ACL_MEM_MALLOC_HUGE_FIRST), ReleaseCpotrfBuffers(buf));
+    CHECK_ACLRT(aclrtMemcpy2dAsync(buf.aDevice, nBytes, buf.aHost, ldaBytes, nBytes, static_cast<size_t>(N),
+                                   ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void**)&buf.aDeviceWork, workSize, ACL_MEM_MALLOC_HUGE_FIRST),
                 SyncAndReleaseBuffers(buf, stream));
@@ -259,26 +261,27 @@ aclError AllocAndUploadMatrix(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t
 // GEMM 发单表：host 侧算好后整块搬到 device
 aclError AllocAndUploadGemmWork(CpotrfBuffers& buf, int k, size_t offsetSize, uint32_t blockDim, aclrtStream stream)
 {
-    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.offsetHost1), offsetSize), ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.offsetHost2), offsetSize), ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.offsetHost3), offsetSize), ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.offsetIdxHost), k * sizeof(int)), ReleaseCpotrfBuffers(buf));
+    const size_t offsetIdxSize = static_cast<size_t>(k) * sizeof(int);
+    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.offsetHost1), offsetSize), SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.offsetHost2), offsetSize), SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.offsetHost3), offsetSize), SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.offsetIdxHost), offsetIdxSize), SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void**)&buf.offsetDevice1, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseCpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void**)&buf.offsetDevice2, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseCpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void**)&buf.offsetDevice3, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMalloc((void**)&buf.offsetIdxDevice, k * sizeof(int), ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseCpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMalloc((void**)&buf.offsetIdxDevice, offsetIdxSize, ACL_MEM_MALLOC_HUGE_FIRST),
+                SyncAndReleaseBuffers(buf, stream));
     // GenerateGemmWork 对 k < 3（即 N <= 256）直接返回，四张表保持未写入状态；上传前必须清零，
     // 否则 kernel 读到堆垃圾 workNum 后会对任意 GM 地址发起 GEMM（issue #263，对齐 spotrf_host 的 memset_s 防护）。
     if (memset_s(buf.offsetHost1, offsetSize, 0, offsetSize) != EOK ||
         memset_s(buf.offsetHost2, offsetSize, 0, offsetSize) != EOK ||
         memset_s(buf.offsetHost3, offsetSize, 0, offsetSize) != EOK ||
-        memset_s(buf.offsetIdxHost, k * sizeof(int), 0, k * sizeof(int)) != EOK)
+        memset_s(buf.offsetIdxHost, offsetIdxSize, 0, offsetIdxSize) != EOK)
     {
-        ReleaseCpotrfBuffers(buf);
+        SyncAndReleaseBuffers(buf, stream);
         return ACL_ERROR_INTERNAL_ERROR;
     }
     GenerateGemmWork(k, blockDim, buf.offsetHost1, buf.offsetHost2, buf.offsetHost3, buf.offsetIdxHost);
@@ -291,8 +294,8 @@ aclError AllocAndUploadGemmWork(CpotrfBuffers& buf, int k, size_t offsetSize, ui
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.offsetDevice3, offsetSize, buf.offsetHost3, offsetSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
         SyncAndReleaseBuffers(buf, stream));
-    CHECK_ACLRT(aclrtMemcpyAsync(buf.offsetIdxDevice, static_cast<size_t>(k) * sizeof(int), buf.offsetIdxHost,
-                                 static_cast<size_t>(k) * sizeof(int), ACL_MEMCPY_HOST_TO_DEVICE, stream),
+    CHECK_ACLRT(aclrtMemcpyAsync(buf.offsetIdxDevice, offsetIdxSize, buf.offsetIdxHost, offsetIdxSize,
+                                 ACL_MEMCPY_HOST_TO_DEVICE, stream),
                 SyncAndReleaseBuffers(buf, stream));
     return ACL_SUCCESS;
 }
@@ -300,9 +303,9 @@ aclError AllocAndUploadGemmWork(CpotrfBuffers& buf, int k, size_t offsetSize, ui
 // gather 索引表：决定实虚拆分/合并时的地址跳转
 aclError AllocAndUploadGather(CpotrfBuffers& buf, size_t gatherSize, bool lower, int64_t N, aclrtStream stream)
 {
-    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.gatherHost), gatherSize), ReleaseCpotrfBuffers(buf));
+    CHECK_ACLRT(aclrtMallocHost((void**)(&buf.gatherHost), gatherSize), SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void**)&buf.gatherDevice, gatherSize, ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseCpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     GenerateTiling(lower, static_cast<int>(N), static_cast<int>(N), buf.gatherHost);
     CHECK_ACLRT(
         aclrtMemcpyAsync(buf.gatherDevice, gatherSize, buf.gatherHost, gatherSize, ACL_MEMCPY_HOST_TO_DEVICE, stream),
@@ -318,7 +321,7 @@ aclError AllocAndUploadGather(CpotrfBuffers& buf, size_t gatherSize, bool lower,
 //   - 同步成功后的回拷失败：内核已落定，立即释放安全。
 aclError LaunchCpotrf(CpotrfBuffers& buf, bool transpose, int64_t N, int64_t lda, uint32_t blockDim, aclrtStream stream)
 {
-    CHECK_ACLRT(aclrtGetHardwareSyncAddr((void**)(&buf.sync)), ReleaseCpotrfBuffers(buf));
+    CHECK_ACLRT(aclrtGetHardwareSyncAddr((void**)(&buf.sync)), SyncAndReleaseBuffers(buf, stream));
     cpotrf_kernel_do(buf.sync, transpose, static_cast<int>(N), static_cast<int>(N), buf.aDevice, buf.aDeviceWork,
                      buf.offsetDevice1, buf.offsetDevice2, buf.offsetDevice3, buf.offsetIdxDevice, buf.gatherDevice,
                      blockDim, stream);
@@ -334,8 +337,10 @@ aclError LaunchCpotrf(CpotrfBuffers& buf, bool transpose, int64_t N, int64_t lda
         return enqueueStatus;
     }
     CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
-    CHECK_ACLRT(aclrtMemcpy2dAsync(buf.aHost, 2 * lda * sizeof(float), buf.aDevice, 2 * N * sizeof(float),
-                                   2 * N * sizeof(float), N, ACL_MEMCPY_DEVICE_TO_HOST, stream),
+    const size_t nBytes = 2U * static_cast<size_t>(N) * sizeof(float);
+    const size_t ldaBytes = 2U * static_cast<size_t>(lda) * sizeof(float);
+    CHECK_ACLRT(aclrtMemcpy2dAsync(buf.aHost, ldaBytes, buf.aDevice, nBytes, nBytes, static_cast<size_t>(N),
+                                   ACL_MEMCPY_DEVICE_TO_HOST, stream),
                 ReleaseCpotrfBuffers(buf));
     CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
     return ACL_SUCCESS;
@@ -371,24 +376,24 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
     SOLVER_ECHECK(numBlocks > 0, "No available AIcore found on current device.", ACL_ERROR_RT_FEATURE_NOT_SUPPORT);
 
     int64_t N = n, padN = ((N + 127) / 128) * 128;
-    size_t aMatrixWorkSize = 4 * padN * padN * sizeof(float);
+    size_t aMatrixWorkSize = 4U * static_cast<size_t>(padN) * static_cast<size_t>(padN) * sizeof(float);
     size_t gatherSize = 8192 * sizeof(uint32_t) * 2;
     int k = static_cast<int>((N + 128 - 1) / 128);
     size_t offsetSize =
         static_cast<size_t>(k) * static_cast<size_t>(k - 1) * static_cast<size_t>(k - 2) / 6U * sizeof(int);
     if (k < 3)
     {
-        offsetSize = k * sizeof(int);
+        offsetSize = static_cast<size_t>(k) * sizeof(int);
     }
 
     CpotrfBuffers buf;
     buf.aHost = reinterpret_cast<uint8_t*>(A);
 
-    CHECK_ACLRT(AllocAndUploadMatrix(buf, N, lda, aMatrixWorkSize, stream), ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(AllocAndUploadGemmWork(buf, k, offsetSize, numBlocks, stream), ReleaseCpotrfBuffers(buf));
-    CHECK_ACLRT(AllocAndUploadGather(buf, gatherSize, uplo == 'L', N, stream), ReleaseCpotrfBuffers(buf));
-    // LaunchCpotrf 自管失败路径的释放（含同步失败故意滞留的口径），
+    // 各阶段子函数自管失败路径释放（含在途异步 DMA 同步失败时故意滞留防 UAF），
     // 此处不再兜底释放，避免同步失败分支的滞留语义被调用方推翻（issue #350）。
+    CHECK_ACLRT(AllocAndUploadMatrix(buf, N, lda, aMatrixWorkSize, stream), ((void)0));
+    CHECK_ACLRT(AllocAndUploadGemmWork(buf, k, offsetSize, numBlocks, stream), ((void)0));
+    CHECK_ACLRT(AllocAndUploadGather(buf, gatherSize, uplo == 'L', N, stream), ((void)0));
     CHECK_ACLRT(LaunchCpotrf(buf, uplo == 'L', N, lda, numBlocks, stream), ((void)0));
 
     ReleaseCpotrfBuffers(buf);
