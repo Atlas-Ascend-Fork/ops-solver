@@ -280,19 +280,22 @@ void MakeInput(bool isLeft, int m, int n, int k, int lda, int ldc, int caseIdx, 
 
 bool AllocFor(Buffers &buf, size_t aElems, size_t tauElems, size_t cElems, size_t qElems, int lwork)
 {
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.A), std::max<size_t>(aElems, 1) * sizeof(float),
-                           ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.tau), std::max<size_t>(tauElems, 1) * sizeof(float),
-                           ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.C), std::max<size_t>(cElems, 1) * sizeof(float),
-                           ACL_MEM_MALLOC_HUGE_FIRST));
-    if (qElems > 0)
+    if (aclrtMalloc(reinterpret_cast<void **>(&buf.A), std::max<size_t>(aElems, 1) * sizeof(float),
+                    ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf.tau), std::max<size_t>(tauElems, 1) * sizeof(float),
+                    ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf.C), std::max<size_t>(cElems, 1) * sizeof(float),
+                    ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        (qElems > 0 && aclrtMalloc(reinterpret_cast<void **>(&buf.Q), qElems * sizeof(float),
+                                   ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS) ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf.ws), std::max<size_t>(lwork, 1) * sizeof(float),
+                    ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS ||
+        aclrtMalloc(reinterpret_cast<void **>(&buf.info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST) != ACL_SUCCESS)
     {
-        TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.Q), qElems * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST));
+        printf("  AllocFor 设备内存分配失败\n");
+        buf.Free();
+        return false;
     }
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.ws), std::max<size_t>(lwork, 1) * sizeof(float),
-                           ACL_MEM_MALLOC_HUGE_FIRST));
-    TEST_CHECK(aclrtMalloc(reinterpret_cast<void **>(&buf.info), sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST));
     return true;
 }
 
