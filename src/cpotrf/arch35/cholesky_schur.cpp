@@ -363,16 +363,28 @@ uint32_t GetAicCoreCount()
     auto* platform = platform_ascendc::PlatformAscendCManager::GetInstance();
     return platform != nullptr ? platform->GetCoreNumAic() : 0U;
 }
+uint32_t SelectSchurBlocks(uint64_t tiles)
+{
+    if (tiles == 0)
+    {
+        return 0;
+    }
+    uint32_t cores = GetAicCoreCount();
+    return tiles < cores ? static_cast<uint32_t>(tiles) : cores;
+}
 }  // namespace
 
 void Schur(aclrtStream stream, int rows, float* real, float* imag, int capacity, int batch, bool upper, int n,
            aclsolverFloatComplex* a, aclsolverFloatComplex** array, int lda, int offset, const int* info)
 {
-    uint32_t cores = GetAicCoreCount();
+    if (rows <= 0 || batch <= 0)
+    {
+        return;
+    }
     uint32_t tile = batch >= BATCH_THRESHOLD ? BATCH_SCHUR_TILE : SCHUR_TILE;
-    uint32_t dimension = (rows + tile - 1) / tile;
-    uint32_t tiles = dimension * (dimension + 1) / 2 * batch;
-    uint32_t blocks = cores < tiles ? cores : tiles;
+    uint64_t dimension = (static_cast<uint64_t>(rows) + tile - 1) / tile;
+    uint64_t tiles = dimension * (dimension + 1) / 2 * static_cast<uint64_t>(batch);
+    uint32_t blocks = SelectSchurBlocks(tiles);
     if (blocks == 0)
     {
         return;
@@ -399,13 +411,17 @@ void SolveProduct(aclrtStream stream, bool upper, int n, int nrhs, const aclsolv
         activeRhs = nrhs;
     }
     int rows = diagonal ? width : (backward ? offset : n - offset - width);
+    if (rows <= 0 || activeRhs <= 0 || batch <= 0)
+    {
+        return;
+    }
     bool column = diagonal || upper == backward;
     int m = column ? 2 * rows : rows;
     uint64_t tiles =
         static_cast<uint64_t>((m + SCHUR_TILE - 1) / SCHUR_TILE) *
-        (((activeRhs + CUBE_ALIGNMENT - 1) / CUBE_ALIGNMENT * CUBE_ALIGNMENT + SCHUR_TILE - 1) / SCHUR_TILE) * batch;
-    uint32_t cores = GetAicCoreCount();
-    uint32_t blocks = tiles < cores ? tiles : cores;
+        (((activeRhs + CUBE_ALIGNMENT - 1) / CUBE_ALIGNMENT * CUBE_ALIGNMENT + SCHUR_TILE - 1) / SCHUR_TILE) *
+        static_cast<uint64_t>(batch);
+    uint32_t blocks = SelectSchurBlocks(tiles);
     if (blocks == 0)
     {
         return;
