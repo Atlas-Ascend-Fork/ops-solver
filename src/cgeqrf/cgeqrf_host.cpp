@@ -108,8 +108,8 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
                   ACL_ERROR_INVALID_PARAM);
     SOLVER_ECHECK(m <= INT32_MAX && n <= INT32_MAX, "aclsolverCgeqrf invalid param: m or n exceeds int32 range.",
                   ACL_ERROR_INVALID_PARAM);
-    SOLVER_ECHECK(static_cast<size_t>(lda) <= SIZE_MAX / sizeof(complex64),
-                  "aclsolverCgeqrf invalid param: lda * sizeof(complex64) exceeds size_t range.",
+    SOLVER_ECHECK(lda <= INT64_MAX / static_cast<int64_t>(sizeof(complex64)) / n,
+                  "aclsolverCgeqrf invalid param: n * lda * sizeof(complex64) overflows.",
                   ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
     // GetStream 失败被吞时 stream 落 nullptr，随后被误报为 invalid param 而非透传底层错误码；
