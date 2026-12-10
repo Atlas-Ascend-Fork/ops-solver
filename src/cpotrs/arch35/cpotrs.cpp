@@ -9,6 +9,7 @@
  */
 
 #include "../../utils/cholesky/cholesky.h"
+#include "../../utils/cholesky/cholesky_span.h"
 #include "../../utils/complex_solver_host.h"
 
 extern "C" aclsolverStatus_t aclsolverCpotrs(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n, int nrhs,
@@ -40,6 +41,20 @@ extern "C" aclsolverStatus_t aclsolverCpotrs(aclsolverHandle_t handle, aclsolver
     if (status != ACLSOLVER_STATUS_SUCCESS || n == 0 || nrhs == 0)
     {
         return status;
+    }
+    // 数据缓冲设备归属与容量校验（issue #1212，对齐复数 QR CheckDataSpans 家族口径）：
+    // kernel 按设备地址语义访存 A/B，Host 指针或容量不足在 kernel 下发前拒绝；足迹按
+    // 列主序逻辑字节计（A 为 n 列×lda 行、B 为 nrhs 列×ldb 行），校验失败原码透传
+    // （INVALID_VALUE），不再下发 kernel，info 维持 Finish 既有回写。
+    auto spanA = Cholesky::CheckDataSpan(a, Cholesky::DataFootprint(n, lda), "aclsolverCpotrs", 4);
+    if (spanA != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return spanA;
+    }
+    auto spanB = Cholesky::CheckDataSpan(b, Cholesky::DataFootprint(nrhs, ldb), "aclsolverCpotrs", 6);
+    if (spanB != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return spanB;
     }
     aclrtStream stream = nullptr;
     aclsolverFloatComplex* work = nullptr;

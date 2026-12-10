@@ -18,20 +18,22 @@ ROOT = Path(__file__).resolve().parents[2]
 ACL_STUB = r"""#pragma once
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 using V = void*; using CV = const void*; using aclError = int; using aclrtStream = V; using aclrtEvent = V;
 using aclrtContext = V; constexpr int ACL_SUCCESS = 0, ACL_RT_THREAD_LEVEL = 0, ACL_MEM_MALLOC_HUGE_FIRST = 0;
 constexpr int ACL_MEM_LOCATION_TYPE_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1, ACL_MEMCPY_HOST_TO_DEVICE = 0;
 #define OK(name, arguments, ...) inline int name arguments { __VA_ARGS__; return ACL_SUCCESS; }
 struct aclrtPtrAttributes { struct { int type; long long id; } location; }; OK(aclrtFreeHost, (V p), std::free(p))
 int g_info[4]; static int g_infoHost = 0, g_unbound = 0, g_allocs = 0; static size_t g_span = 1 << 20;
+static CV g_hostPtr = nullptr;
 inline int aclrtPointerGetAttributes(CV p, aclrtPtrAttributes* a) {
-    *a = aclrtPtrAttributes{{g_infoHost && p == g_info ? 1 : ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
+    *a = aclrtPtrAttributes{{(g_infoHost && p == g_info) || (g_hostPtr && p == g_hostPtr) ? 1 : ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
     return ACL_SUCCESS; }
 OK(aclrtMemGetAddressRange, (V p, V* b, size_t* n), *b = p, *n = g_span) OK(aclrtGetDevice, (int* id), *id = 0)
 OK(aclrtPeekAtLastError, (int)) inline const char* aclrtGetSocName() { return "Ascend950PR"; }
 OK(aclrtMemcpy, (V, size_t, CV, size_t, int)) OK(aclrtMallocHost, (V* p, size_t n), *p = std::malloc(n))
-OK(aclrtMemcpyAsync, (V, size_t, CV, size_t, int, aclrtStream)) OK(aclrtSynchronizeStream, (aclrtStream))
-OK(aclrtGetMemInfo, (int, size_t* f, size_t* t), *f = *t = 1 << 30) OK(aclrtFree, (V p), std::free(p))
+inline int aclrtMemcpyAsync(V d, size_t, CV s, size_t n, int, aclrtStream) { std::memcpy(d, s, n); return ACL_SUCCESS; }
+OK(aclrtSynchronizeStream, (aclrtStream)) OK(aclrtGetMemInfo, (int, size_t* f, size_t* t), *f = *t = 1 << 30) OK(aclrtFree, (V p), std::free(p))
 inline int aclrtMalloc(void** p, size_t size, int) { ++g_allocs; *p = std::malloc(size); return *p == nullptr; }
 namespace platform_ascendc { struct PlatformAscendCManager { static PlatformAscendCManager* GetInstance() {
     static PlatformAscendCManager instance; return &instance; } unsigned GetCoreNumAiv() { return 48; } }; }

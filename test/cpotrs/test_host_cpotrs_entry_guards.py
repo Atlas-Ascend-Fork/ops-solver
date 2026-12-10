@@ -27,15 +27,16 @@ bool UseBufferedSolve(int, int, int) { return false; }
 }  // namespace Cholesky
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = g_unbound ? nullptr : h;
     return ACLSOLVER_STATUS_SUCCESS; }
-int main() { for (int mode = 0; mode < 13; ++mode) {
-    g_writes = g_kernels = g_allocs = g_infoHost = g_unbound = 0; g_info[0] = -99;
+int main() { for (int mode = 0; mode < 17; ++mode) {
+    g_writes = g_kernels = g_allocs = g_infoHost = g_unbound = 0; g_info[0] = -99; g_hostPtr = nullptr;
     _aclsolver_handle st; aclsolverHandle_t handle = &st; aclsolverFillMode_t uplo = ACLSOLVER_FILL_MODE_UPPER;
     int n = 200, nrhs = 1; int* info = g_info; C* a = g_a; C* b = g_b;
-    if (mode == 1) n = 4097; if (mode == 9 || mode == 10) n = 4; if (mode == 10) n = 0;
+    if (mode == 1) n = 4097; if (mode == 9 || mode == 10) n = 4; if (mode == 10) n = 0; if (mode == 16) n = 4;
     int lda = n > 0 ? n : 1, ldb = lda; if (mode == 0) uplo = aclsolverFillMode_t(2); if (mode == 2) nrhs = 129;
     if (mode == 3) a = nullptr; if (mode == 4) lda = 1; if (mode == 5) b = nullptr; if (mode == 6) ldb = 1;
     if (mode == 7) info = nullptr; if (mode == 8) g_infoHost = 1; if (mode == 9 || mode == 10) nrhs = 2;
-    if (mode == 11) nrhs = 0; if (mode == 12) g_unbound = 1;
+    if (mode == 11) nrhs = 0; if (mode == 12) g_unbound = 1; if (mode == 16) { nrhs = 2; ldb = 4096; g_span = 1000; }
+    if (mode == 13) g_hostPtr = a; if (mode == 14) g_hostPtr = b; if (mode == 15) g_span = 4;
     aclsolverStatus_t status = aclsolverCpotrs(handle, uplo, n, nrhs, a, lda, b, ldb, info);
     std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), g_info[0], g_writes, g_kernels, g_allocs);
 } }
@@ -49,20 +50,22 @@ def complex_cholesky_solve_binary(tmp_path_factory):
         tmp_path_factory.mktemp("complex_cholesky_solve"),
         CPLX_DRIVER,
         ("cpotrs/arch35/cpotrs.cpp",),
-        13,
+        17,
     )
 
 
 # 场景 → 期望的 RESULT 字段（哨兵 -99 = 未回写）。0~6：SolveArg 的 uplo 非法 / n 超上限 / nrhs 超上限（128）/ A 缺失 /
 # lda 下界 / B 缺失 / ldb 下界；7 / 8：info 缺失 / info 为 Host 指针（不预写不下发）；9：正向对照（分配 scratch 下发）；
-# 10 / 11：n=0 / nrhs=0 只预写 0 不取流；12：未绑定流在 AcquireScratch 被拒、不分配不下发。
+# 10 / 11：n=0 / nrhs=0 只预写 0 不取流；12：未绑定流在 AcquireScratch 被拒、不分配不下发；13~16：issue #1212
+# 数据缓冲守卫 —— A 为 Host 指针 / B 为 Host 指针 / A 容量不足 / B 容量不足（n=4、nrhs=2、ldb=4096，B 足迹 65536B
+# 超过分配 1000B），均 INVALID_VALUE、不下发 kernel、不分配 scratch。
 CPLX_SOLVE_EXPECTED = (
     "3 -1 1 0 0|3 -2 1 0 0|3 -3 1 0 0|3 -4 1 0 0|3 -5 1 0 0|3 -6 1 0 0|3 -7 1 0 0|3 -99 0 0 0|3 -99 0 0 0|"
-    "0 0 1 1 1|0 0 1 0 0|0 0 1 0 0|3 0 1 0 0"
+    "0 0 1 1 1|0 0 1 0 0|0 0 1 0 0|3 0 1 0 0|3 0 1 0 0|3 0 1 0 0|3 0 1 0 0|3 0 1 0 0"
 )
 
 
-@pytest.mark.parametrize("mode", range(13))
+@pytest.mark.parametrize("mode", range(17))
 def test_complex_cholesky_solve_entry_guards(complex_cholesky_solve_binary, mode):
     expected = dict(enumerate(CPLX_SOLVE_EXPECTED.split("|")))
     assert complex_cholesky_solve_binary.get(mode) == expected.get(mode)

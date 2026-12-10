@@ -9,6 +9,7 @@
  */
 
 #include "../../utils/cholesky/cholesky.h"
+#include "../../utils/cholesky/cholesky_span.h"
 #include "../../utils/complex_solver_host.h"
 
 extern "C" aclsolverStatus_t aclsolverCpotrsBatched(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n, int nrhs,
@@ -33,17 +34,13 @@ extern "C" aclsolverStatus_t aclsolverCpotrsBatched(aclsolverHandle_t handle, ac
     {
         arg = 9;
     }
-    // info 回写前校验设备范围（issue #670，对齐实数 spotrfBatched 的 CheckInfoSpan
-    // 口径）：Finish 预写 info[0]，batch>0 时后续 Solve 错误/成功路径按 batch 全量
-    // 写 info；Host 指针或容量不足会产生设备侧越界写，校验失败直接返回。
-    if (info)
+    // info 回写前校验设备范围（issue #670，口径见 cholesky_span.h CheckInfoTableSpan 说明）：
+    // Finish 预写 info[0]，batch>0 时后续 Solve 错误/成功路径按 batch 全量写 info；
+    // Host 指针或容量不足会产生设备侧越界写，校验失败直接返回。
+    auto span = Cholesky::CheckInfoTableSpan(info, batch, "aclsolverCpotrsBatched", 8);
+    if (span != ACLSOLVER_STATUS_SUCCESS)
     {
-        auto span = ComplexSolver::DeviceSpan(info, static_cast<uint64_t>(batch > 0 ? batch : 1) * sizeof(int),
-                                              alignof(int), "aclsolverCpotrsBatched", 8);
-        if (span != ACLSOLVER_STATUS_SUCCESS)
-        {
-            return span;
-        }
+        return span;
     }
     auto status = Cholesky::Finish(handle, info, arg);
     if (status != ACLSOLVER_STATUS_SUCCESS || n == 0 || batch == 0)
@@ -51,6 +48,17 @@ extern "C" aclsolverStatus_t aclsolverCpotrsBatched(aclsolverHandle_t handle, ac
         return status;
     }
     aclrtStream stream = nullptr;
+    // 指针表防御校验（issue #1212，口径见 cholesky_span.h CheckBatchedSpans 说明）：先取流，
+    // kernel 把 Aarray/Barray 当 uint64_t 设备地址表读取，Host 指针表/容量不足在下载层拒绝，
+    // 元素矩阵容量不足按列主序逻辑足迹在容量层拒绝；空槽维持现状放行（Device 侧按 info
+    // 负值语义逐矩阵回写）。校验失败不再进入 kernel，info 维持 Finish 既有回写。
+    const Cholesky::BatchedPointerView views[] = {{aarray, 4, Cholesky::DataFootprint(n, lda)},
+                                                  {barray, 6, Cholesky::DataFootprint(nrhs, ldb)}};
+    status = Cholesky::CheckBatchedSpans(handle, stream, views, 2, batch, "aclsolverCpotrsBatched");
+    if (status != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return status;
+    }
     aclsolverFloatComplex* work = nullptr;
     size_t bytes =
         static_cast<size_t>(Cholesky::SolveWorkspace(n, nrhs, batch)) * sizeof(aclsolverFloatComplex) * batch;

@@ -9,6 +9,7 @@
  */
 
 #include "../../utils/cholesky/cholesky.h"
+#include "../../utils/cholesky/cholesky_span.h"
 #include "../../utils/complex_solver_host.h"
 #include "../../utils/host_common.h"
 
@@ -63,6 +64,15 @@ aclsolverStatus_t RunInPlace(aclsolverHandle_t handle, aclsolverFillMode_t uplo,
     if (status != ACLSOLVER_STATUS_SUCCESS || n == 0)
     {
         return status;
+    }
+    // 数据缓冲设备归属与容量校验（issue #1212，对齐复数 QR CheckDataSpans 家族口径）：
+    // kernel 按设备地址语义访存 A/work，Host 指针或容量不足（含分配小于 bufferSize 查询值）
+    // 在 kernel 下发前拒绝；足迹按列主序逻辑字节计，空指针与零足迹不产生访存、放行。
+    // 校验失败原码透传（INVALID_VALUE），不再下发 kernel，info 维持 Finish 既有回写。
+    auto span = CheckSingleMatrixSpans(a, n, lda, work, inverse);
+    if (span != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return span;
     }
     aclrtStream stream = nullptr;
     // 双段空流守卫（issue #897，对齐 #811/#665 双段校验口径）：GetStream 失败透传底层
