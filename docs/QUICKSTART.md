@@ -22,13 +22,7 @@
 
 > **说明**：当前CANNLab或Docker环境默认最新商发版CANN包；如需体验master分支最新能力，可手动安装CANN包，注意软件与源码版本配套。
 
-Python 依赖（`numpy`、`scipy` 等，清单见仓库根目录 `requirements.txt`）用于测试数据生成与结果校验。在源码根目录执行：
-
-```bash
-pip3 install -r requirements.txt
-```
-
-手动安装环境下也可执行 `bash install_deps.sh`，一并安装系统构建依赖与 Python 依赖。
+Python 依赖（`numpy`、`scipy` 等）用于测试数据生成与结果校验。请按[安装基础依赖](zh/install/quick_install.md#安装基础依赖)完成安装。使用虚拟环境时，在同一个已激活虚拟环境的终端中执行后续命令。
 
 ---
 

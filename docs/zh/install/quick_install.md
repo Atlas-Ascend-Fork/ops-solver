@@ -136,7 +136,15 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 
 2. 安装依赖。
 
-    请根据所用系统，使用包管理器（如 apt、yum）安装上述基础依赖。Python 三方库清单见源码根目录 `requirements.txt`，在源码根目录执行 `pip3 install -r requirements.txt` 安装；也可直接执行 `bash install_deps.sh` 一并安装系统依赖与 Python 依赖。
+    请使用系统包管理器（如 apt、yum）安装上述基础依赖。若系统 Python 由发行版管理（如 Ubuntu 24.04、Debian 12），请先在源码根目录创建并激活虚拟环境。若系统缺少 `venv` 模块，可先安装发行版提供的 `python3-venv` 软件包。
+
+    ```bash
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python3 -m pip install -r requirements.txt
+    ```
+
+    在同一个已激活虚拟环境的终端中执行后续构建和样例命令。如需用 `bash install_deps.sh` 一并安装系统构建依赖和 Python 依赖，请先激活虚拟环境再执行脚本。
 
 > **说明**：`${arch}` 表示 CPU 架构（如 `aarch64`、`x86_64`）；`${install_path}` 表示 CANN 安装路径，root 用户默认安装在 `/usr/local/Ascend`。下文命令中的这两个变量请替换为实际值。
 
