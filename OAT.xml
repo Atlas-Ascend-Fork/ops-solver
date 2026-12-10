@@ -50,8 +50,10 @@
                 <!-- sgeqrf 算子保留 PACO 作者的版权署名，不按 Huawei Technologies Co., Ltd. 版权头校验 -->
                 <filteritem type="filepath" name="src/sgeqrf/.*" desc="PACO derived sgeqrf keeps the original author copyright"/>
                 <filteritem type="filepath" name="test/sgeqrf/.*" desc="PACO derived sgeqrf tests keep the original author copyright"/>
-                <!-- cgeqrf 算子保留 PACO 作者的版权署名，不按 Huawei Technologies Co., Ltd. 版权头校验 -->
-                <filteritem type="filepath" name="src/cgeqrf/.*" desc="PACO derived cgeqrf keeps the original author copyright"/>
+                <!-- cgeqrf 算子保留 PACO 作者的版权署名，不按 Huawei Technologies Co., Ltd. 版权头校验告警；
+                     其中 cgeqrf_host.cpp、cgeqrf_kernel.cpp 已在 PACO 声明前加华为 CANN 头，原作者声明原样保留，
+                     其余 PACO 文件仍只有原作者声明。 -->
+                <filteritem type="filepath" name="src/cgeqrf/.*" desc="PACO derived cgeqrf keeps the original author copyright; host/kernel also carry the Huawei CANN header"/>
                 <filteritem type="filepath" name="test/cgeqrf/.*" desc="PACO derived cgeqrf tests keep the original author copyright"/>
                 <filteritem type="filename" name="COPYING-PACO" desc="PACO GPL-3.0 full text kept at repo root"/>
                 <filteritem type="filename" name="LICENSE-PACO" desc="PACO GPL-3.0 dual license text kept at repo root"/>
