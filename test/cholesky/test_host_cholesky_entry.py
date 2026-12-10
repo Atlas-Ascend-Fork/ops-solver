@@ -26,7 +26,16 @@ using aclError = int; using aclrtStream = void*; using aclrtEvent = void*; using
 enum aclrtEventRecordedStatus { ACL_EVENT_RECORDED_STATUS_NOT_READY, ACL_EVENT_RECORDED_STATUS_COMPLETE };
 constexpr int ACL_SUCCESS = 0, ACL_RT_THREAD_LEVEL = 0, ACL_HBM_MEM = 0, ACL_MEM_MALLOC_HUGE_FIRST = 0;
 #define OK(name, arguments, ...) inline int name arguments { __VA_ARGS__; return ACL_SUCCESS; }
-struct aclrtPtrAttributes { struct { int type; long long id; } location; }; OK(aclrtFreeHost, (void* p), std::free(p))
+struct aclrtPtrAttributes { struct { int type; long long id; } location; };
+static int g_copy_calls = 0, g_copy_fail_at = 0, g_sync_calls = 0, g_sync_fail = 0;
+static int g_free_host_calls = 0, g_unsafe_free_host = 0;
+static bool g_dma_in_flight = false;
+inline int aclrtFreeHost(void* p) {
+    ++g_free_host_calls;
+    if (g_dma_in_flight) ++g_unsafe_free_host;
+    std::free(p);
+    return ACL_SUCCESS;
+}
 constexpr int ACL_MEM_LOCATION_TYPE_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1; static aclrtPtrAttributes g_attr{{0, 0}};
 // 指针归属/区间查询按 g_*_target 定向注入非法值（issue #1181 负向场景），其余指针沿用 g_*。
 static const void *g_attr_target = nullptr; static aclrtPtrAttributes g_attr_alt{{1, 0}};
@@ -37,9 +46,20 @@ static size_t g_span = 1 << 20;
 OK(aclrtMemGetAddressRange, (void* p, void** b, size_t* n), *b = p, *n = p == g_span_target ? g_span_alt : g_span)
 OK(aclrtGetDevice, (int* id), *id = 0)
 OK(aclrtPeekAtLastError, (int)) OK(aclrtMallocHost, (void** p, size_t n), *p = std::malloc(n))
-OK(aclrtSynchronizeStream, (aclrtStream)) OK(aclrtSynchronizeEvent, (aclrtEvent)) OK(aclrtDestroyEvent, (aclrtEvent))
+inline int aclrtSynchronizeStream(aclrtStream) {
+    ++g_sync_calls;
+    if (g_sync_fail) return 1;
+    g_dma_in_flight = false;
+    return ACL_SUCCESS;
+}
+OK(aclrtSynchronizeEvent, (aclrtEvent)) OK(aclrtDestroyEvent, (aclrtEvent))
 OK(aclrtRecordEvent, (aclrtEvent, aclrtStream)) OK(aclrtGetMemInfo, (int, size_t* f, size_t* t), *f = *t = 1 << 30)
-OK(aclrtMemcpyAsync, (void* d, size_t, const void* s, size_t n, int, aclrtStream), std::memcpy(d, s, n))
+inline int aclrtMemcpyAsync(void* d, size_t, const void* s, size_t n, int, aclrtStream) {
+    if (++g_copy_calls == g_copy_fail_at) return 1;
+    std::memcpy(d, s, n);
+    g_dma_in_flight = true;
+    return ACL_SUCCESS;
+}
 OK(aclrtFree, (void* p), std::free(p))
 OK(aclrtQueryEventStatus, (aclrtEvent, aclrtEventRecordedStatus* status), *status = ACL_EVENT_RECORDED_STATUS_COMPLETE)
 inline const char* aclrtGetSocName() { return "Ascend950PR"; } OK(aclrtCreateEvent, (aclrtEvent* e), *e = &g_attr)
@@ -90,13 +110,43 @@ int main() { for (int mode = 0; mode < 23; ++mode) {
         else status = aclsolverSpotrsBatched(handle, uplo, n, nrhs, g_list, n, g_blist, n, info, count);
         std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), g_info[0], queried, g_fills, g_kernels);
     }
+    // CheckBatchedArrays D2H DMA UAF 守卫场景：
+    // 0: SpotrsBatched v=0 拷贝成功、v=1 拷贝失败、sync 成功 -> 必须先 sync 再释放 host（无 UAF）
+    // 1: SpotrsBatched v=0 拷贝成功、v=1 拷贝失败、sync 失败 -> 必须调用 sync 且保留 host（不得 aclrtFreeHost）
+    // 2: SpotrfBatched 拷贝成功、sync 失败 -> 必须保留 host（不得 aclrtFreeHost）
+    // 3: SpotrsBatched 拷贝成功、sync 失败 -> 必须保留 host（不得 aclrtFreeHost）
+    // 4: SpotrsBatched v=0 首次拷贝即失败 -> 未入队 DMA，无需 sync，可安全释放 host
+    for (int dma = 0; dma < 5; ++dma) {
+        g_fills = g_kernels = 0;
+        g_info[0] = g_info[1] = -99;
+        g_attr = {{0, 0}};
+        g_span = 1 << 20;
+        g_attr_target = g_span_target = nullptr;
+        g_list[0] = g_a;
+        g_list[1] = g_a + 1024;
+        g_blist[0] = g_b;
+        g_blist[1] = g_b + 512;
+        g_copy_calls = g_sync_calls = g_free_host_calls = g_unsafe_free_host = 0;
+        g_dma_in_flight = false;
+        g_copy_fail_at = (dma == 0 || dma == 1) ? 2 : (dma == 4 ? 1 : 0);
+        g_sync_fail = (dma == 1 || dma == 2 || dma == 3) ? 1 : 0;
+        aclsolverHandle_t handle = &g_handle;
+        aclsolverStatus_t status;
+        if (dma == 2) {
+            status = aclsolverSpotrfBatched(handle, ACLSOLVER_FILL_MODE_UPPER, 4, g_list, 4, g_info, 2);
+        } else {
+            status = aclsolverSpotrsBatched(handle, ACLSOLVER_FILL_MODE_UPPER, 4, 1, g_list, 4, g_blist, 4, g_info, 2);
+        }
+        std::printf("DMA %d %d %d %d %d %d %d\n", dma, int(status), g_fills, g_kernels, g_sync_calls,
+                    g_free_host_calls, g_unsafe_free_host);
+    }
 }
 """
 
 
 @pytest.fixture(scope="module")
-def cholesky_binary(tmp_path_factory):
-    """Compile the Cholesky Host TU onto a minimal ACL stub and map each scenario to its RESULT fields."""
+def cholesky_output(tmp_path_factory):
+    """Compile the Cholesky Host TU onto a minimal ACL stub and collect RESULT and DMA rows."""
     compiler = shutil.which("g++") or pytest.skip("g++ required for Cholesky guards")
     stubs = tmp_path_factory.mktemp("cholesky_host")
     (stubs / "acl").mkdir(parents=True)
@@ -111,9 +161,24 @@ def cholesky_binary(tmp_path_factory):
     cmd += ["-include", str(ROOT / "src/cholesky/arch35/cholesky_host.cpp"), "-"]
     subprocess.run(cmd, input=CHOLESKY_DRIVER, text=True, check=True)
     run = subprocess.run([out], capture_output=True, text=True, check=True)
-    rows = [line.split() for line in run.stdout.splitlines()]
-    assert len(rows) == 23, run.stdout + run.stderr
-    return {int(row[1]): " ".join(row[2:]) for row in rows}
+    result_rows = [
+        line.split() for line in run.stdout.splitlines() if line.startswith("RESULT ")
+    ]
+    dma_rows = [
+        line.split() for line in run.stdout.splitlines() if line.startswith("DMA ")
+    ]
+    assert len(result_rows) == 23, run.stdout + run.stderr
+    assert len(dma_rows) == 5, run.stdout + run.stderr
+    return {
+        "RESULT": {int(row[1]): " ".join(row[2:]) for row in result_rows},
+        "DMA": {int(row[1]): " ".join(row[2:]) for row in dma_rows},
+    }
+
+
+@pytest.fixture(scope="module")
+def cholesky_binary(cholesky_output):
+    """Return the RESULT scenario map for existing entry guard tests."""
+    return cholesky_output["RESULT"]
 
 
 # 场景 → 期望的 RESULT 字段（哨兵 -99 / -7 = 未回写）。0：uplo 非法；1：查询 Lwork 为空不写回；2：Spotri 查询写回
@@ -129,8 +194,22 @@ CHOLESKY_EXPECTED = (
     "3 -3 -7 1 0|3 -3 -7 1 0|3 -3 -7 1 0|3 -6 -7 1 0|0 -99 -7 0 1|0 0 -7 1 1"
 )
 
+# CheckBatchedArrays D2H DMA 故障注入期望：<status> <fills> <kernels> <sync_calls> <free_host_calls> <unsafe_free_host>
+DMA_EXPECTED = {
+    0: "5 0 0 1 1 0",  # SpotrsBatched partial copy + sync ok -> sync before free, 0 UAF
+    1: "5 0 0 1 0 0",  # SpotrsBatched partial copy + sync fail -> sync attempted, host retained
+    2: "5 0 0 1 0 0",  # SpotrfBatched copy ok + sync fail -> host retained
+    3: "5 0 0 1 0 0",  # SpotrsBatched copy ok + sync fail -> host retained
+    4: "5 0 0 0 1 0",  # SpotrsBatched first copy fail -> no DMA enqueued, host freed without sync
+}
+
 
 @pytest.mark.parametrize("mode", range(23))
 def test_cholesky_host_entry_guards(cholesky_binary, mode):
     expected = dict(enumerate(CHOLESKY_EXPECTED.split("|")))
     assert cholesky_binary.get(mode) == expected.get(mode)
+
+
+@pytest.mark.parametrize("dma_case", sorted(DMA_EXPECTED))
+def test_check_batched_arrays_prevents_dma_uaf(cholesky_output, dma_case):
+    assert cholesky_output["DMA"].get(dma_case) == DMA_EXPECTED[dma_case]

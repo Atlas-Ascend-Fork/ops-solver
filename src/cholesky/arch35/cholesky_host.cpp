@@ -402,16 +402,24 @@ aclsolverStatus_t CheckBatchedArrays(const char *op, Handle *h, int *info, int c
     auto *slots = static_cast<uint64_t *>(host);
     std::fill_n(slots, pointerBytes * viewCount / sizeof(uint64_t), 0U);
     aclError copy = ACL_SUCCESS;
+    bool enqueued = false;
     for (size_t v = 0; copy == ACL_SUCCESS && v < viewCount; ++v)
     {
         copy = aclrtMemcpyAsync(slots + v * count, pointerBytes, views[v].array, pointerBytes,
                                 ACL_MEMCPY_DEVICE_TO_HOST, h->stream);
+        if (copy == ACL_SUCCESS)
+        {
+            enqueued = true;
+        }
     }
-    aclError sync = copy == ACL_SUCCESS ? aclrtSynchronizeStream(h->stream) : ACL_SUCCESS;
+    aclError sync = enqueued ? aclrtSynchronizeStream(h->stream) : ACL_SUCCESS;
     if (copy != ACL_SUCCESS || sync != ACL_SUCCESS)
     {
         OP_LOGE(op, "pointer metadata copy/sync failed: %d/%d", copy, sync);
-        aclrtFreeHost(host);
+        if (!enqueued || sync == ACL_SUCCESS)
+        {
+            aclrtFreeHost(host);
+        }
         return ACLSOLVER_STATUS_EXECUTION_FAILED;
     }
     int bad = 0;
