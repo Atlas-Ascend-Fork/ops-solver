@@ -97,6 +97,8 @@
 | test/cholesky/test_host_spotrs_batched_empty_info_guard.py | aclsolverSpotrsBatched 空矩阵分支在 count > 0 时写 info[0] 前校验设备范围，count == 0 时不写 info | spotrs-batched-empty-info-guard-tests | src/cholesky/arch35/cholesky_host.cpp、测试自身 |
 | test/complex_qr/test_host_complex_qr_buffer_guard.py | ComplexQrQueryBytes / ComplexQrQuery 复用 QRHostOutput 拒绝 Device 侧 lwork 输出指针，避免 Host 解引用崩溃 | complex-qr-buffer-guard-tests | src/utils/complex_qr/arch35/complex_qr_host.cpp、src/utils/host_common.h、测试自身 |
 
+| test/cpotrs/test_host_cpotrs_null_handle_order.py | aclsolverCpotrs / aclsolverCpotrsBatched 先校验 handle 非空并返回 NOT_INITIALIZED，避免误先触发 Host info 的 DeviceSpan 报错 | cpotrs-null-handle-order-tests | src/cpotrs/arch35/cpotrs.cpp、src/cpotrs_batched/arch35/cpotrs_batched.cpp、测试自身 |
+
 ## 运行方式
 
 ```bash

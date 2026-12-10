@@ -590,6 +590,14 @@ repos:
         pass_filenames: false
         files: ^(src/utils/complex_qr/arch35/complex_qr_host\.cpp|src/utils/host_common\.h|test/complex_qr/test_host_complex_qr_buffer_guard\.py)$
 
+      - id: cpotrs-null-handle-order-tests
+        name: cpotrs null handle order tests
+        entry: python -m pytest -q test/cpotrs/test_host_cpotrs_null_handle_order.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/cpotrs/arch35/cpotrs\.cpp|src/cpotrs_batched/arch35/cpotrs_batched\.cpp|test/cpotrs/test_host_cpotrs_null_handle_order\.py)$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6
