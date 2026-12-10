@@ -225,7 +225,15 @@ aclError aclsolverCgetrs(aclsolverHandle_t handle, const uint64_t trans, const i
     }
     // 同步失败时 kernel 未确认落定，滞留防 UAF（issue #442，对齐 cpotrf/spotrf 口径）；
     // 成功后的 D2H 回拷失败时 kernel 已落定，释放安全。
-    CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
+    const aclError syncStatus = aclrtSynchronizeStream(stream);
+    if (syncStatus != ACL_SUCCESS)
+    {
+        if (aclrtSynchronizeDevice() == ACL_SUCCESS)
+        {
+            ReleaseCgetrsBuffers(buf);
+        }
+        return syncStatus;
+    }
 
     size_t bMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(ldb) * sizeof(float) * 2U;
     CHECK_ACLRT(
