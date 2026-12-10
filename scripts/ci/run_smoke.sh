@@ -9,7 +9,7 @@
 # Select PR-related operator tests, build once, then run each with an execution deadline.
 set -euo pipefail
 
-ROOT_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+ROOT_PATH=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "${ROOT_PATH}"
 PYTHON_BIN=${PYTHON:-python3}
 SOC_VERSION=${SOC_VERSION:-ascend910b}

@@ -9,7 +9,7 @@
 # Run all Host pytest cases without an NPU. The workflow step also limits dependency setup.
 set -euo pipefail
 
-ROOT_PATH=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+ROOT_PATH=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "${ROOT_PATH}"
 SKIP_INSTALL=OFF
 PYTEST_ARGS=()
