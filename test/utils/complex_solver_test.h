@@ -147,6 +147,7 @@ inline void WriteMatrix(const std::string& path, const std::vector<aclFloatCompl
                     matrix[static_cast<size_t>(b) * m * n + col * m + row];
     std::ofstream output(path, std::ios::binary);
     output.write(reinterpret_cast<const char*>(rowMajor.data()), rowMajor.size() * sizeof(aclFloatComplex));
+    output.close();
     Require(bool(output), "write " + path);
 }
 
@@ -198,6 +199,7 @@ inline void RunSingle(const Session& session, bool inverse, int m, int n, const 
         pivots.Download(values.data(), values.size() * sizeof(int));
         std::ofstream output("./test/cgetrf/data/output/W_gm.bin", std::ios::binary);
         output.write(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(int));
+        output.close();
         Require(bool(output), "write pivots");
     }
 }

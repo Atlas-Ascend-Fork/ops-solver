@@ -7,6 +7,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """复数 LU 家族四个测试程序与 sgetrf_subnormal_pivot_test 的命令行整数严格解析：程序在 Host 编译，运行时与算子打桩。"""
 
+from pathlib import Path
 import subprocess
 
 import pytest
@@ -45,6 +46,36 @@ def test_complex_lu_reader_requires_exact_matrix_size(tmp_path, size, error):
     result = run_binary(binary, [str(fixture)])
     assert result.returncode == (1 if error else 0), result.stdout + result.stderr
     assert result.stderr.startswith(error) if error else result.stderr == ""
+
+
+def test_complex_lu_writer_reports_flush_failure(tmp_path):
+    full_device = Path("/dev/full")
+    if not full_device.is_char_device():
+        pytest.skip("/dev/full is required to reproduce a buffered write failure")
+
+    source = tmp_path / "write_matrix.cpp"
+    header = (ROOT / "test/utils/complex_solver_test.h").as_posix()
+    source.write_text(
+        f'#include "{header}"\n'
+        "int main(int, char** argv) {\n"
+        "    try { ComplexSolverTest::WriteMatrix(argv[1], {{1, 0}}, 1, 1, 1); }\n"
+        "    catch (const std::runtime_error& error) {\n"
+        "        std::cerr << error.what() << '\\n';\n"
+        "        return 1;\n"
+        "    }\n"
+        "    return 0;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    binary = build_program(tmp_path, "write_matrix", source)
+    target = tmp_path / "A_gm.bin"
+    normal = run_binary(binary, [str(target)])
+    assert normal.returncode == 0, normal.stdout + normal.stderr
+    assert target.stat().st_size == 8
+
+    failure = run_binary(binary, [str(full_device)])
+    assert failure.returncode == 1, failure.stdout + failure.stderr
+    assert "write /dev/full" in failure.stderr
 
 
 def with_value_at(accepted, position, value):
