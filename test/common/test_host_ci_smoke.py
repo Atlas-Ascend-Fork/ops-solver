@@ -50,6 +50,11 @@ spec.loader.exec_module(select_module)
             "selected",
         ),
         (["docs/QUICKSTART.md", "README.md"], [], "none"),
+        (
+            ["src/sgetri/sgetri_host.cpp", "scripts/package/install.sh"],
+            sorted(AVAILABLE),
+            "all",
+        ),
         (["src/utils/common.h"], sorted(AVAILABLE), "all"),
         (["test/utils/test_utils.h"], sorted(AVAILABLE), "all"),
         (["include/cann_ops_solver.h"], sorted(AVAILABLE), "all"),

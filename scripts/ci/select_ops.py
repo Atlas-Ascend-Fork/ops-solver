@@ -77,6 +77,7 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
     ):
         # Public API changes affect every implementation; keep the full smoke set bounded by its deadlines.
         return sorted(available), "all"
+    needs_full_smoke = False
     for path in paths:
         if path.startswith(("test/complex_qr/", "test/complex_solver/")):
             selected.update(
@@ -88,6 +89,10 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
                     f"CI self-test operator is unavailable: {CI_SELFTEST_OP}"
                 )
             selected.add(CI_SELFTEST_OP)
+        elif not _mapping_ops([path]) & available:
+            needs_full_smoke = True
+    if needs_full_smoke:
+        return sorted(available), "all"
     if selected:
         return sorted(selected & available), "selected"
     # Run all smoke tests for unrecognized paths that could affect execution.
