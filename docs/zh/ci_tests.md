@@ -1,12 +1,12 @@
 # ops-solver CI 冒烟与 UT
 
-PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。两个可复用 workflow 的步骤超时均为 40 分钟，因此该阶段总墙钟时间不超过 40 分钟。
+PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。下文的超时从各脚本启动受限命令时开始计时。依赖准备、变更清单下载和日志归档等步骤还会增加流水线耗时。
 
 ## Host UT
 
 - workflow：`.gitcode/workflows/ut_action.yml`。
 - 入口：`bash scripts/ci/run_host_ut.sh --skip-install`；本地省略 `--skip-install` 会安装 `requirements.txt`。
-- 范围：全量 `test/` 主机回归（显式排除依赖 `torch_npu` 的 `test/cholesky/test_runtime_failures.py`，同时覆盖非 `test_host_*.py` 命名的纯 Host 校验套件），不需要 NPU。pytest 进程超时 2340 秒，workflow 步骤连依赖安装一起限制 40 分钟；脚本默认与 workflow 注入一致，可用 `UT_TIMEOUT_SECONDS` 调整。
+- 范围：全量 `test/` 主机回归（显式排除依赖 `torch_npu` 的 `test/cholesky/test_runtime_failures.py`，同时覆盖非 `test_host_*.py` 命名的纯 Host 校验套件），不需要 NPU。pytest 收集和执行共用 2340 秒超时，依赖安装和 makeself 准备在计时开始前完成；脚本默认与 workflow 注入一致，可用 `UT_TIMEOUT_SECONDS` 调整。
 - CPack 用例使用经 SHA256 校验的固定版本 makeself，缓存由 `scripts/ci/prepare_makeself.sh` 准备；本地有 CANN 时也可自动使用其 makeself。
 - `LD_LIBRARY_PATH` 仅在 Host pytest 进程内清除，避免 Ascend 库干扰 numpy/libffi。
 
@@ -23,7 +23,7 @@ PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。两个可复用
   - 未被上述规则识别且非纯文档的路径一律回退全算子（fail-closed）；选中算子为空时仅 `reason=none` 允许退出 0，其余原因按配置错误失败，不产生假通过。
 - 不支持当前芯片的测试由其 `test/<op>/CMakeLists.txt` 已有的 SoC 门控跳过，不维护容易过时的算子名单。缺二进制时仅当门控消息存在于构建日志且构建树中没有该算子的测试目标才允许跳过；无条件打印门控类告警但正常生成测试目标的算子（如 ccgels/cungqr/cunmqr），缺二进制一律按构建失败处理。
 - 与 `build.sh --run` 一致：Real LU/QR 独立套件运行自带小规模功能与边界用例，Sgetrf 还执行次正规数回归；其他缺少数据脚本的套件只做编译检查并明确跳过执行。
-- 一次构建后逐个运行算子。总预算 2340 秒、单算子执行预算 240 秒，另有 30 秒强制退出宽限；脚本默认与 workflow 注入一致，两个值分别可用 `SMOKE_TIMEOUT_SECONDS` 和 `SMOKE_TEST_TIMEOUT_SECONDS` 调整。总预算取值低于 workflow 步骤 40 分钟上限，为日志归档保留 60 秒诊断余量。
+- 一次构建后逐个运行算子。总预算 2340 秒、单算子执行预算 240 秒，另有 30 秒强制退出宽限；脚本默认与 workflow 注入一致，两个值分别可用 `SMOKE_TIMEOUT_SECONDS` 和 `SMOKE_TEST_TIMEOUT_SECONDS` 调整。总预算从启动 smoke_suite.sh 时开始，覆盖构建和所选测试的执行。文件清单下载、算子选择和后续日志归档均在计时范围之外。
 
 本地示例：
 
