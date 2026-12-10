@@ -107,7 +107,7 @@ Host 等待和 D2H 回读的全部开销，不能据此宣称端到端延迟相�
 
 | 返回 | 含义 |
 | --- | --- |
-| `ACLSOLVER_STATUS_SUCCESS` | 调用成功；Q 变换已提交 stream，读取结果前须同步 |
+| `ACLSOLVER_STATUS_SUCCESS` | 查询接口成功时写入 Host `lwork`。执行接口成功表示相关设备操作已提交到 stream，读取设备输出前须同步；空问题仅提交 `devInfo=0` 的写入。 |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | handle 之外的参数、缓冲区、workspace 或范围非法（含设备端非有限输入检查）；执行入口写对应的 `devInfo` 负值；handle 未绑定 stream 亦属此类 |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | handle 为空 |
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | 非 Ascend 950 平台 |
