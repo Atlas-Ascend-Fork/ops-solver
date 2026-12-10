@@ -57,6 +57,7 @@ extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream
 int main() { for (int mode = 0; mode < 23; ++mode) {
     g_writes = g_kernels = g_infoHost = g_streamFail = 0; g_info[0] = -99; g_hostPtr = nullptr; aclsolverHandle_t handle = &g_handle;
     aclsolverFillMode_t uplo = ACLSOLVER_FILL_MODE_UPPER; int n = 200, queried = -7; int* lw = &queried;
+    g_hostPtr = &queried;
     C* a = g_a; C* w = g_w; int* info = g_info; if (mode == 4) n = 4; if (mode == 6) n = 4097; if (mode == 13) n = 0;
     if (mode == 22) n = 4;
     int lda = n > 0 ? n : 1; int lwork = mode >= 18 ? Cholesky::InverseWorkspace(n) : Cholesky::FactorWorkspace(n);

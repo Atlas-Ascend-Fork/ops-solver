@@ -138,6 +138,16 @@ inline int SolveWorkspace(int n, int nrhs, int batch = 1)
 }
 // Single-matrix inverse workspace, including the temporary identity matrix.
 inline int InverseWorkspace(int n) { return n * n + SolveWorkspace(n, n); }
+inline bool IsHostOutputPointer(const int* lwork)
+{
+    if (lwork == nullptr)
+    {
+        return false;
+    }
+    aclrtPtrAttributes attributes{};
+    return aclrtPointerGetAttributes(lwork, &attributes) != ACL_SUCCESS ||
+           attributes.location.type != ACL_MEM_LOCATION_TYPE_DEVICE;
+}
 inline aclsolverStatus_t QueryWorkspace(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n,
                                         aclsolverFloatComplex* a, int lda, int* lwork, bool inverse)
 {
@@ -145,7 +155,7 @@ inline aclsolverStatus_t QueryWorkspace(aclsolverHandle_t handle, aclsolverFillM
     {
         return ReportError(ACLSOLVER_STATUS_NOT_INITIALIZED, "Cholesky handle is null");
     }
-    if (FactorArg(uplo, n, a, lda) || !lwork)
+    if (FactorArg(uplo, n, a, lda) || !IsHostOutputPointer(lwork))
     {
         return ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "invalid Cholesky buffer-size argument");
     }
