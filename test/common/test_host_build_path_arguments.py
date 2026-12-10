@@ -189,6 +189,54 @@ def test_rejects_unsupported_soc_before_cleaning_build(driver):
 
 
 @pytest.mark.parametrize(
+    "soc,skipped,has_binary",
+    [
+        ("ascend950", True, False),
+        ("ascend310p", True, False),
+        ("ascend910b", False, True),
+        ("ascend910b", False, False),
+    ],
+)
+def test_spotrf_runner_obeys_legacy_test_build_gate(driver, soc, skipped, has_binary):
+    repo, _, _, env = driver("plain")
+    operator = repo / "test/spotrf"
+    operator.mkdir()
+    (operator / "CMakeLists.txt").touch()
+    runner = operator / "run_tests.sh"
+    if has_binary:
+        runner.write_text('test -f "$1/test/spotrf/spotrf_test" && echo ran-spotrf\n')
+    else:
+        shutil.copyfile(REPO_ROOT / "test/spotrf/run_tests.sh", runner)
+    cmake = Path(env["PATH"].split(os.pathsep, 1)[0]) / "cmake"
+    commands = ["#!/bin/bash"]
+    if has_binary:
+        commands.extend(
+            [
+                'if [[ "$1" == "--build" ]]; then',
+                '  mkdir -p "$2/test/spotrf"',
+                '  touch "$2/test/spotrf/spotrf_test"',
+                "fi",
+            ]
+        )
+    if skipped:
+        commands.append(
+            f'if [[ "$1" == "-S" ]]; then echo "spotrf tests require Atlas A2/A3, skipping on {soc}"; fi'
+        )
+    cmake.write_text("\n".join(commands) + "\n")
+    run = _run_driver(repo, env, f"--soc={soc}", "--ops=spotrf", "--run")
+    output = run.stdout + run.stderr
+    assert run.returncode == (0 if skipped or has_binary else 1), output
+    if skipped:
+        assert "Skipped: 1 - spotrf" in output
+        assert "expected test executable is missing" not in output
+    elif has_binary:
+        assert "ran-spotrf" in output
+        assert "Passed: 1 - spotrf" in output
+    else:
+        assert "Failed: 1 - spotrf" in output
+
+
+@pytest.mark.parametrize(
     "soc", ["Ascend910B4", "ascend910_93", "Ascend950PR", "ascend310p1"]
 )
 def test_supported_soc_prefix_reaches_cmake(driver, soc):

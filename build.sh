@@ -267,9 +267,14 @@ if [ "${RUN_TEST}" == "ON" ]; then
     fi
 
     for op in "${OP_ARRAY[@]}"; do
-        # Some test suites drive several public interfaces through one runner.
-        # Retain the existing generate/binary/verify workflow for other suites.
+        TEST_BIN="${BUILD_DIR}/test/${op}/${op}_test"
+        # Spotrf's runner needs the legacy test binary. Without it, use the
+        # configure result to distinguish a SoC skip from a failed build.
+        # Other runners can exercise an alternate executable or test harness.
         TEST_RUNNER="${BASE_PATH}/test/${op}/run_tests.sh"
+        if [ "${op}" = spotrf ] && [ ! -f "${TEST_BIN}" ]; then
+            TEST_RUNNER=""
+        fi
         if [ -f "${TEST_RUNNER}" ]; then
             if bash "${TEST_RUNNER}" "${BUILD_DIR}"; then
                 PASSED_OPS+=("${op}")
@@ -278,7 +283,6 @@ if [ "${RUN_TEST}" == "ON" ]; then
             fi
             continue
         fi
-        TEST_BIN="${BUILD_DIR}/test/${op}/${op}_test"
         GEN_SCRIPT="${BASE_PATH}/test/${op}/data/gen_data.py"
         VERIFY_SCRIPT="${BASE_PATH}/test/${op}/data/verify_result.py"
 
