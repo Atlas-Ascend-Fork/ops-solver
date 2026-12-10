@@ -24,6 +24,27 @@ ascend_install_dir=$1
 gen_file_dir=$2
 run_pkg_version=$3
 
+# Validate compiler metadata before touching the generated file.
+compiler_info="${ascend_install_dir}/compiler/version.info"
+compiler_version=
+if [ -f "${compiler_info}" ]; then
+  if ! compiler_version=$(awk '
+    /^Version=/ {
+      count++
+      version = substr($0, length("Version=") + 1)
+      sub(/^[[:space:]]+/, "", version)
+      sub(/[[:space:]]+$/, "", version)
+    }
+    END {
+      if (count != 1 || version == "") exit 1
+      print version
+    }
+  ' "${compiler_info}"); then
+    printf 'Expected exactly one nonempty Version= entry in %s\n' "${compiler_info}" >&2
+    exit 1
+  fi
+fi
+
 # 输出目录创建失败时立即以真实错误码退出（issue #189）：
 # 否则末尾条件为假的 if 复合命令返回 0，缺失产物会被 CMake ALL 目标误判为成功
 mkdir -p "${gen_file_dir}" || exit $?
@@ -32,8 +53,6 @@ mkdir -p "${gen_file_dir}" || exit $?
 # Version: run 包版本
 echo "Version=${run_pkg_version}" > "${gen_file_dir}/version.info" || exit $?
 
-# custom_opp_compiler_version: 从 Ascend compiler 读取
-if [ -f "${ascend_install_dir}/compiler/version.info" ]; then
-  compiler_version=$(grep "Version" -w "${ascend_install_dir}/compiler/version.info" | awk -F = '{print $2}' || true)
-  echo "custom_opp_compiler_version=${compiler_version}" >> "${gen_file_dir}/version.info" || exit $?
+if [ -n "${compiler_version}" ]; then
+  printf 'custom_opp_compiler_version=%s\n' "${compiler_version}" >> "${gen_file_dir}/version.info" || exit $?
 fi
