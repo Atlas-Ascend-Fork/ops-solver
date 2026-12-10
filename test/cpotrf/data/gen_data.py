@@ -155,6 +155,13 @@ def main() -> None:
     # U = L^H，因此 A = U^H @ U
     u_matrix = np.ascontiguousarray(l_matrix.conj().T)
 
+    # 写入前校验：--shift 过大（如 1e39）会使 complex64 在 astype 时溢出为
+    # Inf/NaN（float32 上限约 3.4e38），后续 cholesky 也随之为非有限。此时应
+    # 拒绝写入并返回非零，而非写出非有限数据仍报告成功（见 #1206）。
+    if not (np.isfinite(a).all() and np.isfinite(l_matrix).all() and np.isfinite(u_matrix).all()):
+        logging.error("生成的数据包含非有限值（Inf/NaN）：--shift 过大导致 complex64 溢出，请调小 --shift")
+        sys.exit(1)
+
     write_complex_interleaved(args.input_file, a)
     write_complex_interleaved(args.u_file, u_matrix)
     write_complex_interleaved(args.l_file, l_matrix)
