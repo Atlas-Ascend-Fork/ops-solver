@@ -224,7 +224,9 @@ void Factor(MatrixBatch a, float *w, int *info, aclrtStream stream)
 aclsolverStatus_t Query(aclsolverHandle_t handle, int u, int n, float *a, int ld, int *lw, bool inverse)
 {
     if (!handle) return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
-    if (MatrixError(u, n, a, ld, n > 0) || !lw) return ACLSOLVER_STATUS_INVALID_VALUE;
+    // 查询不读 A（Required 只依赖 n，与 cgetri #671 及 sgeqrf 等 bufferSize 入口口径一致），允许传 nullptr：
+    // 调用方常在分配 A 之前先查 workspace 尺寸，强制非空会让两段式用法失败（issue #1248）。
+    if (MatrixError(u, n, a, ld, false) || !lw) return ACLSOLVER_STATUS_INVALID_VALUE;
     *lw = Required(n, inverse);
     return ACLSOLVER_STATUS_SUCCESS;
 }

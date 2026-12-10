@@ -392,7 +392,7 @@ aclsolverStatus_t aclsolverCpotrf(aclsolverHandle_t handle, aclsolverFillMode_t 
 
 空规模允许无需读取的矩阵地址为空，但仍要求 lda 至少为 1，以及可写 info。
 
-先调用对应 bufferSize 查询，再分配 Lwork×sizeof(aclsolverFloatComplex) 字节；查询的 Lwork 为主机输出指针，计算的 Workspace 为设备地址。
+先调用对应 bufferSize 查询，再分配 Lwork×sizeof(aclsolverFloatComplex) 字节；查询接口不读 A，允许传 nullptr（两段式用法可在分配 A 之前先查询，与 sgeqrf 等接口的 bufferSize 口径一致）；查询的 Lwork 为主机输出指针，计算的 Workspace 为设备地址。
 
 A、Workspace（按实际提供的 Lwork 个元素）和 devInfo 的有效 Device 存储范围必须互不重叠；相应缓冲区须保持有效，直到调用方 stream 完成。
 

@@ -76,7 +76,7 @@ aclsolverStatus_t aclsolverSpotrf(
 
 - 有效计算的输入须为对称正定矩阵，数据类型仅支持 FLOAT32。
 - `n=0` 仍校验枚举、`lda`、workspace 参数和 `devInfo`，允许 `A=nullptr`；查询返回 0。
-- 非空查询要求 `A` 为非空 Device 指针，`Lwork` 输出指针始终不能为空。
+- 查询接口不读 `A`，允许传 `nullptr`（两段式用法可在分配 `A` 之前先查询工作区尺寸，与 sgeqrf 等接口的 bufferSize 口径一致）；`Lwork` 输出指针始终不能为空。
 - `n<=64` 时所需 workspace 为 0，可传 `Workspace=nullptr,Lwork=0`；
   其余规模按查询结果分配。若主动传入正的 `Lwork`，`Workspace` 不能为空。
 - A、workspace 与 info 的有效存储不得重叠，并须保持有效直到计算流完成。

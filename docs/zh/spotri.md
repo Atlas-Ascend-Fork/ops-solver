@@ -86,7 +86,7 @@ aclsolverStatus_t aclsolverSpotri(
 - 输入须为有效的非奇异 Cholesky 因子，数据类型仅支持 FLOAT32。
 - 非空计算始终需要 workspace，应独立调用本接口的 bufferSize，不能沿用 Spotrf 的查询值。
 - `n=0` 时所需 workspace 为 0，允许 A 为空；仍须提供查询的 Host 输出指针或计算的 Device info。
-- 非空查询要求 A 非空；workspace、A、info 的有效存储不得重叠。
+- 查询接口不读 A，允许传 nullptr（两段式用法可在分配 A 之前先查询工作区尺寸，与 sgeqrf 等接口的 bufferSize 口径一致）；workspace、A、info 的有效存储不得重叠。
 - workspace 和输入输出须保持有效直到关联计算流完成。
 
 ## 调用示例

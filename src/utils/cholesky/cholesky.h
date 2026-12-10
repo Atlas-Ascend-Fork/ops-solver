@@ -155,7 +155,9 @@ inline aclsolverStatus_t QueryWorkspace(aclsolverHandle_t handle, aclsolverFillM
     {
         return ReportError(ACLSOLVER_STATUS_NOT_INITIALIZED, "Cholesky handle is null");
     }
-    if (FactorArg(uplo, n, a, lda) || !IsHostOutputPointer(lwork))
+    // 查询不读 A（返回尺寸只依赖 n，与实数族 Query 及 cgetri #671、sgeqrf 等 bufferSize 入口口径一致），允许传
+    // nullptr；emptyBatch=true 仅跳过 FactorArg 的 A 非空校验，执行入口（RunInPlace/Batched）维持拒绝（issue #1248）。
+    if (FactorArg(uplo, n, a, lda, true) || !IsHostOutputPointer(lwork))
     {
         return ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "invalid Cholesky buffer-size argument");
     }

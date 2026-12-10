@@ -54,22 +54,24 @@ bool UseBufferedSolve(int, int, int) { return false; }
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) {
     *s = g_streamFail == 1 ? nullptr : h;
     return g_streamFail == 2 ? ACLSOLVER_STATUS_INTERNAL_ERROR : ACLSOLVER_STATUS_SUCCESS; }
-int main() { for (int mode = 0; mode < 23; ++mode) {
+int main() { for (int mode = 0; mode < 25; ++mode) {
     g_writes = g_kernels = g_infoHost = g_streamFail = 0; g_info[0] = -99; g_hostPtr = nullptr; aclsolverHandle_t handle = &g_handle;
     aclsolverFillMode_t uplo = ACLSOLVER_FILL_MODE_UPPER; int n = 200, queried = -7; int* lw = &queried;
     g_hostPtr = &queried;
     C* a = g_a; C* w = g_w; int* info = g_info; if (mode == 4) n = 4; if (mode == 6) n = 4097; if (mode == 13) n = 0;
-    if (mode == 22) n = 4;
+    if (mode == 22) n = 4; if (mode == 24) n = 4;
     int lda = n > 0 ? n : 1; int lwork = mode >= 18 ? Cholesky::InverseWorkspace(n) : Cholesky::FactorWorkspace(n);
     if (mode == 10) lwork = lwork > 0 ? lwork - 1 : 0; if (mode == 13) lwork = 0; if (mode == 2) handle = nullptr;
     if (mode == 0 || mode == 5) uplo = aclsolverFillMode_t(2); if (mode == 1) lw = nullptr; if (mode == 8) lda = 1;
-    if (mode == 7) a = nullptr; if (mode == 9) w = nullptr; if (mode == 11) info = nullptr;
+    if (mode == 7 || mode >= 23) a = nullptr; if (mode == 9) w = nullptr; if (mode == 11) info = nullptr;
     if (mode == 14) g_infoHost = 1; if (mode == 15) g_streamFail = 1; if (mode == 16) g_streamFail = 2;
     if (mode == 19) g_hostPtr = a; if (mode == 20) g_hostPtr = w;
     if (mode == 21) g_span = 4; if (mode == 22) g_span = 256;
     aclsolverStatus_t status = ACLSOLVER_STATUS_INTERNAL_ERROR;
     if (mode < 4) status = aclsolverCpotrf_bufferSize(handle, uplo, n, a, lda, lw);
     else if (mode == 4) status = aclsolverCpotri_bufferSize(handle, uplo, n, a, lda, lw);
+    else if (mode == 23) status = aclsolverCpotrf_bufferSize(handle, uplo, n, a, lda, lw);
+    else if (mode == 24) status = aclsolverCpotri_bufferSize(handle, uplo, n, a, lda, lw);
     else if (mode < 17) status = aclsolverCpotrf(handle, uplo, n, a, lda, w, lwork, info);
     else status = aclsolverCpotri(handle, uplo, n, a, lda, w, lwork, info);
     std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), g_info[0], queried, g_writes, g_kernels);
@@ -96,7 +98,7 @@ def complex_cholesky_binary(tmp_path_factory):
         [str(stubs / "entries")], capture_output=True, text=True, check=True
     )
     rows = [line.split() for line in run.stdout.splitlines()]
-    assert len(rows) == 23, run.stdout + run.stderr
+    assert len(rows) == 25, run.stdout + run.stderr
     return {int(row[1]): " ".join(row[2:]) for row in rows}
 
 
@@ -105,14 +107,17 @@ def complex_cholesky_binary(tmp_path_factory):
 # info 为 Host 指针 / 未绑定流 / 流查询失败原码透传；17 / 18：Cpotri 拿 Cpotrf 的 Lwork 被拒 / 正向对照；
 # 19~22：issue #1212 数据缓冲守卫 —— A 为 Host 指针 / Workspace 为 Host 指针 / A 容量不足 / Workspace 容量不足
 # （Cpotri，n=4、lwork=查询值 49 而分配仅 256B<392B），均 INVALID_VALUE、不下发 kernel。
+# 23 / 24（issue #1248）：bufferSize 查询 A=nullptr（n>0）返回 SUCCESS 且查询值与非空调用一致（Cpotrf 27040 /
+# Cpotri 49，与模式 3 / 4 对照）；执行入口 A=nullptr 维持拒绝由模式 7 覆盖。
 CPLX_EXPECTED = (
     "3 -99 -7 0 0|3 -99 -7 0 0|1 -99 -7 0 0|0 -99 27040 0 0|0 -99 49 0 0|3 -1 -7 1 0|3 -2 -7 1 0|3 -3 -7 1 0|"
     "3 -4 -7 1 0|3 -5 -7 1 0|3 -6 -7 1 0|3 -99 -7 0 0|0 0 -7 1 1|0 0 -7 1 0|3 -99 -7 0 0|3 0 -7 1 0|6 0 -7 1 0|"
-    "3 -6 -7 1 0|0 0 -7 1 1|3 0 -7 1 0|3 0 -7 1 0|3 0 -7 1 0|3 0 -7 1 0"
+    "3 -6 -7 1 0|0 0 -7 1 1|3 0 -7 1 0|3 0 -7 1 0|3 0 -7 1 0|3 0 -7 1 0|"
+    "0 -99 27040 0 0|0 -99 49 0 0"
 )
 
 
-@pytest.mark.parametrize("mode", range(23))
+@pytest.mark.parametrize("mode", range(25))
 def test_complex_cholesky_host_entry_guards(complex_cholesky_binary, mode):
     expected = dict(enumerate(CPLX_EXPECTED.split("|")))
     assert complex_cholesky_binary.get(mode) == expected.get(mode)
