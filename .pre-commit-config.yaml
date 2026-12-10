@@ -558,6 +558,13 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^(test/sgels/scenario\.inc|test/sgels/sgels_accuracy/verdict_test\.cpp|test/sgels/test_host_sgels_accuracy_verdict\.py)$|^test/conftest\.py$
+      - id: sgels-pointer-guards-host-tests
+        name: aclsolverSSgels dinfo device span and niter host guard tests
+        entry: python -m pytest -q test/sgels/test_host_sgels_pointer_guards.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/sgels/arch35/sgels_host\.cpp$|^test/sgels/test_host_sgels_pointer_guards\.py$
 
       - id: cpotrf-null-handle-order-tests
         name: cpotrf null handle order tests

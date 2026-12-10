@@ -292,29 +292,28 @@ aclsolverStatus_t aclsolverSSgels(aclsolverHandle_t handle, int m, int n, int nr
     SOLVER_ECHECK(dinfo != nullptr, "aclsolverSSgels invalid param 13: dinfo is nullptr.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     SOLVER_ECHECK(handle != nullptr, "aclsolverSSgels: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
-    GELS_PARAM_CHECK(niter != nullptr, 12, "aclsolverSSgels invalid param 12: niter is nullptr.");
-    // 本实现是直接 QR 解，不做迭代精化 ⇒ 迭代次数恒为 0（host 标量，立即可读）
+    // dinfo 按 CANN/算子 API 契约必须为 Device 指针（无法向非法 dinfo 写回，故 DeviceSpan 失败直接返回
+    // INVALID_VALUE）；通过后再校验 niter 为 Host 指针（失败时写回 -12），避免 *niter = 0 触发 SIGSEGV。
+    SOLVER_ECHECK(ComplexSolver::DeviceSpan(dinfo, sizeof(int32_t), alignof(int32_t), "aclsolverSSgels", 13) ==
+                      ACLSOLVER_STATUS_SUCCESS,
+                  "aclsolverSSgels invalid param 13: dinfo 必须是当前 Device 上的指针。",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
+    GELS_PARAM_CHECK(niter != nullptr && QRHostOutput(niter), 12,
+                     "aclsolverSSgels invalid param 12: niter 必须为非空 Host 指针。");
     *niter = 0;
 
-    const int32_t mi = static_cast<int32_t>(m);
-    const int32_t ni = static_cast<int32_t>(n);
-    const int32_t ri = static_cast<int32_t>(nrhs);
-    const int32_t lda = static_cast<int32_t>(ldda);
-    const int32_t ldb = static_cast<int32_t>(lddb);
-    const int32_t ldx = static_cast<int32_t>(lddx);
-
     int32_t badIdx = 0;
-    if (CheckShape(mi, ni, ri, lda, ldb, ldx, &badIdx) != ACLSOLVER_STATUS_SUCCESS)
+    if (CheckShape(m, n, nrhs, ldda, lddb, lddx, &badIdx) != ACLSOLVER_STATUS_SUCCESS)
     {
         (void)WriteInfoSync(dinfo, -badIdx);
         SOLVER_ECHECK(false,
-                      "aclsolverSSgels invalid param: 需满足 m >= n >= 0、nrhs >= 0、ldda >= max(1, m)、lddb >= max(1, "
-                      "m)、lddx >= max(1, n)。",
+                      "aclsolverSSgels invalid param: 需满足 m >= n >= 0、nrhs >= 0、ldda >= max(1, m)、"
+                      "lddb >= max(1, m)、lddx >= max(1, n)。",
                       ACLSOLVER_STATUS_INVALID_VALUE);
     }
 
     // 空问题：没有方程、没有未知量、或没有右端项 ⇒ 没有要写的解
-    if (mi == 0 || ni == 0 || ri == 0)
+    if (m == 0 || n == 0 || nrhs == 0)
     {
         const aclError rt = WriteInfoSync(dinfo, 0);
         SOLVER_ECHECK(rt == ACL_SUCCESS, "aclsolverSSgels: 写 dinfo 失败。", ACLSOLVER_STATUS_MAPPING_ERROR);
@@ -329,22 +328,22 @@ aclsolverStatus_t aclsolverSSgels(aclsolverHandle_t handle, int m, int n, int nr
     // dA 中的 R 边写 dX，R 被解覆盖后静默算错（dA 虽被文档化为"内容会被破坏"，但不
     // 等于可做输出缓冲）。区间按列主序逻辑足迹（列数×ld）推导，指针不同但部分重叠
     // （如 dX = dA + k*ldda）同样拒绝，足迹之外的 padding 间隔不误拒；dinfo=-8 口径不变。
-    GELS_PARAM_CHECK(!ComplexSolver::Overlap(dX, static_cast<uint64_t>(ri) * ldx * sizeof(float), dB,
-                                             static_cast<uint64_t>(ri) * ldb * sizeof(float)),
+    GELS_PARAM_CHECK(!ComplexSolver::Overlap(dX, static_cast<uint64_t>(nrhs) * lddx * sizeof(float), dB,
+                                             static_cast<uint64_t>(nrhs) * lddb * sizeof(float)),
                      8, "aclsolverSSgels invalid param 8: dX 与 dB 缓冲区间重叠。");
-    GELS_PARAM_CHECK(!ComplexSolver::Overlap(dX, static_cast<uint64_t>(ri) * ldx * sizeof(float), dA,
-                                             static_cast<uint64_t>(ni) * lda * sizeof(float)),
+    GELS_PARAM_CHECK(!ComplexSolver::Overlap(dX, static_cast<uint64_t>(nrhs) * lddx * sizeof(float), dA,
+                                             static_cast<uint64_t>(n) * ldda * sizeof(float)),
                      8, "aclsolverSSgels invalid param 8: dX 与 dA 缓冲区间重叠。");
     WsLayout ws;
     // 任务书范围校验（issue #520）与 workspace 推导合并入口，见 CheckTaskRangeAndPlanWorkspace
-    const aclsolverStatus_t stWs = CheckTaskRangeAndPlanWorkspace(dinfo, handle, mi, ni, ri, lda, ldb, &ws);
+    const aclsolverStatus_t stWs = CheckTaskRangeAndPlanWorkspace(dinfo, handle, m, n, nrhs, ldda, lddb, &ws);
     SOLVER_ECHECK(stWs == ACLSOLVER_STATUS_SUCCESS, "aclsolverSSgels: 任务范围/workspace 推导失败。", stWs);
 
     // workspace 尺寸/空指针与设备指针归属、范围校验（issue #495，见上方 CheckDeviceSpans 说明）
-    SOLVER_ECHECK(CheckDeviceSpans(dinfo, ni, ri, lda, ldb, ldx, dA, dB, dX, dWorkspace, lwork_bytes, ws.total) ==
-                      ACLSOLVER_STATUS_SUCCESS,
-                  "aclsolverSSgels: workspace/设备指针校验失败（详见上方日志与 dinfo）。",
-                  ACLSOLVER_STATUS_INVALID_VALUE);
+    SOLVER_ECHECK(
+        CheckDeviceSpans(dinfo, n, nrhs, ldda, lddb, lddx, dA, dB, dX, dWorkspace, lwork_bytes, ws.total) ==
+            ACLSOLVER_STATUS_SUCCESS,
+        "aclsolverSSgels: workspace/设备指针校验失败（详见上方日志与 dinfo）。", ACLSOLVER_STATUS_INVALID_VALUE);
 
     aclrtStream stream = nullptr;
     // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，
@@ -352,5 +351,5 @@ aclsolverStatus_t aclsolverSSgels(aclsolverHandle_t handle, int m, int n, int nr
     const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
     SOLVER_ECHECK(stream != nullptr, "aclsolverSSgels: aclsolverGetStream 失败或 handle 未绑定流。", stRt);
 
-    return GelsRunPhases(handle, stream, mi, ni, ri, lda, ldb, ldx, dA, dB, dX, dWorkspace, ws, dinfo);
+    return GelsRunPhases(handle, stream, m, n, nrhs, ldda, lddb, lddx, dA, dB, dX, dWorkspace, ws, dinfo);
 }
