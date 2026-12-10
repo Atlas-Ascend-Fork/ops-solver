@@ -37,8 +37,7 @@
 #include "cann_ops_solver.h"
 #include "cann_ops_solver_common.h"
 
-typedef enum
-{
+typedef enum {
     DT_UNDEFINED = -1,
     FLOAT = 0,
     HALF = 1,
@@ -63,15 +62,12 @@ typedef enum
 #define ERROR_LOG(fmt, args...) fprintf(stdout, "[ERROR]  " fmt "\n", ##args)
 
 #define CHECK_ACL(x)                                                                        \
-    do                                                                                      \
-    {                                                                                       \
+    do {                                                                                    \
         aclError __ret = x;                                                                 \
-        if (__ret != ACL_SUCCESS)                                                           \
-        {                                                                                   \
+        if (__ret != ACL_SUCCESS) {                                                         \
             std::cerr << __FILE__ << ":" << __LINE__ << " aclError:" << __ret << std::endl; \
-            const char *__recent_msg = aclGetRecentErrMsg();                                \
-            if (__recent_msg != nullptr)                                                    \
-            {                                                                               \
+            const char* __recent_msg = aclGetRecentErrMsg();                                \
+            if (__recent_msg != nullptr) {                                                  \
                 std::cerr << "recent error message: " << __recent_msg << std::endl;         \
             }                                                                               \
             return __ret;                                                                   \
@@ -79,72 +75,61 @@ typedef enum
     } while (0)
 
 #define CHECK_SOLVERDN(x)                                                                          \
-    do                                                                                             \
-    {                                                                                              \
+    do {                                                                                           \
         aclsolverStatus_t __ret = x;                                                               \
-        if (__ret != ACLSOLVER_STATUS_SUCCESS)                                                     \
-        {                                                                                          \
+        if (__ret != ACLSOLVER_STATUS_SUCCESS) {                                                   \
             std::cerr << __FILE__ << ":" << __LINE__ << " aclsolverStatus:" << __ret << std::endl; \
             return -1;                                                                             \
         }                                                                                          \
     } while (0)
 
 #define CHECK_RET(cond, return_expr) \
-    do                               \
-    {                                \
-        if (!(cond))                 \
-        {                            \
+    do {                             \
+        if (!(cond)) {               \
             return_expr;             \
         }                            \
     } while (0)
 
 #define LOG_PRINT(message, ...) printf(message, ##__VA_ARGS__)
 
-bool ReadFile(const std::string &filePath, size_t &fileSize, void *buffer, size_t bufferSize)
+bool ReadFile(const std::string& filePath, size_t& fileSize, void* buffer, size_t bufferSize)
 {
     struct stat sBuf;
     int fileStatus = stat(filePath.data(), &sBuf);
-    if (fileStatus == -1)
-    {
+    if (fileStatus == -1) {
         ERROR_LOG("failed to get file: %s", filePath.c_str());
         return false;
     }
-    if (S_ISREG(sBuf.st_mode) == 0)
-    {
+    if (S_ISREG(sBuf.st_mode) == 0) {
         ERROR_LOG("%s is not a file, please enter a file", filePath.c_str());
         return false;
     }
 
     std::ifstream file;
     file.open(filePath, std::ios::binary);
-    if (!file.is_open())
-    {
+    if (!file.is_open()) {
         ERROR_LOG("Open file failed. path = %s", filePath.c_str());
         return false;
     }
 
-    std::filebuf *buf = file.rdbuf();
+    std::filebuf* buf = file.rdbuf();
     std::streamoff rawSize = buf->pubseekoff(0, std::ios::end, std::ios::in);
-    if (rawSize <= 0)
-    {
+    if (rawSize <= 0) {
         ERROR_LOG("invalid or empty file size: %s", filePath.c_str());
         return false;
     }
     size_t size = static_cast<size_t>(rawSize);
-    if (size > bufferSize)
-    {
+    if (size > bufferSize) {
         ERROR_LOG("file size is larger than buffer size: %s", filePath.c_str());
         return false;
     }
-    if (buf->pubseekpos(0, std::ios::in) < 0)
-    {
+    if (buf->pubseekpos(0, std::ios::in) < 0) {
         ERROR_LOG("seek file start failed: %s", filePath.c_str());
         return false;
     }
-    std::streamsize readBytes = buf->sgetn(static_cast<char *>(buffer), static_cast<std::streamsize>(size));
+    std::streamsize readBytes = buf->sgetn(static_cast<char*>(buffer), static_cast<std::streamsize>(size));
     file.close();
-    if (readBytes < 0 || static_cast<size_t>(readBytes) != size)
-    {
+    if (readBytes < 0 || static_cast<size_t>(readBytes) != size) {
         ERROR_LOG("short read on file: %s", filePath.c_str());
         return false;
     }
@@ -152,28 +137,26 @@ bool ReadFile(const std::string &filePath, size_t &fileSize, void *buffer, size_
     return true;
 }
 
-bool WriteFile(const std::string &filePath, const void *buffer, size_t size)
+bool WriteFile(const std::string& filePath, const void* buffer, size_t size)
 {
-    if (buffer == nullptr)
-    {
+    if (buffer == nullptr) {
         ERROR_LOG("Write file failed. buffer is nullptr");
         return false;
     }
 
     size_t pos = filePath.find_last_of("/\\");
-    if (pos != std::string::npos) mkdir(filePath.substr(0, pos).c_str(), 0755);
+    if (pos != std::string::npos)
+        mkdir(filePath.substr(0, pos).c_str(), 0755);
 
     int fd = open(filePath.c_str(), O_RDWR | O_CREAT | O_TRUNC, S_IRUSR | S_IWRITE);
-    if (fd < 0)
-    {
+    if (fd < 0) {
         ERROR_LOG("Open file failed. path = %s", filePath.c_str());
         return false;
     }
 
     auto writeSize = write(fd, buffer, size);
     (void)close(fd);
-    if (writeSize != size)
-    {
+    if (writeSize != size) {
         ERROR_LOG("Write file Failed.");
         return false;
     }
@@ -182,77 +165,71 @@ bool WriteFile(const std::string &filePath, const void *buffer, size_t size)
 }
 
 template <typename T>
-void DoPrintData(const T *data, size_t count, size_t elementsPerRow)
+void DoPrintData(const T* data, size_t count, size_t elementsPerRow)
 {
     assert(elementsPerRow != 0);
-    for (size_t i = 0; i < count; ++i)
-    {
+    for (size_t i = 0; i < count; ++i) {
         std::cout << std::setw(10) << data[i];
-        if (i % elementsPerRow == elementsPerRow - 1)
-        {
+        if (i % elementsPerRow == elementsPerRow - 1) {
             std::cout << std::endl;
         }
     }
 }
 
-void DoPrintHalfData(const aclFloat16 *data, size_t count, size_t elementsPerRow)
+void DoPrintHalfData(const aclFloat16* data, size_t count, size_t elementsPerRow)
 {
     assert(elementsPerRow != 0);
-    for (size_t i = 0; i < count; ++i)
-    {
+    for (size_t i = 0; i < count; ++i) {
         std::cout << std::setw(10) << std::setprecision(6) << aclFloat16ToFloat(data[i]);
-        if (i % elementsPerRow == elementsPerRow - 1)
-        {
+        if (i % elementsPerRow == elementsPerRow - 1) {
             std::cout << std::endl;
         }
     }
 }
 
-void PrintData(const void *data, size_t count, printDataType dataType, size_t elementsPerRow = 16)
+void PrintData(const void* data, size_t count, printDataType dataType, size_t elementsPerRow = 16)
 {
-    if (data == nullptr)
-    {
+    if (data == nullptr) {
         ERROR_LOG("Print data failed. data is nullptr");
         return;
     }
 
-    switch (dataType)
-    {
+    switch (dataType) {
         case BOOL:
-            DoPrintData(reinterpret_cast<const bool *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const bool*>(data), count, elementsPerRow);
             break;
         case INT8_T:
-            DoPrintData(reinterpret_cast<const int8_t *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const int8_t*>(data), count, elementsPerRow);
             break;
         case UINT8_T:
-            DoPrintData(reinterpret_cast<const uint8_t *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const uint8_t*>(data), count, elementsPerRow);
             break;
         case INT16_T:
-            DoPrintData(reinterpret_cast<const int16_t *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const int16_t*>(data), count, elementsPerRow);
             break;
         case UINT16_T:
-            DoPrintData(reinterpret_cast<const uint16_t *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const uint16_t*>(data), count, elementsPerRow);
             break;
         case INT32_T:
-            DoPrintData(reinterpret_cast<const int32_t *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const int32_t*>(data), count, elementsPerRow);
             break;
         case UINT32_T:
-            DoPrintData(reinterpret_cast<const uint32_t *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const uint32_t*>(data), count, elementsPerRow);
             break;
         case INT64_T:
-            DoPrintData(reinterpret_cast<const int64_t *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const int64_t*>(data), count, elementsPerRow);
             break;
         case UINT64_T:
-            DoPrintData(reinterpret_cast<const uint64_t *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const uint64_t*>(data), count, elementsPerRow);
             break;
         case HALF:
-            DoPrintHalfData(reinterpret_cast<const aclFloat16 *>(data), count, elementsPerRow);
+            DoPrintHalfData(reinterpret_cast<const aclFloat16*>(data), count, elementsPerRow);
             break;
         case FLOAT:
-            DoPrintData(reinterpret_cast<const float *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const float*>(data), count, elementsPerRow);
             break;
         case DOUBLE:
-            DoPrintData(reinterpret_cast<const double *>(data), count, elementsPerRow);
+            DoPrintData(reinterpret_cast<const double*>(data), count, elementsPerRow);
             break;
         default:
             ERROR_LOG("Unsupported type: %d", dataType);
@@ -261,27 +238,22 @@ void PrintData(const void *data, size_t count, printDataType dataType, size_t el
 }
 
 template <typename T>
-void PrintPartOfMatrix(uint8_t *data, int rows, int cols, int m, int n)
+void PrintPartOfMatrix(uint8_t* data, int rows, int cols, int m, int n)
 {
-    T *mat = reinterpret_cast<T *>(data);
-    for (int i = 0; i < std::min(rows, m); ++i)
-    {
-        for (int j = 0; j < std::min(cols, n); ++j)
-        {
+    T* mat = reinterpret_cast<T*>(data);
+    for (int i = 0; i < std::min(rows, m); ++i) {
+        for (int j = 0; j < std::min(cols, n); ++j) {
             printf("%f ", static_cast<float>(mat[i * cols + j]));
         }
         printf("\n");
     }
 }
 
-inline void printTensor(const std::complex<float> *data, int64_t batch, int64_t rows, int64_t cols)
+inline void printTensor(const std::complex<float>* data, int64_t batch, int64_t rows, int64_t cols)
 {
-    for (int64_t b = 0; b < batch; ++b)
-    {
-        for (int64_t i = 0; i < rows; ++i)
-        {
-            for (int64_t j = 0; j < cols; ++j)
-            {
+    for (int64_t b = 0; b < batch; ++b) {
+        for (int64_t i = 0; i < rows; ++i) {
+            for (int64_t j = 0; j < cols; ++j) {
                 std::cout << data[b * rows * cols + i * cols + j] << " ";
             }
             std::cout << std::endl;
@@ -290,14 +262,12 @@ inline void printTensor(const std::complex<float> *data, int64_t batch, int64_t 
     }
 }
 
-inline bool allclose(const std::complex<float> *a, const std::complex<float> *b, int64_t size, float rtol, float atol)
+inline bool allclose(const std::complex<float>* a, const std::complex<float>* b, int64_t size, float rtol, float atol)
 {
-    for (int64_t i = 0; i < size; ++i)
-    {
+    for (int64_t i = 0; i < size; ++i) {
         float dr = std::abs(a[i].real() - b[i].real());
         float di = std::abs(a[i].imag() - b[i].imag());
-        if (dr > atol + rtol * std::abs(a[i].real()) || di > atol + rtol * std::abs(a[i].imag()))
-        {
+        if (dr > atol + rtol * std::abs(a[i].real()) || di > atol + rtol * std::abs(a[i].imag())) {
             std::cout << "[Failed] verification failed!" << std::endl;
             return false;
         }
@@ -306,75 +276,124 @@ inline bool allclose(const std::complex<float> *a, const std::complex<float> *b,
     return true;
 }
 
+// 分配 Host 内存并按精确字节数读取单个 getrs 输入文件；失败时释放已分配缓冲并置空。
+template <typename T>
+inline aclError AllocAndReadGetrsFile(const std::string& dataDir, const char* fileName, size_t expectedSize, T** buf)
+{
+    aclError ret = aclrtMallocHost(reinterpret_cast<void**>(buf), expectedSize);
+    if (ret != ACL_SUCCESS) {
+        *buf = nullptr;
+        LOG_PRINT("aclrtMallocHost failed for %s. errorCode is %d\n", fileName, static_cast<int32_t>(ret));
+        return ret;
+    }
+    size_t actualSize = expectedSize;
+    if (!ReadFile(dataDir + "/input/" + fileName, actualSize, *buf, expectedSize) || actualSize != expectedSize) {
+        LOG_PRINT("ReadFile %s failed.\n", fileName);
+        (void)aclrtFreeHost(*buf);
+        *buf = nullptr;
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    return ACL_SUCCESS;
+}
+
 // getrs 系测试公共输入加载（issue #637）：按 dtype 读取 A/B/W 三份 Host 数据，dataDir 为算子数据目录
 template <typename T>
-aclError LoadGetrsInputs(const std::string &dataDir, int n, int nrhs, T **a, T **b, int32_t **ipiv)
+aclError LoadGetrsInputs(const std::string& dataDir, int n, int nrhs, T** a, T** b, int32_t** ipiv)
 {
-    if (n <= 0 || nrhs <= 0)
-    {
+    if (a == nullptr || b == nullptr || ipiv == nullptr) {
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    *a = nullptr;
+    *b = nullptr;
+    *ipiv = nullptr;
+    if (n <= 0 || nrhs <= 0) {
         LOG_PRINT("Invalid getrs dimensions: n=%d nrhs=%d.\n", n, nrhs);
         return ACL_ERROR_INVALID_PARAM;
     }
     const size_t nCount = static_cast<size_t>(n);
     const size_t nrhsCount = static_cast<size_t>(nrhs);
     const size_t maxElems = static_cast<size_t>(-1) / sizeof(T);
-    if (nCount > maxElems / nCount || nCount > maxElems / nrhsCount)
-    {
+    if (nCount > maxElems / nCount || nCount > maxElems / nrhsCount) {
         LOG_PRINT("Getrs buffer size overflow: n=%d nrhs=%d.\n", n, nrhs);
         return ACL_ERROR_INVALID_PARAM;
     }
-    size_t aMatrixFileSize = nCount * nCount * sizeof(T);
-    size_t ipivFileSize = nCount * sizeof(int32_t);
-    size_t bMatrixFileSize = nCount * nrhsCount * sizeof(T);
-    size_t actualSize = 0;
-    CHECK_ACL(aclrtMallocHost((void **)a, aMatrixFileSize));
-    actualSize = aMatrixFileSize;
-    CHECK_RET(ReadFile(dataDir + "/input/A_gm.bin", actualSize, *a, aMatrixFileSize) && actualSize == aMatrixFileSize,
-              LOG_PRINT("ReadFile A_gm.bin failed.\n");
-              return ACL_ERROR_INVALID_PARAM);
-    CHECK_ACL(aclrtMallocHost((void **)b, bMatrixFileSize));
-    actualSize = bMatrixFileSize;
-    CHECK_RET(ReadFile(dataDir + "/input/B_gm.bin", actualSize, *b, bMatrixFileSize) && actualSize == bMatrixFileSize,
-              LOG_PRINT("ReadFile B_gm.bin failed.\n");
-              return ACL_ERROR_INVALID_PARAM);
-    CHECK_ACL(aclrtMallocHost((void **)ipiv, ipivFileSize));
-    actualSize = ipivFileSize;
-    CHECK_RET(ReadFile(dataDir + "/input/W_gm.bin", actualSize, *ipiv, ipivFileSize) && actualSize == ipivFileSize,
-              LOG_PRINT("ReadFile W_gm.bin failed.\n");
-              return ACL_ERROR_INVALID_PARAM);
+    aclError ret = AllocAndReadGetrsFile(dataDir, "A_gm.bin", nCount * nCount * sizeof(T), a);
+    if (ret == ACL_SUCCESS) {
+        ret = AllocAndReadGetrsFile(dataDir, "B_gm.bin", nCount * nrhsCount * sizeof(T), b);
+    }
+    if (ret == ACL_SUCCESS) {
+        ret = AllocAndReadGetrsFile(dataDir, "W_gm.bin", nCount * sizeof(int32_t), ipiv);
+    }
+    if (ret != ACL_SUCCESS) {
+        if (*ipiv != nullptr) {
+            (void)aclrtFreeHost(*ipiv);
+            *ipiv = nullptr;
+        }
+        if (*b != nullptr) {
+            (void)aclrtFreeHost(*b);
+            *b = nullptr;
+        }
+        if (*a != nullptr) {
+            (void)aclrtFreeHost(*a);
+            *a = nullptr;
+        }
+        return ret;
+    }
     return ACL_SUCCESS;
 }
 
 // getrs 系测试公共初始化（issue #637）：aclInit、选卡、创建流与算子句柄并绑定流
-inline aclError InitGetrsTest(int deviceId, aclrtStream *stream, aclsolverHandle_t *handle)
+inline aclError InitGetrsTest(int deviceId, aclrtStream* stream, aclsolverHandle_t* handle)
 {
+    if (stream == nullptr || handle == nullptr) {
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    *stream = nullptr;
+    *handle = nullptr;
     CHECK_ACL(aclInit(nullptr));
-    CHECK_ACL(aclrtSetDevice(deviceId));
-    CHECK_ACL(aclrtCreateStream(stream));
-    CHECK_ACL(aclsolverCreate(handle));
-    CHECK_ACL(aclsolverSetStream(*handle, *stream));
+    aclError ret = aclrtSetDevice(deviceId);
+    if (ret != ACL_SUCCESS) {
+        (void)aclFinalize();
+        return ret;
+    }
+    ret = aclrtCreateStream(stream);
+    if (ret == ACL_SUCCESS) {
+        ret = static_cast<aclError>(aclsolverCreate(handle));
+    }
+    if (ret == ACL_SUCCESS) {
+        ret = static_cast<aclError>(aclsolverSetStream(*handle, *stream));
+    }
+    if (ret != ACL_SUCCESS) {
+        if (*handle != nullptr) {
+            (void)aclsolverDestroy(*handle);
+            *handle = nullptr;
+        }
+        if (*stream != nullptr) {
+            (void)aclrtDestroyStream(*stream);
+            *stream = nullptr;
+        }
+        (void)aclrtResetDevice(deviceId);
+        (void)aclFinalize();
+        return ret;
+    }
     return ACL_SUCCESS;
 }
 
 // getrs 系测试公共清理（issue #637）：释放 Host 内存、销毁流与句柄、复位设备并逆初始化
 template <typename T>
-aclError DestroyGetrsTest(aclrtStream stream, aclsolverHandle_t handle, int deviceId, T *a, T *b, int32_t *ipiv)
+aclError DestroyGetrsTest(aclrtStream stream, aclsolverHandle_t handle, int deviceId, T* a, T* b, int32_t* ipiv)
 {
-    if (a != nullptr)
-    {
+    if (a != nullptr) {
         CHECK_ACL(aclrtFreeHost(a));
     }
-    if (b != nullptr)
-    {
+    if (b != nullptr) {
         CHECK_ACL(aclrtFreeHost(b));
     }
-    if (ipiv != nullptr)
-    {
+    if (ipiv != nullptr) {
         CHECK_ACL(aclrtFreeHost(ipiv));
     }
     CHECK_ACL(aclrtDestroyStream(stream));
-    if (handle != nullptr)
-    {
+    if (handle != nullptr) {
         CHECK_ACL(aclsolverDestroy(handle));
     }
     CHECK_ACL(aclrtResetDevice(deviceId));
@@ -385,35 +404,34 @@ aclError DestroyGetrsTest(aclrtStream stream, aclsolverHandle_t handle, int devi
 // getrs 系多 trans 档扫描（issue #637）：逐档从备份恢复 B、调用算子并按档落盘输出。
 // trans=0 输出沿用 <outBase>.bin，非零档追加 _trans<t> 后缀；apiCall 封装各算子 API 差异，
 // printCols 为 X 打印列数（实数 nrhs、复数交错布局 nrhs*2）。
-inline std::string GetrsTransOutputPath(const std::string &outBase, int trans)
+inline std::string GetrsTransOutputPath(const std::string& outBase, int trans)
 {
     return outBase + (trans == 0 ? std::string(".bin") : "_trans" + std::to_string(trans) + ".bin");
 }
 
 template <typename T, typename ApiFn>
-aclError RunGetrsTransSweep(ApiFn apiCall, const int *transList, int transCount, int64_t n, int64_t nrhs, T *a,
-                            int64_t lda, int32_t *ipiv, const std::vector<T> &bBackup, T *b, int64_t ldb,
-                            const std::string &outBase, int printCols)
+aclError RunGetrsTransSweep(
+    ApiFn apiCall, const int* transList, int transCount, int64_t n, int64_t nrhs, T* a, int64_t lda, int32_t* ipiv,
+    const std::vector<T>& bBackup, T* b, int64_t ldb, const std::string& outBase, int printCols)
 {
     const size_t bBytes = bBackup.size() * sizeof(T);
     // 清理上一次运行可能残留的输出文件（检视采纳）：避免本轮二进制未产出时
     // 校验脚本读到旧文件造成结果来源不可信
-    for (int i = 0; i < transCount; ++i)
-    {
+    for (int i = 0; i < transCount; ++i) {
         const std::string outPath = GetrsTransOutputPath(outBase, transList[i]);
         (void)remove(outPath.c_str());
     }
-    for (int i = 0; i < transCount; ++i)
-    {
+    for (int i = 0; i < transCount; ++i) {
         const int trans = transList[i];
         std::copy(bBackup.begin(), bBackup.end(), b);
         int32_t info = 0;
         std::cout << "[Run] trans=" << trans << std::endl;
         auto ret = apiCall(static_cast<uint64_t>(trans), n, nrhs, a, lda, ipiv, b, ldb, &info);
-        CHECK_RET(ret == ACL_SUCCESS, ERROR_LOG("aclsolver getrs call failed at trans=%d, ERROR: %d", trans, ret);
-                  return ret);
+        CHECK_RET(
+            ret == ACL_SUCCESS, ERROR_LOG("aclsolver getrs call failed at trans=%d, ERROR: %d", trans, ret);
+            return ret);
         std::cout << "[Output] X (trans=" << trans << "):" << std::endl;
-        PrintPartOfMatrix<float>((uint8_t *)b, static_cast<int>(n), printCols, 8, 8);
+        PrintPartOfMatrix<float>((uint8_t*)b, static_cast<int>(n), printCols, 8, 8);
         const std::string outPath = GetrsTransOutputPath(outBase, trans);
         CHECK_RET(WriteFile(outPath, b, bBytes), ERROR_LOG("WriteFile %s failed.", outPath.c_str());
                   return ACL_ERROR_INVALID_PARAM);
@@ -450,8 +468,8 @@ inline int RunHandleStreamGuardNeg(int deviceId, NullCall nullCall, UnboundCall 
 
     const bool negPass = nullHandleRet == ACL_ERROR_INVALID_PARAM && unboundRet == ACL_ERROR_INVALID_PARAM &&
                          setNullRet == ACLSOLVER_STATUS_INVALID_VALUE;
-    std::cout << (negPass ? "[Success] stream guard negative cases rejected as expected."
-                          : "[Failed] stream guard negative cases not rejected.")
+    std::cout << (negPass ? "[Success] stream guard negative cases rejected as expected." :
+                            "[Failed] stream guard negative cases not rejected.")
               << std::endl;
     return negPass ? 0 : 1;
 }
@@ -462,11 +480,10 @@ inline int RunHandleStreamGuardNeg(int deviceId, NullCall nullCall, UnboundCall 
 // unboundCall 以 bare handle 调用被测入口，入参用占位 host 参数即可——守卫先于任何
 // 设备侧动作。仅适于返回 aclsolverStatus_t 的入口；调用方自行把 false 并入 ok 统计。
 template <typename UnboundCall>
-inline bool ExpectUnboundStreamReject(const char *label, UnboundCall unboundCall)
+inline bool ExpectUnboundStreamReject(const char* label, UnboundCall unboundCall)
 {
     aclsolverHandle_t bareHandle = nullptr;
-    if (aclsolverCreate(&bareHandle) != ACLSOLVER_STATUS_SUCCESS)
-    {
+    if (aclsolverCreate(&bareHandle) != ACLSOLVER_STATUS_SUCCESS) {
         LOG_PRINT("%s: aclsolverCreate failed.\n", label);
         return false;
     }
@@ -474,8 +491,9 @@ inline bool ExpectUnboundStreamReject(const char *label, UnboundCall unboundCall
     LOG_PRINT("%s: unbound-stream handle -> ret=%d\n", label, static_cast<int>(unboundRet));
     (void)aclsolverDestroy(bareHandle);
     const bool pass = unboundRet == ACLSOLVER_STATUS_INVALID_VALUE;
-    LOG_PRINT("%s\n", pass ? "[Success] unbound-stream handle rejected as expected."
-                           : "[Failed] unbound-stream handle not rejected.");
+    LOG_PRINT(
+        "%s\n", pass ? "[Success] unbound-stream handle rejected as expected." :
+                       "[Failed] unbound-stream handle not rejected.");
     return pass;
 }
 
@@ -488,25 +506,22 @@ inline bool ExpectUnboundStreamReject(const char *label, UnboundCall unboundCall
 // cgetrs 为 aclFloatComplex）。调用方必须在整数参数的严格校验之前调用本函数："neg" 不是
 // 整数，校验先执行会让该模式永远不可达。
 template <typename T, typename ApiFn>
-int RunGetrsStreamGuardNegCase(int argc, char **argv, ApiFn apiCall)
+int RunGetrsStreamGuardNegCase(int argc, char** argv, ApiFn apiCall)
 {
-    if (argc <= 1 || std::string(argv[1]) != "neg")
-    {
+    if (argc <= 1 || std::string(argv[1]) != "neg") {
         return -1;
     }
 
     // "neg" 不是整数，本函数先于调用方的严格 CLI 校验执行，其后的 deviceId 须在此严格解析：
     // atoi 会把非数字静默当成 0（同 issue #1009 的 cheevj_test 口径）
     int negDeviceId = 0;
-    if (argc > 2)
-    {
-        char *end = nullptr;
+    if (argc > 2) {
+        char* end = nullptr;
         errno = 0;
         const long long parsed = std::strtoll(argv[2], &end, 10);
         // 溢出判定先于上界比较，不依赖 long 的位宽
         const bool valid = errno != ERANGE && end != argv[2] && *end == '\0';
-        if (!valid || parsed < 0 || parsed > INT32_MAX)
-        {
+        if (!valid || parsed < 0 || parsed > INT32_MAX) {
             LOG_PRINT("Error: invalid device id for neg mode: %s\n", argv[2]);
             return 1;
         }
@@ -521,8 +536,9 @@ int RunGetrsStreamGuardNegCase(int argc, char **argv, ApiFn apiCall)
     int32_t infoNeg = 0;
 
     auto nullCall = [&] { return apiCall(nullptr, 0, negN, negNRHS, aNeg, negN, pivNeg, bNeg, negNRHS, &infoNeg); };
-    auto unboundCall = [&](aclsolverHandle_t handle)
-    { return apiCall(handle, 0, negN, negNRHS, aNeg, negN, pivNeg, bNeg, negNRHS, &infoNeg); };
+    auto unboundCall = [&](aclsolverHandle_t handle) {
+        return apiCall(handle, 0, negN, negNRHS, aNeg, negN, pivNeg, bNeg, negNRHS, &infoNeg);
+    };
     return RunHandleStreamGuardNeg(negDeviceId, nullCall, unboundCall);
 }
 
@@ -547,8 +563,9 @@ inline aclError CheckHandleStreamGuardsCommon(NullCall nullCall, UnboundCall unb
     CHECK_ACL(aclsolverDestroy(bareHandle));
     const bool negPass = nullHandleRet == ACL_ERROR_INVALID_PARAM && unboundRet == ACL_ERROR_INVALID_PARAM &&
                          setNullRet == ACLSOLVER_STATUS_INVALID_VALUE;
-    LOG_PRINT("%s\n", negPass ? "[Success] stream guard negative cases rejected as expected."
-                              : "[Failed] stream guard negative cases not rejected.");
+    LOG_PRINT(
+        "%s\n", negPass ? "[Success] stream guard negative cases rejected as expected." :
+                          "[Failed] stream guard negative cases not rejected.");
     return negPass ? ACL_SUCCESS : ACL_ERROR_INVALID_PARAM;
 }
-#endif  // TEST_UTILS_H
+#endif // TEST_UTILS_H
