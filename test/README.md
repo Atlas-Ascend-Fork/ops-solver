@@ -43,6 +43,7 @@
 | test/common/test_host_solver_handle.py | Solver 句柄和流接口的空指针、设备指针和流绑定检查 | solver-handle-guard-tests | src/utils/aclsolver_auxiliary.cpp、测试自身 |
 | test/cgetri/test_host_cgetri_entry_guards.py | Cgetri 与工作区查询的入参、状态码和输出哨兵 | complex-lu-entry-guard-tests | cgetri Host 实现、共享 ACL 桩、测试自身 |
 | test/complex_solver/test_host_complex_lu_entry_guards.py | Cgetrf/Cgetri 及批量求逆入口的缓冲区重叠和边界 | complex-lu-entry-guard-tests | 复数 LU 族 Host 实现、共享 ACL 桩、测试自身 |
+| test/complex_solver/test_host_complex_solver_release_safety.py | CompleteGetri 与 ReadPointerArrays/ValidateMatrices 在流同步失败时滞留 pinned Host 暂存（不释放可能在途 DMA 缓冲），同步成功后再释放（#958；逐字抽取生产函数在 Host 编译执行，需 Host g++，环境缺失自动 skip） | complex-solver-release-safety-tests | src/utils/complex_solver_host.h、测试自身 |
 | test/cholesky/test_host_cholesky_readme_counts.py | test/cholesky/README.md 三处用例计数守卫：runner 用例数 ↔ CMake --sizes/接口数、destroy 回归「N cases PASS」↔「N 项」（编译运行需 CANN 头文件，缺失自动 skip，#760） | cholesky-readme-count-tests | test/cholesky/README.md、CMakeLists.txt、runner.py、destroy_test.cpp、test_lapack_residual.py、测试自身 |
 | test/common/test_host_uninstall_deletion_status.py | scripts/package/install.sh 卸载的删除完整性与失败边界 | uninstall-deletion-tests | scripts/package/install.sh、测试自身 |
 | test/common/test_host_install_confirmation.py | install.sh 非静默模式的确认读取：stdin 关闭时明确报错并退出 1（不再无提示退出），回答 n 时不安装，卸载同理 | uninstall-deletion-tests | scripts/package/install.sh、测试自身 |

@@ -165,7 +165,7 @@ inline aclsolverStatus_t CompleteGetri(const int* pivots, const int* info, int c
         OP_LOGE(op, "invalid argument 4: Device pivot value outside its row range");
         status = ACLSOLVER_STATUS_INVALID_VALUE;
     }
-    if (aclrtFreeHost(host) != ACL_SUCCESS)
+    if (syncError == ACL_SUCCESS && aclrtFreeHost(host) != ACL_SUCCESS)
     {
         // 释放失败只记日志、不覆盖已确定的业务错误码（issue #310）：
         // 调用方应拿到 pivot/拷贝阶段的真实失败原因，而非笼统的 INTERNAL_ERROR。
@@ -302,8 +302,9 @@ inline aclsolverStatus_t ReadPointerArrays(const void* a, const void* c, int cou
     {
         // 校验阶段的元数据拷贝/同步失败属执行层故障（issue #672）：与同文件 CompleteGetri
         // 及实数族 real_lu_runtime.h Metadata::Sync 口径对齐返回 EXECUTION_FAILED；
-        // 分配失败维持 ALLOC_FAILED 不变。
+        // 同步失败时可能仍有 DMA 在途，滞留 pinned Host 暂存由调用方不释放（#958）。
         OP_LOGE(op, "pointer metadata copy/sync failed: %d/%d", error, syncError);
+        if (syncError != ACL_SUCCESS) *host = nullptr;
         return ACLSOLVER_STATUS_EXECUTION_FAILED;
     }
     return ACLSOLVER_STATUS_SUCCESS;

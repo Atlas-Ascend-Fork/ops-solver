@@ -174,6 +174,13 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/(cgetrf|cgetri|cgetri_batched|cmatinv_batched)/\w+_host\.cpp$|^src/utils/(complex_solver_host|host_common)\.h$|^test/(complex_solver/(lu_acl_stub\.h|test_host_complex_lu_entry_guards\.py)|cgetri/test_host_cgetri_entry_guards\.py)$|^test/cgetrf/test_host_cgetrf_entry_guards\.py$
+      - id: complex-solver-release-safety-tests
+        name: Complex solver pinned staging release safety Host tests
+        entry: python -m pytest -q test/complex_solver/test_host_complex_solver_release_safety.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/utils/complex_solver_host\.h$|^test/complex_solver/test_host_complex_solver_release_safety\.py$
       - id: cholesky-scratch-guard-tests
         name: Cholesky AcquireScratch stream guard Host tests
         # 未绑定流的 handle 在零工作区形状下也必须被拒绝：逐字抽取 AcquireScratch 在 Host 编译执行
