@@ -101,10 +101,16 @@ bool ChainOneRep(aclsolverHandle_t handle, aclrtStream stream, const ChainCtx &c
     const size_t nQ = A0.size();
     const size_t nT = static_cast<size_t>(cx.ldt) * cx.kT;
     const size_t nX = static_cast<size_t>(cx.ldx) * cx.nrhs;
-    (void)aclrtMemcpy(cx.dA.p, nQ * sizeof(float), A0.data(), nQ * sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
-    (void)aclrtMemcpy(cx.dA2.p, nQ * sizeof(float), A0.data(), nQ * sizeof(float), ACL_MEMCPY_HOST_TO_DEVICE);
-    (void)aclrtMemcpy(cx.dB.p, B0.size() * sizeof(float), B0.data(), B0.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
+    if (aclrtMemcpy(cx.dA.p, nQ * sizeof(float), A0.data(), nQ * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+        aclrtMemcpy(cx.dA2.p, nQ * sizeof(float), A0.data(), nQ * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+        aclrtMemcpy(cx.dB.p, B0.size() * sizeof(float), B0.data(), B0.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("  场景5 第 %d 趟输入拷贝失败\n", rep + 1);
+        return false;
+    }
     int niter = -1;
     const aclsolverStatus_t r1 =
         aclsolverSSgels(handle, cx.m, cx.n, cx.nrhs, cx.dA2.F(), cx.lda, cx.dB.F(), cx.ldb, cx.dX.F(), cx.ldx,
@@ -129,15 +135,37 @@ bool ChainOneRep(aclsolverHandle_t handle, aclrtStream stream, const ChainCtx &c
         return false;
     }
     got->assign(nQ + nT + nX, 0.0f);
-    (void)aclrtMemcpy(got->data(), nQ * sizeof(float), cx.dA.p, nQ * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    (void)aclrtMemcpy(got->data() + nQ, nT * sizeof(float), cx.dT.p, nT * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-    (void)aclrtMemcpy(got->data() + nQ + nT, nX * sizeof(float), cx.dX.p, nX * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
+    if (aclrtMemcpy(got->data(), nQ * sizeof(float), cx.dA.p, nQ * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+        aclrtMemcpy(got->data() + nQ, nT * sizeof(float), cx.dT.p, nT * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+        aclrtMemcpy(got->data() + nQ + nT, nX * sizeof(float), cx.dX.p, nX * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        printf("  场景5 第 %d 趟结果拷贝失败\n", rep + 1);
+        return false;
+    }
     return true;
 }
 
 /// 场景 5：五个接口连续下发、中间**完全不同步**
 /// 早期怀疑这样会挂死，实测不复现；保留为回归守卫（挂住则本用例超时，不会静默通过）。
+bool CompareWithFirstResult(std::vector<float> &reference, const std::vector<float> &actual, int rep,
+                            const char *scenario)
+{
+    if (rep == 0)
+    {
+        reference = actual;
+        return true;
+    }
+    if (reference == actual)
+    {
+        return true;
+    }
+    printf("  %s 第 %d 趟与第 1 趟不同\n", scenario, rep + 1);
+    return false;
+}
+
 bool ScenNoSyncChain(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int reps)
 {
     ChainCtx cx;
@@ -157,13 +185,8 @@ bool ScenNoSyncChain(aclsolverHandle_t handle, aclrtStream stream, int m, int n,
             ok = false;
             break;
         }
-        if (rep == 0)
+        if (!CompareWithFirstResult(ref, got, rep, "场景5"))
         {
-            ref = got;
-        }
-        else if (ref != got)
-        {
-            printf("  场景5 第 %d 趟与第 1 趟不同\n", rep + 1);
             ok = false;
         }
     }
@@ -183,20 +206,28 @@ bool GeqrfOnStream(aclsolverHandle_t handle, aclrtStream s, int idx, int m, int 
         printf("  场景6 第 %d 条流 SetStream 失败\n", idx + 1);
         return false;
     }
-    (void)aclrtMemcpy(dA.p, A0.size() * sizeof(float), A0.data(), A0.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
+    if (aclrtMemcpy(dA.p, A0.size() * sizeof(float), A0.data(), A0.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("  场景6 第 %d 条流输入拷贝失败\n", idx + 1);
+        return false;
+    }
     const aclsolverStatus_t st = aclsolverSgeqrf(handle, m, n, dA.F(), lda, dTau.F(), dWs.F(), lwG, dInfo.I());
     const aclError sync = aclrtSynchronizeStream(s);
     int32_t info = -1;
-    (void)aclrtMemcpy(&info, sizeof(info), dInfo.p, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST);
-    if (st != ACLSOLVER_STATUS_SUCCESS || sync != ACL_SUCCESS || info != 0)
+    const aclError copyInfo = aclrtMemcpy(&info, sizeof(info), dInfo.p, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST);
+    if (st != ACLSOLVER_STATUS_SUCCESS || sync != ACL_SUCCESS || copyInfo != ACL_SUCCESS || info != 0)
     {
         printf("  场景6 第 %d 条流失败: status=%d sync=%d info=%d\n", idx + 1, (int)st, (int)sync, info);
         return false;
     }
     out->assign(A0.size(), 0.0f);
-    (void)aclrtMemcpy(out->data(), A0.size() * sizeof(float), dA.p, A0.size() * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
+    if (aclrtMemcpy(out->data(), A0.size() * sizeof(float), dA.p, A0.size() * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        printf("  场景6 第 %d 条流结果拷贝失败\n", idx + 1);
+        return false;
+    }
     return true;
 }
 
@@ -260,6 +291,46 @@ bool ScenStreams(aclsolverHandle_t handle, aclrtStream original, int m, int n)
     return ok;
 }
 
+bool UploadDeterminismInput(const Dev &dA, const std::vector<float> &input, int rep)
+{
+    if (aclrtMemcpy(dA.p, input.size() * sizeof(float), input.data(), input.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("  场景7 第 %d 趟输入拷贝失败\n", rep + 1);
+        return false;
+    }
+    return true;
+}
+
+bool ReadDeterminismResult(const Dev &dA, const Dev &dTau, const Dev &dInfo, size_t count, int n, int rep,
+                           std::vector<float> &got)
+{
+    got.assign(count + static_cast<size_t>(n), 0.0f);
+    int32_t info = -1;
+    if (aclrtMemcpy(got.data(), count * sizeof(float), dA.p, count * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+        aclrtMemcpy(got.data() + count, static_cast<size_t>(n) * sizeof(float), dTau.p,
+                    static_cast<size_t>(n) * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+        aclrtMemcpy(&info, sizeof(info), dInfo.p, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS || info != 0)
+    {
+        printf("  场景7 第 %d 趟结果拷贝失败或 info=%d\n", rep + 1, info);
+        return false;
+    }
+    return true;
+}
+
+void FreeDeterminismBuffers(Dev &dA, Dev &dTau, Dev &dWs, Dev &dInfo, bool canFree)
+{
+    // 同步失败时无法确认设备是否仍在使用这些缓冲，保留至上下文释放。
+    if (canFree)
+    {
+        dA.Free();
+        dTau.Free();
+        dWs.Free();
+        dInfo.Free();
+    }
+}
+
 /// 场景 7：确定性 —— 同输入重复，**A / tau / info 全部**逐位比对
 bool ScenDeterminism(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int reps)
 {
@@ -273,36 +344,36 @@ bool ScenDeterminism(aclsolverHandle_t handle, aclrtStream stream, int m, int n,
     const int lwG = AllocGeqrfSet(handle, m, n, lda, A0.size(), &dA, &dTau, &dWs, &dInfo);
     std::vector<float> ref;
     std::vector<float> got;
-    int32_t refInfo = 0;
     bool ok = true;
+    bool canFree = true;
     for (int rep = 0; rep < reps && ok; ++rep)
     {
-        (void)aclrtMemcpy(dA.p, A0.size() * sizeof(float), A0.data(), A0.size() * sizeof(float),
-                          ACL_MEMCPY_HOST_TO_DEVICE);
-        (void)aclsolverSgeqrf(handle, m, n, dA.F(), lda, dTau.F(), dWs.F(), lwG, dInfo.I());
-        (void)aclrtSynchronizeStream(stream);
-        got.assign(A0.size() + static_cast<size_t>(n), 0.0f);
-        (void)aclrtMemcpy(got.data(), A0.size() * sizeof(float), dA.p, A0.size() * sizeof(float),
-                          ACL_MEMCPY_DEVICE_TO_HOST);
-        (void)aclrtMemcpy(got.data() + A0.size(), static_cast<size_t>(n) * sizeof(float), dTau.p,
-                          static_cast<size_t>(n) * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
-        int32_t info = -1;
-        (void)aclrtMemcpy(&info, sizeof(info), dInfo.p, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST);
-        if (rep == 0)
+        if (!UploadDeterminismInput(dA, A0, rep))
         {
-            ref = got;
-            refInfo = info;
-        }
-        else if (ref != got || info != refInfo)
-        {
-            printf("  场景7 第 %d 趟与第 1 趟不同（含 tau/info）\n", rep + 1);
             ok = false;
+            break;
+        }
+        const aclsolverStatus_t status = aclsolverSgeqrf(handle, m, n, dA.F(), lda, dTau.F(), dWs.F(), lwG, dInfo.I());
+        const aclError sync = aclrtSynchronizeStream(stream);
+        if (status != ACLSOLVER_STATUS_SUCCESS || sync != ACL_SUCCESS)
+        {
+            printf("  场景7 第 %d 趟失败: status=%d sync=%d\n", rep + 1, (int)status, (int)sync);
+            canFree = (sync == ACL_SUCCESS);
+            ok = false;
+            break;
+        }
+        if (!ReadDeterminismResult(dA, dTau, dInfo, A0.size(), n, rep, got))
+        {
+            ok = false;
+            break;
+        }
+        if (!CompareWithFirstResult(ref, got, rep, "场景7"))
+        {
+            ok = false;
+            break;
         }
     }
-    dA.Free();
-    dTau.Free();
-    dWs.Free();
-    dInfo.Free();
+    FreeDeterminismBuffers(dA, dTau, dWs, dInfo, canFree);
     printf("  场景7 确定性 A/tau/info 逐位 (m=%d n=%d, %d 趟): %s\n", m, n, reps, ok ? "PASS" : "FAIL");
     return ok;
 }

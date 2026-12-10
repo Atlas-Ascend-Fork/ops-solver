@@ -260,7 +260,7 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/sgels/(sgels_accuracy/.*|test_host_sgels_accuracy_verdict\.py)$|^test/conftest\.py$|^test/sgels/sgels_test\.cpp$|^test/utils/test_utils\.h$|^test/utils/(qr_test_utils\.h|test_host_qr_sweep\.py)$
+        files: ^test/sgels/(sgels_accuracy/.*|test_host_sgels_accuracy_verdict\.py)$|^test/conftest\.py$|^test/sgels/(sgels_test\.cpp|scenario_chain\.inc)$|^test/utils/test_utils\.h$|^test/utils/(qr_test_utils\.h|test_host_qr_sweep\.py)$
       - id: sormqr-accuracy-verdict-host-tests
         name: sormqr accuracy verdict Host tests
         # 编译整个 sormqr_test 翻译单元并直接调用判据函数：SQRT03 判据对非有限输出必须判失败
