@@ -21,9 +21,9 @@
 
 ## 迁移步骤
 
-1. 初始化 CANN，选择 Device，创建 solver handle 并设置调用方 stream。
-2. 将原始 Host 数据转换为列主序 `aclFloatComplex`；通过 `aclrtMalloc` 分配 Device 内存并复制输入。仅转换指针类型不会完成数据迁移。
-3. 单矩阵先用有效 Device `A` 查询工作空间，`Lwork` 保存在 Host。分配字节数为 `size_t(Lwork) * sizeof(aclFloatComplex)`；查询结果为 0 时可省略该空间。
+1. 初始化 CANN，选择 Device，创建 solver handle。
+2. 单矩阵可在分配 `A`、绑定 stream 前先查询工作空间。两种 `bufferSize` 均允许 `A=nullptr`，`Lwork` 由查询入口写入 Host。分配字节数为 `size_t(Lwork) * sizeof(aclFloatComplex)`；查询结果为 0 时可省略该空间。
+3. 计算前绑定调用方 stream，将原始 Host 数据转换为列主序 `aclFloatComplex`，再分配 Device 内存并复制输入。仅转换指针类型不会完成数据迁移。
 4. 需要求逆时，先执行 LU 分解，再把分解结果和对应 Device 主元传给 `Cgetri` 或 `CgetriBatched`。无主元分解与求逆均传空主元指针。
 5. 批量接口先构造每个矩阵的 Device 地址列表，再把列表复制到 Device。每个输出矩阵独立，输入与输出不重叠。
 6. 按 `ACLSOLVER_STATUS_SUCCESS` 检查返回值，再同步 stream 并回读 Device `info`。`info > 0` 表示奇异，`info < 0` 表示非法参数。输入的 `info` 内存本身须有效。
@@ -37,9 +37,9 @@
 ```cpp
 int luWork = 0;
 int inverseWork = 0;
-aclsolverStatus_t status = aclsolverCgetrf_bufferSize(handle, n, n, dA, lda, &luWork);
+aclsolverStatus_t status = aclsolverCgetrf_bufferSize(handle, n, n, nullptr, lda, &luWork);
 // 检查 status 后再使用查询结果。
-status = aclsolverCgetri_bufferSize(handle, n, dA, lda, &inverseWork);
+status = aclsolverCgetri_bufferSize(handle, n, nullptr, lda, &inverseWork);
 // 检查 status；两次计算复用较大的工作空间。
 int workElements = luWork > inverseWork ? luWork : inverseWork;
 size_t workBytes = static_cast<size_t>(workElements) * sizeof(aclFloatComplex);
