@@ -1,0 +1,72 @@
+# Project Directory
+
+> Some directories or files listed in this chapter are optional, and the actually delivered artifacts prevail. Also note:
+>
+> - **Operator directories and source code prefixes**: a subdirectory name under `src/` represents a type of solving capability. The file name prefixes within the directory, such as `*_host.cpp` and `*_kernel.cpp`, may differ from the directory name, and the actual files in the directory prevail.
+> - **Architecture subdirectories**: if `${arch_dir}` (such as `arch35` and `arch20`) exists under an operator directory, it indicates the differentiated implementation for a specific NPU architecture, and the top-level CMake selects whether to compile it based on the current `SOC_VERSION`; if the directory is missing, it usually means the current implementation has not split architecture-specific source code.
+> - **Operator test projects**: CMake cases under `test/<op>/` participate in the build only after `BUILD_TEST` is enabled and `TEST_NAMES` (semicolon-separated operator test subdirectory names) is set during project configuration. For details, see the root [CMakeLists.txt](../../../CMakeLists.txt) and [QuickStart](../../../docs/QUICKSTART_en.md).
+> - **Build output directories**: `build/`, `build_out/`, and so on are usually locally generated CMake directories, which may not be provided with the source code. The local build configuration prevails.
+> - To supplement operators or documents, you are welcome to refer to the [Contribution Guide](../../../CONTRIBUTING_en.md).
+
+The full directory hierarchy of the project is described as follows:
+
+```text
+├── cmake                                               # Auxiliary CMake scripts of the project (version, packaging, third-party fetching, etc.)
+│   ├── package.cmake                                   # CPack/installation package related logic (used when ENABLE_PACKAGE is enabled)
+│   ├── version.cmake
+│   ├── makeself.cmake
+│   └── third_party                                     # Third-party tool scripts (such as makeself-fetch)
+├── src                                                 # Solving operator source code directory
+│   ├── CMakeLists.txt                                  # Source file collection and architecture subdirectory participation rules
+│   ├── utils                                           # Common Host/Kernel-side implementations and kernel tool header files, etc.
+│   └── ${op_name}                                      # Directory of a single solving capability, where ${op_name} is the lowercase directory name
+│       ├── ${op}_host.cpp                              # Host side: parameter checking, task dispatching, ACL interaction, etc.
+│       ├── ${op}_kernel.cpp                            # Device side: Ascend C kernel function entry (if any)
+│       ├── kernel                                      # Optional, subdirectory of kernel function or submodule header files
+│       │   └── ...
+│       └── ${arch_dir}                                 # Optional, source code for a specific architecture, compiled or not decided by the SOC configuration
+├── include                                             # External header files
+│   ├── cann_ops_solver.h                               # aclSolver API declarations
+│   └── cann_ops_solver_common.h                        # Common types and declarations
+├── docs                                                # Project documents
+│   ├── QUICKSTART.md                                   # Quick start
+│   ├── api_list.md                                     # API/operator list (overview)
+│   └── zh
+│       ├── install
+│       │   ├── quick_install.md                        # Environment deployment
+│       │   └── dir_structure.md                        # This document
+│       ├── ascendc_ub_primitive_alignment_arch35.md   # AscendC UB primitive alignment semantics (verified on real 950 devices)
+│       └── ${api_doc}.md                               # Chinese descriptions of each API (expanding with operators)
+├── scripts                                             # Auxiliary scripts (packaging, version info, checks, etc.)
+│   ├── package
+│   └── util
+├── test                                                # Operator tests, Host regression, and shared test resources
+│   ├── CMakeLists.txt                                  # Batch add_subdirectory by TEST_NAMES
+│   ├── README.md                                       # Host regression list and how to run, organized by operator and shared module
+│   ├── conftest.py                                     # pytest fixtures shared by Host regression
+│   ├── common、utils                                   # Test infrastructure shared by samples (fixture_runner, verification and runtime tools, etc.)
+│   └── ${op_name}
+│       ├── CMakeLists.txt
+│       ├── ${test_entry}.cpp                           # Executable test source file
+│       ├── test_host_*.py                              # Optional, Host regression of this operator
+│       ├── data                                        # Optional, data generation/verification scripts
+│       └── README.md                                   # Optional, test description of this operator
+├── examples                                            # Reserved example directory
+├── CMakeLists.txt                                      # Project entry: ops_solver library, installation rules, optional tests, and packaging
+├── CONTRIBUTING.md                                     # Contribution guide
+├── COPYING-PACO                                        # GPL license text of the PACO portion of code
+├── LICENSE                                             # Open-source license
+├── LICENSE-PACO                                        # License statement of the PACO portion of code
+├── OAT.xml                                             # Open-source audit tool (OAT) scanning policy
+├── README.md                                           # Project overview
+├── SECURITY.md                                         # Security statement
+├── _typos.toml                                         # pre-commit spell check configuration
+├── build.sh                                            # Build script (optional)
+├── install_deps.sh                                     # Environment dependency installation script
+├── requirements.txt                                    # Python-side test dependency list
+└── ...
+```
+
+There are currently 28 subdirectories under `src/`: 27 operator capability directories — `ccgels`, `cgeqrf`, `cgetrf`, `cgetri`, `cgetri_batched`, `cgetrs`, `cheevj`, `cholesky`, `cmatinv_batched`, `cpotrf`, `cpotrf_batched`, `cpotri`, `cpotrs`, `cpotrs_batched`, `cungqr`, `cunmqr`, `sgels`, `sgeqrf`, `sgetrf`, `sgetri`, `sgetri_batched`, `sgetrs`, `smatinv_batched`, `sorgqr`, `sormqr`, `spotrf`, `xlarft`, plus the common implementation directory `utils` (which may increase or decrease with version iterations, subject to the actual directories in the repository).
+
+Note: among `aclsolverSpotrf` (A2/A3 legacy), `aclsolverSpotrs`, `aclsolverSpotri`, `aclsolverSpotrfBatched`, and `aclsolverSpotrsBatched`, only the `spotrf` directory carries the A2/A3 legacy implementation, while the five real Cholesky APIs of Ascend 950 (Spotrf 950 version/Spotrs/Spotri/two Batched) are implemented by the `cholesky` directory (source code and tests share that directory); similarly, the complex `cpotrf`/`cpotrs`/`cpotri`/batched APIs are carried by their own `cpotrf`/`cpotrs`/`cpotri`/`cpotrf_batched`/`cpotrs_batched` directories.

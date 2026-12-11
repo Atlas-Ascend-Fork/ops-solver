@@ -1,0 +1,347 @@
+# Operator List
+
+> Note:
+>
+> - **Operator directory**: the directory name is the lowercase underscore form of the operator name. Each directory contains all deliverables of the operator, including the code implementation, examples, documents, and so on. For the directory introduction, see [Project Directory](./en/install/dir_structure.md).
+> - **Hardware unit for operator execution**: the execution unit is subject to the table and the description of each operator. Cheevj includes AI Core and Host CPU numerical computation branches. For details about AI Core, see "Concepts, Principles, and Terms > Hardware Architecture and Data Processing Principles" in [Ascend C Operator Development](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC).
+> - **Operator API list**: to facilitate operator invocation, CANN provides a set of C APIs for executing operators, prefixed with aclsolver. The API style refers to cuSolver.
+
+All operator categories and the operator list provided by the project are as follows:
+
+<table><thead>
+  <tr>
+    <th rowspan="2">Operator Category</th>
+    <th rowspan="2">Operator Directory</th>
+    <th colspan="2">Operator Implementation</th>
+    <th rowspan="2">Hardware Unit for Operator Execution</th>
+    <th rowspan="2">Description</th>
+  </tr>
+  <tr>
+    <th>op_kernel</th>
+    <th>op_host</th>
+  </tr></thead>
+<tbody>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cgetrf.md">cgetrf</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>LU factorization of a single-precision complex matrix, P * A = L * U; uses Ascend950 Device column-major order, explicit workspace, and Device pivots/status.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cgetri.md">cgetri</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Inversion of a single-precision complex matrix. The input is the LU factors and pivots, and the inverse matrix is output in place; uses Ascend950 Device column-major order and explicit workspace.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/sgetrf.md">sgetrf</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>LU factorization of a single-precision real matrix, P * A = L * U; supports 950PR Device column-major order, workspace query, and Device pivots/INFO.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/spotrf.md">spotrf</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Cholesky factorization of a single-precision matrix. Computes the LL^T factorization of the single-precision matrix A, A = L * L^T, where L is a lower triangular matrix and L^T is an upper triangular matrix.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/sgeqrf.md">sgeqrf</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>QR factorization of a single-precision matrix. Computes the QR factorization of the single-precision matrix A, A = Q * R, where Q is an orthogonal matrix and R is an upper trapezoidal matrix (upper triangular matrix for square matrices).</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cgeqrf.md">cgeqrf</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>QR factorization of a complex matrix. Computes the QR factorization of the complex matrix A, A = Q * R, where Q is a unitary matrix and R is an upper trapezoidal matrix (upper triangular matrix for square matrices).</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cungqr.md">cungqr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Generation of the explicit orthogonal factor of a complex matrix. Constructs the first n columns of the complete unitary matrix from the first k Householder reflectors produced by Cgeqrf, obtains the m × n Q and overwrites A in place. Requires m >= n >= k >= 0. When k=0, the first n columns of the identity matrix are output.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cunmqr.md">cunmqr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Unitary transformation multiplication of complex matrices. Applies the Q or Q^H transformation to matrix C using the Householder reflectors returned by Cgeqrf (four combinations in total: left/right multiplication and whether to transpose), overwriting C in place.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/ccgels.md">ccgels</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Complex least squares solving. Factorizes with COMPLEX64 as the main precision and solves min ||A X - B||_F (m >= n). X is written to a separate output buffer, and B remains unchanged.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/sgetri.md">sgetri</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Inversion of a single-precision real matrix. The input is the factorized LU and pivots, and the inverse matrix is output in place; supports the 950PR Device API and workspace query.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cmatinv_batched.md">cmatinv_batched</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Direct batched inversion of raw complex small matrices, n≤32, 0≤batchSize≤10000000; Device pointer array and per-matrix status.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cgetri_batched.md">cgetri_batched</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Batched inversion from the LU factors and pivots, supporting both small and large matrices; Device pointer array, separate output, and per-matrix status.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cheevj.md">cheevj</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core / Host CPU (dispatched by input)</td>
+    <td>Eigenvalue decomposition of a single-precision complex Hermitian matrix, with optional eigenvector computation.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/sgetrs.md">sgetrs</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Solving a single-precision linear system. Solves the single-precision linear system AX = B using the LU factorization result.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cgetrs.md">cgetrs</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Solving a complex linear system. Solves the complex linear system AX = B using the LU factorization result.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cpotrf.md">cpotrf</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Cholesky factorization of a complex matrix. Computes the Cholesky factorization of the complex matrix A. Solves A = L * L^H or A = U^H * U as required, where L is a lower triangular matrix and U is an upper triangular matrix.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cpotrs.md">cpotrs</a></td>
+    <td>✓</td><td>✓</td><td>AI Core</td>
+    <td>Solves a linear system using the complex Cholesky factor.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cpotri.md">cpotri</a></td>
+    <td>✓</td><td>✓</td><td>AI Core</td>
+    <td>Computes the inverse of the selected triangle using the complex Cholesky factor.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cpotrf_batched.md">cpotrf_batched</a></td>
+    <td>✓</td><td>✓</td><td>AI Core</td>
+    <td>Batched complex Cholesky factorization on an array of Device pointers.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cpotrs_batched.md">cpotrs_batched</a></td>
+    <td>✓</td><td>✓</td><td>AI Core</td>
+    <td>Batched complex Cholesky solving on an array of Device pointers (nrhs=1).</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/sgetri_batched.md">sgetri_batched</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Batched inversion of single-precision real matrices, with the LU factors and pivots as the input; 950PR Device column-major order, separate output, and per-matrix INFO.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/smatinv_batched.md">smatinv_batched</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Direct batched inversion of single-precision real small matrices, n≤32; 950PR Device column-major order, separate output, and per-matrix INFO.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cholesky.md#single-precision-real-cholesky">cholesky (950)</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td><a href="./en/spotrf.md#ascend-950-api">Spotrf factorization</a>, <a href="./en/spotrs.md">Spotrs solving</a>, and <a href="./en/spotri.md">Spotri inversion</a> for single-precision real positive definite matrices, as well as <a href="./en/spotrf_batched.md">SpotrfBatched batched factorization</a> and <a href="./en/spotrs_batched.md">SpotrsBatched batched single-RHS solving</a>. The source code and tests share the cholesky directory.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/sorgqr.md">sorgqr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Generates the first n columns of the orthogonal factor Q from the Householder representation output by Sgeqrf, Q = H(1) H(2) ... H(k).</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/sormqr.md">sormqr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Multiplies matrix C by the orthogonal factor Q from the QR factorization, supporting six combinations in total (from left/right and whether to transpose). Q is given in the Householder representation and does not need to be explicitly expanded.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/xlarft.md">xlarft</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Constructs the triangular factor T of a block reflector from k elementary reflectors. I - V T V^T is the corresponding block reflector, supporting both FORWARD/BACKWARD orders.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/sgels.md">sgels</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Solving a single-precision real overdetermined least squares problem, min ||A X - B|| (m >= n), which internally uses QR factorization: after A = Q R, solves X = R^-1 (Q^T B)(1:n, :).</td>
+  </tr>
+</tbody></table>
+
+Complex QR and least squares APIs (Ascend 950PR, AI Core):
+
+| Operator Directory | API Document | Function |
+| --- | --- | --- |
+| `src/cgeqrf/arch35` | [Cgeqrf](en/cgeqrf.md) | COMPLEX64 QR factorization |
+| `src/cungqr/arch35` | [Cungqr](en/cungqr.md) | Generates the explicit Q from Householder reflectors |
+| `src/cunmqr/arch35` | [Cunmqr](en/cunmqr.md) | Left/right unitary transformations |
+| `src/ccgels/arch35` | [CCgels](en/ccgels.md) | Square and overdetermined complex least squares |
+
+## Operator APIs
+
+ops-solver provides cuSolver-style C APIs, managing the context through a handle:
+
+### Handle Management APIs
+| API | Description |
+|------|------|
+| `aclsolverCreate` | Creates a solver handle (the output parameter must be a valid pointer, and `*handle` must be `nullptr` before the invocation). |
+| `aclsolverDestroy` | Destroys the solver handle |
+| `aclsolverSetStream` | Sets the computation stream |
+| `aclsolverGetStream` | Obtains the computation stream |
+
+### Operator Computation APIs
+
+| API | Description |
+|------|------|
+| [aclsolverCgetrf_bufferSize](en/cgetrf.md) | LU workspace query. The Host outputs the number of complex elements |
+| [aclsolverCgetrf](en/cgetrf.md) | LU factorization of a complex matrix, Device column-major order |
+| [aclsolverCgetri_bufferSize](en/cgetri.md) | Inversion workspace query. The Host outputs the number of complex elements |
+| [aclsolverCgetri](en/cgetri.md) | In-place inversion from the LU factors and pivots, Device column-major order |
+| [aclsolverSgetrf_bufferSize](en/sgetrf.md) | Workspace query for single-matrix LU factorization, returning the number of FLOAT32 elements |
+| [aclsolverSgetrf](en/sgetrf.md) | LU factorization of a single-precision real matrix, Device column-major order |
+| [`aclsolverSpotrf`](en/spotrf.md) | Single-precision Cholesky factorization. A2/A3 and Ascend 950 use different prototypes. For details, see the API description |
+| [aclsolverSgeqrf](en/sgeqrf.md) | QR factorization of a single-precision matrix |
+| [aclsolverSgeqrf_bufferSize](en/sgeqrf.md) | Workspace query for QR factorization of a single-precision matrix (number of FLOAT32 elements) |
+| [aclsolverSorgqr](en/sorgqr.md) / [aclsolverSorgqr_bufferSize](en/sorgqr.md) | Explicitly generates the orthogonal matrix Q, and the workspace query |
+| [aclsolverSormqr](en/sormqr.md) / [aclsolverSormqr_bufferSize](en/sormqr.md) | Orthogonal transformation multiplication, and the workspace query |
+| [aclsolverXlarft](en/xlarft.md) / [aclsolverXlarft_bufferSize](en/xlarft.md) | Generation of the triangular factor T of a block reflector, and the workspace query (in bytes) |
+| [aclsolverSSgels](en/sgels.md) / [aclsolverSSgels_bufferSize](en/sgels.md) | Solving a single-precision linear least squares problem, and the workspace query (in bytes) |
+| [aclsolverCgeqrf](en/cgeqrf.md) | QR factorization of a complex matrix on A2/A3 (seven-parameter C++ API) |
+| [aclsolverSgetri_bufferSize](en/sgetri.md) | Workspace query for single-matrix inversion, returning the number of FLOAT32 elements |
+| [aclsolverSgetri](en/sgetri.md) | Inversion of a single-precision real matrix, with the LU factors and pivots as the input |
+| [aclsolverSgetriBatched](en/sgetri_batched.md) | Batched inversion of single-precision real matrices, with the LU factors and pivots as the input |
+| [aclsolverSmatinvBatched](en/smatinv_batched.md) | Direct batched inversion of single-precision real small matrices, n≤32 |
+| [aclsolverCmatinvBatched](en/cmatinv_batched.md) | Direct batched inversion of raw complex small matrices, n≤32, `0≤batchSize≤10000000`, Device pointer array |
+| [aclsolverCgetriBatched](en/cgetri_batched.md) | Batched inversion from the LU factors and pivots, Device pointer array |
+| [aclsolverCheevj](en/cheevj.md) | Eigenvalue decomposition of a single-precision complex Hermitian matrix |
+| [aclsolverCgeqrf](en/cgeqrf.md) / [aclsolverCgeqrf_bufferSize](en/cgeqrf.md) | Complex QR factorization on 950, and the workspace query (C API) |
+| [aclsolverCungqr](en/cungqr.md) / [aclsolverCungqr_bufferSize](en/cungqr.md) | Explicit Q construction, and the workspace query |
+| [aclsolverCunmqr](en/cunmqr.md) / [aclsolverCunmqr_bufferSize](en/cunmqr.md) | Unitary transformation, and the workspace query |
+| [aclsolverCCgels](en/ccgels.md) / [aclsolverCCgels_bufferSize](en/ccgels.md) | Complex least squares, and the workspace query |
+| [aclsolverSgetrs](en/sgetrs.md) | Solving a single-precision linear system |
+| [aclsolverCgetrs](en/cgetrs.md) | Solving a complex linear system (C ABI, with aclFloatComplex as the complex parameter) |
+| `aclsolverCpotrf` | Cholesky factorization of a complex matrix. A2/A3 (Host buffer contract returning `aclError`) and Ascend 950 (Device buffer contract returning `aclsolverStatus_t`) use different prototypes. For details, see the [API description](en/cpotrf.md) |
+
+### Complex LU/Inversion API Migration
+
+The preceding four complex computation APIs and two query APIs use the `aclsolverStatus_t`, `aclFloatComplex`, and Device column-major order conventions.
+This is a breaking change: legacy Host callers need to modify memory management, invocation order, and return value checks, and recompile and relink.
+For a single matrix, `Workspace`, pivots, and `devInfo` are on the Device; the query output `Lwork` is on the Host, in the unit of the number of complex elements.
+Batched APIs use a Device pointer array and output `info` per matrix. They are no longer divided into two APIs by `n=32`. `CgetriBatched` consumes the LU factors, and `CmatinvBatched` consumes raw matrices and supports only `n≤32`.
+
+For the complete steps, examples, and the merge notes related to the real API PR !116, see the [Migration Guide](./en/complex_solver_migration.md).
+`Sgetrf`, `Sgetri`, and the real batched inversion APIs have been unified to the Device column-major order convention. `Cheevj` is still invoked following its legacy convention. For details, see the migration guide.
+
+### Single-Precision Complex Cholesky APIs (Ascend950)
+
+| API | Description |
+| --- | --- |
+| [aclsolverCpotrf_bufferSize](en/cpotrf.md) | Queries the number of complex elements in the factorization workspace |
+| [aclsolverCpotrf](en/cpotrf.md) | In-place Cholesky factorization |
+| [aclsolverCpotrs](en/cpotrs.md) | The factor is read-only, and B is updated in place with the solution |
+| [aclsolverCpotri_bufferSize](en/cpotri.md) | Queries the number of complex elements in the inversion workspace |
+| [aclsolverCpotri](en/cpotri.md) | Updates the factor in place with the selected triangle of the inverse matrix |
+| [aclsolverCpotrfBatched](en/cpotrf_batched.md) | Batched factorization with per-matrix info |
+| [aclsolverCpotrsBatched](en/cpotrs_batched.md) | Batched solving with a single right-hand side, where info is a Device int array (capacity batchSize, only the first slot is written) |
+
+The preceding APIs use Device column-major order matrices. The mainline C++ `aclsolverCpotrf` overload uses Host row-major order matrices.
+For complete parameters and usage constraints, see the [Cholesky API Description](en/cholesky.md) and the [Description of the Two Factorization APIs](en/cpotrf.md).
+
+### Single-Precision Real Cholesky APIs (Ascend950)
+
+| API | Description |
+| --- | --- |
+| [`aclsolverSpotrf`](en/spotrf.md#ascend-950-api) | Single-precision real Cholesky factorization in Device column-major order |
+| [`aclsolverSpotrf_bufferSize`](en/spotrf.md#function-prototype) | Workspace element count query for Cholesky factorization |
+| [`aclsolverSpotrs`](en/spotrs.md) | Solving based on the Cholesky factor, with the factor read-only |
+| [`aclsolverSpotri_bufferSize`](en/spotri.md#function-prototype) | Workspace element count query for inversion based on the Cholesky factor |
+| [`aclsolverSpotri`](en/spotri.md) | Outputs the specified triangle of the inverse matrix in place |
+| [`aclsolverSpotrfBatched`](en/spotrf_batched.md) | Batched Cholesky factorization on a Device pointer array |
+| [`aclsolverSpotrsBatched`](en/spotrs_batched.md) | Batched solving on a Device pointer array, supporting only a single RHS |
+
+
+## Status Code Description
+
+`aclsolverStatus_t` (`cann_ops_solver_common.h`) is the unified return status of the `aclsolverStatus_t`-series APIs:
+
+| Status Code | Value | Meaning |
+|--------|:--:|------|
+| `ACLSOLVER_STATUS_SUCCESS` | 0 | Execution succeeds |
+| `ACLSOLVER_STATUS_NOT_INITIALIZED` | 1 | The aclsolver library is not initialized |
+| `ACLSOLVER_STATUS_ALLOC_FAILED` | 2 | Resource allocation fails |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | 3 | An unsupported value/invalid parameter is passed in |
+| `ACLSOLVER_STATUS_MAPPING_ERROR` | 4 | Memory space access fails |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | 5 | Program execution fails (including kernel dispatch failure) |
+| `ACLSOLVER_STATUS_INTERNAL_ERROR` | 6 | An internal operation of aclsolver fails |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | 7 | The function is not implemented/the shape exceeds the upper limit |
+| `ACLSOLVER_STATUS_ARCH_MISMATCH` | 8 | Architecture mismatch (for example, a non-950 build invokes a 950-specific API) |
+| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 9 | The handle is a null pointer |
+| `ACLSOLVER_STATUS_INVALID_ENUM` | 10 | An unsupported enum value is passed in |
+| `ACLSOLVER_STATUS_UNKNOWN` | 11 | The backend returns an unsupported status code |
+
+> Note: Legacy APIs such as `aclsolverCheevj` and `aclsolverSgetrs`/`Cgetrs` return `aclError` (ACL error domain, such as `ACL_SUCCESS`/`ACL_ERROR_INVALID_PARAM`), which is a different domain from this table.
+
+> **Development reference**: [AscendC UB Vector Primitive Alignment and Whole-Block Write Semantics (Verified on Real Ascend 950 Devices)](./en/ascendc_ub_primitive_alignment_arch35.md) — primitive behaviors that silently write corrupted data without warnings: 32B alignment silent relocation and whole-block writes.
