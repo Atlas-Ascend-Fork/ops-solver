@@ -310,7 +310,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--library", required=True)
     parser.add_argument("--sizes", default="1,2,8,16,17,31,64,65,127,128,129,257")
-    parser.add_argument("--output", required=True)
+    parser.add_argument("--output", type=Path, required=True)
     parser.add_argument(
         "--ops", default="spotrf,spotrs,spotri,spotrfbatched,spotrsbatched"
     )
@@ -318,6 +318,7 @@ def main():
     parser.add_argument("--padding", type=int, default=3)
     parser.add_argument("--nrhs", type=int, default=3)
     args = parser.parse_args()
+    args.output.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
     solver = Solver(args.library)
     rows = []
