@@ -303,7 +303,10 @@ def main():
         # Use the spectrum of the complex64 matrix passed to the operator.
         eigenvalues = np.linalg.eigvalsh(matrix.astype(np.complex128))
     elif exact_eigenvalues is None or n <= EXACT_EIGH_LIMIT:
-        eigenvalues, eigenvectors = np.linalg.eigh(matrix)
+        if jobz == "N":
+            eigenvalues = np.linalg.eigvalsh(matrix)
+        else:
+            eigenvalues, eigenvectors = np.linalg.eigh(matrix)
     else:
         eigenvalues = np.sort(exact_eigenvalues.astype(np.float32))
 
