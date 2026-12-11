@@ -13,6 +13,7 @@ import json
 import subprocess
 import sys
 from contextlib import nullcontext
+from ctypes import POINTER, c_void_p, cast
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -317,3 +318,32 @@ def test_output_cannot_overwrite_case_file(tmp_path):
     assert run.returncode == 2, run.stdout + run.stderr
     assert "--output must not overwrite --case-file" in run.stderr
     assert json.loads(case_file.read_text(encoding="utf-8")) == {"cases": TWO_CASES}
+
+
+@pytest.mark.parametrize(
+    "failed_at, expected_freed",
+    [(1, []), (2, [1])],
+)
+def test_timing_releases_created_events_on_setup_failure(failed_at, expected_freed):
+    allocated = []
+    destroyed = []
+
+    def create_event(pointer, _flags):
+        handle = len(allocated) + 1
+        if handle == failed_at:
+            return 42
+        cast(pointer, POINTER(c_void_p))[0] = handle
+        allocated.append(handle)
+        return 0
+
+    def unexpected_invocation():
+        pytest.fail("The operator should not run after setup fails")
+
+    runtime = object.__new__(RESIDUAL.Runtime)
+    runtime.acl = SimpleNamespace(
+        aclrtCreateEventWithFlag=create_event,
+        aclrtDestroyEvent=lambda event: destroyed.append(event.value),
+    )
+    with pytest.raises(RuntimeError, match="event: status=42"):
+        runtime.time_interval(unexpected_invocation, unexpected_invocation, 1)
+    assert allocated == destroyed == expected_freed

@@ -152,10 +152,12 @@ class Runtime:
 
     def time_interval(self, invoke, reset, iterations):
         start, end = PTR(), PTR()
-        check(self.acl.aclrtCreateEventWithFlag(ct.byref(start), 8), "start event")
-        check(self.acl.aclrtCreateEventWithFlag(ct.byref(end), 8), "end event")
+        events = []
         values = []
         try:
+            for event, name in ((start, "start event"), (end, "end event")):
+                check(self.acl.aclrtCreateEventWithFlag(ct.byref(event), 8), name)
+                events.append(event)
             for _ in range(iterations + 5):
                 reset()
                 check(self.acl.aclrtRecordEvent(start, self.stream), "record start")
@@ -169,8 +171,8 @@ class Runtime:
                 )
                 values.append(elapsed.value)
         finally:
-            self.acl.aclrtDestroyEvent(start)
-            self.acl.aclrtDestroyEvent(end)
+            for event in events:
+                self.acl.aclrtDestroyEvent(event)
         # This is a stream interval. Host dispatch gaps/metadata transfers may be included.
         return float(np.mean(values[5:]))
 
