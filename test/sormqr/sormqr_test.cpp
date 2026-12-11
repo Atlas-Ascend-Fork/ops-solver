@@ -799,21 +799,25 @@ bool RunTransCEqualsT(aclsolverHandle_t handle, aclrtStream stream, aclsolverSid
     const aclsolverOperation_t ops[2] = {ACLSOLVER_OP_T, ACLSOLVER_OP_C};
     for (int i = 0; i < 2; ++i)
     {
-        TEST_CHECK(aclrtMemcpy(buf.A, aBytes, A.data(), aBytes, ACL_MEMCPY_HOST_TO_DEVICE));
-        TEST_CHECK(aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
-                               ACL_MEMCPY_HOST_TO_DEVICE));
-        TEST_CHECK(aclrtMemcpy(buf.C, cBytes, C0.data(), cBytes, ACL_MEMCPY_HOST_TO_DEVICE));
-        const aclsolverStatus_t st =
-            aclsolverSormqr(handle, side, ops[i], m, n, k, reinterpret_cast<const float *>(buf.A), lda,
-                            reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), ldc,
-                            reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
-        if (st != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+        if (aclrtMemcpy(buf.A, aBytes, A.data(), aBytes, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+            aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
+                        ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+            aclrtMemcpy(buf.C, cBytes, C0.data(), cBytes, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
         {
             buf.Free();
             return false;
         }
+        const aclsolverStatus_t st =
+            aclsolverSormqr(handle, side, ops[i], m, n, k, reinterpret_cast<const float *>(buf.A), lda,
+                            reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), ldc,
+                            reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
         out[i].assign(C0.size(), 0.0f);
-        TEST_CHECK(aclrtMemcpy(out[i].data(), cBytes, buf.C, cBytes, ACL_MEMCPY_DEVICE_TO_HOST));
+        if (st != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS ||
+            aclrtMemcpy(out[i].data(), cBytes, buf.C, cBytes, ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+        {
+            buf.Free();
+            return false;
+        }
     }
     buf.Free();
     const bool ok = (out[0] == out[1]);
