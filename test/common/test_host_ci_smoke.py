@@ -10,6 +10,7 @@
 
 import importlib.util
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -66,6 +67,66 @@ def test_select_relevant_smoke(paths, expected, reason):
     selected, actual_reason = select_module.select_ops(paths, AVAILABLE)
     assert selected == expected
     assert actual_reason == reason
+
+
+@pytest.mark.parametrize(
+    "header",
+    ["mix_common.hpp", "householder.hpp", "larfb_plan.hpp", "t_rowparallel.hpp"],
+)
+def test_real_qr_mix_headers_select_each_consumer(header):
+    consumers = ["sgels", "sgeqrf", "sorgqr", "sormqr", "xlarft"]
+    available = set(consumers) | {"spotrf"}
+    assert select_module.select_ops([f"src/sgeqrf/kernel/{header}"], available) == (
+        consumers,
+        "selected",
+    )
+
+
+def kernel_include_closure(kernel):
+    source_suffixes = {".h", ".hpp", ".cpp", ".cc", ".asc", ".cuh"}
+    pending = []
+    for path in kernel.rglob("*"):
+        if path.suffix in source_suffixes and path.is_file():
+            pending.append(path)
+
+    includes = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
+    visited = set()
+    while pending:
+        path = pending.pop()
+        if path in visited:
+            continue
+        visited.add(path)
+        for name in includes.findall(path.read_text(encoding="utf-8")):
+            header = (path.parent / name).resolve()
+            if ROOT in header.parents and header.is_file():
+                pending.append(header)
+    return visited
+
+
+def test_shared_qr_headers_cover_their_source_consumers():
+    shared_dir = ROOT / "src/sgeqrf/kernel"
+    available = select_module.discover_ops(ROOT)
+    consumers = {}
+    for op in available - {"sgeqrf"}:
+        for path in kernel_include_closure(ROOT / "src" / op / "kernel"):
+            if shared_dir in path.parents:
+                header = path.relative_to(ROOT).as_posix()
+                consumers.setdefault(header, {"sgeqrf"}).add(op)
+
+    assert set(consumers) == select_module.REAL_QR_MIX_HEADERS
+    for header, operators in consumers.items():
+        selected, reason = select_module.select_ops([header], available)
+        assert reason == "selected"
+        assert operators <= set(selected), header
+
+
+def test_private_sgeqrf_kernel_keeps_its_own_smoke_test():
+    available = {"sgeqrf", "sorgqr", "xlarft"}
+    selected, reason = select_module.select_ops(
+        ["src/sgeqrf/kernel/geqrf_mix.hpp"], available
+    )
+    assert selected == ["sgeqrf"]
+    assert reason == "selected"
 
 
 def test_selector_rejects_unknown_operator():

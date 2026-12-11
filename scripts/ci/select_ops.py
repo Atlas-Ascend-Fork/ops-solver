@@ -17,6 +17,14 @@ from typing import List, Set, Tuple
 
 CI_SELFTEST_OP = "spotrf"
 COMPLEX_QR_OPS = {"cgeqrf", "cungqr", "cunmqr", "ccgels"}
+REAL_QR_MIX_OPS = {"sgels", "sgeqrf", "sorgqr", "sormqr", "xlarft"}
+# The five MIX kernels include mix_common.hpp and its three local headers.
+REAL_QR_MIX_HEADERS = {
+    "src/sgeqrf/kernel/mix_common.hpp",
+    "src/sgeqrf/kernel/householder.hpp",
+    "src/sgeqrf/kernel/larfb_plan.hpp",
+    "src/sgeqrf/kernel/t_rowparallel.hpp",
+}
 COMMON_TEST_PREFIXES = ("test/utils/", "test/common/")
 BUILD_SYSTEM_FILES = {"build.sh", "CMakeLists.txt", "test/CMakeLists.txt"}
 BUILD_SYSTEM_PREFIXES = ("cmake/", "include/")
@@ -64,6 +72,8 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
     if any(path.startswith(("src/utils/",) + COMMON_TEST_PREFIXES) for path in paths):
         return sorted(available), "all"
     selected = _mapping_ops(paths) & available
+    if REAL_QR_MIX_HEADERS.intersection(paths):
+        selected.update(REAL_QR_MIX_OPS & available)
     ignored = {"utils", "common"}
     unknown = sorted(_mapping_ops(paths) - available - ignored)
     if unknown:

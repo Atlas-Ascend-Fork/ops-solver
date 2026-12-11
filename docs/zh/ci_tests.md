@@ -18,6 +18,7 @@ PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。下文的超时
   - `src/<op>/`、`test/<op>/`：除适用下述全量规则的公共目录外，按名称选择算子。若对应的 `test/<op>/CMakeLists.txt` 不存在，选择器报告配置错误。
   - 公共头、`src/utils`、公共测试工具、构建系统：测试所有可发现的算子，运行仍受总超时约束。
   - 复杂 QR 公共代码：展开到其关联算子测试。
+  - 实数 QR 的 MIX 公共头 `src/sgeqrf/kernel/mix_common.hpp` 及其包含的三个同目录头文件会选择 `sgels`、`sgeqrf`、`sorgqr`、`sormqr`、`xlarft` 的冒烟测试。
   - CI/workflow/CI 脚本自身变更：运行下述 16×16 Spotrf 自检样例。
   - 仅文档等无设备影响的变更：明确跳过设备冒烟。
   - 其余无法映射到算子或专项规则的非文档路径触发全量冒烟；选中算子为空时仅 `reason=none` 允许退出 0，其余原因按配置错误失败，不产生假通过。
