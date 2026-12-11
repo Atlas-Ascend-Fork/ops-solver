@@ -41,19 +41,23 @@ def read_binary_strict(path, dtype, expected_count=None):
     元素数等于期望值——截断文件丢失部分元素时不再依赖调用方 reshape
     报裸错（issue #598）。
     """
-    file_size = os.path.getsize(path)
-    element_size = np.dtype(dtype).itemsize
-    if file_size % element_size != 0:
-        raise ValueError(
-            f"corrupted binary file {path}: size {file_size} is not a multiple of "
-            f"element size {element_size} for dtype {np.dtype(dtype).name}"
-        )
-    data = np.fromfile(path, dtype=dtype)
-    if expected_count is not None and data.size != expected_count:
-        raise ValueError(
-            f"corrupted binary file {path}: expected {expected_count} elements, "
-            f"got {data.size} (truncated or extended)"
-        )
+    dtype = np.dtype(dtype)
+    with open(path, "rb") as stream:
+        file_size = os.fstat(stream.fileno()).st_size
+        count, remainder = divmod(file_size, dtype.itemsize)
+        if remainder:
+            raise ValueError(
+                f"corrupted binary file {path}: size {file_size} is not a multiple "
+                f"of element size {dtype.itemsize} for dtype {dtype.name}"
+            )
+        if expected_count is not None and count != expected_count:
+            raise ValueError(
+                f"corrupted binary file {path}: expected {expected_count} elements, "
+                f"got {count} (truncated or extended)"
+            )
+        data = np.fromfile(stream, dtype=dtype, count=count)
+        if data.size != count or os.fstat(stream.fileno()).st_size != file_size:
+            raise ValueError(f"corrupted binary file {path}: size changed while reading")
     return data
 
 

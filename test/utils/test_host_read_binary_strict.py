@@ -60,6 +60,27 @@ def test_extended_by_whole_elements_rejected(tmp_path):
         read_binary_strict(path, np.float32, 8)
 
 
+def test_wrong_count_rejected_before_reading(tmp_path, monkeypatch):
+    path = tmp_path / "count.bin"
+    np.zeros(9, dtype=np.float32).tofile(path)
+
+    def unexpected_read(*args, **kwargs):
+        pytest.fail("The mismatched artifact should be rejected before reading")
+
+    monkeypatch.setattr(np, "fromfile", unexpected_read)
+    with pytest.raises(ValueError, match="expected 8 elements, got 9"):
+        read_binary_strict(path, np.float32, 8)
+
+
+def test_short_read_rejected_without_expected_count(tmp_path, monkeypatch):
+    path = tmp_path / "count.bin"
+    np.zeros(8, dtype=np.float32).tofile(path)
+    monkeypatch.setattr(np, "fromfile", lambda *a, **kw: np.zeros(7))
+
+    with pytest.raises(ValueError, match="size changed while reading"):
+        read_binary_strict(path, np.float32)
+
+
 def test_expected_count_none_skips_check(tmp_path):
     data = np.arange(8, dtype=np.float32)
     path = str(tmp_path / "none.bin")
