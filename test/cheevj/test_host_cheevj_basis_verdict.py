@@ -372,3 +372,14 @@ def test_cli_rejects_golden_from_the_other_triangle(generated_uplo, tmp_path):
     wrong = actual_cli(tmp_path, 8, jobz="N", uplo=other_uplo)
     assert wrong.returncode == 1
     assert "does not match requested UPLO" in wrong.stdout
+
+
+@pytest.mark.parametrize("angle,expected", [(0.0, 0), (0.4, 1)])
+def test_eigenvector_residual_with_subnormal_scale(tmp_path, angle, expected):
+    eigenvalues = np.array(
+        [0, np.finfo(np.float32).smallest_subnormal], dtype=np.float32
+    )
+    c, s = np.cos(angle), np.sin(angle)
+    write_fixture(tmp_path, 2, np.array([[c, -s], [s, c]]), eigenvalues)
+    result = actual_cli(tmp_path, 2, "diagonal")
+    assert result.returncode == expected, result.stdout + result.stderr

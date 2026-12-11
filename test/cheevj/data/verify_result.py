@@ -157,7 +157,7 @@ def apply_hermitian(matrix, vectors, matrix_kind):
             spectrum = np.fft.fft(first_column)
             return np.fft.ifft(
                 spectrum.reshape(-1, 1) * np.fft.fft(vectors, axis=0), axis=0
-            ).astype(np.complex64)
+            ).astype(vectors.dtype, copy=False)
     return matrix @ vectors
 
 
@@ -256,15 +256,16 @@ def verify_result(n, jobz, uplo, matrix_kind):
 def verify_eigenvectors(matrix, output_w, matrix_kind):
     n = matrix.shape[0]
     output_v = read_complex64_column_major(OUTPUT_V_PATH, n)
+    matrix_wide = matrix.astype(np.complex128)
+    vectors_wide = output_v.astype(np.complex128)
     residual = apply_hermitian(
-        matrix, output_v, matrix_kind
-    ) - output_v * output_w.reshape(1, n)
+        matrix_wide, vectors_wide, matrix_kind
+    ) - vectors_wide * output_w.reshape(1, n)
     # 残差按 ‖A‖_F 归一，仅零矩阵回落到 1：此前 max(‖A‖_F, 1.0) 在 ‖A‖_F<1 时把
     # 容差放大 1/‖A‖_F（1e-6 量级的矩阵旋转 1.2 rad 的错误特征向量也能通过）
-    matrix_norm = float(np.linalg.norm(matrix.astype(np.complex128), ord="fro"))
+    matrix_norm = float(np.linalg.norm(matrix_wide, ord="fro"))
     residual_norm = float(
-        np.linalg.norm(residual.astype(np.complex128), ord="fro")
-        / (matrix_norm if matrix_norm > 0 else 1.0)
+        np.linalg.norm(residual, ord="fro") / (matrix_norm if matrix_norm > 0 else 1.0)
     )
     orthogonal_norm = orthogonality_error(output_v)
     LOGGER.info("residual norm: %.9e, tolerance: %.9e" % (residual_norm, RESIDUAL_TOL))
