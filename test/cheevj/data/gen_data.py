@@ -13,6 +13,8 @@
 import logging
 import os
 import sys
+from pathlib import Path
+
 import numpy as np
 
 _D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "")
@@ -307,6 +309,7 @@ def main():
 
     write_complex64_column_major(INPUT_A_PATH, keep_requested_triangle(matrix, uplo))
     write_float32(GOLDEN_W_PATH, eigenvalues)
+    Path(GOLDEN_W_PATH).with_suffix(".uplo").write_text(uplo + "\n", encoding="ascii")
     if jobz == "V" and eigenvectors is not None:
         write_complex64_column_major(GOLDEN_V_PATH, eigenvectors)
     elif os.path.exists(GOLDEN_V_PATH):

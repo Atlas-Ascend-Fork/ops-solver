@@ -13,6 +13,7 @@
 import logging
 import os
 import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -103,8 +104,16 @@ def read_float32(path, n):
     return data
 
 
-def load_golden_eigenvalues(matrix, n):
+def load_golden_eigenvalues(matrix, n, uplo):
     if os.path.exists(GOLDEN_W_PATH):
+        golden_uplo_path = Path(GOLDEN_W_PATH).with_suffix(".uplo")
+        if golden_uplo_path.is_file():
+            golden_uplo = golden_uplo_path.read_text(encoding="ascii").strip()
+            if golden_uplo != uplo:
+                raise ValueError(
+                    f"Golden UPLO {golden_uplo!r} does not match requested UPLO {uplo!r}; "
+                    "regenerate matching input and golden files."
+                )
         return read_float32(GOLDEN_W_PATH, n)
     eigenvalues, _ = np.linalg.eigh(matrix)
     return eigenvalues.astype(np.float32)
@@ -207,7 +216,7 @@ def verify_result(n, jobz, uplo, matrix_kind):
         LOGGER.info("Non-finite output eigenvalues cannot pass verification.")
         return False
 
-    golden_w = load_golden_eigenvalues(matrix, n)
+    golden_w = load_golden_eigenvalues(matrix, n, uplo)
     if not np.isfinite(golden_w).all():
         LOGGER.info("Non-finite reference eigenvalues cannot pass verification.")
         return False

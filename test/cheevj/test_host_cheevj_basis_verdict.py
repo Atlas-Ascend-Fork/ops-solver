@@ -10,6 +10,7 @@
 import importlib.util
 import re
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -346,3 +347,28 @@ def test_eigenvalue_mismatch_listing_uses_the_verdict_tolerance(
     listed = re.findall(r"eigenvalue index: (\d{8})", result.stdout)
     expected = range(32) if damaged == "all" else damaged
     assert listed == [f"{index:08d}" for index in expected], result.stdout
+
+
+@pytest.mark.parametrize("generated_uplo", ["L", "U"])
+def test_cli_rejects_golden_from_the_other_triangle(generated_uplo, tmp_path):
+    data = tmp_path / "test/cheevj/data"
+    data.mkdir(parents=True)
+    generator = data / "gen_data.py"
+    shutil.copyfile(VERIFIER.with_name("gen_data.py"), generator)
+    subprocess.run(
+        [sys.executable, str(generator), "8", "N", generated_uplo],
+        cwd=tmp_path,
+        check=True,
+        capture_output=True,
+        text=True,
+    )
+    output = data / "output"
+    output.mkdir()
+    shutil.copyfile(data / "golden/W_golden.bin", output / "W_gm.bin")
+    correct = actual_cli(tmp_path, 8, jobz="N", uplo=generated_uplo)
+    assert correct.returncode == 0, correct.stdout + correct.stderr
+
+    other_uplo = "U" if generated_uplo == "L" else "L"
+    wrong = actual_cli(tmp_path, 8, jobz="N", uplo=other_uplo)
+    assert wrong.returncode == 1
+    assert "does not match requested UPLO" in wrong.stdout
