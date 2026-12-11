@@ -16,7 +16,7 @@ repo_root=$(cd -- "${test_dir}/../.." && pwd)
 device=${NPU_DEVICE_ID:-0}
 python_bin=${PYTHON:-python3}
 binary="${build_dir}/test/spotrf/spotrf_test"
-# 冒烟脚本已用 timeout 约束单算子总时长，这里按同一预算留出两条用例的余量。
+# 两种 uplo 共用一个单算子执行预算。
 deadline=${SMOKE_TEST_TIMEOUT_SECONDS:-240}
 
 if [ ! -x "${binary}" ]; then
@@ -34,18 +34,17 @@ fi
 # 生成、执行、校验成对出现：任一环节失败即终止，避免用旧数据误判通过。
 # spotrf_test 用 ./test/spotrf/data/... 相对 CWD 读写（见 README 运行前提），
 # 因此三条命令统一在仓库根目录执行；build_dir 已在入口转成绝对路径。
-run_case() {
-    local uplo=$1
-    local budget=$2
-    echo "==== spotrf smoke: 16 x 16, uplo=${uplo} ===="
-    cd -- "${repo_root}"
-    timeout --signal=TERM --kill-after=30s "${budget}s" bash -c \
-        '"$1" "$2" --n 16 --uplo "$3" && "$4" "$5" 16 16 "$3" && "$1" "$6" --n 16 --uplo "$3"' _ \
-        "${python_bin}" "${test_dir}/data/gen_data.py" "${uplo}" \
-        "${binary}" "${device}" "${test_dir}/data/verify_result.py"
-}
-
-half=$((deadline / 2))
-run_case L "${half}"
-run_case U "${half}"
+cd -- "${repo_root}"
+timeout --signal=TERM --kill-after=30s "${deadline}s" bash -e -c '
+    python_bin=$1
+    data_dir=$2
+    binary=$3
+    device=$4
+    for uplo in L U; do
+        echo "==== spotrf smoke: 16 x 16, uplo=${uplo} ===="
+        "${python_bin}" "${data_dir}/gen_data.py" --n 16 --uplo "${uplo}"
+        "${binary}" "${device}" 16 16 "${uplo}"
+        "${python_bin}" "${data_dir}/verify_result.py" --n 16 --uplo "${uplo}"
+    done
+' _ "${python_bin}" "${test_dir}/data" "${binary}" "${device}"
 echo "[PASS] spotrf (uplo=L and uplo=U)"

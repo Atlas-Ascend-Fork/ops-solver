@@ -616,3 +616,34 @@ def test_relative_complex_qr_runner_ignores_cdpath(tmp_path, script, extra):
         check=False,
     )
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+@pytest.mark.parametrize("budget,delay,expected", [("1", "1.2", 124), ("08", "0", 0)])
+def test_spotrf_runner_shares_one_deadline(tmp_path, budget, delay, expected):
+    operator = tmp_path / "test/spotrf"
+    data = operator / "data"
+    data.mkdir(parents=True)
+    for name in ("gen_data.py", "verify_result.py"):
+        (data / name).touch()
+    runner = operator / "run_tests.sh"
+    shutil.copyfile(REPO_ROOT / "test/spotrf/run_tests.sh", runner)
+    build = tmp_path / "build"
+    binary = build / "test/spotrf/spotrf_test"
+    binary.parent.mkdir(parents=True)
+    binary.write_text('#!/bin/bash\nsleep "$CASE_DELAY"\necho "$4" >> completed\n')
+    binary.chmod(0o755)
+    result = subprocess.run(
+        [bash_executable(), str(runner), str(build)],
+        env=dict(
+            os.environ,
+            PYTHON=sys.executable,
+            CASE_DELAY=delay,
+            SMOKE_TEST_TIMEOUT_SECONDS=budget,
+        ),
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    assert result.returncode == expected, result.stdout + result.stderr
+    if expected == 0:
+        assert (tmp_path / "completed").read_text().splitlines() == ["L", "U"]
