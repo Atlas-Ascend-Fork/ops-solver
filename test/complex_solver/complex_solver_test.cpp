@@ -319,23 +319,26 @@ void Capacity(const Session& session)
 void MixedSingular(const Session& session, int n, bool direct, int batch = 3)
 {
     auto valid = Matrix(n, n, n);
-    std::vector<aclFloatComplex> input(n * n * batch, {0, 0}), output(n * n * batch, {7, -11});
+    const size_t nSize = static_cast<size_t>(n);
+    const size_t stride = nSize * nSize;
+    std::vector<aclFloatComplex> input(stride * static_cast<size_t>(batch), {0, 0}),
+        output(stride * static_cast<size_t>(batch), {7, -11});
     for (int b = 0; b < batch; ++b)
-        if (b != 1) std::copy(valid.begin(), valid.end(), input.begin() + static_cast<size_t>(b) * n * n);
+        if (b != 1) std::copy(valid.begin(), valid.end(), input.begin() + static_cast<size_t>(b) * stride);
     DeviceBuffer a(input.size() * sizeof(aclFloatComplex)), c(output.size() * sizeof(aclFloatComplex));
     DeviceBuffer aa(batch * sizeof(void*)), cc(batch * sizeof(void*)), info(batch * sizeof(int));
-    DeviceBuffer pivots(n * batch * sizeof(int));
+    DeviceBuffer pivots(nSize * static_cast<size_t>(batch) * sizeof(int));
     std::vector<aclFloatComplex*> inputs(batch), outputs(batch);
     for (int b = 0; b < batch; ++b)
     {
-        inputs[b] = a.As<aclFloatComplex>() + b * n * n;
-        outputs[b] = c.As<aclFloatComplex>() + b * n * n;
+        inputs[b] = a.As<aclFloatComplex>() + static_cast<size_t>(b) * stride;
+        outputs[b] = c.As<aclFloatComplex>() + static_cast<size_t>(b) * stride;
     }
     a.Upload(input.data(), input.size() * sizeof(aclFloatComplex));
     c.Upload(output.data(), output.size() * sizeof(aclFloatComplex));
     if (!direct)
         for (int b = 0; b < batch; ++b)
-            Factor(session, n, n, inputs[b], n, pivots.As<int>() + b * n, info.As<int>() + b);
+            Factor(session, n, n, inputs[b], n, pivots.As<int>() + static_cast<size_t>(b) * nSize, info.As<int>() + b);
     aa.Upload(inputs.data(), batch * sizeof(void*));
     cc.Upload(outputs.data(), batch * sizeof(void*));
     std::vector<int> untouched(batch, -777);
@@ -354,10 +357,11 @@ void MixedSingular(const Session& session, int n, bool direct, int batch = 3)
     for (int b = 0; b < batch; ++b)
     {
         if (b == 1) continue;
-        std::vector<aclFloatComplex> one(output.begin() + b * n * n, output.begin() + (b + 1) * n * n);
+        std::vector<aclFloatComplex> one(output.begin() + static_cast<size_t>(b) * stride,
+                                         output.begin() + static_cast<size_t>(b + 1) * stride);
         InverseResidual(valid, one, n, n, n);
     }
-    for (int i = n * n; i < 2 * n * n; ++i)
+    for (size_t i = stride; i < 2 * stride; ++i)
         Require(output[i].real == 7 && output[i].imag == -11, "singular batch changed output");
 }
 
