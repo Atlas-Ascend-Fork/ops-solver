@@ -415,6 +415,8 @@ def test_environment_check_still_guards_valid_arguments(driver):
     output = run.stdout + run.stderr
     assert run.returncode == 1
     assert "Ascend/CANN environment is not configured" in output
+    assert "source /usr/local/Ascend/cann/set_env.sh" in output
+    assert "source ${HOME}/Ascend/cann/set_env.sh" in output
     assert "Unknown option" not in output
     assert recorded_calls(env) == []
 

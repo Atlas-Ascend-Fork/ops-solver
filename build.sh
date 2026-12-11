@@ -86,9 +86,9 @@ done
 ASCEND_HOME="${ASCEND_HOME_PATH:-${ASCEND_TOOLKIT_HOME}}"
 if [ -z "${ASCEND_HOME}" ]; then
     echo "Error: Ascend/CANN environment is not configured."
-    echo "Please source the Ascend environment script first, e.g.:"
-    echo "  source /usr/local/Ascend/ascend-toolkit/latest/set_env.sh"
-    echo "  or source \${HOME}/Ascend/ascend-toolkit/latest/set_env.sh"
+    echo "Please source the environment script for your CANN installation. For CANN 9.0 default paths:"
+    echo "  source /usr/local/Ascend/cann/set_env.sh"
+    echo "  or source \${HOME}/Ascend/cann/set_env.sh"
     exit 1
 fi
 # 确保后续使用的 ASCEND_HOME_PATH 有值

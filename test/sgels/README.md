@@ -65,7 +65,7 @@ Solver SSgels 算子实现（`aclsolverSSgels / aclsolverSSgels_bufferSize`）�
 ### 2. 配置环境变量
 
 ```bash
-source /usr/local/Ascend/ascend-toolkit/set_env.sh
+source /usr/local/Ascend/cann/set_env.sh
 ```
 
 ### 3. 编译
@@ -77,7 +77,6 @@ source /usr/local/Ascend/ascend-toolkit/set_env.sh
 bash build.sh --ops=sgels --soc=Ascend950PR_9579 --run
 
 # 方式二：直接调 cmake（五个算子一起编）
-export ASCEND_HOME_PATH=/usr/local/Ascend/ascend-toolkit/latest
 export LINUX_INCLUDE_PATH=$ASCEND_HOME_PATH/$(uname -m)-linux/include
 export EAGER_LIBRARY_PATH=$ASCEND_HOME_PATH/lib64
 cmake -S . -B build -DSOC_VERSION=Ascend950PR_9579 \
