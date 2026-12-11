@@ -196,13 +196,13 @@ def make_smoke_repository(
     (directory / "build.sh").chmod(0o755)
 
 
-def run_smoke(directory, *args, timeout=20):
+def run_smoke(directory, *args, timeout=20, soc="ascend910b"):
     env = dict(
         os.environ,
         PYTHON=sys.executable,
         SMOKE_TIMEOUT_SECONDS="15",
         SMOKE_TEST_TIMEOUT_SECONDS="2",
-        SOC_VERSION="ascend910b",
+        SOC_VERSION=soc,
     )
     return subprocess.run(
         [str(directory / "scripts/ci/run_smoke.sh"), *args],
@@ -466,3 +466,22 @@ def test_selector_ignores_documentation_when_selecting_smoke():
         ],
         AVAILABLE,
     ) == (["sgetri"], "selected")
+
+
+@pytest.mark.parametrize(
+    "op, soc, required",
+    [("spotrf", "ascend950", "Atlas A2/A3"), ("cgeqrf", "ascend910b", "Ascend950")],
+)
+def test_runner_respects_unsupported_soc(tmp_path, op, soc, required):
+    make_smoke_repository(
+        tmp_path,
+        binary_mode="missing",
+        build_log=f"{op} tests require {required}, skipping on {soc}",
+    )
+    directory = tmp_path / "test" / op
+    directory.mkdir(exist_ok=True)
+    shutil.copy2(ROOT / "test" / op / "CMakeLists.txt", directory)
+    shutil.copy2(ROOT / "test" / op / "run_tests.sh", directory)
+    result = run_smoke(tmp_path, op, soc=soc)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"declared unsupported on {soc}" in result.stdout

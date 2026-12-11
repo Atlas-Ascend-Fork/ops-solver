@@ -31,25 +31,27 @@ run_bounded() {
 
 for op in "$@"; do
     echo "==== smoke execute: ${op} ===="
-    # Complex QR and future custom suites already provide their own small smoke entry.
-    if [ -f "test/${op}/run_tests.sh" ]; then
-        run_bounded bash "test/${op}/run_tests.sh" "${ROOT_PATH}/build"
-        echo "[PASS] ${op}"
-        continue
-    fi
-
     binary="${ROOT_PATH}/build/test/${op}/${op}_test"
+    target_dir="${ROOT_PATH}/build/test/${op}/CMakeFiles/${op}_test.dir"
     if [ ! -x "${binary}" ]; then
         # Only a declared SoC gate may explain a missing binary: the message
         # must come with no ${op}_test target in the build tree. Operators
         # that emit the warning unconditionally still build their target, so
         # a missing executable there is a broken build, never a skip.
-        target_dir="${ROOT_PATH}/build/test/${op}/CMakeFiles/${op}_test.dir"
         soc_lower=$(echo "${SOC_VERSION}" | tr '[:upper:]' '[:lower:]')
         if [ ! -d "${target_dir}" ] && grep -Eq "${op} tests require .* skipping on ${soc_lower}" "${BUILD_DIR}/configure-build.log"; then
             echo "[INFO] ${op}: declared unsupported on ${SOC_VERSION}, skip."
             continue
         fi
+    fi
+
+    # Custom suites can run adapters without a standalone test binary.
+    if [ -f "test/${op}/run_tests.sh" ] && { [ -x "${binary}" ] || [ ! -d "${target_dir}" ]; }; then
+        run_bounded bash "test/${op}/run_tests.sh" "${ROOT_PATH}/build"
+        echo "[PASS] ${op}"
+        continue
+    fi
+    if [ ! -x "${binary}" ]; then
         echo "[ERROR] ${op}: expected test executable is missing: ${binary}" >&2
         exit 1
     fi
