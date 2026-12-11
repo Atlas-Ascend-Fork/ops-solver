@@ -139,8 +139,7 @@ int32_t RunTimedCalls(aclsolverHandle_t handle, const BenchmarkConfig &config, s
         const auto finished = std::chrono::steady_clock::now();
         if (status != ACL_SUCCESS || info != 0)
         {
-            std::cerr << "aclsolverCheevj failed: call=" << call << " acl_error=" << status << " info=" << info
-                      << "\n";
+            std::cerr << "aclsolverCheevj failed: call=" << call << " acl_error=" << status << " info=" << info << "\n";
             return status != ACL_SUCCESS ? static_cast<int32_t>(status) : info;
         }
         const double elapsedMs = std::chrono::duration<double, std::milli>(finished - started).count();
@@ -192,7 +191,7 @@ struct BenchmarkRuntime
 };
 }  // namespace
 
-int32_t main(int32_t argc, char *argv[])
+static int32_t RunBenchmark(int32_t argc, char *argv[])
 {
     BenchmarkConfig config;
     if (!ParseArguments(argc, argv, &config))
@@ -234,4 +233,10 @@ int32_t main(int32_t argc, char *argv[])
               << " warmup=" << config.warmup << " repeat=" << config.repeat << " median_ms=" << std::fixed
               << std::setprecision(6) << medianMs << " min_ms=" << minMs << std::endl;
     return 0;
+}
+
+int32_t main(int32_t argc, char *argv[])
+{
+    const int32_t status = RunBenchmark(argc, argv);
+    return status >= 0 && status <= 255 ? status : 1;
 }

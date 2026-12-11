@@ -91,7 +91,7 @@ aclError aclsolverCheevj(aclsolverHandle_t handle, aclsolverEigMode_t,
                          aclsolverFillMode_t, const int64_t order, std::complex<float>*,
                          const int64_t, float*, int32_t* info) {
     std::fprintf(stderr, "CALL aclsolverCheevj\n");
-    if (order == 3) return ACL_ERROR_INVALID_PARAM;
+    if (order == 3) return 107008;  // ACL_ERROR_RT_ADDR_UNALIGNED
     if (info != nullptr) *info = 0;
     if (handle == nullptr || !static_cast<CheevjHandle*>(handle)->bound) {
         return ACL_ERROR_INVALID_PARAM;
@@ -164,8 +164,7 @@ def run(binary, cwd, arguments):
     names = []
     for line in result.stderr.splitlines():
         if line.startswith("CALL "):
-            # str.removeprefix 需要 Python 3.9；仓库声明 Python >= 3.7，改回切片。
-            names.append(line[len("CALL "):])
+            names.append(line.partition(" ")[2])
     return result.returncode, result.stdout + result.stderr, names
 
 
@@ -181,7 +180,7 @@ def test_solver_failure_releases_runtime(cheevj_benchmark, tmp_path):
     write_input(tmp_path, 3)
     code, output, names = run(cheevj_benchmark, tmp_path, ARGS_FAILING_ORDER)
     assert code != 0, output
-    assert "aclsolverCheevj failed" in output
+    assert "acl_error=107008" in output
     assert names == SETUP_CALLS + ["aclsolverCheevj"] + RELEASE_CALLS, output
 
 

@@ -38,8 +38,9 @@ aclsolverStatus_t aclsolverSetStream(aclsolverHandle_t handle,
     return ACLSOLVER_STATUS_SUCCESS;
 }
 aclError aclsolverCheevj(aclsolverHandle_t handle, aclsolverEigMode_t,
-                         aclsolverFillMode_t, const int64_t, std::complex<float>*,
+                         aclsolverFillMode_t, const int64_t order, std::complex<float>*,
                          const int64_t, float*, int32_t* info) {
+    if (order == 3 && handle != nullptr && static_cast<CheevjHandle*>(handle)->bound) return 107008;
     if (info != nullptr) *info = 0;
     return Guard(handle);
 }
@@ -78,6 +79,20 @@ def run(binary, *arguments):
     return subprocess.run(
         [str(binary), *arguments], capture_output=True, text=True, check=False
     )
+
+
+def test_runtime_error_is_visible_to_parent_process(cheevj_test, tmp_path):
+    inputs = tmp_path / "test/cheevj/data/input"
+    inputs.mkdir(parents=True)
+    (inputs / "A_gm.bin").write_bytes(bytes(3 * 3 * 8))
+    result = subprocess.run(
+        [str(cheevj_test), "0", "3", "N", "L"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "aclsolverCheevj failed. ERROR: 107008" in result.stdout + result.stderr
 
 
 @pytest.mark.parametrize(

@@ -219,13 +219,18 @@ int32_t RunZeroOrderGuardCase(int32_t deviceId)
               << std::endl;
     return zeroPass ? 0 : 1;
 }
+static int32_t ProcessExitStatus(int32_t status)
+{
+    return status >= 0 && status <= std::numeric_limits<uint8_t>::max() ? status : 1;
+}
+
 int32_t main(int32_t argc, char *argv[])
 {
     // 负向用例分发（issue #1009，RunNegDispatch 见上）："neg"/"negzero" 不是整数，
     // 须先于 deviceId/n 的严格校验分发
     if (argc > 1 && (std::string(argv[1]) == "neg" || std::string(argv[1]) == "negzero"))
     {
-        return RunNegDispatch(argc, argv);
+        return ProcessExitStatus(RunNegDispatch(argc, argv));
     }
 
     // 严格命令行整数解析（issue #1009，ParseCliArgs/ParseCliInt 见上）：非数字、
@@ -282,31 +287,32 @@ int32_t main(int32_t argc, char *argv[])
     };
 
     aclError initRet = aclInit(nullptr);
-    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", initRet); return initRet);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", initRet);
+              return ProcessExitStatus(initRet));
     aclInitialized = true;
 
     initRet = aclrtSetDevice(deviceId);
     CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
+              return ProcessExitStatus(initRet));
     deviceSet = true;
 
     initRet = aclrtCreateStream(&stream);
     CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
+              return ProcessExitStatus(initRet));
 
     initRet = aclsolverCreate(&handle);
     CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverCreate failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
+              return ProcessExitStatus(initRet));
 
     initRet = aclsolverSetStream(handle, stream);
     CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverSetStream failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
+              return ProcessExitStatus(initRet));
 
     const size_t matrixElements = static_cast<size_t>(n) * static_cast<size_t>(n);
     const size_t aMatrixFileSize = matrixElements * sizeof(std::complex<float>);
     initRet = aclrtMallocHost(reinterpret_cast<void **>(&A), aMatrixFileSize);
     CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
+              return ProcessExitStatus(initRet));
     size_t readSize = aMatrixFileSize;
     CHECK_RET(ReadFile(INPUT_A_PATH, readSize, A, aMatrixFileSize) && readSize == aMatrixFileSize,
               LOG_PRINT("Read input matrix failed: %s\n", INPUT_A_PATH);
@@ -320,8 +326,10 @@ int32_t main(int32_t argc, char *argv[])
     PrintComplexColumnMajor(A, n, n, 8, 8);
 
     auto ret = aclsolverCheevj(handle, ParseJobz(jobzChar), ParseUplo(uploChar), n, A, n, W.data(), info.data());
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCheevj failed. ERROR: %d\n", ret); cleanup(); return ret);
-    CHECK_RET(info[0] == 0, LOG_PRINT("aclsolverCheevj returned info: %d\n", info[0]); cleanup(); return info[0]);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCheevj failed. ERROR: %d\n", ret); cleanup();
+              return ProcessExitStatus(ret));
+    CHECK_RET(info[0] == 0, LOG_PRINT("aclsolverCheevj returned info: %d\n", info[0]); cleanup();
+              return ProcessExitStatus(info[0]));
     if (jobzChar == 'N')
     {
         CHECK_RET(std::memcmp(inputA.data(), A, aMatrixFileSize) == 0,
