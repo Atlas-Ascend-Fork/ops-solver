@@ -107,7 +107,7 @@ Both `aclsolverCunmqr` and `aclsolverCunmqr_bufferSize` return `aclsolverStatus_
 
 | Return | Meaning |
 | --- | --- |
-| `ACLSOLVER_STATUS_SUCCESS` | The invocation succeeds; the Q transformation has been submitted to the stream, and you must synchronize before reading the result |
+| `ACLSOLVER_STATUS_SUCCESS` | A successful workspace query writes `lwork` on the host. A successful execution call submits device operations to the stream. For an empty problem, it only enqueues writing `0` to `devInfo`. Synchronize the stream before reading device outputs. |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Parameters other than handle, buffers, workspace, or range are invalid (including device-side non-finite input checks); the execution entry writes the corresponding negative `devInfo` value; a handle not bound to a stream also falls into this category |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | The handle is null |
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | Non-Ascend 950 platform |
