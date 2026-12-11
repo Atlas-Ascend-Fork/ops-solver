@@ -205,10 +205,12 @@ def verify_trans_cases(
     output_dir: str,
     read_dtype: type,
     trans_list: tuple,
+    *,
+    require_all: bool = False,
 ) -> bool:
     """getrs 系多 trans 档系统级比对（issue #637）：逐档读取算子输出并与参考解比对。
 
-    档位输出文件由测试二进制逐档落盘；缺失档（仅 Host fixture 场景）跳过并提示，
+    设备测试要求落盘全部档位。Host fixture 可以跳过缺失档，
     不影响其余档位判定，与既有单档 fixture 契约兼容。全部档位输出均缺失时判失败，
     避免算子未产出任何输出（调用失败/提前返回/路径不一致）被静默判过（检视采纳）。
     """
@@ -221,6 +223,9 @@ def verify_trans_cases(
     for trans in trans_list:
         path = os.path.join(output_dir, trans_output_name(trans))
         if not os.path.isfile(path):
+            if require_all:
+                logging.info("trans=%d required output %s not found.", trans, path)
+                return False
             logging.info("trans=%d output %s not found, skipped.", trans, path)
             continue
         verified += 1

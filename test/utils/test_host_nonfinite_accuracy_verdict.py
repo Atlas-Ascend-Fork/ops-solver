@@ -581,7 +581,7 @@ def make_nontrivial_getrs_case(operator):
 
 
 @pytest.mark.parametrize("operator", ("sgetrs", "cgetrs"))
-def test_getrs_trans_outputs_are_verified_per_case(tmp_path, operator):
+def test_getrs_trans_outputs_are_verified_per_case(tmp_path, operator, monkeypatch):
     """逐档输出文件与转置链参考解一致（含真实主元交换的非平凡 LU，issue #637）。"""
     dtype, a, lu, piv, rhs = make_nontrivial_getrs_case(operator)
     expected = {
@@ -601,6 +601,10 @@ def test_getrs_trans_outputs_are_verified_per_case(tmp_path, operator):
     assert run.returncode == 0, run.stdout + run.stderr
     assert "[Success]" in run.stdout
     assert "not found, skipped" in run.stdout
+    monkeypatch.setenv("SOLVER_REQUIRE_ALL_GETRS_TRANS", "1")
+    run = run_cli(tmp_path, arrays, operator)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "trans=1 required output" in run.stdout
     # 逐档补齐输出文件后：全部档位参与比对
     output_dir = tmp_path / f"test/{operator}/data/output"
     for trans in trans_list:

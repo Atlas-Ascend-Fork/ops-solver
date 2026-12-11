@@ -91,7 +91,7 @@ for op in "$@"; do
                         ;;
                 esac
                 run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" bash -c \
-                    '"$1" "$2" && "$3" "${@:5}" && "$1" "$4"' _ \
+                    '"$1" "$2" && "$3" "${@:5}" && SOLVER_REQUIRE_ALL_GETRS_TRANS=1 "$1" "$4"' _ \
                     "${PYTHON_BIN}" "${gen_script}" "${binary}" "${verify_script}" "${device_args[@]}"
             fi
             ;;

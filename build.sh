@@ -359,7 +359,8 @@ if [ "${RUN_TEST}" == "ON" ]; then
         set -e
 
         echo -e "\nstep 3: verify result..."
-        if [ "$exit_code" -eq 0 ] && python3 "${VERIFY_SCRIPT}"; then
+        if [ "$exit_code" -eq 0 ] &&
+           SOLVER_REQUIRE_ALL_GETRS_TRANS=1 python3 "${VERIFY_SCRIPT}"; then
             echo "[PASS] ${op}_test"
             PASSED_OPS+=("${op}")
         else

@@ -62,7 +62,15 @@ def main() -> bool:
 
     # 逐 trans 档读算子输出并与参考解比对（issue #637）
     return verify_trans_cases(
-        lu, rhs, piv, n, nrhs, f"{_D}output", np.complex64, _TRANS_LIST
+        lu,
+        rhs,
+        piv,
+        n,
+        nrhs,
+        f"{_D}output",
+        np.complex64,
+        _TRANS_LIST,
+        require_all=os.environ.get("SOLVER_REQUIRE_ALL_GETRS_TRANS") == "1",
     )
 
 
