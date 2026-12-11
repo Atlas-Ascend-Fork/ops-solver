@@ -280,6 +280,8 @@ class ProfileCase
             Upload(db, b);
             Upload(dx, x);
             int niter = -1;
+            const int pendingInfo = -999;
+            Check(aclrtMemcpy(info, sizeof(pendingInfo), &pendingInfo, sizeof(pendingInfo), ACL_MEMCPY_HOST_TO_DEVICE));
             if (factor)
             {
                 Check(aclsolverCgeqrf(handle, m, n, da, lda, dt, workspace, lwork, info));
