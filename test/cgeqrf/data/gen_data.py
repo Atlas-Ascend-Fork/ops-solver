@@ -85,13 +85,7 @@ def generate_test_matrix(m, n, zero_ratio=0.0):
         input_matrix[:, zero_col_indices] = 0.0 + 0.0j
         logging.info(f"Zero columns set at indices: {zero_col_indices}")
 
-    # 计算QR分解（complex64）
-    q_matrix, r_matrix = np.linalg.qr(input_matrix.astype(np.complex64))
-    return (
-        input_matrix.astype(np.complex64),
-        q_matrix.astype(np.complex64),
-        r_matrix.astype(np.complex64),
-    )
+    return input_matrix
 
 
 def main():
@@ -113,16 +107,14 @@ def main():
     os.makedirs(output_dir, exist_ok=True)
 
     # 生成测试数据
-    input_matrix, q_matrix, r_matrix = generate_test_matrix(m, n, zero_ratio)
+    input_matrix = generate_test_matrix(m, n, zero_ratio)
 
     # 打印矩阵信息（仅作调试用）
     print_matrix_corner(input_matrix, "Input")
     print_first_column_norm(input_matrix)
-    print_matrix_corner(q_matrix, "Q")
-    print_matrix_corner(r_matrix, "R")
 
     # 保存数据到文件（强制列主序）
-    input_matrix.astype(np.complex64).ravel(order="F").tofile(f"{_D}input/A_gm.bin")
+    input_matrix.ravel(order="F").tofile(f"{_D}input/A_gm.bin")
 
     logging.info(
         f"\nGenerated test matrix with shape ({m}, {n}), zero_ratio = {zero_ratio:.2f}"
