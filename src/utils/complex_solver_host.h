@@ -154,7 +154,7 @@ inline aclsolverStatus_t CompleteGetri(const int* pivots, const int* info, int c
         return ACLSOLVER_STATUS_ALLOC_FAILED;
     }
     error = aclrtMemcpyAsync(host, bytes, info, bytes, ACL_MEMCPY_DEVICE_TO_HOST, stream);
-    aclError syncError = aclrtSynchronizeStream(stream);
+    const aclError syncError = error == ACL_SUCCESS ? aclrtSynchronizeStream(stream) : ACL_SUCCESS;
     if (error != ACL_SUCCESS || syncError != ACL_SUCCESS)
     {
         OP_LOGE(op, "info metadata copy/sync failed: %d/%d", error, syncError);
@@ -293,18 +293,24 @@ inline aclsolverStatus_t ReadPointerArrays(const void* a, const void* c, int cou
         return ACLSOLVER_STATUS_ALLOC_FAILED;
     }
     error = aclrtMemcpyAsync(*host, bytes, a, bytes, ACL_MEMCPY_DEVICE_TO_HOST, stream);
-    if (error == ACL_SUCCESS)
+    const bool firstSubmitted = error == ACL_SUCCESS;
+    if (firstSubmitted)
+    {
         error = aclrtMemcpyAsync(*host + count, bytes, c, bytes, ACL_MEMCPY_DEVICE_TO_HOST, stream);
+    }
     // Required to return INVALID_VALUE for inner null pointers and cross-batch overlap.
     // Matrix data stays on Device. Computing kernels remain asynchronous on the caller's stream.
-    aclError syncError = aclrtSynchronizeStream(stream);
+    const aclError syncError = firstSubmitted ? aclrtSynchronizeStream(stream) : ACL_SUCCESS;
     if (error != ACL_SUCCESS || syncError != ACL_SUCCESS)
     {
         // 校验阶段的元数据拷贝/同步失败属执行层故障（issue #672）：与同文件 CompleteGetri
         // 及实数族 real_lu_runtime.h Metadata::Sync 口径对齐返回 EXECUTION_FAILED；
         // 同步失败时可能仍有 DMA 在途，滞留 pinned Host 暂存由调用方不释放（#958）。
         OP_LOGE(op, "pointer metadata copy/sync failed: %d/%d", error, syncError);
-        if (syncError != ACL_SUCCESS) *host = nullptr;
+        if (syncError != ACL_SUCCESS)
+        {
+            *host = nullptr;
+        }
         return ACLSOLVER_STATUS_EXECUTION_FAILED;
     }
     return ACLSOLVER_STATUS_SUCCESS;

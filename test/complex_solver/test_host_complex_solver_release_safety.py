@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Host 回归：CompleteGetri 与 ValidateMatrices 在流同步失败时滞留 pinned Host 暂存（#958）。"""
+"""Cover pinned host buffer lifetime when metadata copy or sync fails."""
 
 import shutil
 import subprocess
@@ -45,13 +45,15 @@ constexpr int ACLSOLVER_STATUS_EXECUTION_FAILED = 5;
 constexpr int ACLSOLVER_STATUS_INTERNAL_ERROR = 6;
 struct aclMemLocation { int type; unsigned long long id; };
 struct aclrtPtrAttributes { aclMemLocation location; };
-#define OP_LOGE(op, fmt, ...) std::fprintf(stderr, "[ERROR] %s: " fmt "\n", op, ##__VA_ARGS__)
+#define OP_LOGE(op, fmt, ...) \
+    std::fprintf(stderr, "[ERROR] %s: " fmt "\n", op, ##__VA_ARGS__)
 inline int g_allocs = 0;
 inline int g_frees = 0;
 inline int g_inFlight = 0;
 inline int g_freedWhileInFlight = 0;
 inline int g_failCopyAt = 0;
 inline int g_copyCalls = 0;
+inline int g_syncCalls = 0;
 inline bool g_syncFail = false;
 inline aclError aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtMallocHost(void** p, size_t bytes) {
@@ -60,20 +62,30 @@ inline aclError aclrtMallocHost(void** p, size_t bytes) {
     return *p ? ACL_SUCCESS : 1;
 }
 inline aclError aclrtFreeHost(void* p) {
-    if (!p) return ACL_SUCCESS;
+    if (!p) {
+        return ACL_SUCCESS;
+    }
     ++g_frees;
-    if (g_inFlight > 0) ++g_freedWhileInFlight;
+    if (g_inFlight > 0) {
+        ++g_freedWhileInFlight;
+    }
     std::free(p);
     return ACL_SUCCESS;
 }
-inline aclError aclrtMemcpyAsync(void*, size_t, const void*, size_t, int, aclrtStream) {
+inline aclError aclrtMemcpyAsync(void*, size_t, const void*, size_t, int,
+                                 aclrtStream) {
     ++g_copyCalls;
-    if (g_failCopyAt == g_copyCalls) return ACL_ERROR_RT_FAILURE;
+    if (g_failCopyAt == g_copyCalls) {
+        return ACL_ERROR_RT_FAILURE;
+    }
     ++g_inFlight;
     return ACL_SUCCESS;
 }
 inline aclError aclrtSynchronizeStream(aclrtStream) {
-    if (g_syncFail) return ACL_ERROR_RT_FAILURE;
+    ++g_syncCalls;
+    if (g_syncFail) {
+        return ACL_ERROR_RT_FAILURE;
+    }
     g_inFlight = 0;
     return ACL_SUCCESS;
 }
@@ -93,7 +105,9 @@ namespace ComplexSolver {
 
 DRIVER = r"""
 int main(int argc, char** argv) {
-    if (argc != 4) return 2;
+    if (argc != 4) {
+        return 2;
+    }
     const char* path = argv[1];
     g_failCopyAt = std::atoi(argv[2]);
     g_syncFail = std::atoi(argv[3]) != 0;
@@ -102,16 +116,19 @@ int main(int argc, char** argv) {
     aclsolverStatus_t status = -1;
     if (std::strcmp(path, "getri") == 0) {
         int pivots = 0, info = 0;
-        status = ComplexSolver::CompleteGetri(&pivots, &info, 1, stream, "aclsolverCgetri");
+        status = ComplexSolver::CompleteGetri(
+            &pivots, &info, 1, stream, "aclsolverCgetri");
     } else {
         void* devA = reinterpret_cast<void*>(0x20000);
         void* devC = reinterpret_cast<void*>(0x40000);
         ComplexSolverShape shape{2, 2, 2, 2, 1};
         int bad = 0;
-        status = ComplexSolver::ValidateMatrices(devA, devC, shape, 2, 4, bad, stream, "aclsolverCgetriBatched");
+        status = ComplexSolver::ValidateMatrices(
+            devA, devC, shape, 2, 4, bad, stream, "aclsolverCgetriBatched");
     }
     const int retained = g_allocs - g_frees;
-    std::cout << "RESULT " << status << " " << g_frees << " " << retained << " " << g_freedWhileInFlight << std::endl;
+    std::cout << "RESULT " << status << " " << g_frees << " " << retained << " "
+              << g_freedWhileInFlight << " " << g_syncCalls << std::endl;
     return 0;
 }
 """
@@ -143,7 +160,9 @@ def build_tu():
             complete_function(text, "inline aclsolverStatus_t CompleteGetri("),
             complete_function(text, "inline bool Overlap("),
             complete_struct(text, "struct ExtraView"),
-            complete_function(text, "inline aclsolverStatus_t CheckExtraViewOverlaps("),
+            complete_function(
+                text, "inline aclsolverStatus_t CheckExtraViewOverlaps("
+            ),
             complete_struct(text, "struct MatrixRange"),
             complete_function(text, "inline int CheckRanges("),
             complete_function(text, "inline aclsolverStatus_t ReadPointerArrays("),
@@ -175,30 +194,32 @@ def host_binary(tmp_path_factory):
     return binary
 
 
-@pytest.mark.parametrize("path,fail_copy", [("getri", 0), ("validate", 0), ("validate", 2)])
-def test_sync_failure_retains_pinned_host_buffer(host_binary, path, fail_copy):
-    run = subprocess.run(
-        [str(host_binary), path, str(fail_copy), "1"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert run.returncode == 0, run.stdout + run.stderr
-    assert run.stdout.split() == ["RESULT", "5", "0", "1", "0"]
-
-
 @pytest.mark.parametrize(
-    "path,fail_copy,expected_status",
-    [("getri", 1, "5"), ("validate", 1, "5"), ("validate", 2, "5")],
+    "path,fail_copy,fail_sync,expected_frees,expected_syncs",
+    [
+        ("getri", 0, 1, 0, 1),
+        ("getri", 1, 1, 1, 0),
+        ("validate", 0, 1, 0, 1),
+        ("validate", 1, 1, 1, 0),
+        ("validate", 2, 0, 1, 1),
+        ("validate", 2, 1, 0, 1),
+    ],
 )
-def test_copy_failure_with_sync_success_still_frees_host_buffer(
-    host_binary, path, fail_copy, expected_status
+def test_pinned_buffer_release_after_copy_or_sync_failure(
+    host_binary, path, fail_copy, fail_sync, expected_frees, expected_syncs
 ):
     run = subprocess.run(
-        [str(host_binary), path, str(fail_copy), "0"],
+        [str(host_binary), path, str(fail_copy), str(fail_sync)],
         capture_output=True,
         text=True,
         check=False,
     )
     assert run.returncode == 0, run.stdout + run.stderr
-    assert run.stdout.split() == ["RESULT", expected_status, "1", "0", "0"]
+    assert run.stdout.split() == [
+        "RESULT",
+        "5",
+        str(expected_frees),
+        str(1 - expected_frees),
+        "0",
+        str(expected_syncs),
+    ]
