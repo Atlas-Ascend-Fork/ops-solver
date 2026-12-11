@@ -204,14 +204,34 @@ BenchmarkConfig ReadConfig(const char *configPath)
     Demand(op != "spotrsbatched" || nrhs == 1, "batch solve requires nrhs=1");
     return result;
 }
+void WriteJsonString(std::ostream &out, const std::string &value)
+{
+    constexpr char hex[] = "0123456789abcdef";
+    out.put('"');
+    for (unsigned char c : value)
+    {
+        if (c < 0x20)
+        {
+            out << "\\u00" << hex[c >> 4] << hex[c & 0xf];
+        }
+        else
+        {
+            if (c == '"' || c == '\\') out.put('\\');
+            out.put(static_cast<char>(c));
+        }
+    }
+    out.put('"');
+}
 void WriteMetadata(const std::string &prefix, int lwork, size_t free, int64_t vectorCores, const Observer &observer)
 {
     Dl_info library{};
     void *entry = dlsym(RTLD_DEFAULT, "aclsolverSpotrf");
     Demand(entry && dladdr(entry, &library) != 0, "cannot identify loaded solver library");
     std::ofstream metadata(prefix + ".json");
-    metadata << "{\"library_path\":\"" << library.dli_fname << "\",\"info_zero\":true,\"workspace_floats\":" << lwork
-             << ",\"launch_free_bytes\":" << free << ",\"vector_cores\":" << vectorCores << ",\"observations\":";
+    metadata << "{\"library_path\":";
+    WriteJsonString(metadata, library.dli_fname);
+    metadata << ",\"info_zero\":true,\"workspace_floats\":" << lwork << ",\"launch_free_bytes\":" << free
+             << ",\"vector_cores\":" << vectorCores << ",\"observations\":";
     observer.Write(metadata);
     metadata << '}';
     Demand(metadata.good(), "metadata write failed");
