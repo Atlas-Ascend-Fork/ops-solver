@@ -271,7 +271,10 @@ class PackageArgumentParser(argparse.ArgumentParser):
         output_parser.add_argument("--out", type=Path)
         output_args, _ = output_parser.parse_known_args()
         if output_args.out is not None:
-            (output_args.out.parent / "execution-metadata.json").unlink(missing_ok=True)
+            try:
+                (output_args.out.parent / "execution-metadata.json").unlink()
+            except FileNotFoundError:
+                pass
         super().error(message)
 
 
