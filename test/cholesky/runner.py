@@ -12,6 +12,7 @@ import argparse
 import ctypes as C
 import json
 import logging
+import math
 import sys
 from itertools import product
 from pathlib import Path
@@ -306,6 +307,16 @@ def smoke(solver, n, op, options, upper=False):
     }
 
 
+def json_report_value(value):
+    if isinstance(value, dict):
+        return {key: json_report_value(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [json_report_value(item) for item in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    return value
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--library", required=True)
@@ -335,9 +346,10 @@ def main():
                 row["pass"] = row["pass"] and row["final_precision_pass"]
     finally:
         solver.close()
-        Path(args.output).write_text(json.dumps(rows, indent=2))
-    for row in rows:
-        logging.info(json.dumps(row))
+        report = json_report_value(rows)
+        Path(args.output).write_text(json.dumps(report, indent=2, allow_nan=False))
+    for row in report:
+        logging.info(json.dumps(row, allow_nan=False))
     raise SystemExit(0 if rows and all(x["pass"] for x in rows) else 1)
 
 
