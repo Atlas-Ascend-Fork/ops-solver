@@ -150,7 +150,7 @@ def main():
         append_padded_cases(cases)
         for m, n, nrhs in ((4096, 1024, 8), (4096, 4096, 32)):
             cases.append(("cgels", dict(m=m, n=n, nrhs=nrhs, ldda=m, lddb=m, lddx=n)))
-    rt = Runtime(args.library, args.device)
+    rt = Runtime(args.library, args.device, observe_outputs=True)
     failed = 0
     try:
         for index, (op, case) in enumerate(cases):

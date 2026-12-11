@@ -19,7 +19,7 @@ def check(status):
 
 
 class Runtime:
-    def __init__(self, library, device):
+    def __init__(self, library, device, *, observe_outputs=False):
         self.acl = ct.CDLL("libascendcl.so", mode=ct.RTLD_GLOBAL)
         self.lib = ct.CDLL(library)
         p, i, z = ct.c_void_p, ct.c_int, ct.c_size_t
@@ -61,7 +61,7 @@ class Runtime:
         check(self.acl.aclrtCreateStream(ct.byref(self.stream)))
         check(self.lib.aclsolverSetStream(self.handle, self.stream))
         self.allocations = []
-        self.observed = []
+        self.observed = [] if observe_outputs else None
 
     def alloc(self, nbytes):
         if nbytes < 0:
@@ -86,7 +86,8 @@ class Runtime:
         check(self.acl.aclrtSynchronizeDevice())
         out = np.empty(shape, dtype=dtype, order="F")
         check(self.acl.aclrtMemcpy(out.ctypes.data, out.nbytes, ptr, out.nbytes, 2))
-        self.observed.append(hashlib.sha256(out.tobytes()).hexdigest())
+        if self.observed is not None:
+            self.observed.append(hashlib.sha256(out.tobytes()).hexdigest())
         return out
 
     def free_all(self):
@@ -131,4 +132,5 @@ class Runtime:
         )
         if byte_workspace:
             require(niter.value >= 0, "CCgels did not write a valid Host niter")
-            self.observed.append(hashlib.sha256(bytes(niter)).hexdigest())
+            if self.observed is not None:
+                self.observed.append(hashlib.sha256(bytes(niter)).hexdigest())
