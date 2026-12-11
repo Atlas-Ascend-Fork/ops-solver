@@ -171,6 +171,10 @@ void RunBenchmarkList(const char *path)
     std::string config;
     while (std::getline(list, config))
     {
+        if (!config.empty() && config.back() == '\r')
+        {
+            config.pop_back();
+        }
         if (config.empty()) continue;
         RunNativeBenchmark(config.c_str());
         std::cout << "native_case_completed " << config << std::endl;
