@@ -243,11 +243,11 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
 - 核心调用步骤：
 
     ```
-    #include <vector>
+    #include <cstdio>
     #include "acl/acl.h"
     #include "cann_ops_solver.h"
 
-    int32_t main(int32_t argc, char *argv[])
+    int main()
     {
         // 固定写法，acl初始化
         int32_t deviceId = 0;
@@ -274,7 +274,9 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
 
         // 调用 aclsolverSpotrf
         auto ret = aclsolverSpotrf(handle, uplo, n, n, A, n, info);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverSpotrf failed. ERROR: %d\n", ret); return ret);
+        if (ret != ACL_SUCCESS) {
+            std::fprintf(stderr, "aclsolverSpotrf failed. ERROR: %d\n", ret);
+        }
 
         // 释放资源
         aclrtFreeHost(A);
@@ -283,6 +285,6 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
         aclrtResetDevice(deviceId);
         aclFinalize();
 
-        return 0;
+        return ret;
     }
     ```

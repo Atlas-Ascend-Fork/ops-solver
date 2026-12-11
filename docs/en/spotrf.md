@@ -243,11 +243,11 @@ For the environment, offline dependencies, and the three-part test flow, see the
 - Core invocation steps:
 
     ```
-    #include <vector>
+    #include <cstdio>
     #include "acl/acl.h"
     #include "cann_ops_solver.h"
 
-    int32_t main(int32_t argc, char *argv[])
+    int main()
     {
         // Fixed usage. ACL initialization
         int32_t deviceId = 0;
@@ -274,7 +274,9 @@ For the environment, offline dependencies, and the three-part test flow, see the
 
         // Invoke aclsolverSpotrf
         auto ret = aclsolverSpotrf(handle, uplo, n, n, A, n, info);
-        CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverSpotrf failed. ERROR: %d\n", ret); return ret);
+        if (ret != ACL_SUCCESS) {
+            std::fprintf(stderr, "aclsolverSpotrf failed. ERROR: %d\n", ret);
+        }
 
         // Release resources
         aclrtFreeHost(A);
@@ -283,6 +285,6 @@ For the environment, offline dependencies, and the three-part test flow, see the
         aclrtResetDevice(deviceId);
         aclFinalize();
 
-        return 0;
+        return ret;
     }
     ```
