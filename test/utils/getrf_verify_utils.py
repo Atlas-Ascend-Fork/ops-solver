@@ -23,6 +23,16 @@ def error_ratio(reference, actual):
     return np.divide(error, scale, out=error, where=scale > 0)
 
 
+def first_mismatches(bad, limit):
+    """Yield up to limit entries in column-major diagnostic order."""
+    for j in np.flatnonzero(np.any(bad, axis=0)):
+        for i in np.flatnonzero(bad[:, j])[:limit]:
+            yield int(i), int(j)
+            limit -= 1
+        if not limit:
+            break
+
+
 def report_mismatches(reference, actual, eps, format_value):
     """统计失配元素并按 j 外层、i 内层的顺序输出前 MAX_BAD_PRINT 条，返回失配总数。"""
     # 失配 = 相对误差 > eps 或 actual 非有限；format_value 把一个元素格式化为日志里的
@@ -30,10 +40,7 @@ def report_mismatches(reference, actual, eps, format_value):
     # 调用方 verify 脚本的 basicConfig 决定（test/utils/README 的日志流约定）
     ratio = error_ratio(reference, actual)
     bad = (ratio > eps) | ~np.isfinite(actual)
-    bad_i, bad_j = np.nonzero(bad)
-    order = np.lexsort((bad_i, bad_j))
-    for k in order[:MAX_BAD_PRINT]:
-        i, j = int(bad_i[k]), int(bad_j[k])
+    for i, j in first_mismatches(bad, MAX_BAD_PRINT):
         LOGGER.info(
             "index: %d, %d, golden: %s, actual: %s, ratio: %.4f",
             i,

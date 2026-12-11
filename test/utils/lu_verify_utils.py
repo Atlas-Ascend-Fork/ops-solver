@@ -16,6 +16,7 @@ from typing import Callable
 
 import numpy as np
 
+from getrf_verify_utils import first_mismatches
 from verify_utils import read_binary_strict
 
 EPS = 1e-3
@@ -302,10 +303,7 @@ def compare_and_report(x_ref: np.ndarray, x: np.ndarray, n: int, nrhs: int) -> b
 
     # 失败样本保持既有日志格式，输出前 _MAX_BAD_PRINT 条（原双重循环按 j 外层、i 内层顺序）
     if cnt:
-        bad_i, bad_j = np.nonzero(bad)
-        order = np.lexsort((bad_i, bad_j))
-        for k in order[:_MAX_BAD_PRINT]:
-            i, j = int(bad_i[k]), int(bad_j[k])
+        for i, j in first_mismatches(bad, _MAX_BAD_PRINT):
             logging.info(
                 "index: %d, %d, golden: %s, actual: %s, abs_err: %.4f, rel_err: %.4f",
                 i,
