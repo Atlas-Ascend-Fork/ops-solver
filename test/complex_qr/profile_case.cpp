@@ -89,7 +89,9 @@ void SaveOutput(const std::string& path, const void* source, size_t elements)
         Check(aclrtMemcpy(output.data(), bytes, source, bytes, ACL_MEMCPY_DEVICE_TO_HOST));
     }
     std::ofstream file(path, std::ios::binary);
-    if (!file || !file.write(reinterpret_cast<const char*>(output.data()), bytes))
+    file.write(reinterpret_cast<const char*>(output.data()), bytes);
+    file.close();
+    if (!file)
     {
         throw std::runtime_error("Cannot save profiling output: " + path);
     }
