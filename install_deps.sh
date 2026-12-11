@@ -336,6 +336,13 @@ install_cmake() {
         curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
         echo "Current CMake version: $curr_ver"
         if version_ge "$curr_ver" "$req_ver"; then
+            if [[ "$OS" != macos ]] && ! command -v make >/dev/null 2>&1; then
+                run_command sudo "$PKG_MANAGER" install -y make
+                if ! command -v make >/dev/null 2>&1; then
+                    echo "Make installation failed" >&2
+                    exit 1
+                fi
+            fi
             echo "CMake meets requirements"
             return
         fi

@@ -145,6 +145,7 @@ exit "$status"
 # 只关心退出码，真实 CMake 探针在 install_lapack 内调用。
 CMAKE_STUB = (
     "#!/bin/bash\n"
+    'if [ "$1" = --version ]; then echo "cmake version 3.20.5"; exit 0; fi\n'
     'printf "%s\\n" "$@" >> "$ARGS_FILE"\n'
     'src=""; build=""\n'
     'while [ "$#" -gt 0 ]; do\n'
@@ -303,3 +304,17 @@ def test_prerelease_version_does_not_satisfy_a_release_requirement(tmp_path):
         assert (result.returncode == 0) is satisfied, (
             current + "\n" + result.stdout + result.stderr
         )
+
+
+@pytest.mark.parametrize("keep_missing", [False, True])
+def test_installed_cmake_does_not_skip_missing_make(tmp_path, keep_missing):
+    result = run_function(
+        tmp_path, "install_cmake", tool="make", keep_missing=keep_missing
+    )
+    output = result.stdout + result.stderr
+    assert "[run_command] sudo dnf install -y make" in output
+    assert result.returncode == int(keep_missing), output
+    if keep_missing:
+        assert "Make installation failed" in output
+    else:
+        assert "CMake meets requirements" in output
