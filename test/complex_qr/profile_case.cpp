@@ -13,6 +13,7 @@
 #include <climits>
 #include <cstdlib>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <map>
 #include <random>
@@ -343,7 +344,7 @@ std::map<std::string, std::string> Parse(std::istream& input)
     std::string key, value;
     while (input >> key)
     {
-        if (!(input >> value) || key.rfind("--", 0) != 0 || !result.emplace(key.substr(2), value).second)
+        if (!(input >> std::quoted(value)) || key.rfind("--", 0) != 0 || !result.emplace(key.substr(2), value).second)
         {
             throw std::runtime_error("Invalid/duplicate manifest argument");
         }

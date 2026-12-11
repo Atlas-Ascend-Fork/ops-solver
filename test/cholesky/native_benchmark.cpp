@@ -16,6 +16,7 @@
 #include <cstring>
 #include <fstream>
 #include <functional>
+#include <iomanip>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -50,12 +51,9 @@ struct Context
             throw;
         }
     }
-    ~Context()
-    {
-        Cleanup();
-    }
+    ~Context() { Cleanup(); }
 
-private:
+   private:
     void Cleanup() noexcept
     {
         if (handle)
@@ -192,9 +190,9 @@ BenchmarkConfig ReadConfig(const char *configPath)
     BenchmarkConfig result;
     std::ifstream config(configPath);
     auto &[op, inputA, inputB, prefix, n, nrhs, batch, ld, upper, warmups, iterations] = result;
-    Demand(
-        bool(config >> op >> n >> nrhs >> batch >> ld >> upper >> warmups >> iterations >> inputA >> inputB >> prefix),
-        "invalid native benchmark configuration");
+    Demand(bool(config >> op >> n >> nrhs >> batch >> ld >> upper >> warmups >> iterations >> std::quoted(inputA) >>
+                std::quoted(inputB) >> std::quoted(prefix)),
+           "invalid native benchmark configuration");
     Demand(n > 0 && n <= 4096 && nrhs > 0 && nrhs <= 128 && batch > 0 && ld >= n && (upper == 0 || upper == 1) &&
                warmups >= 0 && iterations > 0,
            "invalid benchmark dimensions");
