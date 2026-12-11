@@ -162,27 +162,28 @@ def apply_hermitian(matrix, vectors, matrix_kind):
 
 
 def orthogonality_error(vectors):
-    """Gram 偏差 max|VᴴV − I|：逐列块计算 Vᴴ·V[:, 块]，内存 O(n·ORTHOGONAL_BLOCK)。"""
-    if not np.isfinite(vectors).all():
-        return float("inf")
+    """Compute max|VᴴV − I| in row blocks with O(n·ORTHOGONAL_BLOCK) workspace."""
     n = vectors.shape[0]
-    column_energy = np.sum(np.abs(vectors) ** 2, axis=0)
-    column_error = float(np.max(np.abs(column_energy - 1.0)))
-    if not np.isfinite(column_error):
-        return float("inf")
+    for start in range(0, n, ORTHOGONAL_BLOCK):
+        end = start + ORTHOGONAL_BLOCK
+        if not np.isfinite(vectors[:, start:end]).all():
+            return float("inf")
     # Check each unit-norm/orthogonal Gram entry; averaging over n*n
     # entries can hide an entirely zero or duplicated vector column.
     worst = 0.0
     for start in range(0, n, ORTHOGONAL_BLOCK):
         end = min(start + ORTHOGONAL_BLOCK, n)
-        gram = vectors.conj().T @ vectors[:, start:end]
-        rows = np.arange(start, end)
-        gram[rows, np.arange(end - start)] -= 1.0
+        block = vectors[:, start:end]
+        column_energy = np.sum(np.abs(block) ** 2, axis=0)
+        column_error = float(np.max(np.abs(column_energy - 1.0)))
+        gram = block.conj().T @ vectors
+        gram[np.arange(end - start), np.arange(start, end)] -= 1.0
         block_error = float(np.max(np.abs(gram)))
-        if not np.isfinite(block_error):
+        if not np.isfinite(block_error) or not np.isfinite(column_error):
             return float("inf")
-        worst = max(worst, block_error)
-    return max(worst, column_error)
+        worst = max(worst, block_error, column_error)
+        del gram
+    return worst
 
 
 def print_eigenvalue_mismatches(output, golden, eigen_atol):
