@@ -240,7 +240,11 @@ CMAKE_CONFIGURE_OUTPUT=$(cmake -S "${BASE_PATH}" -B "${BUILD_DIR}" "${CMAKE_OPTI
     exit "${configure_status}"
 }
 printf '%s\n' "${CMAKE_CONFIGURE_OUTPUT}"
-cmake --build "${BUILD_DIR}" -j
+build_parallel_args=(-j)
+if [[ -n "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]]; then
+    build_parallel_args+=("${CMAKE_BUILD_PARALLEL_LEVEL}")
+fi
+cmake --build "${BUILD_DIR}" "${build_parallel_args[@]}"
 if [ "${ENABLE_PACKAGE}" == "TRUE" ]; then
     cmake --build "${BUILD_DIR}" --target package
 else

@@ -69,6 +69,7 @@ def driver(tmp_path):
             PATH=str(tools) + os.pathsep + os.environ.get("PATH", ""),
             ASCEND_HOME_PATH=str(sdk),
             ASCEND_TOOLKIT_HOME="",
+            CMAKE_BUILD_PARALLEL_LEVEL="",
             ASC_DIR="",
             ARGV_LOG=str(tmp_path / "argv.jsonl"),
             FAIL_STAGE=failure,
@@ -126,6 +127,13 @@ def test_complete_driver_preserves_paths_and_cmake_list(driver, kind, pack):
         assert "-DCMAKE_PREFIX_PATH=" + str(prefix) in configure
     if pack:
         assert "-DCANN_3RD_LIB_PATH=" + str(repo / "build/third_party") in configure
+
+
+def test_build_respects_configured_parallel_level(driver):
+    repo, _, _, env = driver("plain")
+    env["CMAKE_BUILD_PARALLEL_LEVEL"] = "2"
+    subprocess.run([bash_executable(), str(repo / "build.sh")], env=env, check=True)
+    assert recorded_calls(env)[1] == ["--build", str(repo / "build"), "-j", "2"]
 
 
 @pytest.mark.parametrize(
