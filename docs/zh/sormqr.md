@@ -87,7 +87,7 @@
     <tr>
         <td align="center">handle</td>
         <td align="center">输入</td>
-        <td align="left">solver handle，通过 aclsolverCreate 创建，且<strong>必须</strong>已通过 aclsolverSetStream 绑定非空 stream（未绑定时返回 ACLSOLVER_STATUS_INVALID_VALUE，不会回落到默认流）；计算在该 stream 上下发</td>
+        <td align="left">工作区查询不读取 handle，可传 nullptr。计算接口使用 aclsolverCreate 创建的句柄，且<strong>必须</strong>通过 aclsolverSetStream 绑定非空 stream。未绑定时返回 ACLSOLVER_STATUS_INVALID_VALUE，计算在绑定的 stream 上下发。</td>
     </tr>
     <tr>
         <td align="center">side</td>
