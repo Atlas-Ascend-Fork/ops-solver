@@ -10,6 +10,8 @@
 
 import importlib.util
 import json
+import subprocess
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -93,3 +95,57 @@ def test_derive_info_cases_require_s1_follows_package_scope(tmp_path, scope, exp
     gen, _, _ = module.load_cases(SimpleNamespace(package=package, case_id=None))
 
     assert gen.CALLS == [expected], scope
+
+
+@pytest.mark.parametrize("preflight", ["unknown_case", "missing_library"])
+def test_failed_rerun_clears_previous_completion(tmp_path, preflight):
+    case = {"case_id": "c0", "m": 4, "n": 4}
+    package = make_package(tmp_path, [case])
+    output = tmp_path / "dut"
+    output.mkdir()
+    metadata = tmp_path / "execution-metadata.json"
+    metadata.write_text(json.dumps({"completed": True, "total": 1, "failed": []}))
+    command = [
+        sys.executable,
+        str(SOURCE),
+        "--package",
+        str(package),
+        "--out",
+        str(output),
+        "--device",
+        "0",
+        "--library",
+        str(tmp_path / "missing.so"),
+    ]
+    if preflight == "unknown_case":
+        command.extend(["--case-id", "unknown"])
+    result = subprocess.run(command, text=True, capture_output=True)
+    assert result.returncode != 0
+    assert (
+        "requested case_id missing" if preflight == "unknown_case" else "missing.so"
+    ) in result.stderr
+    assert not metadata.exists() or not json.loads(metadata.read_text())["completed"]
+
+
+@pytest.mark.parametrize(
+    "options", [[], ["--library", "unused", "--device", "invalid"]]
+)
+def test_argument_error_clears_previous_completion(tmp_path, options):
+    metadata = tmp_path / "execution-metadata.json"
+    metadata.write_text(json.dumps({"completed": True}))
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SOURCE),
+            "--package",
+            ".",
+            "--device",
+            "0",
+            "--out",
+            str(tmp_path / "dut"),
+            *options,
+        ],
+        capture_output=True,
+    )
+    assert result.returncode == 2
+    assert not metadata.exists()

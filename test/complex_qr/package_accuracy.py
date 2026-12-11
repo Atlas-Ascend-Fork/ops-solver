@@ -264,8 +264,19 @@ def run_case(rt, args, gen, by_id, case):
     return failures
 
 
+class PackageArgumentParser(argparse.ArgumentParser):
+    def error(self, message):
+        # Invalidate the previous result when the failing command names an output.
+        output_parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+        output_parser.add_argument("--out", type=Path)
+        output_args, _ = output_parser.parse_known_args()
+        if output_args.out is not None:
+            (output_args.out.parent / "execution-metadata.json").unlink(missing_ok=True)
+        super().error(message)
+
+
 def parse_args():
-    ap = argparse.ArgumentParser(description=__doc__)
+    ap = PackageArgumentParser(description=__doc__)
     ap.add_argument("--package", type=Path, required=True)
     ap.add_argument("--library", required=True)
     ap.add_argument("--out", type=Path, required=True)
@@ -281,8 +292,7 @@ def parse_args():
         type=Path,
         help="Also verify the fixed acceptance adapter against the direct API",
     )
-    args = ap.parse_args()
-    return args
+    return ap.parse_args()
 
 
 def load_cases(args):
@@ -311,7 +321,7 @@ def load_cases(args):
     return gen, by_id, cases
 
 
-def record_identity(args):
+def record_identity(args, metadata_path):
     identity_paths = {
         "library": Path(args.library),
         "generator": args.package / "gen_data.py",
@@ -326,7 +336,6 @@ def record_identity(args):
         name: hashlib.sha256(path.read_bytes()).hexdigest()
         for name, path in identity_paths.items()
     }
-    metadata_path = args.out.parent / "execution-metadata.json"
     metadata = dict(
         sha256=identity,
         device=args.device,
@@ -336,14 +345,20 @@ def record_identity(args):
         completed=False,
     )
     metadata_path.write_text(json.dumps(metadata, indent=2) + "\n")
-    return identity_paths, identity, metadata_path, metadata
+    return identity_paths, identity, metadata
 
 
 def main():
     args = parse_args()
+    metadata_path = args.out.parent / "execution-metadata.json"
+    # An input or identity error must not leave the previous run marked complete.
+    try:
+        metadata_path.unlink()
+    except FileNotFoundError:
+        pass
     gen, by_id, cases = load_cases(args)
     args.out.mkdir(parents=True, exist_ok=True)
-    identity_paths, identity, metadata_path, metadata = record_identity(args)
+    identity_paths, identity, metadata = record_identity(args, metadata_path)
     rt = Runtime(args.library, args.device)
     failures = []
     try:
