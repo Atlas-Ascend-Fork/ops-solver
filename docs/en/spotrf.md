@@ -76,7 +76,7 @@ The query API has no `devInfo`, and parameter errors are reported only through t
 
 - The input for valid computation must be a symmetric positive definite matrix, and only the FLOAT32 data type is supported.
 - When `n=0`, the enum, `lda`, workspace parameters, and `devInfo` are still validated, `A=nullptr` is allowed, and the query returns 0.
-- A non-null query requires `A` to be a non-null Device pointer, and the `Lwork` output pointer can never be null.
+- The workspace query does not access `A` and accepts `nullptr`, so it can run before `A` is allocated. The `Lwork` output pointer must be non-null.
 - When `n<=64`, the required workspace is 0, and `Workspace=nullptr,Lwork=0` can be passed;
   other scales are allocated according to the query result. If a positive `Lwork` is actively passed in, `Workspace` cannot be null.
 - The valid storage of A, workspace, and info must not overlap, and must remain valid until the computation stream completes.

@@ -392,7 +392,7 @@ Check the host return status first; when SUCCESS is returned and the stream comp
 
 Empty scales allow the matrix address that needs no read to be null, but still require lda to be at least 1, and info to be writable.
 
-First invoke the corresponding bufferSize query, then allocate Lwork×sizeof(aclsolverFloatComplex) bytes; the Lwork of the query is a host output pointer, and the Workspace for computation is a device address.
+The corresponding bufferSize query does not access `A` and accepts `nullptr`. Query before allocating `A`, then allocate `Lwork × sizeof(aclsolverFloatComplex)` bytes for the workspace. The query writes `Lwork` to a host output pointer, and computation uses a device workspace.
 
 The valid Device storage ranges of A, Workspace (with the actually provided Lwork elements), and devInfo must not overlap with each other; the corresponding buffers must remain valid until the caller's stream completes.
 

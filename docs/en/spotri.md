@@ -86,7 +86,7 @@ The query API has no `devInfo`, and parameter errors are reported only through t
 - The input must be valid non-singular Cholesky factors, and only the FLOAT32 data type is supported.
 - Non-null computation always requires the workspace. Independently invoke the bufferSize of this API, and do not reuse the query value of Spotrf.
 - When `n=0`, the required workspace is 0, and A can be null; the Host output pointer of the query or the Device info of computation must still be provided.
-- A non-null query requires A to be non-null; the valid storage of workspace, A, and info must not overlap.
+- The workspace query does not access `A` and accepts `nullptr`, so it can run before `A` is allocated. The valid storage of workspace, `A`, and `info` must not overlap during computation.
 - The workspace and input/output must remain valid until the associated computation stream completes.
 
 ## Invocation Example

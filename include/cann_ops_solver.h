@@ -140,7 +140,7 @@ extern "C"
      * @param handle Initialized solver handle; calls on one handle must be serialized.
      * @param uplo LOWER or UPPER triangle.
      * @param n Matrix order, 0 <= n <= 4096.
-     * @param A Device matrix; may be null only for n=0. Not accessed by the query.
+     * @param A Device matrix. The query does not access A and accepts nullptr.
      * @param lda Column stride in complex elements, at least max(1,n).
      * @param Lwork Host output count; zero is valid and permits a null workspace.
      * @return SUCCESS, INVALID_VALUE for invalid arguments, or NOT_INITIALIZED for a null handle.
@@ -192,7 +192,7 @@ extern "C"
      * @param handle Initialized, caller-serialized solver handle.
      * @param uplo Select the stored LOWER or UPPER factor.
      * @param n Matrix order, 0 <= n <= 4096.
-     * @param A Device factor; may be null only for n=0. Not accessed by the query.
+     * @param A Device factor. The query does not access A and accepts nullptr.
      * @param lda Column stride in complex elements, at least max(1,n).
      * @param Lwork Host output count in complex elements; zero permits a null workspace.
      * @return SUCCESS, INVALID_VALUE, or NOT_INITIALIZED. See aclsolverCpotrf_bufferSize for shared contracts.
@@ -450,7 +450,7 @@ extern "C"
      * @param handle Solver handle created by aclsolverCreate; calls on one handle must be serialized.
      * @param uplo Select the LOWER or UPPER triangle.
      * @param n Matrix order, 0 <= n <= 4096.
-     * @param A Device FLOAT32 matrix; may be null only for n=0. Not accessed by the query.
+     * @param A Device FLOAT32 matrix. The query does not access A and accepts nullptr.
      * @param lda Column stride in float elements, at least max(1,n).
      * @param Lwork Non-null host output count in float elements; zero means no workspace is required.
      * @return ACLSOLVER_STATUS_SUCCESS, ACLSOLVER_STATUS_INVALID_VALUE,
@@ -501,7 +501,7 @@ extern "C"
      * @param handle Initialized, caller-serialized solver handle; see aclsolverSpotrf_bufferSize for shared contracts.
      * @param uplo Select the stored LOWER or UPPER factor.
      * @param n Matrix order, 0 <= n <= 4096.
-     * @param A Device FLOAT32 factor; may be null only for n=0. Not accessed by the query.
+     * @param A Device FLOAT32 factor. The query does not access A and accepts nullptr.
      * @param lda Column stride in float elements, at least max(1,n).
      * @param Lwork Non-null host output count in float elements; zero is returned for n=0.
      * @return ACLSOLVER_STATUS_SUCCESS, ACLSOLVER_STATUS_INVALID_VALUE,
