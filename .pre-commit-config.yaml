@@ -503,6 +503,13 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/sgetri/sgetri_host\.cpp$|^src/utils/real_lu_.*\.h$|^test/sgetri/test_host_sgetri_entry_guards\.py$
+      - id: real-lu-context-workspace-tests
+        name: RealLU ContextWorkspace single null-handle guard tests
+        entry: python -m pytest -q test/common/test_host_real_lu_context_workspace.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/utils/real_lu_runtime\.h$|^test/common/test_host_real_lu_context_workspace\.py$
       - id: real-qr-host-entry-tests
         name: real qr host entry tests
         entry: python -m pytest -q test/common/test_host_real_qr_entry_guards.py test/common/test_host_real_qr_lwork.py

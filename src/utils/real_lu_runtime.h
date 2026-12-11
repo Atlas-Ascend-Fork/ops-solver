@@ -254,12 +254,7 @@ inline aclsolverStatus_t ContextWorkspace(aclsolverHandle_t handle, _real_lu_wor
     {
         return ACLSOLVER_STATUS_NOT_INITIALIZED;
     }
-    // handle 判空防护：本函数为公共 runtime 入口，不能依赖各算子入口先行的
-    // ECHECK 判空兜底（issue #931），nullptr handle 返回 NOT_INITIALIZED。
-    if (handle == nullptr)
-    {
-        return ACLSOLVER_STATUS_NOT_INITIALIZED;
-    }
+    // handle 非空已于函数首行 (L248) 校验并返回 ACLSOLVER_STATUS_HANDLE_IS_NULLPTR，此处可直接转换
     auto *internal = static_cast<_aclsolver_handle *>(handle);
     cache = nullptr;
     for (auto &slot : internal->realLuWorkspaces)

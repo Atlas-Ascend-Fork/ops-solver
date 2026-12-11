@@ -41,6 +41,7 @@
 | test/common/complex_qr/test_host_require_diagnostic_location.py | test/common/complex_qr 共享 require() 的诊断定位 | complex-qr-require-tests | test/common/complex_qr/*.py、测试自身 |
 | test/common/complex_qr/test_host_complex_qr_apply_reference.py | evaluate_apply 的「同反射器」锚定：Cungqr/Cunmqr 共用酉性错误（Q·diag(±1)）必须被拒绝，忠实设备通过（#765） | complex-qr-apply-reference-tests | test/common/complex_qr/numerical_checks.py、测试自身 |
 | test/common/test_host_solver_handle.py | Solver 句柄和流接口的空指针、设备指针和流绑定检查 | solver-handle-guard-tests | src/utils/aclsolver_auxiliary.cpp、测试自身 |
+| test/common/test_host_real_lu_context_workspace.py | ContextWorkspace 单一入口 nullptr 守卫（移除后段不可达重复分支并在 Host 验证 HANDLE_IS_NULLPTR / NOT_INITIALIZED 返回） | real-lu-context-workspace-tests | src/utils/real_lu_runtime.h、测试自身 |
 | test/cgetri/test_host_cgetri_entry_guards.py | Cgetri 与工作区查询的入参、状态码和输出哨兵 | complex-lu-entry-guard-tests | cgetri Host 实现、共享 ACL 桩、测试自身 |
 | test/complex_solver/test_host_complex_lu_entry_guards.py | Cgetrf/Cgetri 及批量求逆入口的缓冲区重叠和边界 | complex-lu-entry-guard-tests | 复数 LU 族 Host 实现、共享 ACL 桩、测试自身 |
 | test/complex_solver/test_host_complex_solver_release_safety.py | CompleteGetri 与 ReadPointerArrays/ValidateMatrices 在流同步失败时滞留 pinned Host 暂存（不释放可能在途 DMA 缓冲），同步成功后再释放（#958；逐字抽取生产函数在 Host 编译执行，需 Host g++，环境缺失自动 skip） | complex-solver-release-safety-tests | src/utils/complex_solver_host.h、测试自身 |
