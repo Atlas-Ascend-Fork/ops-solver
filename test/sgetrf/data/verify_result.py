@@ -38,8 +38,12 @@ error_tol = 1e-4
 
 
 def main():
+    if len(sys.argv) > 3:
+        raise ValueError("expected at most two matrix dimensions (m, n)")
     m = int(sys.argv[1]) if len(sys.argv) > 1 else 32
     n = int(sys.argv[2]) if len(sys.argv) > 2 else 32
+    if m <= 0 or n <= 0:
+        raise ValueError(f"matrix dimensions must be positive, got m={m}, n={n}")
     t = min(m, n)
 
     # 读取输入文件（尾部不完整元素直接报错，issue #202）

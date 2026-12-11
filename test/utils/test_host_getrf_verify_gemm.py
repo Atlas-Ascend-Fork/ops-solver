@@ -87,6 +87,30 @@ def test_cgetrf_large_finite_reference_rejects_zero(tmp_path, monkeypatch):
 OPERATORS = (("cgetrf", np.complex64), ("sgetrf", np.float32))
 
 
+@pytest.mark.parametrize("operator,dtype", OPERATORS)
+def test_verify_rejects_extra_dimensions(tmp_path, operator, dtype):
+    data = tmp_path / "test" / operator / "data"
+    for folder in ("input", "output"):
+        (data / folder).mkdir(parents=True)
+        np.array([2], dtype=dtype).tofile(data / folder / "A_gm.bin")
+    np.array([1], dtype=np.uint32).tofile(data / "output/W_gm.bin")
+    command = [sys.executable, str(ROOT / "test" / operator / "data/verify_result.py")]
+
+    def run(*args):
+        return subprocess.run(
+            [*command, *args], cwd=tmp_path, capture_output=True, text=True, check=False
+        )
+
+    normal = run("1", "1")
+    assert normal.returncode == 0, normal.stdout + normal.stderr
+    extra = run("1", "1", "typo")
+    assert extra.returncode == 1
+    assert "expected at most two matrix dimensions" in extra.stdout + extra.stderr
+    nonpositive = run("0", "1")
+    assert nonpositive.returncode == 1
+    assert "matrix dimensions must be positive" in nonpositive.stdout + nonpositive.stderr
+
+
 def lu_fixture(rng, dtype, m, n):
     """构造 PA = L@U 的夹具：返回 A、乘积 L@U、打包 LU 与 1-based 主元。"""
     k = min(m, n)
