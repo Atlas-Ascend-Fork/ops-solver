@@ -267,7 +267,8 @@ def smoke_outputs(solver, op, inputs, upper, padding):
 
 
 def smoke(solver, n, op, options, upper=False):
-    count, padding = options.batch, options.padding
+    count = options.batch if op.endswith("batched") else 1
+    padding = options.padding
     nrhs = 1 if op.endswith("batched") else options.nrhs
     rng = np.random.default_rng(950 + n)
     r = rng.normal(size=(count, n, n)) / np.sqrt(n)
