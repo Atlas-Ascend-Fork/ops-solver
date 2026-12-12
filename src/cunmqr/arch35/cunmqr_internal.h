@@ -13,7 +13,7 @@
 
 struct ComplexQrCall;
 
-int ComplexQrCheckApply(const ComplexQrCall& call);
+int ComplexQrCheckApply(const ComplexQrCall& call, bool query);
 void LaunchApplySequenceKernel(uint32_t blocks, void* stream, const float* a, const float* tau, float* c,
                                uint32_t order, uint64_t lda, uint64_t ldc, uint32_t kCount, uint32_t count, bool right,
                                bool adjoint);

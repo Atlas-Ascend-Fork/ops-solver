@@ -85,14 +85,14 @@ extern "C" aclsolverStatus_t aclsolverCCgels(aclsolverHandle_t h, int m, int n, 
                         lwork, info, niter);
 }
 
-// dX 独立性与任务范围校验（issue #368/#369），由 ComplexQrCheckLeastSquares 在 active
-// 时调用；返回 0 表示通过，否则为参数错误码。
+// dX 独立性校验（issue #368），由 ComplexQrCheckLeastSquares 在执行路径 active 时调用；
+// 返回 0 表示通过，否则为参数错误码。
 // - dX 必须是独立输出（issue #368，对齐实数版 sgels 的别名拒绝口径）：回代边读 dA 中的
 //   R 边写 dX，同址或区间交叠会把未读取的 R 覆盖成解，静默算错。按字节区间判定（列主序
 //   逻辑足迹），避免仅比较指针相等放过部分重叠。
-// - 文档任务范围强制（issue #369）：超范围形状的 workspace 布局与 kernel 分块未定义；
-//   执行与 bufferSize 查询共用本校验，口径一致。
-static int CheckLeastSquaresAliasAndRange(const ComplexQrCall& c)
+// - 仅执行入口调用：查询入口的数据缓冲允许传 nullptr（两段式口径），重叠判定无意义；
+//   别名拒绝在执行入口仍然触发，负向用例保持。
+static int CheckLeastSquaresAlias(const ComplexQrCall& c)
 {
     const uint64_t xBytes = static_cast<uint64_t>(c.rhs) * c.ldx * sizeof(aclsolverFloatComplex);
     const uint64_t aBytes = static_cast<uint64_t>(c.n) * c.lda * sizeof(aclsolverFloatComplex);
@@ -101,6 +101,13 @@ static int CheckLeastSquaresAliasAndRange(const ComplexQrCall& c)
     {
         return 8;
     }
+    return 0;
+}
+
+// 文档任务范围校验（issue #369）：1 <= n <= m <= 4096、1 <= nrhs <= 128，超范围形状的
+// workspace 布局与 kernel 分块未定义；执行与 bufferSize 查询共用本校验，口径一致。
+static int CheckLeastSquaresRange(const ComplexQrCall& c)
+{
     if (c.rhs > CC_GELS_MAX_RHS)
     {
         return 3;
@@ -112,7 +119,8 @@ static int CheckLeastSquaresAliasAndRange(const ComplexQrCall& c)
     return 0;
 }
 
-int ComplexQrCheckLeastSquares(const ComplexQrCall& c)
+// 维度、数据缓冲与 leading dimension 校验（查询入口跳过数据缓冲非空校验，其余口径一致）。
+static int CheckLeastSquaresShape(const ComplexQrCall& c, bool query)
 {
     if (c.m < 0 || c.m < c.n)
     {
@@ -127,7 +135,10 @@ int ComplexQrCheckLeastSquares(const ComplexQrCall& c)
         return 3;
     }
     const bool active = c.m && c.n && c.rhs;
-    if (active && !c.a)
+    // dA/dB/dX 不参与尺寸推导（既不读内容也不读地址），查询入口允许传 nullptr：
+    // 调用方常在分配数据缓冲之前先查 workspace 尺寸（对齐实数版 sgels 与 #671/#1248 两段式口径）；
+    // 执行入口维持 dA/dB/dX 非空校验不变。
+    if (!query && active && !c.a)
     {
         return 4;
     }
@@ -135,7 +146,7 @@ int ComplexQrCheckLeastSquares(const ComplexQrCall& c)
     {
         return 5;
     }
-    if (active && !c.b)
+    if (!query && active && !c.b)
     {
         return 6;
     }
@@ -143,7 +154,7 @@ int ComplexQrCheckLeastSquares(const ComplexQrCall& c)
     {
         return 7;
     }
-    if (active && !c.x)
+    if (!query && active && !c.x)
     {
         return 8;
     }
@@ -151,7 +162,35 @@ int ComplexQrCheckLeastSquares(const ComplexQrCall& c)
     {
         return 9;
     }
-    return active ? CheckLeastSquaresAliasAndRange(c) : 0;
+    return 0;
+}
+
+// active 时的 dX 独立性与任务范围校验：执行入口先别名后范围（与既有负向语义次序一致），
+// 查询入口只保留范围校验（别名判定在缓冲允许为 nullptr 时无意义）。
+static int CheckLeastSquaresAliasAndRange(const ComplexQrCall& c, bool query)
+{
+    const bool active = c.m && c.n && c.rhs;
+    if (!active)
+    {
+        return 0;
+    }
+    if (!query)
+    {
+        if (const int alias = CheckLeastSquaresAlias(c))
+        {
+            return alias;
+        }
+    }
+    return CheckLeastSquaresRange(c);
+}
+
+int ComplexQrCheckLeastSquares(const ComplexQrCall& c, bool query)
+{
+    if (const int shape = CheckLeastSquaresShape(c, query))
+    {
+        return shape;
+    }
+    return CheckLeastSquaresAliasAndRange(c, query);
 }
 
 void ComplexQrLeastSquares(float* a, float* b, float* x, float* work, int* info, ComplexQrShape s, void* stream)

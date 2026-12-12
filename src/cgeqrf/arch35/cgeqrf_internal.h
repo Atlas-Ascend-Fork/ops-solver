@@ -13,7 +13,7 @@
 
 struct ComplexQrCall;
 
-int ComplexQrCheckFactor(const ComplexQrCall& call);
+int ComplexQrCheckFactor(const ComplexQrCall& call, bool query);
 void LaunchFactorPanelUncachedKernel(uint32_t blocks, void* stream, float* a, float* tau, uint32_t m, uint32_t n,
                                      uint64_t lda, uint32_t first, uint32_t last);
 void LaunchReflectorKernel(uint32_t blocks, void* stream, float* a, float* tau, uint32_t m, uint64_t lda, uint32_t k);

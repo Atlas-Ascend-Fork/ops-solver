@@ -81,7 +81,7 @@ extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t handle, aclrtS
     return ACLSOLVER_STATUS_SUCCESS;
 }
 void ComplexQrInfo(int*, int, void*) {}
-static int StubCheck(const ComplexQrCall&) { return 0; }
+static int StubCheck(const ComplexQrCall&, bool) { return 0; }
 static bool StubEmpty(const ComplexQrCall&) { return false; }
 static bool StubWorkspace(const ComplexQrCall&, size_t& bytes) {
     bytes = 1024;

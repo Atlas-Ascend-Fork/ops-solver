@@ -13,7 +13,7 @@
 
 struct ComplexQrCall;
 
-int ComplexQrCheckGenerate(const ComplexQrCall& call);
+int ComplexQrCheckGenerate(const ComplexQrCall& call, bool query);
 void LaunchIdentityWeightsKernel(uint32_t blocks, void* stream, const float* ah, const float* al, float* bh, float* bl,
                                  uint32_t rows, uint32_t panel, uint32_t columns, uint32_t packedColumns);
 void ComplexQrGenerate(float* a, float* tau, float* work, ComplexQrShape shape, void* stream);

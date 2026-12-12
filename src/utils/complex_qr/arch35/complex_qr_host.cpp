@@ -13,6 +13,7 @@
 #include <climits>
 #include <limits>
 
+#include "../../cholesky/cholesky_span.h"
 #include "../../complex_solver_host.h"
 #include "../../host_common.h"
 
@@ -34,29 +35,13 @@ struct ComplexQrSpan
     int argument;
 };
 
-// 列主序逻辑足迹（列数 × leading dimension × 元素大小）。真实入口对当前操作不使用的缓冲传
-// leading dimension 0（cgeqrf/cungqr 的 ldb、ldx 与 cunmqr 的 ldx）：列数为 0 的缓冲足迹为 0、不参与校验；
-// 列数非 0 而 leading dimension 非正、以及乘法溢出，均按 SIZE_MAX 饱和，交由 DeviceSpan 拒绝。
-// 先判 0 再做除法：整数除零是未定义行为（x86 主机为 SIGFPE）。
-uint64_t Footprint(uint64_t columns, int leading)
-{
-    if (columns == 0)
-    {
-        return 0;
-    }
-    if (leading <= 0)
-    {
-        return SIZE_MAX;
-    }
-    const uint64_t rows = static_cast<uint64_t>(leading);
-    return columns > SIZE_MAX / sizeof(aclsolverFloatComplex) / rows ? SIZE_MAX
-                                                                     : columns * rows * sizeof(aclsolverFloatComplex);
-}
-
 // 数据缓冲区的设备归属与容量校验（对齐实数五入口 #495 的 QRDeviceSpan 与 #689 的 info 口径）：
 // A/tau/B/X/workspace 均按设备地址语义被 kernel 访存，Host 指针或容量不足在 kernel 下发前拒绝。
 // 参数序号（不计 handle）与各入口签名一致，当前操作不适用的缓冲为空指针或零足迹、不校验；
 // 失败返回参数序号，由 ComplexQrRun 按既有口径回写 -参数序号并返回 INVALID_VALUE。
+// 列主序缓冲足迹复用 Cholesky::DataFootprint（cholesky_span.h，#1212 公共实现，口径一致）：
+// 真实入口对当前操作不使用的缓冲传 leading dimension 0，列数为 0 时足迹为 0、不参与校验；
+// 列数非 0 而 leading dimension 非正、以及乘法溢出按 SIZE_MAX 饱和，交由 DeviceSpan 拒绝。
 int CheckDataSpans(const ComplexQrPolicy& policy, const ComplexQrCall& c, void* workspace, uint64_t needed)
 {
     const size_t operation = static_cast<size_t>(c.operation);
@@ -65,10 +50,10 @@ int CheckDataSpans(const ComplexQrPolicy& policy, const ComplexQrCall& c, void* 
     const int columns[4][4] = {
         {c.n, std::min(c.m, c.n), 0, 0}, {c.n, c.k, 0, 0}, {c.k, c.k, c.n, 0}, {c.n, 0, c.rhs, c.rhs}};
     static const int ARGUMENT[4][4] = {{3, 5, 0, 0}, {4, 6, 0, 0}, {6, 8, 9, 0}, {4, 0, 6, 8}};
-    const ComplexQrSpan spans[] = {{c.a, Footprint(columns[operation][0], c.lda), ARGUMENT[operation][0]},
-                                   {c.tau, Footprint(columns[operation][1], 1), ARGUMENT[operation][1]},
-                                   {c.b, Footprint(columns[operation][2], c.ldb), ARGUMENT[operation][2]},
-                                   {c.x, Footprint(columns[operation][3], c.ldx), ARGUMENT[operation][3]},
+    const ComplexQrSpan spans[] = {{c.a, Cholesky::DataFootprint(columns[operation][0], c.lda), ARGUMENT[operation][0]},
+                                   {c.tau, Cholesky::DataFootprint(columns[operation][1], 1), ARGUMENT[operation][1]},
+                                   {c.b, Cholesky::DataFootprint(columns[operation][2], c.ldb), ARGUMENT[operation][2]},
+                                   {c.x, Cholesky::DataFootprint(columns[operation][3], c.ldx), ARGUMENT[operation][3]},
                                    {workspace, needed, policy.workspaceArgument}};
     for (const ComplexQrSpan& span : spans)
     {
@@ -84,7 +69,7 @@ int CheckDataSpans(const ComplexQrPolicy& policy, const ComplexQrCall& c, void* 
 
 int CheckExecution(const ComplexQrPolicy& policy, const ComplexQrCall& c, void* workspace, size_t bytes, int* niter)
 {
-    int error = policy.check(c);
+    int error = policy.check(c, false);
     if (!error)
     {
         error = policy.executionCheck(c, nullptr, false);
@@ -202,7 +187,7 @@ aclsolverStatus_t ComplexQrQueryBytes(const ComplexQrPolicy& policy, aclsolverHa
     {
         return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
     }
-    if (!QRHostOutput(bytes) || policy.check(call))
+    if (!QRHostOutput(bytes) || policy.check(call, true))
     {
         return ACLSOLVER_STATUS_INVALID_VALUE;
     }

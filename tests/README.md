@@ -36,7 +36,7 @@ tests/<op>/
 | tests/cheevj/ut/test_host_cheevj_cli_parse.py | cheevj_test 命令行整数解析（#1009）：neg/negzero 的设备号与主流程的 deviceId / n 严格解析，非数字、残留字符、超出 int32 的值以 1 退出；未传设备号、显式 0 与 n / jobz / uplo 的取值校验行为不变（测试程序在 Host 编译，算子与运行时打桩；需 g++，环境缺失自动 skip） | cheevj-cli-parse-host-tests | tests/cheevj/cheevj_test.cpp、tests/utils/test_utils.h、测试自身 |
 | tests/cheevj/ut/test_host_cheevj_basis_verdict.py | cheevj verify 的正交基接受/非正交基拒绝/非有限基拒绝语义，以及判定文本的 stdout 路由（#665） | cheevj-basis-verdict-tests | tests/cheevj/data/verify_result.py、测试自身 |
 | tests/cheevj/ut/test_host_cheevj_structured_residual.py | 结构化夹具特征向量残差校验：单位向量基必须判红、真实特征向量判绿，防止数据分布掩盖错误基 | cheevj-basis-verdict-tests | tests/cheevj/data/verify_result.py、测试自身 |
-| tests/complex_qr/ut/test_host_complex_qr_runtime.py | 四个复数 QR 入口的设备缓冲与零维边界 | complex-qr-runtime-host-tests | 对应 Host 实现、测试自身 |
+| tests/complex_qr/ut/test_host_complex_qr_runtime.py | 四个复数 QR 入口的设备缓冲与零维边界 | complex-qr-runtime-host-tests | 对应 Host 实现、共享 ACL 桩（complex_qr_stubs.py）、测试自身 |
 | tests/ccgels/ut/test_host_ccgels_niter_host_guard.py | ComplexQrRun / aclsolverCCgels 在写 *niter = 0 前拦截 Device 指针并回写 -12 到 info，避免 Host 侧直接解引用导致崩溃 | ccgels-niter-host-guard-tests | src/utils/complex_qr/arch35/complex_qr_host.cpp、测试自身 |
 | tests/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py | numerical_checks.device_factor 的 devInfo 哨兵：算子不写 info 时不得凭清零的新分配内存判过，写入 0 时正常通过（#782） | complex-qr-devinfo-sentinel-tests | tests/common/complex_qr/numerical_checks.py、tests/complex_qr/smoke.py、contracts.py、测试自身 |
 | tests/common/test_host_cmake_repository_setup.py | install_deps.sh 的 CMake 仓库配置与失败路径 | install-deps-cmake-repository-tests | install_deps.sh、测试自身 |
@@ -108,6 +108,7 @@ tests/<op>/
 
 | tests/cholesky/ut/test_host_spotrs_batched_empty_info_guard.py | aclsolverSpotrsBatched 空矩阵分支在 count > 0 时写 info[0] 前校验设备范围，count == 0 时不写 info | spotrs-batched-empty-info-guard-tests | src/cholesky/arch35/cholesky_host.cpp、测试自身 |
 | tests/complex_qr/ut/test_host_complex_qr_buffer_guard.py | ComplexQrQueryBytes / ComplexQrQuery 复用 QRHostOutput 拒绝 Device 侧 lwork 输出指针，避免 Host 解引用崩溃 | complex-qr-buffer-guard-tests | src/utils/complex_qr/arch35/complex_qr_host.cpp、src/utils/host_common.h、测试自身 |
+| tests/complex_qr/ut/test_host_complex_qr_query_nullptr.py | 复数 QR 四接口 _bufferSize 查询入口（真实 TU：cgeqrf/cungqr/ccgels）数据缓冲传 nullptr 返回 SUCCESS 且与非空查询同值、标量校验保持；执行入口 nullptr/别名维持拒绝（#1301） | complex-qr-query-nullptr-tests | src/cgeqrf/arch35/cgeqrf_host.cpp、src/cungqr/arch35/cungqr_host.cpp、src/cunmqr/arch35/cunmqr_host.cpp、src/ccgels/arch35/ccgels_host.cpp、src/utils/complex_qr/complex_qr_host.h、共享 ACL 桩（complex_qr_stubs.py）、测试自身 |
 
 | tests/cpotrs/ut/test_host_cpotrs_null_handle_order.py | aclsolverCpotrs / aclsolverCpotrsBatched 先校验 handle 非空并返回 NOT_INITIALIZED，避免误先触发 Host info 的 DeviceSpan 报错 | cpotrs-null-handle-order-tests | src/cpotrs/arch35/cpotrs.cpp、src/cpotrs_batched/arch35/cpotrs_batched.cpp、测试自身 |
 

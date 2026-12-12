@@ -252,7 +252,7 @@ aclsolverStatus_t aclsolverCgeqrf(
 - 非空问题的输入必须为有限复数。非有限输入、非法参数或不足的工作区返回
   `ACLSOLVER_STATUS_INVALID_VALUE`，并在 info 可写时写入对应负编号。
 - 空 handle 返回已有的 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`；非支持架构调用返回 `ACLSOLVER_STATUS_ARCH_MISMATCH`。
-- bufferSize 不执行分解、不读取 Device 数据；计算不分配隐藏的 Device 工作区。
+- bufferSize 不执行分解、不读取 Device 数据；查询时 A 不参与尺寸推导（既不读内容也不读地址），允许传 nullptr（两段式用法可在分配 A 之前先查询工作区尺寸，与 sgeqrf 等实数接口的 bufferSize 口径一致），执行入口的 A 非空校验保持不变。计算不分配隐藏的 Device 工作区。
 - 输入有限性检查为满足同步返回状态要求，会同步调用方 stream；后续计算及 info 写入
   使用同一 stream。读取结果或释放相关 Device 内存前，调用方应同步该 stream。
 - 核心运算在 AI Core 上完成，补偿 HF32 用于块更新；不使用 CPU 计算回退。

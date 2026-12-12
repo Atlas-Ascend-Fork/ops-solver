@@ -83,7 +83,7 @@ aclsolverStatus_t aclsolverCungqr(
 - `n=0`（包括 `m=n=0`）时不访问矩阵并成功写入 info=0；`m=0,n>0` 因不满足 `m >= n` 而返回参数错误。非空且 k=0 时仍须提供可写 A。
 - 非法维数、lda、指针、非有限有效输入或不足的 workspace 返回
   `ACLSOLVER_STATUS_INVALID_VALUE`；空 handle 返回 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`。
-- bufferSize 的 lwork 位于 Host；A、tau、work、devInfo 均位于 Device。
+- bufferSize 的 lwork 位于 Host；A、tau、work、devInfo 均位于 Device。查询时 A、tau 不参与尺寸推导（既不读内容也不读地址），允许传 nullptr（两段式用法可在分配数据缓冲之前先查询工作区尺寸），执行入口的 A、tau 非空校验保持不变。
 - 复用 handle 的 stream。输入有限性检查需要同步以返回状态；后续 Q 构造在同一 stream
   上执行，读取或释放输出前须同步。不会调用 CPU QR 或 Q 构造作为计算回退。
 - 相同输入在同一 stream 串行重复执行采用固定计算顺序。A 为原地输出，重复测试必须恢复输入。

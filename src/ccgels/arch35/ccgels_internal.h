@@ -13,7 +13,7 @@
 
 struct ComplexQrCall;
 
-int ComplexQrCheckLeastSquares(const ComplexQrCall& call);
+int ComplexQrCheckLeastSquares(const ComplexQrCall& call, bool query);
 void LaunchSolveKernel(uint32_t blocks, void* stream, const float* a, const float* y, float* x, int* info,
                        ComplexQrShape s);
 void ComplexQrLeastSquares(float* a, float* b, float* x, float* work, int* info, ComplexQrShape shape, void* stream);

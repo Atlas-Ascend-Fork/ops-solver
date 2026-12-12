@@ -481,7 +481,7 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/(utils/complex_qr|ccgels)/arch35/.*$|^src/utils/host_common\.h$|^tests/complex_qr/ut/test_host_complex_qr_runtime\.py$
+        files: ^src/(utils/complex_qr|ccgels)/arch35/.*$|^src/utils/host_common\.h$|^tests/complex_qr/ut/test_host_complex_qr_runtime\.py$|^tests/complex_qr/ut/complex_qr_stubs\.py$
       - id: ccgels-niter-host-guard-tests
         name: ccgels niter Host guard tests
         entry: python -m pytest -q tests/ccgels/ut/test_host_ccgels_niter_host_guard.py
@@ -589,6 +589,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^(src/utils/complex_qr/arch35/complex_qr_host\.cpp|src/utils/host_common\.h|tests/complex_qr/ut/test_host_complex_qr_buffer_guard\.py)$
+
+      - id: complex-qr-query-nullptr-tests
+        name: complex qr query nullptr guard tests
+        entry: python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_query_nullptr.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/(cgeqrf|cungqr|cunmqr|ccgels)/arch35/(cgeqrf|cungqr|cunmqr|ccgels)_host\.cpp|src/(cgeqrf|cungqr|cunmqr|ccgels)/arch35/(cgeqrf|cungqr|cunmqr|ccgels)_internal\.h|src/utils/complex_qr/arch35/complex_qr_host\.cpp|src/utils/complex_qr/complex_qr_host\.h|tests/complex_qr/ut/complex_qr_stubs\.py|tests/complex_qr/ut/test_host_complex_qr_query_nullptr\.py)$
 
       - id: cpotrs-null-handle-order-tests
         name: cpotrs null handle order tests

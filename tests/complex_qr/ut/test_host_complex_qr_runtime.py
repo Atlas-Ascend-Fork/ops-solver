@@ -12,52 +12,14 @@ from pathlib import Path
 
 import pytest
 
+from complex_qr_stubs import ACL_STUB, PLATFORM_STUB
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
 # ---- ComplexQrRun 数据缓冲区的设备归属校验------------------------------------------
 # 公共运行时 complex_qr_host.cpp 与 ccgels_host.cpp 取真实源码在 Host 编译（含真实 DeviceSpan）；
 # cgeqrf/cungqr/cunmqr 的 TU 依赖 CCE 工具链，按各入口签名镜像 policy 后走同一个 ComplexQrRun。
-RUNTIME_ACL_STUB = r"""#pragma once
-#include <cstdint>
-#include <cstdlib>
-#include <cstring>
-#include <map>
-using aclError = int;
-using aclrtStream = void *;
-using aclrtContext = void *;
-using aclrtEvent = void *;
-constexpr int ACL_SUCCESS = 0;
-constexpr int ACL_MEMCPY_HOST_TO_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1, ACL_MEMCPY_DEVICE_TO_DEVICE = 2;
-constexpr int ACL_RT_THREAD_LEVEL = 0, ACL_MEM_LOCATION_TYPE_DEVICE = 0, ACL_MEM_LOCATION_TYPE_HOST = 1;
-struct aclrtPtrAttributes { struct { int type; int id; } location; };
-inline std::map<void *, size_t> deviceRange;  // aclrtMalloc 得到的 "Device" 内存；其余指针一律按 Host 内存对待
-inline int aclrtMalloc(void **p, size_t n, int) { *p = std::malloc(n); deviceRange[*p] = n; return ACL_SUCCESS; }
-inline int aclrtMemcpy(void *d, size_t, const void *s, size_t n, int) { std::memcpy(d, s, n); return ACL_SUCCESS; }
-inline int aclrtMemcpyAsync(void *d, size_t, const void *s, size_t n, int, aclrtStream) { std::memcpy(d, s, n); return ACL_SUCCESS; }
-inline int aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
-inline int aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
-inline int aclrtGetDevice(int *d) { *d = 0; return ACL_SUCCESS; }
-inline int aclrtPointerGetAttributes(const void *p, aclrtPtrAttributes *a)
-{
-    a->location.type = ACL_MEM_LOCATION_TYPE_HOST;
-    if (deviceRange.count(const_cast<void *>(p))) a->location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
-    a->location.id = 0;
-    return ACL_SUCCESS;
-}
-inline int aclrtMemGetAddressRange(void *p, void **base, size_t *n) { *base = p; *n = deviceRange[p]; return ACL_SUCCESS; }
-inline const char *aclrtGetSocName() { return "Ascend950PR"; }
-inline int aclrtMallocHost(void **p, size_t n) { *p = std::malloc(n); return ACL_SUCCESS; }
-inline int aclrtFreeHost(void *p) { std::free(p); return ACL_SUCCESS; }
-"""
-RUNTIME_PLATFORM_STUB = r"""#pragma once
-namespace platform_ascendc {
-struct PlatformAscendCManager {
-    static PlatformAscendCManager *GetInstance() { static PlatformAscendCManager instance; return &instance; }
-    unsigned GetCoreNumAic() { return 24; }
-    unsigned GetCoreNumAiv() { return 48; }
-};
-}"""
 RUNTIME_DRIVER = r"""#include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -89,7 +51,7 @@ extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t, aclrtStream *
 // 镜像 policy：参数序号（workspace/info）与 cgeqrf/cungqr/cunmqr 的真实 POLICY 一致，形状校验与执行用桩
 namespace
 {
-int NoCheck(const ComplexQrCall &) { return 0; }
+int NoCheck(const ComplexQrCall&, bool) { return 0; }
 bool NeverEmpty(const ComplexQrCall &) { return false; }
 bool OneBlock(const ComplexQrCall &, size_t &bytes) { bytes = 1024; return true; }
 int NoExecutionCheck(const ComplexQrCall &, int *, bool) { return 0; }
@@ -153,9 +115,9 @@ def complex_qr_runtime(tmp_path_factory):
     stubs = directory / "stubs"
     for folder in [stubs / "acl", stubs / "tiling/platform"]:
         folder.mkdir(parents=True)
-    (stubs / "acl/acl.h").write_text(RUNTIME_ACL_STUB)
+    (stubs / "acl/acl.h").write_text(ACL_STUB)
     (stubs / "acl/acl_rt.h").write_text('#include "acl.h"\n')
-    (stubs / "tiling/platform/platform_ascendc.h").write_text(RUNTIME_PLATFORM_STUB)
+    (stubs / "tiling/platform/platform_ascendc.h").write_text(PLATFORM_STUB)
     unit = directory / "driver.cpp"
     unit.write_text(RUNTIME_DRIVER)
     binary = directory / "driver"

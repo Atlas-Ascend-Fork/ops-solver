@@ -36,7 +36,11 @@ struct ComplexQrCall
 // its argument contract, workspace layout, validation and execution callbacks.
 struct ComplexQrPolicy
 {
-    int (*check)(const ComplexQrCall&);
+    // query=true 为 bufferSize 查询路径：数据缓冲（A/tau/B/C/X）不参与尺寸推导也不被
+    // 读取，允许传 nullptr（两段式用法可在分配数据缓冲前先查询，对齐实数族
+    // sgeqrf/sorgqr/sgels 与 #671/#1248 口径）；维度/leading dimension/任务范围等
+    // 标量校验与执行路径保持一致。
+    int (*check)(const ComplexQrCall&, bool query);
     bool (*empty)(const ComplexQrCall&);
     bool (*workspace)(const ComplexQrCall&, size_t&);
     int (*executionCheck)(const ComplexQrCall&, int*, bool);

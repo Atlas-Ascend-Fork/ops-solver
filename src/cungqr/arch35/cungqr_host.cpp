@@ -61,7 +61,7 @@ extern "C" aclsolverStatus_t aclsolverCungqr(aclsolverHandle_t h, int m, int n, 
                         lwork < 0 ? SIZE_MAX : size_t(lwork) * sizeof(aclsolverFloatComplex), info);
 }
 
-int ComplexQrCheckGenerate(const ComplexQrCall& c)
+int ComplexQrCheckGenerate(const ComplexQrCall& c, bool query)
 {
     if (c.m < 0)
     {
@@ -75,7 +75,10 @@ int ComplexQrCheckGenerate(const ComplexQrCall& c)
     {
         return 3;
     }
-    if (c.m && c.n && !c.a)
+    // A/tau 不参与尺寸推导（既不读内容也不读地址），查询入口允许传 nullptr：
+    // 调用方常在分配数据缓冲之前先查 workspace 尺寸（对齐实数族 sorgqr 与 #671/#1248 两段式口径）；
+    // 执行入口维持 A/tau 非空校验不变。
+    if (!query && c.m && c.n && !c.a)
     {
         return 4;
     }
@@ -83,7 +86,7 @@ int ComplexQrCheckGenerate(const ComplexQrCall& c)
     {
         return 5;
     }
-    if (c.k && !c.tau)
+    if (!query && c.k && !c.tau)
     {
         return 6;
     }

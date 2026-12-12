@@ -93,7 +93,7 @@ void ComplexQrInfo(int* info, int value, void*) {
     ++g_info_calls;
     if (info) g_last_info = value;
 }
-static int StubCheck(const ComplexQrCall&) { return 0; }
+static int StubCheck(const ComplexQrCall&, bool) { return 0; }
 static bool StubEmpty(const ComplexQrCall&) { return false; }
 static bool StubWorkspace(const ComplexQrCall&, size_t& bytes) { bytes = 64; return true; }
 static int StubExecCheck(const ComplexQrCall&, int* niter, bool afterWorkspace) {
