@@ -127,8 +127,9 @@ void Sample(const Buffer &buffer, size_t elements, int slot, const std::string &
     if (!path.empty())
     {
         std::ofstream output(path, std::ios::binary);
-        Demand(bool(output.write(reinterpret_cast<char *>(values.data()), elements * sizeof(float))),
-               "output write failed");
+        output.write(reinterpret_cast<char *>(values.data()), elements * sizeof(float));
+        output.close();
+        Demand(output.good(), "output write failed");
     }
 }
 struct Observer
@@ -234,6 +235,7 @@ void WriteMetadata(const std::string &prefix, int lwork, size_t free, int64_t ve
              << ",\"vector_cores\":" << vectorCores << ",\"observations\":";
     observer.Write(metadata);
     metadata << '}';
+    metadata.close();
     Demand(metadata.good(), "metadata write failed");
 }
 struct Invocation
