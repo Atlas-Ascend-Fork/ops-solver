@@ -88,6 +88,13 @@ inline bool InitAcl(aclrtStream* stream, aclsolverHandle_t* handle)
 /// 但静态检查要求除法处有就地守卫（它不做跨语句的常量传播），所以统一走这里。
 inline double SafeDiv(double a, double b) { return (b != 0.0) ? (a / b) : 0.0; }
 
+/// 同步流并检查返回码，失败时打印错误并返回 false。
+inline bool SyncStreamChecked(aclrtStream stream)
+{
+    TEST_CHECK(aclrtSynchronizeStream(stream));
+    return true;
+}
+
 /// 稳态单次耗时：先热机 warm 次，再跑 3 趟、每趟 iters 次，取 3 趟的最小值。
 ///
 /// 取 min 而不是 mean：首趟芯片未提频，实测 mean 能比 min 高近一倍。
@@ -96,19 +103,26 @@ inline double SafeDiv(double a, double b) { return (b != 0.0) ? (a / b) : 0.0; }
 template <class Reload, class Once>
 double TimeSteadyMin(aclrtStream stream, int iters, int warm, Reload&& reload, Once&& once)
 {
+    constexpr double kInvalidTimeUs = 1e30;
     reload();
     for (int i = 0; i < warm; ++i) {
         once();
-        (void)aclrtSynchronizeStream(stream);
+        if (!SyncStreamChecked(stream)) {
+            return kInvalidTimeUs;
+        }
     }
-    double best = 1e30;
+    double best = kInvalidTimeUs;
     for (int rep = 0; rep < 3; ++rep) {
         reload();
-        (void)aclrtSynchronizeStream(stream);
+        if (!SyncStreamChecked(stream)) {
+            return kInvalidTimeUs;
+        }
         const auto t0 = std::chrono::steady_clock::now();
         for (int i = 0; i < iters; ++i) {
             once();
-            (void)aclrtSynchronizeStream(stream);
+            if (!SyncStreamChecked(stream)) {
+                return kInvalidTimeUs;
+            }
         }
         const auto t1 = std::chrono::steady_clock::now();
         best = std::min(best, SafeDiv(std::chrono::duration<double, std::micro>(t1 - t0).count(), iters));
