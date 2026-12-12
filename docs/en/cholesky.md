@@ -84,7 +84,7 @@ and the workspace requires another about 4.26 TB, which cannot fit into a 128 Gi
 An internal `aclrtMalloc` failure returns `ACLSOLVER_STATUS_ALLOC_FAILED` and records an ERROR;
 at this point `info` is undefined. Even if an asynchronous initialization has written it to 0, it does not indicate the factorization succeeded.
 
-For the build and actual device test entry, see [test/utils/cholesky/README_en.md](../../test/utils/cholesky/README_en.md).
+For the build and actual device test entry, see [tests/utils/cholesky/README_en.md](../../tests/utils/cholesky/README_en.md).
 
 ## Single-Precision Real Cholesky
 
@@ -105,8 +105,8 @@ Each API description includes product support, functions, complete prototypes, p
 
 950 implementation directory: `src/cholesky/arch35/`.
 API declarations: [cann_ops_solver.h](../../include/cann_ops_solver.h).
-Invocation samples and general tests: [test/cholesky/README_en.md](../../test/cholesky/README_en.md).
-Offline dependency preparation: [CATLASS](../../test/cholesky/README_en.md#environment-and-dependencies).
+Invocation samples and general tests: [tests/cholesky/README_en.md](../../tests/cholesky/README_en.md).
+Offline dependency preparation: [CATLASS](../../tests/cholesky/README_en.md#environment-and-dependencies).
 
 The implementation directly launches native AscendC SIMD, SIMT, and CATLASS Cube kernels through C APIs.
 Input generation, CPU golden, and TorchNPU buffer management are used only in test programs.
@@ -122,13 +122,13 @@ but do not compile or link the 950 kernels, the SIMT library, or CATLASS depende
 `ACLSOLVER_STATUS_ARCH_MISMATCH`, and a null handle preferentially returns `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`;
 in both cases, matrices are not accessed and outputs such as `Lwork` and Device info are not overwritten.
 
-`test/cholesky/` follows the in-repo three-part organization of `${op_name}_test`, `data/gen_data.py`,
+`tests/cholesky/` follows the in-repo three-part organization of `${op_name}_test`, `data/gen_data.py`,
 and `data/verify_result.py`, with one native sample invoking all five computation APIs and two query APIs.
 `build.sh --ops` corresponds to the test subdirectory, and `--ops=cholesky` enables this test project;
 this parameter itself does not filter the operator source code of the library. The source files of the library are still collected and compiled by the in-repo CMake according to the SOC.
 
 After completing the [CANN environment](install/quick_install.md) and
-[CATLASS offline preparation](../../test/cholesky/README_en.md#environment-and-dependencies) in the repository root directory, execute:
+[CATLASS offline preparation](../../tests/cholesky/README_en.md#environment-and-dependencies) in the repository root directory, execute:
 
 ```bash
 # Build the common library and the invocation samples of this group of APIs, and install to build_out/.
@@ -138,13 +138,13 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
 ```
 
 Each invocation of `build.sh` rebuilds `build/`. There is no need to compile separately by the five C API names,
-and no need to create duplicate projects such as `test/spotrf/`.
-For detailed operations and installation artifacts, see the [Test Description](../../test/cholesky/README_en.md#compile-and-run).
+and no need to create duplicate projects such as `tests/spotrf/`.
+For detailed operations and installation artifacts, see the [Test Description](../../tests/cholesky/README_en.md#compile-and-run).
 
 ### Common API Conventions
 
 The calling program includes `cann_ops_solver.h`, first initializes ACL, sets the device, creates the stream and solver handle,
-and then invokes `aclsolverSetStream`. For the complete code, see the [C API sample](../../test/cholesky/cholesky_test.cpp).
+and then invokes `aclsolverSetStream`. For the complete code, see the [C API sample](../../tests/cholesky/cholesky_test.cpp).
 
 The `uplo` type and return status definitions are in `cann_ops_solver_common.h`:
 

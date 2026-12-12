@@ -79,4 +79,4 @@ Both entries return `aclsolverStatus_t`:
 - When the pivots are non-null, the current implementation synchronizes the caller's stream and reads back `info`, so as to report invalid pivots through the return value.
 - When `n == 0`, the matrix is not computed, and `devInfo = 0` is written; the `lda`, non-negative `Lwork`, and `devInfo` constraints still need to be satisfied.
 
-For the complete invocation and result verification, see the [formal test](../../test/cgetri/cgetri_test.cpp); for a chained invocation example, see the [migration notes](complex_solver_migration.md#single-matrix-invocation-example).
+For the complete invocation and result verification, see the [formal test](../../tests/cgetri/cgetri_test.cpp); for a chained invocation example, see the [migration notes](complex_solver_migration.md#single-matrix-invocation-example).

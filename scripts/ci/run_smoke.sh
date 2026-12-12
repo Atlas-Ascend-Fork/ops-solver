@@ -34,7 +34,7 @@ done
 
 if [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = all ]; }; then
     all_ops=$("${PYTHON_BIN}" -c \
-        'from pathlib import Path; print("\n".join(sorted(p.parent.name for p in Path("test").glob("*/CMakeLists.txt") if p.parent.name not in {"common", "utils"})))') || exit $?
+        'from pathlib import Path; print("\n".join(sorted(p.parent.name for p in Path("tests").glob("*/CMakeLists.txt") if p.parent.name not in {"common", "utils"})))') || exit $?
     # Python writes CRLF line endings on Windows; strip them for uniform parsing.
     all_ops=${all_ops//$'\r'/}
     if [ -n "${all_ops}" ]; then
@@ -69,8 +69,8 @@ if [ ${#SELECTED_OPS[@]} -eq 0 ]; then
     exit 2
 fi
 for op in "${SELECTED_OPS[@]}"; do
-    if [ ! -f "test/${op}/CMakeLists.txt" ]; then
-        echo "[ERROR] Unknown operator '${op}': test/${op}/CMakeLists.txt not found" >&2
+    if [ ! -f "tests/${op}/CMakeLists.txt" ]; then
+        echo "[ERROR] Unknown operator '${op}': tests/${op}/CMakeLists.txt not found" >&2
         exit 2
     fi
 done

@@ -80,4 +80,4 @@ aclsolverStatus_t aclsolverCgetrf(
 3. 调用 `aclsolverCgetrf`，同步 stream 后读取 LU、主元和 `devInfo`。
 4. `m == 0` 或 `n == 0` 时不计算矩阵，写 `devInfo = 0`；仍需满足 `lda` 和 `devInfo` 约束。
 
-完整调用与结果校验见[正式测试](../../test/cgetrf/cgetrf_test.cpp)和[共享测试实现](../../test/utils/complex_solver_test.h)。
+完整调用与结果校验见[正式测试](../../tests/cgetrf/cgetrf_test.cpp)和[共享测试实现](../../tests/utils/complex_solver_test.h)。

@@ -164,7 +164,7 @@ Both entries return `aclsolverStatus_t`:
 `_bufferSize` explicitly casts `(void)handle` (the size query is unrelated to handle/stream, :153), and the query can still succeed when the handle is null; it has no devInfo parameter, and parameter errors are expressed only by the return code.
 
 ## Invocation Example
-- Complete code example: [aclsolverSgeqrf example](../../test/sgeqrf/sgeqrf_test.cpp)
+- Complete code example: [aclsolverSgeqrf example](../../tests/sgeqrf/sgeqrf_test.cpp)
 - Core invocation steps:
 
     ```

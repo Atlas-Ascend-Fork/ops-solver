@@ -67,4 +67,4 @@ The API returns `aclsolverStatus_t`:
 3. Allocate `batchSize` Device `int` values as `info`, and invoke this API.
 4. Synchronize the stream, and read the results and status matrix by matrix.
 
-For the complete invocation and result verification, see the [formal test](../../test/cmatinv_batched/cmatinv_batched_test.cpp). For legacy API migration, see the [migration notes](complex_solver_migration.md).
+For the complete invocation and result verification, see the [formal test](../../tests/cmatinv_batched/cmatinv_batched_test.cpp). For legacy API migration, see the [migration notes](complex_solver_migration.md).

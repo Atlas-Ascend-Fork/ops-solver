@@ -84,7 +84,7 @@ aclsolverStatus_t aclsolverSpotrf(
 ### 调用示例
 
 完整初始化、Device 分配、数据传输和资源释放见
-[`cholesky_test.cpp` 的 `Run`](../../test/cholesky/cholesky_test.cpp)。
+[`cholesky_test.cpp` 的 `Run`](../../tests/cholesky/cholesky_test.cpp)。
 下面片段沿用样例的 `Check(int)` 错误检查函数；`handle` 已关联 `stream`，
 `dA` 已存放输入，`dInfo` 已分配为 Device `int`。
 
@@ -106,14 +106,14 @@ if (workspace) Check(aclrtFree(workspace));
 
 ### 编译运行
 
-本接口与其余 Cholesky 接口共用 `src/cholesky/arch35/` 和 `test/cholesky/`。
+本接口与其余 Cholesky 接口共用 `src/cholesky/arch35/` 和 `tests/cholesky/`。
 在 solver 仓根目录运行：
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run
 ```
 
-环境、离线依赖和三段测试流程见[调用样例说明](../../test/cholesky/README.md#编译运行)。
+环境、离线依赖和三段测试流程见[调用样例说明](../../tests/cholesky/README.md#编译运行)。
 
 ## A2/A3 接口
 
@@ -239,7 +239,7 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
     使用内核调用符<<<>>>调用核函数。
 
 ### 调用示例
-- 完整代码示例：[aclsolverSpotrf矩阵cholesky分解示例](../../test/spotrf/spotrf_test.cpp)
+- 完整代码示例：[aclsolverSpotrf矩阵cholesky分解示例](../../tests/spotrf/spotrf_test.cpp)
 - 核心调用步骤：
 
     ```

@@ -146,7 +146,7 @@ The input factors come from the [Sgetrf LU factorization](sgetrf.md) (the Device
 
 ## Invocation Example
 
-- Complete code example: [Sgetri basic test](../../test/sgetri/sgetri_test.cpp); for build and test instructions, see [test/sgetri](../../test/sgetri/README_en.md).
+- Complete code example: [Sgetri basic test](../../tests/sgetri/sgetri_test.cpp); for build and test instructions, see [tests/sgetri](../../tests/sgetri/README_en.md).
 
 - Core invocation steps:
 

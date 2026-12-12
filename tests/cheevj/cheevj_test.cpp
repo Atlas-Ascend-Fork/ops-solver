@@ -1,0 +1,342 @@
+/**
+ * Copyright (c) 2026 Huawei Technologies Co., Ltd.
+ * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+ * CANN Open Software License Agreement Version 2.0 (the "License").
+ * Please refer to the License for details. You may not use this file except in compliance with the License.
+ * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+ * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+ * See LICENSE in the root of the software repository for the full text of the License.
+ */
+
+/*!
+ * \file cheevj_test.cpp
+ * \brief
+ */
+
+#include <algorithm>
+#include <cctype>
+#include <cerrno>
+#include <climits>
+#include <complex>
+#include <cstdint>
+#include <cstdlib>
+#include <cstring>
+#include <iostream>
+#include <limits>
+#include <string>
+#include <vector>
+
+#include "../utils/acl_runtime_guard.h"
+#include "../utils/test_utils.h"
+#include "acl/acl.h"
+#include "cann_ops_solver.h"
+
+// 负向用例入口前置声明（定义见本文件后文），供匿名命名空间内 RunNegDispatch 引用
+int32_t RunStreamGuardNegCase(int32_t deviceId);
+int32_t RunZeroOrderGuardCase(int32_t deviceId);
+
+namespace
+{
+constexpr const char *INPUT_A_PATH = "./tests/cheevj/data/input/A_gm.bin";
+constexpr const char *OUTPUT_W_PATH = "./tests/cheevj/data/output/W_gm.bin";
+constexpr const char *OUTPUT_V_PATH = "./tests/cheevj/data/output/V_gm.bin";
+
+char NormalizeOption(const char *arg, char defaultValue)
+{
+    if (arg == nullptr || arg[0] == '\0')
+    {
+        return defaultValue;
+    }
+    return static_cast<char>(std::toupper(static_cast<unsigned char>(arg[0])));
+}
+
+// 严格命令行整数解析（issue #1009）：strtoll + errno 校验，非数字、残留字符、
+// 溢出（ERANGE）与空串一律拒绝；int32/int64 范围约束由调用点按用途收紧
+bool ParseCliInt(const char *value, long long &out)
+{
+    errno = 0;
+    char *end = nullptr;
+    const long long parsed = value != nullptr ? std::strtoll(value, &end, 10) : 0;
+    const bool ok = value != nullptr && *value != '\0' && errno == 0 && end != value && *end == '\0';
+    if (!ok)
+    {
+        return false;
+    }
+    out = parsed;
+    return true;
+}
+
+// neg/negzero 负向用例分发独立成函数（issue #1009）：设备号严格解析（int32 范围
+// 收紧）后按模式分发，避免抬高 main 圈复杂度
+int32_t RunNegDispatch(int32_t argc, char *argv[])
+{
+    long long negDeviceParsed = 0;
+    if (argc > 2 &&
+        (!ParseCliInt(argv[2], negDeviceParsed) || negDeviceParsed < INT32_MIN || negDeviceParsed > INT32_MAX))
+    {
+        std::cerr << "Error: invalid integer CLI argument." << std::endl;
+        return 1;
+    }
+    return std::string(argv[1]) == "neg" ? RunStreamGuardNegCase(static_cast<int32_t>(negDeviceParsed))
+                                         : RunZeroOrderGuardCase(static_cast<int32_t>(negDeviceParsed));
+}
+
+// deviceId/n 严格解析独立成函数（issue #1009）：非法参数报错拒绝；未传参时保留
+// 原默认值（deviceId=0、n=8），不改变既有无参/单参调用行为
+bool ParseCliArgs(int32_t argc, char *argv[], int32_t &deviceId, int64_t &n)
+{
+    long long deviceParsed = 0;
+    long long nParsed = 0;
+    if ((argc > 1 && (!ParseCliInt(argv[1], deviceParsed) || deviceParsed < INT32_MIN || deviceParsed > INT32_MAX)) ||
+        (argc > 2 && !ParseCliInt(argv[2], nParsed)))
+    {
+        std::cerr << "Error: invalid integer CLI argument." << std::endl;
+        return false;
+    }
+    deviceId = (argc > 1) ? static_cast<int32_t>(deviceParsed) : 0;
+    n = (argc > 2) ? nParsed : 8;
+    return true;
+}
+
+aclsolverEigMode_t ParseJobz(char jobz)
+{
+    return jobz == 'N' ? ACLSOLVER_EIG_MODE_NOVECTOR : ACLSOLVER_EIG_MODE_VECTOR;
+}
+
+aclsolverFillMode_t ParseUplo(char uplo) { return uplo == 'U' ? ACLSOLVER_FILL_MODE_UPPER : ACLSOLVER_FILL_MODE_LOWER; }
+
+void PrintComplexColumnMajor(const std::complex<float> *data, int64_t rows, int64_t cols, int64_t maxRows,
+                             int64_t maxCols)
+{
+    for (int64_t row = 0; row < std::min(rows, maxRows); ++row)
+    {
+        for (int64_t col = 0; col < std::min(cols, maxCols); ++col)
+        {
+            const auto value = data[col * rows + row];
+            std::cout << "(" << value.real() << "," << value.imag() << ") ";
+        }
+        std::cout << std::endl;
+    }
+}
+
+void PrintVector(const float *data, int64_t size, int64_t maxSize)
+{
+    for (int64_t i = 0; i < std::min(size, maxSize); ++i)
+    {
+        std::cout << data[i] << " ";
+    }
+    std::cout << std::endl;
+}
+
+bool WriteResults(char jobz, const std::complex<float> *matrix, int64_t n, const std::vector<float> &eigenvalues,
+                  size_t matrixBytes)
+{
+    std::cout << "[Output] W:" << std::endl;
+    PrintVector(eigenvalues.data(), n, 16);
+    if (!WriteFile(OUTPUT_W_PATH, eigenvalues.data(), static_cast<size_t>(n) * sizeof(float)))
+    {
+        return false;
+    }
+    if (jobz == 'V')
+    {
+        std::cout << "[Output] V:" << std::endl;
+        PrintComplexColumnMajor(matrix, n, n, 8, 8);
+        if (!WriteFile(OUTPUT_V_PATH, matrix, matrixBytes))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+}  // namespace
+
+// 负向用例（issue #810/#811）：nullptr handle 与未绑定流的 handle 必须被确定性拒绝
+// （公共入口 aclsolverCheevj 显式守卫返回 ACL_ERROR_INVALID_PARAM），不再静默改跑
+// 默认流；入口守卫先于任何设备侧动作，传入占位 host 参数即可验证守卫本身，不产生
+// 设备侧行为。生命周期与断言输出收敛至 test_utils.h 的 RunHandleStreamGuardNeg
+// （检视 #665）。
+int32_t RunStreamGuardNegCase(int32_t deviceId)
+{
+    constexpr int64_t negN = 4;
+    std::complex<float> negA[negN * negN] = {};
+    float negW[negN] = {};
+    int32_t infoNeg = 0;
+
+    auto nullCall = [&]
+    {
+        return aclsolverCheevj(nullptr, ACLSOLVER_EIG_MODE_VECTOR, ACLSOLVER_FILL_MODE_LOWER, negN, negA, negN, negW,
+                               &infoNeg);
+    };
+    auto unboundCall = [&](aclsolverHandle_t handle)
+    {
+        return aclsolverCheevj(handle, ACLSOLVER_EIG_MODE_VECTOR, ACLSOLVER_FILL_MODE_LOWER, negN, negA, negN, negW,
+                               &infoNeg);
+    };
+    return RunHandleStreamGuardNeg(deviceId, nullCall, unboundCall);
+}
+
+// n==0 边界负向用例（issue #810 检视 #665 P3）：handle/stream 守卫先于 n==0 快速
+// 返回，nullptr handle 与未绑定流的 handle 即使 n==0 也必须返回
+// ACL_ERROR_INVALID_PARAM；有效 handle 在 n==0 下保持返回 ACL_SUCCESS 的既有行为。
+int32_t RunZeroOrderGuardCase(int32_t deviceId)
+{
+    AclRuntimeGuard runtime{deviceId};
+    CHECK_ACL(aclInit(nullptr));
+    runtime.initialized = true;
+    CHECK_ACL(aclrtSetDevice(deviceId));
+    runtime.deviceSet = true;
+
+    auto zeroCall = [](aclsolverHandle_t handle)
+    {
+        int32_t info = 0;
+        std::complex<float> a[1] = {};
+        float w[1] = {};
+        return aclsolverCheevj(handle, ACLSOLVER_EIG_MODE_VECTOR, ACLSOLVER_FILL_MODE_LOWER, 0, a, 1, w, &info);
+    };
+
+    const auto nullRet = zeroCall(nullptr);
+    std::cout << "n==0 nullptr handle -> ret=" << nullRet << std::endl;
+    bool nullPass = (nullRet == ACL_ERROR_INVALID_PARAM);
+
+    CHECK_ACL(aclsolverCreate(&runtime.handle));
+    const auto unboundRet = zeroCall(runtime.handle);
+    std::cout << "n==0 unbound-stream handle -> ret=" << unboundRet << std::endl;
+    bool unboundPass = (unboundRet == ACL_ERROR_INVALID_PARAM);
+
+    // 行为保持：有效 handle + n==0 仍成功返回，快速返回语义不变。
+    CHECK_ACL(aclrtCreateStream(&runtime.stream));
+    CHECK_ACL(aclsolverSetStream(runtime.handle, runtime.stream));
+    const auto validRet = zeroCall(runtime.handle);
+    std::cout << "n==0 bound handle -> ret=" << validRet << std::endl;
+    bool validPass = (validRet == ACL_SUCCESS);
+
+    bool zeroPass = nullPass && unboundPass && validPass;
+    std::cout << (zeroPass ? "[Success] n==0 guard cases behaved as expected."
+                           : "[Failed] n==0 guard cases misbehaved.")
+              << std::endl;
+    return zeroPass ? 0 : 1;
+}
+static int32_t ProcessExitStatus(int32_t status)
+{
+    return status >= 0 && status <= std::numeric_limits<uint8_t>::max() ? status : 1;
+}
+
+int32_t main(int32_t argc, char *argv[])
+{
+    // 负向用例分发（issue #1009，RunNegDispatch 见上）："neg"/"negzero" 不是整数，
+    // 须先于 deviceId/n 的严格校验分发
+    if (argc > 1 && (std::string(argv[1]) == "neg" || std::string(argv[1]) == "negzero"))
+    {
+        return ProcessExitStatus(RunNegDispatch(argc, argv));
+    }
+
+    // 严格命令行整数解析（issue #1009，ParseCliArgs/ParseCliInt 见上）：非数字、
+    // 残留字符、溢出与超范围参数报错退出，不再静默按 0 继续
+    int32_t deviceId = 0;
+    int64_t n = 8;
+    CHECK_RET(ParseCliArgs(argc, argv, deviceId, n), return 1);
+    char jobzChar = (argc > 3) ? NormalizeOption(argv[3], 'V') : 'V';
+    char uploChar = (argc > 4) ? NormalizeOption(argv[4], 'L') : 'L';
+    CHECK_RET(n > 0, LOG_PRINT("cheevj_test requires n > 0.\n"); return 1);
+    CHECK_RET(jobzChar == 'V' || jobzChar == 'N', LOG_PRINT("jobz must be V or N, got %c.\n", jobzChar); return 1);
+    CHECK_RET(uploChar == 'L' || uploChar == 'U', LOG_PRINT("uplo must be L or U, got %c.\n", uploChar); return 1);
+    CHECK_RET(static_cast<uint64_t>(n) <=
+                  std::numeric_limits<size_t>::max() / static_cast<uint64_t>(n) / sizeof(std::complex<float>),
+              LOG_PRINT("Matrix byte size overflows size_t.\n");
+              return 1);
+
+    // 资源句柄先行声明（issue #257，对齐 tests/sgetri/sgetri_test.cpp 的 cleanup
+    // lambda 范式）：此前的错误路径直接 return 1，绕过 A（pinned host 内存）、
+    // stream/handle/device/aclFinalize 清理，反复运行/多卡复用环境会放大成资源
+    // 泄漏；所有错误路径统一 cleanup() 后返回
+    bool aclInitialized = false;
+    bool deviceSet = false;
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+    std::complex<float> *A = nullptr;
+    auto cleanup = [&]()
+    {
+        if (A != nullptr)
+        {
+            (void)aclrtFreeHost(A);
+            A = nullptr;
+        }
+        if (stream != nullptr)
+        {
+            (void)aclrtDestroyStream(stream);
+            stream = nullptr;
+        }
+        if (handle != nullptr)
+        {
+            (void)aclsolverDestroy(handle);
+            handle = nullptr;
+        }
+        if (deviceSet)
+        {
+            (void)aclrtResetDevice(deviceId);
+            deviceSet = false;
+        }
+        if (aclInitialized)
+        {
+            (void)aclFinalize();
+            aclInitialized = false;
+        }
+    };
+
+    aclError initRet = aclInit(nullptr);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", initRet);
+              return ProcessExitStatus(initRet));
+    aclInitialized = true;
+
+    initRet = aclrtSetDevice(deviceId);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", initRet); cleanup();
+              return ProcessExitStatus(initRet));
+    deviceSet = true;
+
+    initRet = aclrtCreateStream(&stream);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", initRet); cleanup();
+              return ProcessExitStatus(initRet));
+
+    initRet = aclsolverCreate(&handle);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverCreate failed. ERROR: %d\n", initRet); cleanup();
+              return ProcessExitStatus(initRet));
+
+    initRet = aclsolverSetStream(handle, stream);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverSetStream failed. ERROR: %d\n", initRet); cleanup();
+              return ProcessExitStatus(initRet));
+
+    const size_t matrixElements = static_cast<size_t>(n) * static_cast<size_t>(n);
+    const size_t aMatrixFileSize = matrixElements * sizeof(std::complex<float>);
+    initRet = aclrtMallocHost(reinterpret_cast<void **>(&A), aMatrixFileSize);
+    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost failed. ERROR: %d\n", initRet); cleanup();
+              return ProcessExitStatus(initRet));
+    size_t readSize = aMatrixFileSize;
+    CHECK_RET(ReadFile(INPUT_A_PATH, readSize, A, aMatrixFileSize) && readSize == aMatrixFileSize,
+              LOG_PRINT("Read input matrix failed: %s\n", INPUT_A_PATH);
+              cleanup(); return 1);
+    const std::vector<std::complex<float>> inputA(A, A + matrixElements);
+
+    std::vector<float> W(n, 0.0f);
+    std::vector<int32_t> info(1, 0);
+
+    std::cout << "[Input] A (column-major Hermitian):" << std::endl;
+    PrintComplexColumnMajor(A, n, n, 8, 8);
+
+    auto ret = aclsolverCheevj(handle, ParseJobz(jobzChar), ParseUplo(uploChar), n, A, n, W.data(), info.data());
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCheevj failed. ERROR: %d\n", ret); cleanup();
+              return ProcessExitStatus(ret));
+    CHECK_RET(info[0] == 0, LOG_PRINT("aclsolverCheevj returned info: %d\n", info[0]); cleanup();
+              return ProcessExitStatus(info[0]));
+    if (jobzChar == 'N')
+    {
+        CHECK_RET(std::memcmp(inputA.data(), A, aMatrixFileSize) == 0,
+                  LOG_PRINT("aclsolverCheevj modified A for jobz=N.\n");
+                  cleanup(); return 1);
+    }
+
+    CHECK_RET(WriteResults(jobzChar, A, n, W, aMatrixFileSize), LOG_PRINT("WriteResults failed.\n"); cleanup();
+              return 1);
+
+    cleanup();
+    return 0;
+}

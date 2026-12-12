@@ -34,7 +34,7 @@ Python 依赖（`numpy`、`scipy` 等）用于测试数据生成与结果校验�
 
 环境准备好后（注意软件与源码版本配套），进入环境并访问项目源码根目录，编译Solver库和指定算子的测试项目。
 
-通用编译命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。`--ops`仅筛选`test/<算子名>/`测试项目，不裁剪Solver库的算子源码；库和run包仍包含当前SOC对应的全部算子。多个算子用逗号分隔，重复项自动去重、空项忽略（如`--ops=sgetrf,,cgetrf,sgetrf`等价于`--ops=sgetrf,cgetrf`）；全部为空时在清理`build/`之前报错退出。以cmatinv_batched算子为例，编译命令如下：
+通用编译命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。`--ops`仅筛选`tests/<算子名>/`测试项目，不裁剪Solver库的算子源码；库和run包仍包含当前SOC对应的全部算子。多个算子用逗号分隔，重复项自动去重、空项忽略（如`--ops=sgetrf,,cgetrf,sgetrf`等价于`--ops=sgetrf,cgetrf`）；全部为空时在清理`build/`之前报错退出。以cmatinv_batched算子为例，编译命令如下：
 
 ```bash
 bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched
@@ -87,13 +87,13 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 > - **Failed**：测试二进制执行失败、结果校验未过，或应生成的测试二进制缺失；
 > - **Skipped**：当前 SoC 不满足该算子测试的构建条件——与当前 SoC 不匹配且**没有 `run_tests.sh`** 的测试目录（950 专属算子、A2/A3 legacy 算子）有 configure 期 WARNING 门控（`<op>_test` 不生成，`--run` 记 Skipped）。`spotrf` 虽有 `run_tests.sh`，但缺少 `spotrf_test` 时 `build.sh` 会绕过 runner，并按同一 configure 提示判断是否跳过。采用数据脚本的算子缺少生成或校验脚本时记 Skipped。若预期生成的测试二进制缺失，且 configure 没有对应的 SoC 跳过提示，则记 Failed，命令退出码为 1。**例外**：`cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr` 提供 `run_tests.sh`，非 950 SoC 上由它执行 Host 侧 ABI 桩检查（`*_arch_mismatch`），退出码 0 即记 **Passed**，不会出现在 Skipped 中。其余非 950 SoC 上 950 专属算子的测试、非 ascend910 SoC（含 ascend950 与 ascend310p）上 A2/A3 legacy 算子的测试被跳过均属预期行为（库中的算子 API 仍可链接调用，非支持平台返回 `ARCH_MISMATCH` 或对应运行时错误），详见上方「各 SoC 的算子覆盖概览」与各算子文档的「产品支持情况」。
 
-> **提示**：若已完成编译且仅需重新验证功能，可直接运行已编译的二进制文件，无需再次编译。编译完成后，测试二进制文件位于`build/test/<算子名>/<算子名>_test`。
+> **提示**：若已完成编译且仅需重新验证功能，可直接运行已编译的二进制文件，无需再次编译。编译完成后，测试二进制文件位于`build/tests/<算子名>/<算子名>_test`。
 >
-> 注意：`bash build.sh --run` 在测试结束后会清理生成的测试数据（`test/<算子名>/data/` 下的 input/output/golden），直接运行二进制前需先按下例重新生成（参数需与测试用例的调用参数一致；测试数据生成与校验脚本依赖 numpy/scipy，首次执行前请完成[环境准备](#环境准备)中的 Python 依赖安装）：
+> 注意：`bash build.sh --run` 在测试结束后会清理生成的测试数据（旧式套件位于 `tests/<算子名>/data/`，声明式冒烟套件位于 `tests/<算子名>/assets/data/`，均含 input/output/golden），直接运行二进制前需先按下例重新生成（参数需与测试用例的调用参数一致；测试数据生成与校验脚本依赖 numpy/scipy，首次执行前请完成[环境准备](#环境准备)中的 Python 依赖安装）：
 >
 > ```bash
-> python3 test/cmatinv_batched/data/gen_data.py 3 2
-> LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/test/cmatinv_batched/cmatinv_batched_test 0 3 2
+> python3 tests/cmatinv_batched/data/gen_data.py 3 2
+> LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/cmatinv_batched/cmatinv_batched_test 0 3 2
 > ```
 >
 > 运行二进制时需带上 `LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` 前缀（与 `bash build.sh --run` 内部一致）：按安全编译要求库产物不携带 RPATH/RUNPATH，而 ascend950 构建的 `libops_solver.so` 依赖只存在于构建树中的 `libcholesky_simt.so`，不带该前缀会报 `error while loading shared libraries: libcholesky_simt.so`（退出码 127）。
@@ -121,7 +121,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 
 ### 1. 样例失败如何定位
 
-运行算子样例（`bash build.sh --soc=<soc> --ops=<op> --run` 或直接执行 `build/test/<op>/<op>_test`）失败时，按以下顺序定位：
+运行算子样例（`bash build.sh --soc=<soc> --ops=<op> --run` 或直接执行 `build/tests/<op>/<op>_test`）失败时，按以下顺序定位：
 
 1. 先看退出时打印的错误码，对照下方"常见错误码"表；
 2. 设备类错误先检查环境（见"设备检查清单"）；
@@ -161,7 +161,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 
 - 执行 `npu-smi info`：能否看到芯片？看不到说明驱动未加载或容器未映射设备；
 - 容器场景：启动容器时需映射设备，可参考[环境部署](zh/install/quick_install.md)中 docker run 示例的 `--device=/dev/davinci*` 等参数；
-- 确认设备号：样例默认使用 device 0，若实际设备号不是 0，可在测试命令后追加设备号（如 `./build/test/cmatinv_batched/cmatinv_batched_test 1`），或通过 `ASCEND_RT_VISIBLE_DEVICES` 指定可见设备；
+- 确认设备号：样例默认使用 device 0，若实际设备号不是 0，可在测试命令后追加设备号（如 `./build/tests/cmatinv_batched/cmatinv_batched_test 1`），或通过 `ASCEND_RT_VISIBLE_DEVICES` 指定可见设备；
 - 确认驱动与 CANN 包版本配套（`cat /usr/local/Ascend/driver/version.info`）。
 
 ### 2. --soc 应该填什么
@@ -181,9 +181,9 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 
 | --soc | 算子覆盖 |
 | --- | --- |
-| `ascend950` | 950 契约算子（复数 Cholesky/LU/QR、实数 LU/QR、`test/cholesky` 覆盖的 Spotrf 950 接口等）；A2/A3 legacy 算子（sgetrs、cgetrs、`test/spotrf` 的 legacy 接口、cheevj）的**测试**经 configure 门控在 `--run` 时记 Skipped（这些 legacy 接口在 950 上不受支持） |
-| `ascend910b` / `ascend910_93` | A2/A3 契约算子（sgetrs、cgetrs、spotrf A2/A3 legacy 接口、cheevj 等）；950 专属算子的**测试**经 configure 门控在 `--run` 时记 Skipped（库中的算子 API 构建为 unsupported 桩，直接调用返回 `ARCH_MISMATCH`）。例外是 `cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr`：其 `run_tests.sh` 在非 950 下执行 Host 侧 ABI 桩检查（`*_arch_mismatch`），退出码 0 即记 **Passed** |
-| `ascend310p` | `build.sh` 接受该取值（Atlas 200I/500 A2 推理，dav-2002），但**当前没有任何算子页声明支持该平台**（各算子页「产品支持情况」对 Atlas 200I/500 A2 均为 ×），A2/A3 契约算子在此不受支持，请勿把 310P 当作 A2/A3 算子平台选用；`--run` 时未提供 `run_tests.sh` 的 950 专属与 A2/A3 legacy 测试，以及缺少测试二进制的 `spotrf`，均经 configure 门控记 **Skipped**，`cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr` 的 `run_tests.sh` 则执行 Host 侧 ABI 桩检查并记 **Passed**；除此之外的测试均为 Skipped 属预期 |
+| `ascend950` | arch35 契约算子（复数 Cholesky/LU/QR、实数 LU/QR、`tests/cholesky` 覆盖的 Spotrf 950 接口等）；arch22 legacy 算子（sgetrs、cgetrs、`tests/spotrf` 的 legacy 接口、cheevj）的**测试**经 `SOLVER_TEST_ARCH` configure 门控（声明式套件另有 `st/cases.json` 的 `requires_arch` 执行期门控）在 `--run` 时记 Skipped（这些 legacy 接口在 950 上不受支持） |
+| `ascend910b` / `ascend910_93` | arch22 契约算子（sgetrs、cgetrs、spotrf A2/A3 legacy 接口、cheevj 等；`tests/spotrf` 冒烟套件 `requires_arch: ["arch22"]`）；arch35 专属算子的**测试**经 `SOLVER_TEST_ARCH` configure 门控在 `--run` 时记 Skipped（库中的算子 API 构建为 unsupported 桩，直接调用返回 `ARCH_MISMATCH`）。例外是 `cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr`：其 `run_tests.sh` 在非 950 下执行 Host 侧 ABI 桩检查（`*_arch_mismatch`），退出码 0 即记 **Passed** |
+| `ascend310p` | `build.sh` 接受该取值（Atlas 200I/500 A2 推理，dav-2002），但**当前没有任何算子页声明支持该平台**（各算子页「产品支持情况」对 Atlas 200I/500 A2 均为 ×），A2/A3 契约算子在此不受支持，请勿把 310P 当作 A2/A3 算子平台选用；`--run` 时未提供 `run_tests.sh` 的 950 专属与 A2/A3 legacy 测试均经 configure 门控记 **Skipped**（#742），`cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr` 的 `run_tests.sh` 则执行 Host 侧 ABI 桩检查并记 **Passed**；除此之外的测试均为 Skipped 属预期 |
 
 **说明**：初代 Ascend 910A（Ascend910A/PremiumA/ProA 等）不在当前支持列表中；完整支持列表见 `build.sh` 中 `SUPPORT_COMPUTE_UNIT_SHORT`。若 `npu-smi info` 显示的型号不在上表覆盖范围内，可在 [CANN 官网下载中心](https://www.hiascend.com/cann/download) 的产品列表中确认产品系列，再对照 `build.sh` 的支持前缀选择 `--soc` 取值。
 
@@ -194,7 +194,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 ```bash
 export ASCEND_GLOBAL_LOG_LEVEL=1        # 0=DEBUG 更详细，1=INFO，2=WARN，3=ERROR
 export ASCEND_SLOG_PRINT_TO_STDOUT=1    # 日志直接打印到终端
-LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/test/<op>/<op>_test
+LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/<op>/<op>_test
 ```
 
 > **说明**：设置 `ASCEND_SLOG_PRINT_TO_STDOUT=1` 后日志只输出到终端，不再写入 plog 文件；如需查看落盘的 plog 文件，请去掉该变量后重跑。
@@ -1513,7 +1513,7 @@ __aicore__ inline void CmatinvBatchedAIV<T>::ComplexCombinationAndCopyout(uint32
 算子实现后，在`test`目录下新增目录`cmatinv_batched`，补充算子测试用例，测试算子的正确性。
 
 ### gen_data.py
-文件路径：`test/cmatinv_batched/data/gen_data.py`
+文件路径：`tests/cmatinv_batched/data/gen_data.py`
 主要功能：生成测试用例的输入数据和期望输出数据。
 
 ```python
@@ -1567,7 +1567,7 @@ print(f"Generated batch {batchSize} of {n}x{n} complex matrices and their invers
 ```
 
 ### verify_result.py
-文件路径：`test/cmatinv_batched/data/verify_result.py`
+文件路径：`tests/cmatinv_batched/data/verify_result.py`
 主要功能：验证算子输出结果是否正确。
 
 ```python
@@ -1662,8 +1662,8 @@ if __name__ == "__main__":
         batchSize = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 
         res = verify_result(
-            "./test/cmatinv_batched/data/input/A_gm.bin",
-            "./test/cmatinv_batched/data/output/Ainv_gm.bin",
+            "./tests/cmatinv_batched/data/input/A_gm.bin",
+            "./tests/cmatinv_batched/data/output/Ainv_gm.bin",
             batchSize,
             n,
         )
@@ -1680,10 +1680,10 @@ if __name__ == "__main__":
 ```
 
 ### cmatinv_batched_test.cpp
-文件路径：`test/cmatinv_batched/cmatinv_batched_test.cpp`
+文件路径：`tests/cmatinv_batched/cmatinv_batched_test.cpp`
 主要功能：运行算子测试用例。
 
-真实测试是共享测试头 `test/utils/complex_solver_test.h` 的薄封装：参数解析后由 `Session` 完成 ACL 初始化、设备/流创建、`aclsolverCreate`/`aclsolverSetStream` 与析构时的逆序释放，`RunBatched` 完成「读取 `data/input/A_gm.bin` → 上传 Device → 组装指针数组 → 调用 `aclsolverCmatinvBatched` → 同步 → `CheckInfo` → 下载并写 `data/output/Ainv_gm.bin`」整条链路。
+真实测试是共享测试头 `tests/utils/complex_solver_test.h` 的薄封装：参数解析后由 `Session` 完成 ACL 初始化、设备/流创建、`aclsolverCreate`/`aclsolverSetStream` 与析构时的逆序释放，`RunBatched` 完成「读取 `data/input/A_gm.bin` → 上传 Device → 组装指针数组 → 调用 `aclsolverCmatinvBatched` → 同步 → `CheckInfo` → 下载并写 `data/output/Ainv_gm.bin`」整条链路。
 
 ```c++
 #include <cstdlib>
@@ -1715,7 +1715,7 @@ int main(int argc, char** argv)
 参数依次为 `设备号、矩阵阶数 n、批量大小 batch`（默认 0、3、2），后两个须与 `gen_data.py` 的参数一致。测试二进制本身**不打印矩阵**：结果校验由下一步的 `verify_result.py` 完成。
 
 ### CMakeLists.txt
-文件路径：`test/cmatinv_batched/CMakeLists.txt`
+文件路径：`tests/cmatinv_batched/CMakeLists.txt`
 主要功能：配置算子测试用例的编译规则。
 
 cmatinv_batched 是 Ascend 950 专属算子（其他架构调用返回 `ARCH_MISMATCH`），测试工程开头用 SoC 门控在不匹配的平台直接跳过：configure 期输出 WARNING 并 `return()`，不生成测试二进制，`bash build.sh --run` 将该算子记为 **Skipped** 而非 Failed（见「各 SoC 的算子覆盖概览」）。新建其他 SoC 专属算子的测试时请沿用同款门控，把 `^ascend950` 换成目标 SoC 前缀即可。

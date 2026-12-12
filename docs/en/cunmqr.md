@@ -118,6 +118,6 @@ Both `aclsolverCunmqr` and `aclsolverCunmqr_bufferSize` return `aclsolverStatus_
 ## Invocation and Testing
 
 Pass in the reflectors and tau that have not yet been overwritten by ungqr, query and allocate work, and then invoke the API.
-The example entry is `--operator cunmqr` of [profile_case.cpp](../../test/complex_qr/profile_case.cpp).
+The example entry is `--operator cunmqr` of [profile_case.cpp](../../tests/complex_qr/profile_case.cpp).
 The acceptance reference chain constructs the explicit Q with the same NPU reflectors; therefore verify through Cungqr first, and then check this API.
-For complete commands, see the [Test Description](../../test/complex_qr/README.md).
+For complete commands, see the [Test Description](../../tests/complex_qr/README.md).

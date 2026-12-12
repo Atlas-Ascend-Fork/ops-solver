@@ -68,7 +68,7 @@ This API does not re-judge factor positive definiteness or detect zero diagonals
 
 ## Invocation Example
 
-For the complete code, see [`cholesky_test.cpp`](../../test/cholesky/cholesky_test.cpp).
+For the complete code, see [`cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp).
 The following follows the `Check(int)` of the sample; both `dAarray` and `dBarray` are Device pointer arrays,
 and `dInfo` is a status array holding `batchSize` Device `int` values. The factorization results of the factors should have been checked before the invocation.
 
@@ -83,7 +83,7 @@ Check(aclrtMemcpy(&solveInfo, sizeof(solveInfo), dInfo, sizeof(solveInfo),
 
 ## Build and Run
 
-Execute in the root directory of the solver repository where the [environment and dependency preparation](../../test/cholesky/README_en.md#compile-and-run) has been completed:
+Execute in the root directory of the solver repository where the [environment and dependency preparation](../../tests/cholesky/README_en.md#compile-and-run) has been completed:
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run

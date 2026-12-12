@@ -57,10 +57,10 @@ A 必须是有效的 Cholesky 因子。正定性由前置分解验证，求解�
 
 ## 调用说明
 
-原生入口：[test/cpotrs_batched/cpotrs_batched_test.cpp](../../test/cpotrs_batched/cpotrs_batched_test.cpp)。公开 C API 的调用流程由[共享 runner](../../test/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，直接提交批量求解调用、等待 stream 完成并读取输出；本接口没有公开 workspace 查询 API。
+原生入口：[tests/cpotrs_batched/cpotrs_batched_test.cpp](../../tests/cpotrs_batched/cpotrs_batched_test.cpp)。公开 C API 的调用流程由[共享 runner](../../tests/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，直接提交批量求解调用、等待 stream 完成并读取输出；本接口没有公开 workspace 查询 API。
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cpotrs_batched --run
 ```
 
-标准入口、CPU 参考、padding 和确定性校验见[测试指导](../../test/utils/cholesky/README.md)。所有接口共用的布局、生命周期和 info 约束见[共享说明](cholesky.md)。
+标准入口、CPU 参考、padding 和确定性校验见[测试指导](../../tests/utils/cholesky/README.md)。所有接口共用的布局、生命周期和 info 约束见[共享说明](cholesky.md)。

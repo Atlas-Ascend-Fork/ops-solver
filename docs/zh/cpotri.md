@@ -85,10 +85,10 @@ aclsolverStatus_t aclsolverCpotri(aclsolverHandle_t handle, aclsolverFillMode_t 
 
 ## 调用说明
 
-原生入口：[test/cpotri/cpotri_test.cpp](../../test/cpotri/cpotri_test.cpp)。公开 C API 的完整调用流程由[共享 runner](../../test/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，包含 workspace 查询、stream 等待及输出读取。
+原生入口：[tests/cpotri/cpotri_test.cpp](../../tests/cpotri/cpotri_test.cpp)。公开 C API 的完整调用流程由[共享 runner](../../tests/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，包含 workspace 查询、stream 等待及输出读取。
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cpotri --run
 ```
 
-标准入口、CPU 参考、padding 和确定性校验见[测试指导](../../test/utils/cholesky/README.md)。所有接口共用的布局、生命周期和 info 约束见[共享说明](cholesky.md)。
+标准入口、CPU 参考、padding 和确定性校验见[测试指导](../../tests/utils/cholesky/README.md)。所有接口共用的布局、生命周期和 info 约束见[共享说明](cholesky.md)。

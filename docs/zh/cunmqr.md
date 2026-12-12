@@ -118,6 +118,6 @@ Host 等待和 D2H 回读的全部开销，不能据此宣称端到端延迟相�
 ## 调用与测试
 
 传入尚未被 ungqr 覆盖的反射器及 tau，查询并分配 work 后调用接口。
-示例入口为 [profile_case.cpp](../../test/complex_qr/profile_case.cpp) 的 `--operator cunmqr`。
+示例入口为 [profile_case.cpp](../../tests/complex_qr/profile_case.cpp) 的 `--operator cunmqr`。
 验收参考链使用同一份 NPU 反射器构造显式 Q；因此先通过 Cungqr 验证，再检查本接口。
-完整命令见 [测试说明](../../test/complex_qr/README.md)。
+完整命令见 [测试说明](../../tests/complex_qr/README.md)。

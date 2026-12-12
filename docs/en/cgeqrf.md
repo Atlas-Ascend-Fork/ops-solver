@@ -146,7 +146,7 @@ The following prototype and parameters apply to A2/A3. 950DT/PR uses the workspa
 
 ## Invocation Example
 
-- For the seven-parameter C++ API of Atlas A2/A3, see the invocation snippet below. The build target of the in-repo file test cgeqrf_test.cpp is generated only on Ascend 950. The [sample build and run instructions](../../test/cgeqrf/README_en.md) list the respective verification entries of the two platforms.
+- For the seven-parameter C++ API of Atlas A2/A3, see the invocation snippet below. The build target of the in-repo file test cgeqrf_test.cpp is generated only on Ascend 950. The [sample build and run instructions](../../tests/cgeqrf/README_en.md) list the respective verification entries of the two platforms.
 
 - Core invocation steps:
 
@@ -276,7 +276,7 @@ Currently, no switch is provided to skip the check, so as to maintain the error 
 First create the handle and set the stream, then query Lwork and allocate a Device workspace of `Lwork*sizeof(aclsolverFloatComplex)`
 bytes, invoke the computation API and synchronize the stream, and finally copy devInfo and the output to the Host for checking.
 The public header file supports C invocation; for a complete resource management example, see
-[profile_case.cpp](../../test/complex_qr/profile_case.cpp), and for correctness and performance commands, see the
-[Test Description](../../test/complex_qr/README.md).
+[profile_case.cpp](../../tests/complex_qr/profile_case.cpp), and for correctness and performance commands, see the
+[Test Description](../../tests/complex_qr/README.md).
 
 Generating Q from the reflectors uses [Cungqr](cungqr.md), and applying Q uses [Cunmqr](cunmqr.md).

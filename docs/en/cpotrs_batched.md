@@ -57,10 +57,10 @@ The pointer array and non-null matrices must be accessible device memory. Empty 
 
 ## Invocation Description
 
-Native entry: [test/cpotrs_batched/cpotrs_batched_test.cpp](../../test/cpotrs_batched/cpotrs_batched_test.cpp). The invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../test/utils/cholesky/fixture_runner.cpp), which directly submits the batched solving invocation, waits for the stream to complete, and reads the output; this API has no public workspace query API.
+Native entry: [tests/cpotrs_batched/cpotrs_batched_test.cpp](../../tests/cpotrs_batched/cpotrs_batched_test.cpp). The invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../tests/utils/cholesky/fixture_runner.cpp), which directly submits the batched solving invocation, waits for the stream to complete, and reads the output; this API has no public workspace query API.
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cpotrs_batched --run
 ```
 
-For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../test/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).
+For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../tests/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).

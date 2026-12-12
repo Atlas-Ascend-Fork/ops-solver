@@ -85,10 +85,10 @@ The corresponding bufferSize query does not access `A` and accepts `nullptr`. Qu
 
 ## Invocation Description
 
-Native entry: [test/cpotri/cpotri_test.cpp](../../test/cpotri/cpotri_test.cpp). The complete invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../test/utils/cholesky/fixture_runner.cpp), including workspace query, stream wait, and output reading.
+Native entry: [tests/cpotri/cpotri_test.cpp](../../tests/cpotri/cpotri_test.cpp). The complete invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../tests/utils/cholesky/fixture_runner.cpp), including workspace query, stream wait, and output reading.
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cpotri --run
 ```
 
-For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../test/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).
+For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../tests/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).

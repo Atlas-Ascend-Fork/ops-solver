@@ -149,7 +149,7 @@
 
 ## 调用示例
 
-- 完整代码示例：[Sgetrf基础测试](../../test/sgetrf/sgetrf_test.cpp)；构建和测试说明见[test/sgetrf](../../test/sgetrf/README.md)。
+- 完整代码示例：[Sgetrf基础测试](../../tests/sgetrf/sgetrf_test.cpp)；构建和测试说明见[tests/sgetrf](../../tests/sgetrf/README.md)。
 
 - 核心调用步骤：
 

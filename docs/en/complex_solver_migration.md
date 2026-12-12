@@ -32,7 +32,7 @@ These four APIs currently accept only the Ascend950 series, and other architectu
 ## Single-Matrix Invocation Example
 
 The following example is an invocation snippet: `handle` and `stream` have been created, `aclsolverSetStream(handle, stream)` has been set, and a column-major square matrix `dA` with `0 < n ≤ 4096`, `n` Device `int` pivots `devIpiv`, and one Device `int` status `devInfo` have been prepared.
-All CANN invocations need to check `ACL_SUCCESS`, and solver invocations need to check `ACLSOLVER_STATUS_SUCCESS`. The snippet only shows the query, memory allocation, and API order. For complete error handling and resource release, see the [shared test implementation](../../test/utils/complex_solver_test.h).
+All CANN invocations need to check `ACL_SUCCESS`, and solver invocations need to check `ACLSOLVER_STATUS_SUCCESS`. The snippet only shows the query, memory allocation, and API order. For complete error handling and resource release, see the [shared test implementation](../../tests/utils/complex_solver_test.h).
 
 ```cpp
 int luWork = 0;

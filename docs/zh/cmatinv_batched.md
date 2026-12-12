@@ -67,4 +67,4 @@ aclsolverStatus_t aclsolverCmatinvBatched(
 3. 分配 `batchSize` 个 Device `int` 作为 `info`，调用本接口。
 4. 同步 stream，逐矩阵读取结果与状态。
 
-完整调用与结果校验见[正式测试](../../test/cmatinv_batched/cmatinv_batched_test.cpp)。旧接口迁移见[迁移说明](complex_solver_migration.md)。
+完整调用与结果校验见[正式测试](../../tests/cmatinv_batched/cmatinv_batched_test.cpp)。旧接口迁移见[迁移说明](complex_solver_migration.md)。

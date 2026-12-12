@@ -106,7 +106,7 @@ Negative numbers are all defined by the parameter positions of each API; in `Spo
 ## Invocation Example
 
 For the complete pointer array allocation and Host-to-Device copy, see
-[`cholesky_test.cpp`](../../test/cholesky/cholesky_test.cpp).
+[`cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp).
 The following follows the `Check(int)` of the sample; `dAarray` must be a Device pointer array, and a Host `float**` cannot be passed directly.
 The array holds the Device addresses of each uploaded input; `dInfoArray` has `batchSize` Device `int` values.
 
@@ -121,7 +121,7 @@ Check(aclrtMemcpy(info.data(), info.size() * sizeof(int), dInfoArray,
 
 ## Build and Run
 
-Execute in the root directory of the solver repository where the [environment and dependency preparation](../../test/cholesky/README_en.md#compile-and-run) has been completed:
+Execute in the root directory of the solver repository where the [environment and dependency preparation](../../tests/cholesky/README_en.md#compile-and-run) has been completed:
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run

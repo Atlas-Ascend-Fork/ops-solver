@@ -1,0 +1,101 @@
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "{device}",
+    "{n}"
+  ],
+  "cases": [
+    {
+      "name": "cpotrf_96",
+      "description": "96x96 Hermitian positive-definite complex64 factorization (U then L)",
+      "n": 96,
+      "seed": 2026,
+      "shift": 1.0,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": [
+            "n",
+            "n"
+          ]
+        }
+      },
+      "outputs": {
+        "U": {
+          "file": "U_gm.bin",
+          "dtype": "complex64",
+          "shape": [
+            "n",
+            "n"
+          ],
+          "golden": "U_std.bin",
+          "triangle": "upper",
+          "input": "A"
+        },
+        "L": {
+          "file": "L_gm.bin",
+          "dtype": "complex64",
+          "shape": [
+            "n",
+            "n"
+          ],
+          "golden": "L_std.bin",
+          "triangle": "lower",
+          "input": "A"
+        }
+      }
+    },
+    {
+      "name": "cpotrf_129",
+      "description": "129x129 panel-boundary order covering the fused/native transition",
+      "n": 129,
+      "seed": 2026,
+      "shift": 1.0,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": [
+            "n",
+            "n"
+          ]
+        }
+      },
+      "outputs": {
+        "U": {
+          "file": "U_gm.bin",
+          "dtype": "complex64",
+          "shape": [
+            "n",
+            "n"
+          ],
+          "golden": "U_std.bin",
+          "triangle": "upper",
+          "input": "A"
+        },
+        "L": {
+          "file": "L_gm.bin",
+          "dtype": "complex64",
+          "shape": [
+            "n",
+            "n"
+          ],
+          "golden": "L_std.bin",
+          "triangle": "lower",
+          "input": "A"
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "relative",
+    "rtol": 0.0001,
+    "mismatch_rate": 0.0001,
+    "diagonal_positive": true
+  }
+}

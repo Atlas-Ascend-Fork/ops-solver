@@ -80,4 +80,4 @@ Both entries return `aclsolverStatus_t`:
 3. Invoke `aclsolverCgetrf`, and read the LU factors, pivots, and `devInfo` after synchronizing the stream.
 4. When `m == 0` or `n == 0`, the matrix is not computed, and `devInfo = 0` is written; the `lda` and `devInfo` constraints still need to be satisfied.
 
-For the complete invocation and result verification, see the [formal test](../../test/cgetrf/cgetrf_test.cpp) and the [shared test implementation](../../test/utils/complex_solver_test.h).
+For the complete invocation and result verification, see the [formal test](../../tests/cgetrf/cgetrf_test.cpp) and the [shared test implementation](../../tests/utils/complex_solver_test.h).

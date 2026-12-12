@@ -91,7 +91,7 @@ aclsolverStatus_t aclsolverSpotri(
 
 ## 调用示例
 
-完整代码见 [`cholesky_test.cpp`](../../test/cholesky/cholesky_test.cpp)。
+完整代码见 [`cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp)。
 下面沿用样例的 `Check(int)`；`dFactor` 为成功分解后的 Device 因子，
 `dInfo` 为 Device 标量，`handle` 已关联 `stream`。
 
@@ -113,7 +113,7 @@ if (workspace) Check(aclrtFree(workspace));
 
 ## 编译运行
 
-在已完成[环境和依赖准备](../../test/cholesky/README.md#编译运行)的 solver 仓根目录执行：
+在已完成[环境和依赖准备](../../tests/cholesky/README.md#编译运行)的 solver 仓根目录执行：
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run

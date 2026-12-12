@@ -1,0 +1,37 @@
+{
+  "profile": "cholesky",
+  "deadline": 200,
+  "cases": [
+    {
+      "name": "cpotrf_batched_32_upper_7",
+      "description": "seven 32nd-order matrices, upper triangle, padded leading dimension",
+      "n": 32,
+      "batch": 7,
+      "upper": true,
+      "padding": 3
+    },
+    {
+      "name": "cpotrf_batched_65_lower_17",
+      "description": "seventeen 65th-order matrices, lower triangle, partial final warp",
+      "n": 65,
+      "batch": 17,
+      "upper": false,
+      "padding": 3
+    },
+    {
+      "name": "cpotrf_batched_nonpositive",
+      "description": "negative data guard: a non-positive diagonal pivot must report its index",
+      "n": 33,
+      "batch": 1,
+      "upper": false,
+      "padding": 3,
+      "kind": "nonpositive"
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "residual"
+  }
+}

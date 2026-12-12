@@ -110,7 +110,7 @@ handle和内存约束；设备路径及设备执行后的Host回退可能包含A
 ## 调用示例
 
 完整测试入口见
-[`test/cheevj/cheevj_test.cpp`](../../test/cheevj/cheevj_test.cpp)。
+[`tests/cheevj/cheevj_test.cpp`](../../tests/cheevj/cheevj_test.cpp)。
 
 ```cpp
 #include <complex>
@@ -144,4 +144,4 @@ void RunCheevj(aclsolverHandle_t handle)
 ```
 
 构建、契约测试、完整正确性门禁和性能测试命令见
-[`test/cheevj/README.md`](../../test/cheevj/README.md)。
+[`tests/cheevj/README.md`](../../tests/cheevj/README.md)。

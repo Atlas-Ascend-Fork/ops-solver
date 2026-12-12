@@ -255,7 +255,7 @@
 
 ### 调用示例
 
-- 完整代码示例：[aclsolverCpotrf复数矩阵Cholesky分解示例](../../test/cpotrf/cpotrf_test.cpp)
+- 完整代码示例：[aclsolverCpotrf复数矩阵Cholesky分解示例](../../tests/cpotrf/cpotrf_test.cpp)
 
 - 核心调用步骤
 
@@ -398,10 +398,10 @@ A、Workspace（按实际提供的 Lwork 个元素）和 devInfo 的有效 Devic
 
 ### 调用说明
 
-原生入口：[test/cpotrf_950/cpotrf_950_test.cpp](../../test/cpotrf_950/cpotrf_950_test.cpp)。公开 C API 的完整调用流程由[共享 runner](../../test/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，包含 workspace 查询、stream 等待及输出读取。
+原生入口：[tests/cpotrf_950/cpotrf_950_test.cpp](../../tests/cpotrf_950/cpotrf_950_test.cpp)。公开 C API 的完整调用流程由[共享 runner](../../tests/utils/cholesky/fixture_runner.cpp) 中的 `InvokeFixture()` 和 `RunCase()` 实现，包含 workspace 查询、stream 等待及输出读取。
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cpotrf_950 --run
 ```
 
-标准入口、CPU 参考、padding 和确定性校验见[测试指导](../../test/utils/cholesky/README.md)。所有接口共用的布局、生命周期和 info 约束见[共享说明](cholesky.md)。
+标准入口、CPU 参考、padding 和确定性校验见[测试指导](../../tests/utils/cholesky/README.md)。所有接口共用的布局、生命周期和 info 约束见[共享说明](cholesky.md)。

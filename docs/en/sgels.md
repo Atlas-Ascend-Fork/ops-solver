@@ -205,7 +205,7 @@ Both entries return `aclsolverStatus_t`:
 Different from the same-family sgeqrf/sorgqr/sormqr: `_bufferSize` also checks that the handle is non-null (sgels_host.cpp:161, whose internal PlanWorkspace passes through the sub-queries); it has no dinfo parameter, and parameter errors are expressed only by the return code.
 
 ## Invocation Example
-- Complete code example: [aclsolverSSgels example](../../test/sgels/sgels_test.cpp)
+- Complete code example: [aclsolverSSgels example](../../tests/sgels/sgels_test.cpp)
 - Core invocation steps:
 
     ```

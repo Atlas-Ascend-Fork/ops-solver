@@ -168,7 +168,7 @@ The input of Sgetrs is the Host row-major LU factors and the corresponding pivot
 
 ## Invocation Example
 
-- Complete code example: [aclsolverSgetrs linear system solving example](../../test/sgetrs/sgetrs_test.cpp)
+- Complete code example: [aclsolverSgetrs linear system solving example](../../tests/sgetrs/sgetrs_test.cpp)
 - Core invocation steps:
 
     ```

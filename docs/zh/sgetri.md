@@ -146,7 +146,7 @@
 
 ## 调用示例
 
-- 完整代码示例：[Sgetri基础测试](../../test/sgetri/sgetri_test.cpp)；构建和测试说明见[test/sgetri](../../test/sgetri/README.md)。
+- 完整代码示例：[Sgetri基础测试](../../tests/sgetri/sgetri_test.cpp)；构建和测试说明见[tests/sgetri](../../tests/sgetri/README.md)。
 
 - 核心调用步骤：
 

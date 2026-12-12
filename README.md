@@ -23,7 +23,7 @@ ops-solver 是基于昇腾NPU芯片的高级数值求解算子库，提供包括
 
 CANN 软件包（toolkit / ops 包）请从 [CANN 官网下载中心](https://www.hiascend.com/cann/download) 获取，并按产品系列、CPU 架构、操作系统选择与硬件匹配的版本。
 
-host 侧构建依赖（Python/GCC/CMake/pigz/patch/LAPACK）可由仓库根目录的 `install_deps.sh` 一次装齐；其中 LAPACK 仅 `test/complex_qr`（Ascend 950）测试目标需要，缺失时该测试工程 configure 阶段的 `find_package(LAPACK REQUIRED)` 会直接失败（issue #373）。
+host 侧构建依赖（Python/GCC/CMake/pigz/patch/LAPACK）可由仓库根目录的 `install_deps.sh` 一次装齐；其中 LAPACK 仅 `tests/complex_qr`（Ascend 950）测试目标需要，缺失时该测试工程 configure 阶段的 `find_package(LAPACK REQUIRED)` 会直接失败（issue #373）。
 
 ## ⬇️源码下载
 
@@ -45,7 +45,7 @@ git clone -b ${tag_version} https://gitcode.com/cann/ops-solver.git
 
 - [目录结构](docs/zh/install/dir_structure.md)
 - [接口列表](docs/api_list.md)
-- Ascend 950 复数 QR 与最小二乘：[Cgeqrf](docs/zh/cgeqrf.md)、[Cungqr](docs/zh/cungqr.md)、[Cunmqr](docs/zh/cunmqr.md)、[CCgels](docs/zh/ccgels.md)；[构建与测试](test/complex_qr/README.md)。
+- Ascend 950 复数 QR 与最小二乘：[Cgeqrf](docs/zh/cgeqrf.md)、[Cungqr](docs/zh/cungqr.md)、[Cunmqr](docs/zh/cunmqr.md)、[CCgels](docs/zh/ccgels.md)；[构建与测试](tests/complex_qr/README.md)。
 - [贡献指南](CONTRIBUTING.md)
 - [安全声明](SECURITY.md)
 - [许可证](LICENSE)

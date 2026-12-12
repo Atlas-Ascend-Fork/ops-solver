@@ -131,7 +131,7 @@ if [ "${OPS_EXPLICIT}" == "TRUE" ]; then
         exit 1
     fi
     for _op in "${_UNIQUE_OPS[@]}"; do
-        if [ ! -f "${BASE_PATH}/test/${_op}/CMakeLists.txt" ]; then
+        if [ ! -f "${BASE_PATH}/tests/${_op}/CMakeLists.txt" ]; then
             print_error "TEST directory not found: ${_op}"
             exit 1
         fi
@@ -158,7 +158,7 @@ if [ "${RUN_TEST}" == "ON" ] && [ -z "${BUILD_OPS}" ]; then
     done
     shopt -u nullglob
     if [ ${#TEST_OP_LIST[@]} -eq 0 ]; then
-        print_error "No tests found under test/ (expected test/<op>/CMakeLists.txt)"
+        print_error "No tests found under tests/ (expected tests/<op>/CMakeLists.txt)"
         exit 1
     fi
     BUILD_OPS=$(printf '%s\n' "${TEST_OP_LIST[@]}" | sort | paste -sd, -)
@@ -170,7 +170,7 @@ echo "BUILD_OPS=${BUILD_OPS}, RUN_TEST=${RUN_TEST}, ENABLE_PACKAGE=${ENABLE_PACK
 # 构建
 # ==========================
 # 切换到仓库根目录：无论调用方 cwd 在哪里，后续构建/测试/数据清理均在仓库内执行
-# （test 的数据生成/校验脚本与测试二进制均按 ./test/... 相对路径读写）
+# （test 的数据生成/校验脚本与测试二进制均按 ./tests/... 相对路径读写）
 cd "${BASE_PATH}"
 
 # 默认 SOC_VERSION，ASCEND_CANN_PACKAGE_PATH 使用环境变量
@@ -271,14 +271,22 @@ if [ "${RUN_TEST}" == "ON" ]; then
     fi
 
     for op in "${OP_ARRAY[@]}"; do
-        TEST_BIN="${BUILD_DIR}/test/${op}/${op}_test"
-        # Spotrf's runner needs the legacy test binary. Without it, use the
-        # configure result to distinguish a SoC skip from a failed build.
-        # Other runners can exercise an alternate executable or test harness.
-        TEST_RUNNER="${BASE_PATH}/test/${op}/run_tests.sh"
-        if [ "${op}" = spotrf ] && [ ! -f "${TEST_BIN}" ]; then
-            TEST_RUNNER=""
+        # 声明式冒烟套件（tests/<op>/st/cases.json）统一走公共 runner：生成、执行、
+        # 比对与架构门控都在 tests/common/solver_smoke/ 内完成，退出码 0 即通过；
+        # 输出含 ", skip." 表示 cases.json 的 requires_arch 与当前 SoC 不符。
+        DECLARED_CASES="${BASE_PATH}/tests/${op}/st/cases.json"
+        if [ -f "${DECLARED_CASES}" ]; then
+            if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" python3 "${BASE_PATH}/tests/common/solver_smoke/runner.py" \
+                --op "${op}" --build "${BUILD_DIR}" --root "${BASE_PATH}" --soc "${SOC_VERSION}"; then
+                PASSED_OPS+=("${op}")
+            else
+                FAILED_OPS+=("${op}")
+            fi
+            continue
         fi
+        # Some test suites drive several public interfaces through one runner.
+        # Retain the existing generate/binary/verify workflow for other suites.
+        TEST_RUNNER="${BASE_PATH}/tests/${op}/run_tests.sh"
         if [ -f "${TEST_RUNNER}" ]; then
             if bash "${TEST_RUNNER}" "${BUILD_DIR}"; then
                 PASSED_OPS+=("${op}")
@@ -287,8 +295,9 @@ if [ "${RUN_TEST}" == "ON" ]; then
             fi
             continue
         fi
-        GEN_SCRIPT="${BASE_PATH}/test/${op}/data/gen_data.py"
-        VERIFY_SCRIPT="${BASE_PATH}/test/${op}/data/verify_result.py"
+        TEST_BIN="${BUILD_DIR}/tests/${op}/${op}_test"
+        GEN_SCRIPT="${BASE_PATH}/tests/${op}/data/gen_data.py"
+        VERIFY_SCRIPT="${BASE_PATH}/tests/${op}/data/verify_result.py"
 
         echo ""
         echo "========== Running ${op}_test =========="
@@ -318,7 +327,7 @@ if [ "${RUN_TEST}" == "ON" ]; then
             sgetrf|sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
                 if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${TEST_BIN}"; then
                     if [ "${op}" == "sgetrf" ]; then
-                        SUBNORMAL_TEST_BIN="${BUILD_DIR}/test/sgetrf/sgetrf_subnormal_pivot_test"
+                        SUBNORMAL_TEST_BIN="${BUILD_DIR}/tests/sgetrf/sgetrf_subnormal_pivot_test"
                         if [ ! -x "${SUBNORMAL_TEST_BIN}" ] ||
                            ! LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${SUBNORMAL_TEST_BIN}"; then
                             echo "[FAIL] sgetrf_subnormal_pivot_test"
@@ -350,7 +359,7 @@ if [ "${RUN_TEST}" == "ON" ]; then
             echo "[FAIL] ${op}_test (test data generation failed)"
             FAILED_OPS+=("${op}")
             # 生成中途失败（如磁盘写满）时清理半成品数据，避免在源码树残留大量输入文件
-            rm -rf "${BASE_PATH}/test/${op}/data/input" "${BASE_PATH}/test/${op}/data/output" "${BASE_PATH}/test/${op}/data/golden"
+            rm -rf "${BASE_PATH}/tests/${op}/data/input" "${BASE_PATH}/tests/${op}/data/output" "${BASE_PATH}/tests/${op}/data/golden"
             continue
         fi
 
@@ -373,8 +382,8 @@ if [ "${RUN_TEST}" == "ON" ]; then
         fi
 
         # 清理临时数据（可选；清理后如需直接运行测试二进制，需先重新生成测试数据）
-        rm -rf "${BASE_PATH}/test/${op}/data/input" "${BASE_PATH}/test/${op}/data/output" "${BASE_PATH}/test/${op}/data/golden"
-        echo "[INFO] 已清理 ${op} 测试数据；直接运行 ${op}_test 前请先重新生成: python3 test/${op}/data/gen_data.py"
+        rm -rf "${BASE_PATH}/tests/${op}/data/input" "${BASE_PATH}/tests/${op}/data/output" "${BASE_PATH}/tests/${op}/data/golden"
+        echo "[INFO] 已清理 ${op} 测试数据；直接运行 ${op}_test 前请先重新生成: python3 tests/${op}/data/gen_data.py"
 
         echo -e "Test for $op completed.\n"
         echo "-------------------------------------------"

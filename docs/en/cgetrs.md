@@ -175,7 +175,7 @@ The packed LU factors of this API must be provided on the Host side (row-major o
 
 ## Invocation Example
 
-- Complete code example: [aclsolverCgetrs linear system solving example](../../test/cgetrs/cgetrs_test.cpp)
+- Complete code example: [aclsolverCgetrs linear system solving example](../../tests/cgetrs/cgetrs_test.cpp)
 - Core invocation steps:
 
     ```

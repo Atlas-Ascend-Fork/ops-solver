@@ -70,4 +70,4 @@ The API returns `aclsolverStatus_t`:
 3. Store the pivots of each matrix into the consecutive Device `PivotArray` in batch order.
 4. Invoke this API, and read the output matrices and per-matrix status after synchronizing the stream.
 
-For the complete invocation and result verification, see the [formal test](../../test/cgetri_batched/cgetri_batched_test.cpp). For legacy API migration, see the [migration notes](complex_solver_migration.md).
+For the complete invocation and result verification, see the [formal test](../../tests/cgetri_batched/cgetri_batched_test.cpp). For legacy API migration, see the [migration notes](complex_solver_migration.md).

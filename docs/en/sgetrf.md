@@ -149,7 +149,7 @@ This real Device API completed self-verification on Ascend 950PR and the matchin
 
 ## Invocation Example
 
-- Complete code example: [Sgetrf basic test](../../test/sgetrf/sgetrf_test.cpp); for build and test instructions, see [test/sgetrf](../../test/sgetrf/README_en.md).
+- Complete code example: [Sgetrf basic test](../../tests/sgetrf/sgetrf_test.cpp); for build and test instructions, see [tests/sgetrf](../../tests/sgetrf/README_en.md).
 
 - Core invocation steps:
 

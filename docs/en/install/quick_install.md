@@ -120,7 +120,7 @@ The basic dependencies of this project are as follows. Note that the version num
 - make
 - patch
 - pre-commit (optional; used only for the local quality gate of coding contributions). The repository requires pre-commit 4.0.0 or later, and use Python 3.9 or later to run the gate. If the CANN environment uses Python 3.7 or 3.8, install and run the gate in a separate virtual environment. For installation and usage, see "Local Quality Gate Before Submission" in the [Contribution Guide](../../../CONTRIBUTING_en.md).
-- LAPACK (required only by the Ascend 950 test target of `test/complex_qr`: its CMake configuration is `find_package(LAPACK REQUIRED)`, and the configure phase fails directly when it is missing, see issue #373; install `liblapack-dev` on Debian/Ubuntu, `lapack-devel` on RHEL/openEuler, or install it together with `install_deps.sh` in the repository root directory)
+- LAPACK (required only by the Ascend 950 test target of `tests/complex_qr`: its CMake configuration is `find_package(LAPACK REQUIRED)`, and the configure phase fails directly when it is missing, see issue #373; install `liblapack-dev` on Debian/Ubuntu, `lapack-devel` on RHEL/openEuler, or install it together with `install_deps.sh` in the repository root directory)
 
 > **SoC coverage overview**: the value of `--soc` must carry the `ascend` prefix (`ascend910b`/`ascend910_93`/`ascend950`/`ascend310p`). For the operator family coverage corresponding to each value, see the [--soc description in QuickStart](../../QUICKSTART_en.md#2-what-to-fill-in-for---soc) and the [SoC coverage overview](../../QUICKSTART_en.md#operator-coverage-overview-of-each-soc).
 

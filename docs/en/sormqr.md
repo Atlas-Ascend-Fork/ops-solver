@@ -181,7 +181,7 @@ Both entries return `aclsolverStatus_t`:
 `_bufferSize` explicitly casts `(void)handle` (the size query is unrelated to handle/stream, sormqr_host.cpp:153), and the query can still succeed when the handle is null; it has no devInfo parameter, and parameter errors are expressed only by the return code.
 
 ## Invocation Example
-- Complete code example: [aclsolverSormqr example](../../test/sormqr/sormqr_test.cpp)
+- Complete code example: [aclsolverSormqr example](../../tests/sormqr/sormqr_test.cpp)
 - Core invocation steps:
 
     ```

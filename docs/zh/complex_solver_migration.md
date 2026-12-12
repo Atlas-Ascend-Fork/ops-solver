@@ -32,7 +32,7 @@
 ## 单矩阵调用示例
 
 下例是调用片段：已创建 `handle`、`stream`，设置 `aclsolverSetStream(handle, stream)`，并准备了 `0 < n ≤ 4096` 的列主序方阵 `dA`、`n` 个 Device `int` 主元 `devIpiv` 和 1 个 Device `int` 状态 `devInfo`。
-所有 CANN 调用需检查 `ACL_SUCCESS`，solver 调用需检查 `ACLSOLVER_STATUS_SUCCESS`。片段只展示查询、内存分配与接口顺序，完整错误处理及资源释放见[共享测试实现](../../test/utils/complex_solver_test.h)。
+所有 CANN 调用需检查 `ACL_SUCCESS`，solver 调用需检查 `ACLSOLVER_STATUS_SUCCESS`。片段只展示查询、内存分配与接口顺序，完整错误处理及资源释放见[共享测试实现](../../tests/utils/complex_solver_test.h)。
 
 ```cpp
 int luWork = 0;

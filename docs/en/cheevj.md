@@ -110,7 +110,7 @@ The product support scope is still subject to "Product Support" on this page.
 ## Invocation Example
 
 For the complete test entry, see
-[`test/cheevj/cheevj_test.cpp`](../../test/cheevj/cheevj_test.cpp).
+[`tests/cheevj/cheevj_test.cpp`](../../tests/cheevj/cheevj_test.cpp).
 
 ```cpp
 #include <complex>
@@ -144,4 +144,4 @@ void RunCheevj(aclsolverHandle_t handle)
 ```
 
 For build, contract test, complete correctness gate, and performance test commands, see
-[`test/cheevj/README_en.md`](../../test/cheevj/README_en.md).
+[`tests/cheevj/README_en.md`](../../tests/cheevj/README_en.md).

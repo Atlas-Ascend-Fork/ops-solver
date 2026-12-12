@@ -40,7 +40,7 @@ The purpose of this phase is to **quickly experience the standard process of the
 
 After the environment is ready (ensure the software and source code versions match), enter the environment and go to the source code root directory of the project, and compile the Solver library and the test project of the specified operator.
 
-General build command format: `bash build.sh --pkg --soc=<chip version> --ops=<operator name>`. `--ops` only filters the `test/<operator name>/` test projects and does not prune operator source code from the Solver library. The library and run package still contain all operators corresponding to the current SOC. Separate multiple operators with commas. Duplicate items are automatically deduplicated, and empty items are ignored (for example, `--ops=sgetrf,,cgetrf,sgetrf` is equivalent to `--ops=sgetrf,cgetrf`). If all items are empty, the command reports an error and exits before cleaning `build/`. Taking the cmatinv_batched operator as an example, the build command is as follows:
+General build command format: `bash build.sh --pkg --soc=<chip version> --ops=<operator name>`. `--ops` only filters the `tests/<operator name>/` test projects and does not prune operator source code from the Solver library. The library and run package still contain all operators corresponding to the current SOC. Separate multiple operators with commas. Duplicate items are automatically deduplicated, and empty items are ignored (for example, `--ops=sgetrf,,cgetrf,sgetrf` is equivalent to `--ops=sgetrf,cgetrf`). If all items are empty, the command reports an error and exits before cleaning `build/`. Taking the cmatinv_batched operator as an example, the build command is as follows:
 
 ```bash
 bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched
@@ -93,13 +93,13 @@ The expected output includes the data generation prompt of step 1 and the `[Succ
 > - **Failed**: the test binary fails to execute or the result verification fails. If the directory has no `run_tests.sh`, on a non-950 SoC the `<op>_test` of a 950-specific operator is not generated and is counted as **Skipped** per the next item (linking and invoking by yourself and receiving `ARCH_MISMATCH` is API behavior, not part of the `--run` summary);
 > - **Skipped**: the current SoC does not meet the build conditions of the operator test — test directories that do not match the current SoC and **have no `run_tests.sh`** (950-specific operators, A2/A3 legacy operators) have a configure-phase WARNING gate (`<op>_test` is not generated, and `--run` records Skipped). Operators using data scripts are recorded as Skipped when the generation or verification scripts are missing. If the expected test binary is missing and configure has no corresponding SoC skip prompt, it is recorded as Failed, and the command exit code is 1. **Exception**: `cgeqrf`, `cungqr`, `cunmqr`, `ccgels`, and `complex_qr` provide `run_tests.sh`, which performs Host-side ABI stub checks (`*_arch_mismatch`) on non-950 SoCs. Exit code 0 is recorded as **Passed**, and they do not appear in Skipped. For other cases, it is expected that tests of 950-specific operators on non-950 SoCs and tests of A2/A3 legacy operators on non-ascend910 SoCs (including ascend950 and ascend310p) are skipped (the operator APIs in the library can still be linked and invoked, and unsupported platforms return `ARCH_MISMATCH` or corresponding runtime errors). For details, see "Operator Coverage Overview of Each SoC" above and the "Product Support" section of each operator document.
 
-> **Tip**: if compilation is complete and you only need to verify the function again, you can directly run the compiled binary without compiling again. After compilation, the test binary is located at `build/test/<operator name>/<operator name>_test`.
+> **Tip**: if compilation is complete and you only need to verify the function again, you can directly run the compiled binary without compiling again. After compilation, the test binary is located at `build/tests/<operator name>/<operator name>_test`.
 >
-> Note: `bash build.sh --run` cleans the generated test data (input/output/golden under `test/<operator name>/data/`) after the test finishes. Before directly running the binary, you need to regenerate the data as in the following example (the parameters must be consistent with the invocation parameters of the test case; the test data generation and verification scripts depend on numpy/scipy. Before the first execution, complete the Python dependency installation in [Environment Preparation](#environment-preparation)):
+> Note: `bash build.sh --run` cleans the generated test data (input/output/golden under `tests/<operator name>/data/`) after the test finishes. Before directly running the binary, you need to regenerate the data as in the following example (the parameters must be consistent with the invocation parameters of the test case; the test data generation and verification scripts depend on numpy/scipy. Before the first execution, complete the Python dependency installation in [Environment Preparation](#environment-preparation)):
 >
 > ```bash
-> python3 test/cmatinv_batched/data/gen_data.py 3 2
-> LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/test/cmatinv_batched/cmatinv_batched_test 0 3 2
+> python3 tests/cmatinv_batched/data/gen_data.py 3 2
+> LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/cmatinv_batched/cmatinv_batched_test 0 3 2
 > ```
 >
 > When running the binary, you need to add the `LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` prefix (consistent with the internals of `bash build.sh --run`): per secure compilation requirements, library artifacts do not carry RPATH/RUNPATH, and the `libops_solver.so` built for ascend950 depends on `libcholesky_simt.so` which exists only in the build tree. Without this prefix, `error while loading shared libraries: libcholesky_simt.so` (exit code 127) is reported.
@@ -127,7 +127,7 @@ Use the msprof tool for performance data collection. For details, see the [CANN 
 
 ### 1. How to Locate Sample Failures
 
-When running an operator sample (`bash build.sh --soc=<soc> --ops=<op> --run` or directly executing `build/test/<op>/<op>_test`) fails, locate the problem in the following order:
+When running an operator sample (`bash build.sh --soc=<soc> --ops=<op> --run` or directly executing `build/tests/<op>/<op>_test`) fails, locate the problem in the following order:
 
 1. First check the error code printed at exit, and compare it with the "Common Error Codes" table below;
 2. For device-related errors, check the environment first (see "Device Checklist");
@@ -167,7 +167,7 @@ For the complete return values of each API, see the "Return Values" section of t
 
 - Run `npu-smi info`: can you see the chip? If not, the driver is not loaded or the container does not map the device;
 - Container scenario: devices must be mapped when starting the container. You can refer to parameters such as `--device=/dev/davinci*` in the docker run example in [Environment deployment](en/install/quick_install.md);
-- Confirm the device ID: the sample uses device 0 by default. If the actual device ID is not 0, append the device ID to the test command (for example, `./build/test/cmatinv_batched/cmatinv_batched_test 1`), or specify visible devices through `ASCEND_RT_VISIBLE_DEVICES`;
+- Confirm the device ID: the sample uses device 0 by default. If the actual device ID is not 0, append the device ID to the test command (for example, `./build/tests/cmatinv_batched/cmatinv_batched_test 1`), or specify visible devices through `ASCEND_RT_VISIBLE_DEVICES`;
 - Confirm that the driver and CANN package versions match (`cat /usr/local/Ascend/driver/version.info`).
 
 ### 2. What to Fill in for --soc
@@ -187,7 +187,7 @@ The value of `--soc` must match the hardware platform. Check the chip model with
 
 | --soc | Operator Coverage |
 | --- | --- |
-| `ascend950` | 950 contract operators (complex Cholesky/LU/QR, real LU/QR, the Spotrf 950 API covered by `test/cholesky`, and so on); **tests** of A2/A3 legacy operators (sgetrs, cgetrs, the legacy API of `test/spotrf`, cheevj) are gated by configure and recorded as Skipped during `--run` (these legacy APIs are not supported on 950) |
+| `ascend950` | 950 contract operators (complex Cholesky/LU/QR, real LU/QR, the Spotrf 950 API covered by `tests/cholesky`, and so on); **tests** of A2/A3 legacy operators (sgetrs, cgetrs, the legacy API of `tests/spotrf`, cheevj) are gated by configure and recorded as Skipped during `--run` (these legacy APIs are not supported on 950) |
 | `ascend910b` / `ascend910_93` | A2/A3 contract operators (sgetrs, cgetrs, the spotrf A2/A3 legacy API, cheevj, and so on); **tests** of 950-specific operators are gated by configure and recorded as Skipped during `--run` (the operator APIs in the library are built as unsupported stubs, and direct invocation returns `ARCH_MISMATCH`). Exceptions are `cgeqrf`, `cungqr`, `cunmqr`, `ccgels`, and `complex_qr`: their `run_tests.sh` performs Host-side ABI stub checks (`*_arch_mismatch`) on non-950, and exit code 0 is recorded as **Passed** |
 | `ascend310p` | `build.sh` accepts this value (Atlas 200I/500 A2 inference, dav-2002), but **no operator page currently declares support for this platform** (the "Product Support" section of each operator page is × for Atlas 200I/500 A2). A2/A3 contract operators are not supported here. Do not select 310P as the platform for A2/A3 operators. During `--run`, 950-specific and A2/A3 legacy tests without `run_tests.sh` are gated by configure and recorded as **Skipped** (#742), while the `run_tests.sh` of `cgeqrf`, `cungqr`, `cunmqr`, `ccgels`, and `complex_qr` performs Host-side ABI stub checks and records **Passed**. Apart from these, it is expected that all other tests are Skipped |
 
@@ -200,7 +200,7 @@ If the sample only prints error codes and the problem cannot be located, enable 
 ```bash
 export ASCEND_GLOBAL_LOG_LEVEL=1        # 0=DEBUG (more detailed), 1=INFO, 2=WARN, 3=ERROR
 export ASCEND_SLOG_PRINT_TO_STDOUT=1    # Print logs directly to the terminal
-LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/test/<op>/<op>_test
+LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/<op>/<op>_test
 ```
 
 > **Note**: after `ASCEND_SLOG_PRINT_TO_STDOUT=1` is set, logs are output only to the terminal and are no longer written to plog files. To view the plog files stored on disk, remove this variable and rerun.
@@ -1520,7 +1520,7 @@ __aicore__ inline void CmatinvBatchedAIV<T>::ComplexCombinationAndCopyout(uint32
 After the operator is implemented, add the directory `cmatinv_batched` under the `test` directory, supplement the operator test cases, and test the correctness of the operator.
 
 ### gen_data.py
-File path: `test/cmatinv_batched/data/gen_data.py`
+File path: `tests/cmatinv_batched/data/gen_data.py`
 Main functions: generate the input data and expected output data of the test case.
 
 ```python
@@ -1574,7 +1574,7 @@ print(f"Generated batch {batchSize} of {n}x{n} complex matrices and their invers
 ```
 
 ### verify_result.py
-File path: `test/cmatinv_batched/data/verify_result.py`
+File path: `tests/cmatinv_batched/data/verify_result.py`
 Main functions: verify whether the operator output result is correct.
 
 ```python
@@ -1670,8 +1670,8 @@ if __name__ == "__main__":
         batchSize = int(sys.argv[2]) if len(sys.argv) > 2 else 2
 
         res = verify_result(
-            "./test/cmatinv_batched/data/input/A_gm.bin",
-            "./test/cmatinv_batched/data/output/Ainv_gm.bin",
+            "./tests/cmatinv_batched/data/input/A_gm.bin",
+            "./tests/cmatinv_batched/data/output/Ainv_gm.bin",
             batchSize,
             n,
         )
@@ -1688,10 +1688,10 @@ if __name__ == "__main__":
 ```
 
 ### cmatinv_batched_test.cpp
-File path: `test/cmatinv_batched/cmatinv_batched_test.cpp`
+File path: `tests/cmatinv_batched/cmatinv_batched_test.cpp`
 Main functions: run the operator test case.
 
-The real test is a thin wrapper over the shared test header `test/utils/complex_solver_test.h`: after parameter parsing, `Session` completes ACL initialization, device/stream creation, `aclsolverCreate`/`aclsolverSetStream`, and reverse-order release at destruction. `RunBatched` completes the entire chain of "read `data/input/A_gm.bin` → upload to Device → assemble the pointer array → invoke `aclsolverCmatinvBatched` → synchronize → `CheckInfo` → download and write `data/output/Ainv_gm.bin`".
+The real test is a thin wrapper over the shared test header `tests/utils/complex_solver_test.h`: after parameter parsing, `Session` completes ACL initialization, device/stream creation, `aclsolverCreate`/`aclsolverSetStream`, and reverse-order release at destruction. `RunBatched` completes the entire chain of "read `data/input/A_gm.bin` → upload to Device → assemble the pointer array → invoke `aclsolverCmatinvBatched` → synchronize → `CheckInfo` → download and write `data/output/Ainv_gm.bin`".
 
 ```c++
 #include <cstdlib>
@@ -1723,7 +1723,7 @@ int main(int argc, char** argv)
 The parameters are `*device ID, matrix order n, batch size batch*` in order (default 0, 3, 2), and the last two must be consistent with the parameters of `gen_data.py`. The test binary itself **does not print matrices**: result verification is completed by `verify_result.py` in the next step.
 
 ### CMakeLists.txt
-File path: `test/cmatinv_batched/CMakeLists.txt`
+File path: `tests/cmatinv_batched/CMakeLists.txt`
 Main functions: configure the compilation rules of the operator test case.
 
 cmatinv_batched is an Ascend 950-specific operator (invocation on other architectures returns `ARCH_MISMATCH`). The beginning of the test project uses an SoC gate to skip directly on mismatched platforms: it outputs a WARNING during configure and `return()`, does not generate the test binary, and `bash build.sh --run` records this operator as **Skipped** instead of Failed (see "Operator Coverage Overview of Each SoC"). When creating tests for other SoC-specific operators, use the same gate and replace `^ascend950` with the target SoC prefix.

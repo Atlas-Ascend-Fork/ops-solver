@@ -146,7 +146,7 @@
 
 ## 调用示例
 
-- Atlas A2/A3 的七参数 C++ 接口可参考下方调用片段。仓内文件测试 cgeqrf_test.cpp 的构建目标仅在 Ascend 950 上生成，[样例构建和运行说明](../../test/cgeqrf/README.md)中列出了两种平台各自的验证入口。
+- Atlas A2/A3 的七参数 C++ 接口可参考下方调用片段。仓内文件测试 cgeqrf_test.cpp 的构建目标仅在 Ascend 950 上生成，[样例构建和运行说明](../../tests/cgeqrf/README.md)中列出了两种平台各自的验证入口。
 
 - 核心调用步骤：
 
@@ -276,7 +276,7 @@ Host 等待和 D2H 回读的全部开销，不能据此宣称端到端延迟相�
 先创建 handle 并设置 stream，再查询 Lwork、分配 `Lwork*sizeof(aclsolverFloatComplex)`
 字节的 Device 工作区，调用计算接口并同步 stream，最后将 devInfo 和输出复制到 Host 检查。
 公开头文件支持 C 调用；完整资源管理示例见
-[profile_case.cpp](../../test/complex_qr/profile_case.cpp)，正确性和性能命令见
-[测试说明](../../test/complex_qr/README.md)。
+[profile_case.cpp](../../tests/complex_qr/profile_case.cpp)，正确性和性能命令见
+[测试说明](../../tests/complex_qr/README.md)。
 
 由反射器生成 Q 使用 [Cungqr](cungqr.md)，施加 Q 使用 [Cunmqr](cunmqr.md)。

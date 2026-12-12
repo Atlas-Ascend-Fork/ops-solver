@@ -175,7 +175,7 @@
 
 ## 调用示例
 
-- 完整代码示例：[aclsolverCgetrs线性方程组求解示例](../../test/cgetrs/cgetrs_test.cpp)
+- 完整代码示例：[aclsolverCgetrs线性方程组求解示例](../../tests/cgetrs/cgetrs_test.cpp)
 - 核心调用步骤：
 
     ```

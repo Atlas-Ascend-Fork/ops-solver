@@ -128,7 +128,7 @@ This real Device API completed self-verification on Ascend 950PR and the matchin
 
 ## Invocation Example
 
-- Complete code example: [SmatinvBatched basic test](../../test/smatinv_batched/smatinv_batched_test.cpp); for build and test instructions, see [test/smatinv_batched](../../test/smatinv_batched/README_en.md).
+- Complete code example: [SmatinvBatched basic test](../../tests/smatinv_batched/smatinv_batched_test.cpp); for build and test instructions, see [tests/smatinv_batched](../../tests/smatinv_batched/README_en.md).
 
 - Core invocation steps:
 

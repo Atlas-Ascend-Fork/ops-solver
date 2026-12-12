@@ -165,7 +165,7 @@
 `_bufferSize` 显式 `(void)handle`（尺寸查询与 handle/stream 无关，:153），handle 为空仍可查询成功；其无 devInfo 参数，参数错误仅以返回码表达。
 
 ## 调用示例
-- 完整代码示例：[aclsolverSgeqrf示例](../../test/sgeqrf/sgeqrf_test.cpp)
+- 完整代码示例：[aclsolverSgeqrf示例](../../tests/sgeqrf/sgeqrf_test.cpp)
 - 核心调用步骤：
 
     ```

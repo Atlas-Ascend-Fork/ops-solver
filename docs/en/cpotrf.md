@@ -255,7 +255,7 @@ The function prototype, parameters, constraints, and invocation examples in this
 
 ### Invocation Example
 
-- Complete code example: [aclsolverCpotrf complex matrix Cholesky factorization example](../../test/cpotrf/cpotrf_test.cpp)
+- Complete code example: [aclsolverCpotrf complex matrix Cholesky factorization example](../../tests/cpotrf/cpotrf_test.cpp)
 
 - Core invocation steps
 
@@ -398,10 +398,10 @@ The valid Device storage ranges of A, Workspace (with the actually provided Lwor
 
 ### Invocation Description
 
-Native entry: [test/cpotrf_950/cpotrf_950_test.cpp](../../test/cpotrf_950/cpotrf_950_test.cpp). The complete invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../test/utils/cholesky/fixture_runner.cpp), including workspace query, stream wait, and output reading.
+Native entry: [tests/cpotrf_950/cpotrf_950_test.cpp](../../tests/cpotrf_950/cpotrf_950_test.cpp). The complete invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../tests/utils/cholesky/fixture_runner.cpp), including workspace query, stream wait, and output reading.
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cpotrf_950 --run
 ```
 
-For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../test/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).
+For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../tests/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).

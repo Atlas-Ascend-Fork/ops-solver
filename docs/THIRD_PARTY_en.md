@@ -8,7 +8,7 @@ this list must be updated accordingly.
 
 | Component | Path in Repository | License | Full License Text / Statement File | Copyright Holder and Commercial Contact |
 |------|-----------|--------|----------------------|------------------|
-| PACO GEQRF (I/O-efficient parallel QR factorization reference implementation, adapted into this repository) | `src/cgeqrf/` (`cgeqrf_host.cpp`, `cgeqrf_kernel.cpp`, `cgeqrf_launchers.hpp`, and `kernel/*.hpp`); `test/cgeqrf/` (`cgeqrf_test.cpp`, `CMakeLists.txt`, `data/gen_data.py`, `data/verify_result.py`) | GPL-3.0-or-later / commercial dual license (GPL-3.0-or-later by default) | `COPYING-PACO` (full GPL text) and `LICENSE-PACO` (dual license statement) in the repository root directory | Shina Guo <fs20091003@163.com>, Yuan Tang <yuantang@fudan.edu.cn> |
+| PACO GEQRF (I/O-efficient parallel QR factorization reference implementation, adapted into this repository) | `src/cgeqrf/` (`cgeqrf_host.cpp`, `cgeqrf_kernel.cpp`, `cgeqrf_launchers.hpp`, and `kernel/*.hpp`); `tests/cgeqrf/` (`cgeqrf_test.cpp`, `CMakeLists.txt`, `data/gen_data.py`, `data/verify_result.py`) | GPL-3.0-or-later / commercial dual license (GPL-3.0-or-later by default) | `COPYING-PACO` (full GPL text) and `LICENSE-PACO` (dual license statement) in the repository root directory | Shina Guo <fs20091003@163.com>, Yuan Tang <yuantang@fudan.edu.cn> |
 
 All remaining source code in the repository is licensed under the CANN Open Software License Agreement Version 2.0 (see
 `LICENSE` in the root directory).

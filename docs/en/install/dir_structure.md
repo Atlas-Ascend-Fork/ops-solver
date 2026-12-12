@@ -4,7 +4,7 @@
 >
 > - **Operator directories and source code prefixes**: a subdirectory name under `src/` represents a type of solving capability. The file name prefixes within the directory, such as `*_host.cpp` and `*_kernel.cpp`, may differ from the directory name, and the actual files in the directory prevail.
 > - **Architecture subdirectories**: if `${arch_dir}` (such as `arch35` and `arch20`) exists under an operator directory, it indicates the differentiated implementation for a specific NPU architecture, and the top-level CMake selects whether to compile it based on the current `SOC_VERSION`; if the directory is missing, it usually means the current implementation has not split architecture-specific source code.
-> - **Operator test projects**: CMake cases under `test/<op>/` participate in the build only after `BUILD_TEST` is enabled and `TEST_NAMES` (semicolon-separated operator test subdirectory names) is set during project configuration. For details, see the root [CMakeLists.txt](../../../CMakeLists.txt) and [QuickStart](../../../docs/QUICKSTART_en.md).
+> - **Operator test projects**: CMake cases under `tests/<op>/` participate in the build only after `BUILD_TEST` is enabled and `TEST_NAMES` (semicolon-separated operator test subdirectory names) is set during project configuration. For details, see the root [CMakeLists.txt](../../../CMakeLists.txt) and [QuickStart](../../../docs/QUICKSTART_en.md).
 > - **Build output directories**: `build/`, `build_out/`, and so on are usually locally generated CMake directories, which may not be provided with the source code. The local build configuration prevails.
 > - To supplement operators or documents, you are welcome to refer to the [Contribution Guide](../../../CONTRIBUTING_en.md).
 

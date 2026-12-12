@@ -138,7 +138,7 @@ Host 等待和 D2H 回读的全部开销，不能据此宣称端到端延迟相�
 
 查询 `lwork_bytes`，分配相应字节的 Device 工作区；niter 在 Host 分配，dinfo 在 Device
 分配。调用后同步 stream，复制 dinfo、X 到 Host。每次重复测试须恢复被修改的 A。
-示例入口为 [profile_case.cpp](../../test/complex_qr/profile_case.cpp) 的 `--operator cgels`；
-多 RHS、padding、空问题、错误参数、精度和性能命令见 [测试说明](../../test/complex_qr/README.md)。
+示例入口为 [profile_case.cpp](../../tests/complex_qr/profile_case.cpp) 的 `--operator cgels`；
+多 RHS、padding、空问题、错误参数、精度和性能命令见 [测试说明](../../tests/complex_qr/README.md)。
 
 方阵按各 RHS 列的最大归一化残差判定；超定矩阵按正规方程最优性残差判定。

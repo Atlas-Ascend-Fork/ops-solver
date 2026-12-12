@@ -206,7 +206,7 @@
 与同族 sgeqrf/sorgqr/sormqr 不同：`_bufferSize` 也检查 handle 非空（sgels_host.cpp:161，其内部 PlanWorkspace 透传子查询）；其无 dinfo 参数，参数错误仅以返回码表达。
 
 ## 调用示例
-- 完整代码示例：[aclsolverSSgels示例](../../test/sgels/sgels_test.cpp)
+- 完整代码示例：[aclsolverSSgels示例](../../tests/sgels/sgels_test.cpp)
 - 核心调用步骤：
 
     ```

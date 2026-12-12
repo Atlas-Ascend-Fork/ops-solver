@@ -26,35 +26,37 @@
                 <!--filteritem type="filepath" name="projectroot/[a-zA-Z0-9]{20,}.sh" desc="Temp files"/-->
             </filefilter>
             <filefilter name="defaultPolicyFilter" desc="Filters for compatibility, license header policies">
-                <filteritem type="filepath" name="test/complex_qr/solver_adapter.h" desc="Unmodified official community task protocol header; provenance in adjacent README.md"/>
+                <filteritem type="filepath" name="tests/complex_qr/solver_adapter.h" desc="Unmodified official community task protocol header; provenance in adjacent README.md"/>
                 <filteritem type="filename" name="OAT.xml" desc="Describe commit owner"/>
                 <filteritem type="filename" name=".gitmodules" desc="git submodule "/>
                 <filteritem type="filename" name="*.xml" desc="xml file"/>
                 <filteritem type="filename" name="*.csv" desc="csv file"/>
                 <filteritem type="filename" name="*.info" desc="info file"/>
+                <!-- 算子用例数据文件（# 注释表头 + 数值行，由测试程序按行解析）为纯数据，按设计不含许可证头 -->
+                <filteritem type="filepath" name="tests/[a-z0-9_]+/data/.*\.txt" desc="sweep case data tables parsed row-by-row by test programs; plain data, no license header by design"/>
                 <!-- sgeqrf 算子派生自 PACO（复旦大学），保留其 GPL-3.0-or-later 双许可头与作者署名，不参与 CANN-2.0 许可证匹配 -->
                 <filteritem type="filepath" name="src/sgeqrf/.*" desc="PACO derived sgeqrf keeps its GPL-3.0-or-later dual license header"/>
-                <filteritem type="filepath" name="test/sgeqrf/.*" desc="PACO derived sgeqrf tests keep the GPL-3.0-or-later dual license header"/>
+                <filteritem type="filepath" name="tests/sgeqrf/.*" desc="PACO derived sgeqrf tests keep the GPL-3.0-or-later dual license header"/>
                 <!-- cgeqrf 算子派生自 PACO（复旦大学），保留其 GPL-3.0-or-later 双许可头与作者署名，不参与 CANN-2.0 许可证匹配 -->
                 <filteritem type="filepath" name="src/cgeqrf/.*" desc="PACO derived cgeqrf keeps its GPL-3.0-or-later dual license header"/>
-                <filteritem type="filepath" name="test/cgeqrf/.*" desc="PACO derived cgeqrf tests keep the GPL-3.0-or-later dual license header"/>
+                <filteritem type="filepath" name="tests/cgeqrf/.*" desc="PACO derived cgeqrf tests keep the GPL-3.0-or-later dual license header"/>
                 <filteritem type="filename" name="COPYING-PACO" desc="PACO GPL-3.0 full text kept at repo root"/>
                 <filteritem type="filename" name="LICENSE-PACO" desc="PACO GPL-3.0 dual license text kept at repo root"/>
             </filefilter>
             <filefilter name="copyrightPolicyFilter" desc="Filters for copyright header policies">
-                <filteritem type="filepath" name="test/complex_qr/solver_adapter.h" desc="Unmodified official community task protocol header; do not invent a project copyright header"/>
+                <filteritem type="filepath" name="tests/complex_qr/solver_adapter.h" desc="Unmodified official community task protocol header; do not invent a project copyright header"/>
                 <filteritem type="filename" name=".gitmodules" desc="git submodule "/>
                 <filteritem type="filename" name="*.xml" desc="xml file"/>
                 <filteritem type="filename" name="*.csv" desc="xml csv"/>
                 <filteritem type="filename" name="*.info" desc="info file"/>
                 <!-- sgeqrf 算子保留 PACO 作者的版权署名，不按 Huawei Technologies Co., Ltd. 版权头校验 -->
                 <filteritem type="filepath" name="src/sgeqrf/.*" desc="PACO derived sgeqrf keeps the original author copyright"/>
-                <filteritem type="filepath" name="test/sgeqrf/.*" desc="PACO derived sgeqrf tests keep the original author copyright"/>
+                <filteritem type="filepath" name="tests/sgeqrf/.*" desc="PACO derived sgeqrf tests keep the original author copyright"/>
                 <!-- cgeqrf 算子保留 PACO 作者的版权署名，不按 Huawei Technologies Co., Ltd. 版权头校验告警；
                      其中 cgeqrf_host.cpp、cgeqrf_kernel.cpp 已在 PACO 声明前加华为 CANN 头，原作者声明原样保留，
                      其余 PACO 文件仍只有原作者声明。 -->
                 <filteritem type="filepath" name="src/cgeqrf/.*" desc="PACO derived cgeqrf keeps the original author copyright; host/kernel also carry the Huawei CANN header"/>
-                <filteritem type="filepath" name="test/cgeqrf/.*" desc="PACO derived cgeqrf tests keep the original author copyright"/>
+                <filteritem type="filepath" name="tests/cgeqrf/.*" desc="PACO derived cgeqrf tests keep the original author copyright"/>
                 <filteritem type="filename" name="COPYING-PACO" desc="PACO GPL-3.0 full text kept at repo root"/>
                 <filteritem type="filename" name="LICENSE-PACO" desc="PACO GPL-3.0 dual license text kept at repo root"/>
                 <!--filteritem type="filename" name="*.uvwxyz" desc="Describe the reason for filtering scan results"/-->

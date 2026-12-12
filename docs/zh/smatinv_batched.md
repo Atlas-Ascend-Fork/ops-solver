@@ -128,7 +128,7 @@
 
 ## 调用示例
 
-- 完整代码示例：[SmatinvBatched基础测试](../../test/smatinv_batched/smatinv_batched_test.cpp)；构建和测试说明见[test/smatinv_batched](../../test/smatinv_batched/README.md)。
+- 完整代码示例：[SmatinvBatched基础测试](../../tests/smatinv_batched/smatinv_batched_test.cpp)；构建和测试说明见[tests/smatinv_batched](../../tests/smatinv_batched/README.md)。
 
 - 核心调用步骤：
 

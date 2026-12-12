@@ -90,10 +90,10 @@ The total amount of inputs, workspaces, and other live allocations must fit the 
 
 ## Invocation Description
 
-Native entry: [test/cpotrf_batched/cpotrf_batched_test.cpp](../../test/cpotrf_batched/cpotrf_batched_test.cpp). The invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../test/utils/cholesky/fixture_runner.cpp), which directly submits the batched invocation, waits for the stream to complete, and reads the output; this API has no public workspace query API.
+Native entry: [tests/cpotrf_batched/cpotrf_batched_test.cpp](../../tests/cpotrf_batched/cpotrf_batched_test.cpp). The invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../tests/utils/cholesky/fixture_runner.cpp), which directly submits the batched invocation, waits for the stream to complete, and reads the output; this API has no public workspace query API.
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cpotrf_batched --run
 ```
 
-For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../test/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).
+For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../tests/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).

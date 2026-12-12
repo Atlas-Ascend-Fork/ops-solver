@@ -31,38 +31,51 @@ run_bounded() {
 
 for op in "$@"; do
     echo "==== smoke execute: ${op} ===="
-    binary="${ROOT_PATH}/build/test/${op}/${op}_test"
-    target_dir="${ROOT_PATH}/build/test/${op}/CMakeFiles/${op}_test.dir"
+    # Declared suites (tests/<op>/st/cases.json + st/golden.py) run through the common
+    # generator/executor/comparator in tests/common/solver_smoke/runner.py. The
+    # runner prints JSONL per case, exits 0 on pass/skip and non-zero otherwise.
+    if [ -f "tests/${op}/st/cases.json" ]; then
+        if run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${PYTHON_BIN}" \
+            tests/common/solver_smoke/runner.py --op "${op}" --build "${ROOT_PATH}/build" \
+            --root "${ROOT_PATH}" --device "${DEVICE_ID}" --soc "${SOC_VERSION}"; then
+            echo "[PASS] ${op}"
+        else
+            echo "[ERROR] ${op}: declared smoke suite failed" >&2
+            exit 1
+        fi
+        continue
+    fi
+
+    # Complex QR and future custom suites already provide their own small smoke entry.
+    if [ -f "tests/${op}/run_tests.sh" ]; then
+        run_bounded bash "tests/${op}/run_tests.sh" "${ROOT_PATH}/build"
+        echo "[PASS] ${op}"
+        continue
+    fi
+
+    binary="${ROOT_PATH}/build/tests/${op}/${op}_test"
     if [ ! -x "${binary}" ]; then
         # Only a declared SoC gate may explain a missing binary: the message
         # must come with no ${op}_test target in the build tree. Operators
         # that emit the warning unconditionally still build their target, so
         # a missing executable there is a broken build, never a skip.
+        target_dir="${ROOT_PATH}/build/tests/${op}/CMakeFiles/${op}_test.dir"
         soc_lower=$(echo "${SOC_VERSION}" | tr '[:upper:]' '[:lower:]')
         if [ ! -d "${target_dir}" ] && grep -Eq "${op} tests require .* skipping on ${soc_lower}" "${BUILD_DIR}/configure-build.log"; then
             echo "[INFO] ${op}: declared unsupported on ${SOC_VERSION}, skip."
             continue
         fi
-    fi
-
-    # Custom suites can run adapters without a standalone test binary.
-    if [ -f "test/${op}/run_tests.sh" ] && { [ -x "${binary}" ] || [ ! -d "${target_dir}" ]; }; then
-        run_bounded bash "test/${op}/run_tests.sh" "${ROOT_PATH}/build"
-        echo "[PASS] ${op}"
-        continue
-    fi
-    if [ ! -x "${binary}" ]; then
         echo "[ERROR] ${op}: expected test executable is missing: ${binary}" >&2
         exit 1
     fi
 
-    gen_script="test/${op}/data/gen_data.py"
-    verify_script="test/${op}/data/verify_result.py"
+    gen_script="tests/${op}/data/gen_data.py"
+    verify_script="tests/${op}/data/verify_result.py"
     case "${op}" in
         sgetrf|sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
             # Match build.sh: these suites prepare small inputs and verify Device results internally.
             if [ "${op}" = sgetrf ]; then
-                subnormal_binary="${ROOT_PATH}/build/test/sgetrf/sgetrf_subnormal_pivot_test"
+                subnormal_binary="${ROOT_PATH}/build/tests/sgetrf/sgetrf_subnormal_pivot_test"
                 if [ ! -x "${subnormal_binary}" ]; then
                     echo "[ERROR] sgetrf: expected test executable is missing: ${subnormal_binary}" >&2
                     exit 1
@@ -77,11 +90,6 @@ for op in "$@"; do
             if [ ! -f "${gen_script}" ] || [ ! -f "${verify_script}" ]; then
                 echo "[INFO] ${op}: data scripts are absent; build-only check, skip execution."
                 continue
-            elif [ "${op}" = spotrf ]; then
-                # A deterministic 16x16 Cholesky sample for the CI self-test.
-                run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" bash -c \
-                    '"$1" "$2" --n 16 && "$3" "$4" 16 16 && "$1" "$5" --n 16' _ \
-                    "${PYTHON_BIN}" "${gen_script}" "${binary}" "${DEVICE_ID}" "${verify_script}"
             else
                 # These binaries take device ID first and default to zero when it is omitted.
                 device_args=()

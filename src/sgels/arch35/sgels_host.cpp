@@ -25,7 +25,7 @@
  *     让 ormqr 原地作用，绝不在用户的 B 上动手。
  *   - `niter` 是 **host 标量**：本实现是直接 QR 解、不做迭代精化，恒置 0。
  *   - 三个 kernel 连续下发**不在中间插同步**（实测连续下发结果与"中间同步"逐位相同，
- *     见 test/sormqr 的 chain 模式）。
+ *     见 tests/sormqr 的 chain 模式）。
  *
  * 参数序号（不计 handle）：
  *   aclsolverSSgels(handle, m, n, nrhs, dA, ldda, dB, lddb, dX, lddx, dWorkspace, lwork_bytes, niter, dinfo)
@@ -340,10 +340,10 @@ aclsolverStatus_t aclsolverSSgels(aclsolverHandle_t handle, int m, int n, int nr
     SOLVER_ECHECK(stWs == ACLSOLVER_STATUS_SUCCESS, "aclsolverSSgels: 任务范围/workspace 推导失败。", stWs);
 
     // workspace 尺寸/空指针与设备指针归属、范围校验（issue #495，见上方 CheckDeviceSpans 说明）
-    SOLVER_ECHECK(
-        CheckDeviceSpans(dinfo, n, nrhs, ldda, lddb, lddx, dA, dB, dX, dWorkspace, lwork_bytes, ws.total) ==
-            ACLSOLVER_STATUS_SUCCESS,
-        "aclsolverSSgels: workspace/设备指针校验失败（详见上方日志与 dinfo）。", ACLSOLVER_STATUS_INVALID_VALUE);
+    SOLVER_ECHECK(CheckDeviceSpans(dinfo, n, nrhs, ldda, lddb, lddx, dA, dB, dX, dWorkspace, lwork_bytes, ws.total) ==
+                      ACLSOLVER_STATUS_SUCCESS,
+                  "aclsolverSSgels: workspace/设备指针校验失败（详见上方日志与 dinfo）。",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
 
     aclrtStream stream = nullptr;
     // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，

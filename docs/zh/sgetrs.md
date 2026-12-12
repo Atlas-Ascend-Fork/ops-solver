@@ -168,7 +168,7 @@ Sgetrs 的输入为 Host 行主序 LU 因子和对应主元。仓内 Sgetrs 样�
 
 ## 调用示例
 
-- 完整代码示例：[aclsolverSgetrs线性方程组求解示例](../../test/sgetrs/sgetrs_test.cpp)
+- 完整代码示例：[aclsolverSgetrs线性方程组求解示例](../../tests/sgetrs/sgetrs_test.cpp)
 - 核心调用步骤：
 
     ```

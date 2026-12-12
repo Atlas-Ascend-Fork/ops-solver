@@ -153,7 +153,7 @@ Both entries return `aclsolverStatus_t`:
 `_bufferSize` explicitly casts `(void)handle` (the size query is unrelated to handle/stream, sorgqr_host.cpp:146), and the query can still succeed when the handle is null; it has no devInfo parameter, and parameter errors are expressed only by the return code.
 
 ## Invocation Example
-- Complete code example: [aclsolverSorgqr example](../../test/sorgqr/sorgqr_test.cpp)
+- Complete code example: [aclsolverSorgqr example](../../tests/sorgqr/sorgqr_test.cpp)
 - Core invocation steps:
 
     ```

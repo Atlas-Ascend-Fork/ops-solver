@@ -133,7 +133,7 @@ This real Device API completed self-verification on Ascend 950PR and the matchin
 
 ## Invocation Example
 
-- Complete code example: [SgetriBatched basic test](../../test/sgetri_batched/sgetri_batched_test.cpp); for build and test instructions, see [test/sgetri_batched](../../test/sgetri_batched/README_en.md).
+- Complete code example: [SgetriBatched basic test](../../tests/sgetri_batched/sgetri_batched_test.cpp); for build and test instructions, see [tests/sgetri_batched](../../tests/sgetri_batched/README_en.md).
 
 - Core invocation steps:
 

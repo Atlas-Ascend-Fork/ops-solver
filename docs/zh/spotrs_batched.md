@@ -68,7 +68,7 @@ info 的写入分两类。Host 参数校验失败时 `batchSize>0` 向全部槽�
 
 ## 调用示例
 
-完整代码见 [`cholesky_test.cpp`](../../test/cholesky/cholesky_test.cpp)。
+完整代码见 [`cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp)。
 下面沿用样例的 `Check(int)`；`dAarray`、`dBarray` 均为 Device 指针数组，
 `dInfo` 为容纳 `batchSize` 个 Device `int` 的状态数组。调用前应已检查各因子的分解结果。
 
@@ -83,7 +83,7 @@ Check(aclrtMemcpy(&solveInfo, sizeof(solveInfo), dInfo, sizeof(solveInfo),
 
 ## 编译运行
 
-在已完成[环境和依赖准备](../../test/cholesky/README.md#编译运行)的 solver 仓根目录执行：
+在已完成[环境和依赖准备](../../tests/cholesky/README.md#编译运行)的 solver 仓根目录执行：
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run

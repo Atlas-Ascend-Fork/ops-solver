@@ -129,7 +129,7 @@ All issues you find or new ideas you want to contribute can be reported, discuss
 
 3. Local quality gate before submission (pre-commit)
 
-   The repository hooks a local quality gate through pre-commit (see [.pre-commit-config.yaml](./.pre-commit-config.yaml)), covering code format (clang-format, ruff), spelling (codespell, typos), and Host regression tests organized by operator and shared module (for coverage and how to run the tests, see [test/README.md](./test/README_en.md)). You are advised to run the following commands in the repository root directory before submitting a Pull-Request:
+   The repository hooks a local quality gate through pre-commit (see [.pre-commit-config.yaml](./.pre-commit-config.yaml)), covering code format (clang-format, ruff), spelling (codespell, typos), and Host regression tests organized by operator and shared module (for coverage and how to run the tests, see [test/README.md](./tests/README_en.md)). You are advised to run the following commands in the repository root directory before submitting a Pull-Request:
 
    ```bash
    pip install -r requirements.txt

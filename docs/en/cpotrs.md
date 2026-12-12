@@ -102,7 +102,7 @@ Empty scales allow the matrix address that needs no read to be null, but still r
 
 ## Invocation Description
 
-Native entry: [test/cpotrs/cpotrs_test.cpp](../../test/cpotrs/cpotrs_test.cpp). The complete invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../test/utils/cholesky/fixture_runner.cpp), including workspace query, stream wait, and output reading.
+Native entry: [tests/cpotrs/cpotrs_test.cpp](../../tests/cpotrs/cpotrs_test.cpp). The complete invocation flow of the public C API is implemented by `InvokeFixture()` and `RunCase()` in the [shared runner](../../tests/utils/cholesky/fixture_runner.cpp), including workspace query, stream wait, and output reading.
 
 ### Invocation Example
 
@@ -129,4 +129,4 @@ After stream synchronization, `info==0` means `dB` holds the solution `X`, and `
 bash build.sh --soc=ascend950 --ops=cpotrs --run
 ```
 
-For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../test/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).
+For the standard entry, CPU reference, padding, and deterministic verification, see the [Test Guide](../../tests/utils/cholesky/README_en.md). For the layout, lifecycle, and info constraints shared by all APIs, see the [Shared Description](cholesky.md).

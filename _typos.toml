@@ -16,6 +16,14 @@ ND = "ND"
 # SDK names used by the existing codespell vocabulary.
 tbe = "tbe"
 alog = "alog"
+# 既有测试代码中的短变量/字面量，非拼写错误（因 test->tests 目录迁移重命名而被重新扫描）：
+# ba/aa 为 torch 指针张量局部变量, pn/qn 为 C++ 尺寸形参,
+# Iinclude 对应编译器“包含目录”选项（-I 加 include 连写）
+ba = "ba"
+aa = "aa"
+pn = "pn"
+qn = "qn"
+Iinclude = "Iinclude"
 
 # AscendC SDK vector index intrinsic.
 [default.extend-identifiers]

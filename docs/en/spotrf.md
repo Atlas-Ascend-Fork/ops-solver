@@ -84,7 +84,7 @@ The query API has no `devInfo`, and parameter errors are reported only through t
 ### Invocation Example
 
 For complete initialization, Device allocation, data transfer, and resource release, see
-[`Run` in `cholesky_test.cpp`](../../test/cholesky/cholesky_test.cpp).
+[`Run` in `cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp).
 The following snippet follows the `Check(int)` error checking function of the sample; `handle` has been associated with `stream`,
 `dA` already holds the input, and `dInfo` has been allocated as a Device `int`.
 
@@ -106,14 +106,14 @@ if (workspace) Check(aclrtFree(workspace));
 
 ### Build and Run
 
-This API shares `src/cholesky/arch35/` and `test/cholesky/` with the other Cholesky APIs.
+This API shares `src/cholesky/arch35/` and `tests/cholesky/` with the other Cholesky APIs.
 Run in the root directory of the solver repository:
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run
 ```
 
-For the environment, offline dependencies, and the three-part test flow, see the [invocation sample description](../../test/cholesky/README_en.md#compile-and-run).
+For the environment, offline dependencies, and the three-part test flow, see the [invocation sample description](../../tests/cholesky/README_en.md#compile-and-run).
 
 ## A2/A3 API
 
@@ -239,7 +239,7 @@ For the environment, offline dependencies, and the three-part test flow, see the
     Invokes the kernel function using the kernel invocation syntax <<<>>>.
 
 ### Invocation Example
-- Complete code example: [aclsolverSpotrf matrix Cholesky factorization example](../../test/spotrf/spotrf_test.cpp)
+- Complete code example: [aclsolverSpotrf matrix Cholesky factorization example](../../tests/spotrf/spotrf_test.cpp)
 - Core invocation steps:
 
     ```

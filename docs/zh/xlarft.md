@@ -197,7 +197,7 @@
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误 |
 
 ## 调用示例
-- 完整代码示例：[aclsolverXlarft示例](../../test/xlarft/xlarft_test.cpp)
+- 完整代码示例：[aclsolverXlarft示例](../../tests/xlarft/xlarft_test.cpp)
 - 核心调用步骤：
 
     ```

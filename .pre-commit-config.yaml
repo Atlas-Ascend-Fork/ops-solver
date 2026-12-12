@@ -40,7 +40,7 @@ repos:
           - "--style={BasedOnStyle: Google, IndentWidth: 4, ColumnLimit: 120, BreakBeforeBraces: Allman}"
           - "--verbose"
           - "-i"
-        exclude: ^build/|^test/complex_qr/solver_adapter\.h$
+        exclude: ^build/|^tests/complex_qr/solver_adapter\.h$
 
   # Python 代码检查
   - repo: https://gitcode.com/gh_mirrors/ru/ruff-pre-commit
@@ -59,7 +59,7 @@ repos:
       - id: codespell
         args: [
             "-L",
-            "CANN,cann,NNAL,nnal,ASCEND,ascend,EnQue,CopyIn,ArchType,AND,ND,tbe,copyin,alog",
+            "CANN,cann,NNAL,nnal,ASCEND,ascend,EnQue,CopyIn,ArchType,AND,ND,tbe,copyin,alog,Iinclude",
             "--skip",
             "*.py,*.cpp,*.hpp,*.c,*.h",
           ]
@@ -75,322 +75,322 @@ repos:
     hooks:
       - id: ci-smoke-tests
         name: CI selector and smoke runner Host tests
-        entry: python -m pytest -q test/common/test_host_ci_smoke.py
+        entry: python -m pytest -q tests/common/test_host_ci_smoke.py tests/common/test_host_solver_smoke.py
         language: python
-        additional_dependencies: [pytest]
+        additional_dependencies: [pytest, numpy, scipy]
         pass_filenames: false
-        files: ^scripts/ci/|^\.gitcode/workflows/|^test/common/test_host_ci_smoke\.py$
+        files: ^scripts/ci/|^\.gitcode/workflows/|^tests/common/solver_smoke/|^tests/utils/cholesky/fixtures\.py$|^tests/(spotrf|cpotrf|cpotrs|cpotri|cpotrf_batched)/st/(cases\.json|golden\.py)$|^tests/common/test_host_(ci_smoke|solver_smoke)\.py$
       - id: complex-qr-devinfo-sentinel-tests
         name: Complex QR devInfo/niter sentinel Host tests
-        entry: python -m pytest -q test/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py
+        entry: python -m pytest -q tests/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/common/complex_qr/numerical_checks\.py$|^test/complex_qr/(smoke|contracts)\.py$|^test/common/complex_qr/test_host_complex_qr_devinfo_sentinel\.py$|^test/common/complex_qr/fake_device_memory\.py$
+        files: ^tests/common/complex_qr/numerical_checks\.py$|^tests/complex_qr/(smoke|contracts)\.py$|^tests/common/complex_qr/test_host_complex_qr_devinfo_sentinel\.py$|^tests/common/complex_qr/fake_device_memory\.py$
       - id: qr-ulp-host-tests
         name: QR ULP hard limit Host tests
         # 仅执行 QR-ULP 用例（两个 qr_ulp 测试只消费 cgeqrf verify 脚本），
         # files 与 entry 匹配收窄；全量判定门禁由 nonfinite-verdict-tests 承担
-        entry: python -m pytest -q test/utils/test_host_nonfinite_accuracy_verdict.py -k qr_ulp
+        entry: python -m pytest -q tests/utils/test_host_nonfinite_accuracy_verdict.py -k qr_ulp
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/cgeqrf/data/verify_result\.py$
+        files: ^tests/cgeqrf/data/verify_result\.py$
       - id: getrf-verify-gemm-tests
         name: getrf verify gemm equivalence, shared compare helpers and main behaviour Host tests
-        entry: python -m pytest -q test/utils/test_host_getrf_verify_gemm.py test/sgetrf/test_host_sgetrf_entry_guards.py
+        entry: python -m pytest -q tests/utils/test_host_getrf_verify_gemm.py tests/sgetrf/ut/test_host_sgetrf_entry_guards.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/(cgetrf|sgetrf)/data/verify_result\.py$|^test/utils/getrf_verify_utils\.py$|^test/utils/test_host_getrf_verify_gemm\.py$|^src/(sgetrf|sgetri)/[a-z]+_host\.cpp$|^test/sgetrf/test_host_sgetrf_entry_guards\.py$|^scripts/generate_real_lu_fixed_vf\.py$
+        files: ^tests/(cgetrf|sgetrf)/data/verify_result\.py$|^tests/utils/getrf_verify_utils\.py$|^tests/utils/test_host_getrf_verify_gemm\.py$|^src/(sgetrf|sgetri)/[a-z]+_host\.cpp$|^tests/sgetrf/ut/test_host_sgetrf_entry_guards\.py$|^scripts/generate_real_lu_fixed_vf\.py$
       - id: cgeqrf-gen-data-tests
         name: cgeqrf gen_data zero column Host tests
-        entry: python -m pytest -q test/cgeqrf/test_host_cgeqrf_gen_data.py
+        entry: python -m pytest -q tests/cgeqrf/ut/test_host_cgeqrf_gen_data.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/cgeqrf/data/gen_data\.py$|^test/cgeqrf/test_host_cgeqrf_gen_data\.py$
+        files: ^tests/cgeqrf/data/gen_data\.py$|^tests/cgeqrf/ut/test_host_cgeqrf_gen_data\.py$
       - id: nonfinite-verdict-tests
         name: Nonfinite accuracy verdict Host tests
-        entry: python -m pytest -q test/utils/test_host_nonfinite_accuracy_verdict.py
+        entry: python -m pytest -q tests/utils/test_host_nonfinite_accuracy_verdict.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/(cgeqrf|sgetrf|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|sgetrs|cgetrs|cpotrf)/data/verify_result\.py$|^test/utils/test_host_nonfinite_accuracy_verdict\.py$
+        files: ^tests/(cgeqrf|sgetrf|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|sgetrs|cgetrs)/data/verify_result\.py$|^tests/common/solver_smoke/compare\.py$|^tests/utils/test_host_nonfinite_accuracy_verdict\.py$
       - id: cheevj-host-block-tests
         name: Cheevj Host numeric block tests
-        entry: python -m pytest -q test/cheevj/test_host_cheevj_2x2_vector_host.py
+        entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_2x2_vector_host.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/cheevj/cheevj_host\.cpp$|^test/cheevj/test_host_cheevj_2x2_vector_host\.py$|^test/cheevj/cheevj_host_source\.py$
+        files: ^src/cheevj/cheevj_host\.cpp$|^tests/cheevj/ut/test_host_cheevj_2x2_vector_host\.py$|^tests/cheevj/ut/cheevj_host_source\.py$
       - id: cheevj-host-buffer-guard-tests
         name: Cheevj Host buffer guard tests
         # aclsolverCheevj 的 A / W / info 是 Host 缓冲：指向 Device 内存时须按参数错误拒绝，不在 Host 侧解引用
-        entry: python -m pytest -q test/cheevj/test_host_cheevj_host_buffer_guard.py
+        entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_host_buffer_guard.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/cheevj/cheevj_host\.cpp$|^src/utils/pivot_check\.h$|^test/cheevj/test_host_cheevj_host_buffer_guard\.py$|^test/cheevj/cheevj_host_source\.py$|^test/common/acl_device_pointer_stub\.h$
+        files: ^src/cheevj/cheevj_host\.cpp$|^src/utils/pivot_check\.h$|^tests/cheevj/ut/test_host_cheevj_host_buffer_guard\.py$|^tests/cheevj/ut/cheevj_host_source\.py$|^tests/common/acl_device_pointer_stub\.h$
       - id: cheevj-basis-verdict-tests
         name: Cheevj basis verdict Host tests
-        entry: python -m pytest -q test/cheevj/test_host_cheevj_basis_verdict.py test/cheevj/test_host_cheevj_structured_residual.py
+        entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_basis_verdict.py tests/cheevj/ut/test_host_cheevj_structured_residual.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/cheevj/(README\.md|data/verify_result\.py)$|^test/cheevj/test_host_cheevj_basis_verdict\.py$|^test/cheevj/test_host_cheevj_structured_residual\.py$
+        files: ^tests/cheevj/(README\.md|data/verify_result\.py)$|^tests/cheevj/ut/test_host_cheevj_basis_verdict\.py$|^tests/cheevj/ut/test_host_cheevj_structured_residual\.py$
       - id: complex-qr-package-accuracy-tests
         name: Complex QR package accuracy loader Host tests
-        entry: python -m pytest -q test/complex_qr/test_host_complex_qr_package_accuracy.py
+        entry: python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_package_accuracy.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/complex_qr/package_accuracy\.py$|^test/complex_qr/test_host_complex_qr_package_accuracy\.py$
+        files: ^tests/complex_qr/package_accuracy\.py$|^tests/complex_qr/ut/test_host_complex_qr_package_accuracy\.py$
       - id: complex-qr-require-tests
         name: Complex QR shared require() diagnostics tests
-        entry: python -m pytest -q test/common/complex_qr/test_host_require_diagnostic_location.py
+        entry: python -m pytest -q tests/common/complex_qr/test_host_require_diagnostic_location.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/common/complex_qr/.*\.py$|^test/common/complex_qr/test_host_require_diagnostic_location\.py$
+        files: ^tests/common/complex_qr/.*\.py$|^tests/common/complex_qr/test_host_require_diagnostic_location\.py$
       - id: install-deps-cmake-repository-tests
         name: install_deps.sh CMake repository setup tests
-        entry: python -m pytest -q test/common/test_host_cmake_repository_setup.py
+        entry: python -m pytest -q tests/common/test_host_cmake_repository_setup.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^install_deps\.sh$|^test/common/test_host_cmake_repository_setup\.py$
+        files: ^install_deps\.sh$|^tests/common/test_host_cmake_repository_setup\.py$
       - id: solver-handle-guard-tests
         name: Solver handle and stream Host tests
-        entry: python -m pytest -q test/common/test_host_solver_handle.py
+        entry: python -m pytest -q tests/common/test_host_solver_handle.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/utils/aclsolver_auxiliary\.cpp$|^test/common/test_host_solver_handle\.py$
+        files: ^src/utils/aclsolver_auxiliary\.cpp$|^tests/common/test_host_solver_handle\.py$
       - id: complex-lu-entry-guard-tests
         name: Complex LU entry and overlap Host tests
-        entry: python -m pytest -q test/cgetri/test_host_cgetri_entry_guards.py test/complex_solver/test_host_complex_lu_entry_guards.py test/cgetrf/test_host_cgetrf_entry_guards.py
+        entry: python -m pytest -q tests/cgetri/ut/test_host_cgetri_entry_guards.py tests/complex_solver/ut/test_host_complex_lu_entry_guards.py tests/cgetrf/ut/test_host_cgetrf_entry_guards.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/(cgetrf|cgetri|cgetri_batched|cmatinv_batched)/\w+_host\.cpp$|^src/utils/(complex_solver_host|host_common)\.h$|^test/(complex_solver/(lu_acl_stub\.h|test_host_complex_lu_entry_guards\.py)|cgetri/test_host_cgetri_entry_guards\.py)$|^test/cgetrf/test_host_cgetrf_entry_guards\.py$
+        files: ^src/(cgetrf|cgetri|cgetri_batched|cmatinv_batched)/\w+_host\.cpp$|^src/utils/(complex_solver_host|host_common)\.h$|^tests/utils/lu_acl_stub\.h$|^tests/(complex_solver/ut/test_host_complex_lu_entry_guards|cgetri/ut/test_host_cgetri_entry_guards)\.py$|^tests/cgetrf/ut/test_host_cgetrf_entry_guards\.py$
       - id: complex-solver-release-safety-tests
         name: Complex solver pinned staging release safety Host tests
-        entry: python -m pytest -q test/complex_solver/test_host_complex_solver_release_safety.py
+        entry: python -m pytest -q tests/complex_solver/ut/test_host_complex_solver_release_safety.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/utils/complex_solver_host\.h$|^test/complex_solver/test_host_complex_solver_release_safety\.py$
+        files: ^src/utils/complex_solver_host\.h$|^tests/complex_solver/ut/test_host_complex_solver_release_safety\.py$
       - id: cholesky-scratch-guard-tests
         name: Cholesky AcquireScratch stream guard Host tests
         # 未绑定流的 handle 在零工作区形状下也必须被拒绝：逐字抽取 AcquireScratch 在 Host 编译执行
-        entry: python -m pytest -q test/cholesky/test_host_cholesky_scratch_stream_guard.py
+        entry: python -m pytest -q tests/cholesky/ut/test_host_cholesky_scratch_stream_guard.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/utils/aclsolver_scratch\.cpp$|^test/cholesky/test_host_cholesky_scratch_stream_guard\.py$
+        files: ^src/utils/aclsolver_scratch\.cpp$|^tests/cholesky/ut/test_host_cholesky_scratch_stream_guard\.py$
       - id: gen-version-info-tests
         name: gen_version_info.sh Host tests
         # run 包 version.info 生成脚本的参数校验/退出码透传（#189）与 QUICKSTART 包名版本一致性（#759）
-        entry: python -m pytest -q test/common/test_host_gen_version_info.py
+        entry: python -m pytest -q tests/common/test_host_gen_version_info.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^scripts/util/gen_version_info\.sh$|^cmake/version\.cmake$|^docs/QUICKSTART\.md$|^test/common/test_host_gen_version_info\.py$
+        files: ^scripts/util/gen_version_info\.sh$|^cmake/version\.cmake$|^docs/QUICKSTART\.md$|^tests/common/test_host_gen_version_info\.py$
       - id: install-deps-pip3-tests
         name: install_deps pip3 bootstrap Host tests
         # 守卫 #911：pip3 缺失时先装 python3-pip、仍缺失则显式报错（run_command 用桩替换，不安装任何软件包）
-        entry: python -m pytest -q test/common/test_host_install_deps_pip3.py
+        entry: python -m pytest -q tests/common/test_host_install_deps_pip3.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^install_deps\.sh$|^requirements\.txt$|^test/common/test_host_install_deps_pip3\.py$
+        files: ^install_deps\.sh$|^requirements\.txt$|^tests/common/test_host_install_deps_pip3\.py$
       - id: uninstall-deletion-tests
         name: install.sh uninstall deletion and confirmation Host tests
-        entry: python -m pytest -q test/common/test_host_uninstall_deletion_status.py test/common/test_host_install_confirmation.py
+        entry: python -m pytest -q tests/common/test_host_uninstall_deletion_status.py tests/common/test_host_install_confirmation.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^scripts/package/install\.sh$|^test/common/test_host_(uninstall_deletion_status|install_confirmation)\.py$
+        files: ^scripts/package/install\.sh$|^tests/common/test_host_(uninstall_deletion_status|install_confirmation)\.py$
       - id: quickstart-status-table-tests
         name: QUICKSTART status code table consistency Host tests
-        entry: python -m pytest -q test/common/test_host_quickstart_status_table.py
+        entry: python -m pytest -q tests/common/test_host_quickstart_status_table.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^include/cann_ops_solver_common\.h$|^docs/QUICKSTART\.md$|^test/common/test_host_quickstart_status_table\.py$
+        files: ^include/cann_ops_solver_common\.h$|^docs/QUICKSTART\.md$|^tests/common/test_host_quickstart_status_table\.py$
       - id: cholesky-readme-count-tests
         name: Cholesky README case count Host tests
-        # test/cholesky/README.md 三处用例计数与 CMake/runner 参数、destroy 回归实际数的守卫（#760）；
+        # tests/cholesky/README.md 三处用例计数与 CMake/runner 参数、destroy 回归实际数的守卫（#760）；
         # destroy 回归会一并编译 src/utils/aclsolver_auxiliary.cpp，该文件也在触发范围内
-        entry: python -m pytest -q test/cholesky/test_host_cholesky_readme_counts.py
+        entry: python -m pytest -q tests/cholesky/ut/test_host_cholesky_readme_counts.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/cholesky/(README\.md|CMakeLists\.txt|runner\.py|destroy_test\.cpp|test_lapack_residual\.py)$|^src/utils/aclsolver_auxiliary\.cpp$|^test/cholesky/test_host_cholesky_readme_counts\.py$|^test/conftest\.py$
+        files: ^tests/cholesky/(README\.md|CMakeLists\.txt|runner\.py|destroy_test\.cpp|test_lapack_residual\.py)$|^src/utils/aclsolver_auxiliary\.cpp$|^tests/cholesky/ut/test_host_cholesky_readme_counts\.py$|^tests/conftest\.py$
       - id: getrs-cleanup-host-tests
         name: getrs cleanup Host tests
         # 此前标注为"未挂接"（#909 正是未挂接测试腐化的实例）：源码级故障注入，缺 Host g++ 时自动 skip
-        entry: python -m pytest -q test/common/test_host_getrs_cleanup.py test/common/test_host_getrs_entry_guards.py
+        entry: python -m pytest -q tests/common/test_host_getrs_cleanup.py tests/common/test_host_getrs_entry_guards.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/common/test_host_getrs_cleanup\.py$|^src/(sgetrs|cgetrs)/.*$|^src/utils/(real_lu_common|complex_solver_host|host_common)\.h$|^test/(sgetrs|cgetrs)/.*_test\.cpp$|^test/utils/test_utils\.h$|^test/common/test_host_getrs_entry_guards\.py$|^test/common/acl_device_pointer_stub\.h$
+        files: ^tests/common/test_host_getrs_cleanup\.py$|^src/(sgetrs|cgetrs)/.*$|^src/utils/(real_lu_common|complex_solver_host|host_common)\.h$|^tests/(sgetrs|cgetrs)/.*_test\.cpp$|^tests/utils/test_utils\.h$|^tests/common/test_host_getrs_entry_guards\.py$|^tests/common/acl_device_pointer_stub\.h$
       - id: check-finite-launch-host-tests
         name: CheckFinite launch-status consumption Host tests
         # CheckFinite 的发射状态消费与 flags 归零兜底（#1182）：发射失败不得回拷未初始化
         # 标记误拒合法输入；源码级故障注入，缺 Host g++ 时自动 skip
-        entry: python -m pytest -q test/common/test_host_check_finite_launch.py
+        entry: python -m pytest -q tests/common/test_host_check_finite_launch.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/utils/real_lu_common\.h$|^test/common/test_host_check_finite_launch\.py$|^test/common/acl_device_pointer_stub\.h$
+        files: ^src/utils/real_lu_common\.h$|^tests/common/test_host_check_finite_launch\.py$|^tests/common/acl_device_pointer_stub\.h$
       - id: short-input-tests
         name: short input matrix rejection Host tests
         # cheevj_test / cgeqrf_test / cpotrf_test 读取输入矩阵后校验实际读取字节数，截断的输入须报错退出
-        entry: python -m pytest -q test/common/test_host_short_input.py test/cgeqrf/test_host_cgeqrf_cli.py
+        entry: python -m pytest -q tests/common/test_host_short_input.py tests/cgeqrf/ut/test_host_cgeqrf_cli.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/(common/(test_host_short_input\.py|cli_test_program\.py|cli_acl_stub\.h)|cgeqrf/test_host_cgeqrf_cli\.py|utils/test_utils\.h|(cheevj|cgeqrf|cpotrf)/\w+_test\.cpp)$
+        files: ^tests/(common/(test_host_short_input\.py|cli_test_program\.py|cli_acl_stub\.h)|cgeqrf/ut/test_host_cgeqrf_cli\.py|utils/test_utils\.h|(cheevj|cgeqrf|cpotrf)/\w+_test\.cpp)$
       - id: sgels-accuracy-verdict-host-tests
         name: sgels accuracy verdict Host tests
         # 编译整个 sgels_test 翻译单元；工具链无法链接 UBSan 时按环境缺失 skip（与其他 -fsanitize=undefined 测试一致）
-        entry: python -m pytest -q test/sgels/test_host_sgels_accuracy_verdict.py test/utils/test_host_qr_sweep.py
+        entry: python -m pytest -q tests/sgels/ut/test_host_sgels_accuracy_verdict.py tests/utils/test_host_qr_sweep.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/sgels/(sgels_accuracy/.*|test_host_sgels_accuracy_verdict\.py)$|^test/conftest\.py$|^test/sgels/(sgels_test\.cpp|scenario_chain\.inc)$|^test/utils/test_utils\.h$|^test/utils/(qr_test_utils\.h|test_host_qr_sweep\.py)$
+        files: ^tests/sgels/(sgels_accuracy/.*|test_host_sgels_accuracy_verdict\.py)$|^tests/conftest\.py$|^tests/sgels/(sgels_test\.cpp|scenario_chain\.inc)$|^tests/utils/test_utils\.h$|^tests/utils/(qr_test_utils\.h|test_host_qr_sweep\.py)$
       - id: sormqr-accuracy-verdict-host-tests
         name: sormqr accuracy verdict Host tests
         # 编译整个 sormqr_test 翻译单元并直接调用判据函数：SQRT03 判据对非有限输出必须判失败
-        entry: python -m pytest -q test/sormqr/test_host_sormqr_accuracy_verdict.py
+        entry: python -m pytest -q tests/sormqr/ut/test_host_sormqr_accuracy_verdict.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/sormqr/test_host_sormqr_accuracy_verdict\.py$|^test/sormqr/sormqr_test\.cpp$|^test/utils/\w+_utils\.h$|^test/conftest\.py$|^test/common/qr_verdict\.py$|^test/common/qr_verdict_checks\.h$|^test/common/acl_transport\.py$
+        files: ^tests/sormqr/ut/test_host_sormqr_accuracy_verdict\.py$|^tests/sormqr/sormqr_test\.cpp$|^tests/utils/\w+_utils\.h$|^tests/conftest\.py$|^tests/common/qr_verdict\.py$|^tests/common/qr_verdict_checks\.h$|^tests/common/acl_transport\.py$
       - id: sgeqrf-failure-verdict-tests
         name: sgeqrf accuracy verdict Host tests
         # 编译整个 sgeqrf_test 翻译单元并直接调用：SQRT01 判据对非有限 tau / 输出必须判失败，perf 模式内核失败须返回非 0
-        entry: python -m pytest -q test/sgeqrf/test_host_sgeqrf_failure_verdicts.py
+        entry: python -m pytest -q tests/sgeqrf/ut/test_host_sgeqrf_failure_verdicts.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/sgeqrf/test_host_sgeqrf_failure_verdicts\.py$|^test/(sgeqrf/sgeqrf_test\.cpp|utils/qr_test_utils\.h)$|^test/common/qr_verdict\.py$|^test/common/qr_verdict_checks\.h$|^test/conftest\.py$|^test/common/acl_transport\.py$
+        files: ^tests/sgeqrf/ut/test_host_sgeqrf_failure_verdicts\.py$|^tests/(sgeqrf/sgeqrf_test\.cpp|utils/qr_test_utils\.h)$|^tests/common/qr_verdict\.py$|^tests/common/qr_verdict_checks\.h$|^tests/conftest\.py$|^tests/common/acl_transport\.py$
       - id: read-binary-strict-tests
         name: read_binary_strict Host tests
-        entry: python -m pytest -q test/utils/test_host_read_binary_strict.py test/utils/test_host_verify_inverse.py test/utils/test_host_run_verification.py
+        entry: python -m pytest -q tests/utils/test_host_read_binary_strict.py tests/utils/test_host_verify_inverse.py tests/utils/test_host_run_verification.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/utils/verify_utils\.py$|^test/utils/test_host_(read_binary_strict|verify_inverse|run_verification)\.py$
+        files: ^tests/utils/verify_utils\.py$|^tests/utils/test_host_(read_binary_strict|verify_inverse|run_verification)\.py$
       - id: test-cmake-env-fallback-tests
-        name: test/CMakeLists.txt build.sh env fallback Host tests
-        # 21 个 test/*/CMakeLists.txt 依赖 build.sh 导出的 LINUX_INCLUDE_PATH / EAGER_LIBRARY_PATH；
-        # 直接调用 cmake 时 test/CMakeLists.txt 回退到 CANN 安装路径，这里守住回退与「导出值优先」；
+        name: tests/CMakeLists.txt build.sh env fallback Host tests
+        # 21 个 tests/*/CMakeLists.txt 依赖 build.sh 导出的 LINUX_INCLUDE_PATH / EAGER_LIBRARY_PATH；
+        # 直接调用 cmake 时 tests/CMakeLists.txt 回退到 CANN 安装路径，这里守住回退与「导出值优先」；
         # CATLASS 头文件目录导出的用例会 include cmake/third_party/catlass-fetch.cmake，只改它时也要触发
-        entry: python -m pytest -q test/common/test_host_cmake_test_env_fallback.py
+        entry: python -m pytest -q tests/common/test_host_cmake_test_env_fallback.py
         language: python
         additional_dependencies: [cmake, pytest]
         pass_filenames: false
-        files: ^(test/CMakeLists\.txt|[\w/]*catlass-fetch\.cmake|test/complex_qr/adapter\.cmake|test/common/test_host_cmake_test_env_fallback\.py)$|^test/conftest\.py$
+        files: ^(tests/CMakeLists\.txt|[\w/]*catlass-fetch\.cmake|tests/complex_qr/adapter\.cmake|tests/common/test_host_cmake_test_env_fallback\.py)$|^tests/conftest\.py$
       - id: verify-zero-output-tests
         name: verify chain rejects all-zero outputs Host tests
         # 12 算子 verify_result.py 对全零输出必败（含 golden 正向对照，issue #747），
-        # 锚定全部 verify/gen_data 脚本与 test/utils
-        entry: python -m pytest -q test/utils/test_host_verify_rejects_zero_output.py
+        # 锚定全部 verify/gen_data 脚本与 tests/utils
+        entry: python -m pytest -q tests/utils/test_host_verify_rejects_zero_output.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/[^/]+/data/(gen_data|verify_result)\.py$|^test/utils/.*\.py$|^test/utils/test_host_verify_rejects_zero_output\.py$
+        files: ^tests/[^/]+/data/(gen_data|verify_result)\.py$|^tests/utils/.*\.py$|^tests/utils/test_host_verify_rejects_zero_output\.py$
       - id: lu-verify-utils-tests
         name: lu_verify_utils Host tests
-        entry: python -m pytest -q test/utils/test_host_solve_lu.py test/utils/test_host_load_pivots.py test/utils/test_host_contract_warning.py test/utils/test_host_compare_and_report.py test/utils/test_host_run_cli.py test/utils/test_host_l1norm.py
+        entry: python -m pytest -q tests/utils/test_host_solve_lu.py tests/utils/test_host_load_pivots.py tests/utils/test_host_contract_warning.py tests/utils/test_host_compare_and_report.py tests/utils/test_host_run_cli.py tests/utils/test_host_l1norm.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/utils/lu_verify_utils\.py$|^test/utils/test_host_(solve_lu|load_pivots|contract_warning|compare_and_report|run_cli|l1norm)\.py$
+        files: ^tests/utils/lu_verify_utils\.py$|^tests/utils/test_host_(solve_lu|load_pivots|contract_warning|compare_and_report|run_cli|l1norm)\.py$
       - id: lu-test-cli-parse-tests
         name: LU test programs CLI integer parsing Host tests
         # 复数 LU 家族与 sgetrf_subnormal_pivot 测试程序的命令行整数须完整解析：非整数参数不能被截成前缀数字
-        entry: python -m pytest -q test/common/test_host_lu_cli_parse.py test/cgetri_batched/test_host_cgetri_batched_factor_info.py
+        entry: python -m pytest -q tests/common/test_host_lu_cli_parse.py tests/cgetri_batched/ut/test_host_cgetri_batched_factor_info.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(test/common/test_host_lu_cli_parse\.py|test/cgetri_batched/test_host_cgetri_batched_factor_info\.py|test/common/lu_cli_program\.py|test/common/acl_transport\.py|test/(\w+/)*\w+_test\w*\.(cpp|h))$
+        files: ^(tests/common/test_host_lu_cli_parse\.py|tests/cgetri_batched/ut/test_host_cgetri_batched_factor_info\.py|tests/common/lu_cli_program\.py|tests/common/acl_transport\.py|tests/(\w+/)*\w+_test\w*\.(cpp|h))$
       - id: cholesky-ctest-loader-path-tests
         name: Cholesky NPU CTest loader path Host tests
         # 主库不带 RUNPATH 且依赖同目录的 libcholesky_simt.so：cholesky 的 NPU CTest 必须把构建库
         # 目录前置到 LD_LIBRARY_PATH，且调用方未设置该变量时不留尾随空项。
         # 用例还会在 Host 编译 src/cholesky/cholesky_unsupported.cpp 与
-        # test/cholesky/unsupported_test.cpp，两者变更必须触发（#1016 遗留锚）。
-        entry: python -m pytest -q test/cholesky/test_host_cholesky_ctest_loader_path.py
+        # tests/cholesky/unsupported_test.cpp，两者变更必须触发（#1016 遗留锚）。
+        entry: python -m pytest -q tests/cholesky/ut/test_host_cholesky_ctest_loader_path.py
         language: python
         additional_dependencies: [cmake, pytest]
         pass_filenames: false
-        files: ^src/cholesky/cholesky_unsupported\.cpp$|^test/cholesky/unsupported_test\.cpp$|^test/cholesky/CMakeLists\.txt$|^test/cholesky/test_host_cholesky_ctest_loader_path\.py$|^test/conftest\.py$
+        files: ^src/cholesky/cholesky_unsupported\.cpp$|^tests/cholesky/unsupported_test\.cpp$|^tests/cholesky/CMakeLists\.txt$|^tests/cholesky/ut/test_host_cholesky_ctest_loader_path\.py$|^tests/conftest\.py$
       - id: cholesky-vector-blocks-tests
         name: cpotrf VectorBlocks guard Host tests
         # !799（#940）的 VectorBlocks 守卫：平台单例未初始化 / AIV 核数非正 / task 数非正时不得返回非正 block 数
-        entry: python -m pytest -q test/cpotrf/test_host_cpotrf_vector_blocks.py
+        entry: python -m pytest -q tests/cpotrf/ut/test_host_cpotrf_vector_blocks.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/cpotrf/arch35/cholesky_device\.h$|^src/(sgetri_batched|smatinv_batched)/[a-z_]+_host\.cpp$|^src/utils/real_lu_common\.h$|^test/cpotrf/test_host_cpotrf_vector_blocks\.py$
+        files: ^src/cpotrf/arch35/cholesky_device\.h$|^src/(sgetri_batched|smatinv_batched)/[a-z_]+_host\.cpp$|^src/utils/real_lu_common\.h$|^tests/cpotrf/ut/test_host_cpotrf_vector_blocks\.py$
       - id: pre-commit-config-tests
         name: pre-commit config and Host test index consistency tests
         # hook entry 文件存在、files 正则可匹配、README 登记完整、hook id 不悬空、测试未被漏挂（#762）
-        entry: python -m pytest -q test/common/test_host_pre_commit_hooks.py
+        entry: python -m pytest -q tests/common/test_host_pre_commit_hooks.py
         language: python
         additional_dependencies: [pyyaml, pytest]
         pass_filenames: false
-        # 守卫用例还会读取 README 与其他目录中的 Host 测试：test/README.md、共享 fixture 与任一 test_host_*.py 变更都要触发
-        files: ^\.pre-commit-config\.yaml$|^cmake/third_party/makeself-fetch\.cmake$|^test/(README\.md|conftest\.py|(.+/)?test_host_\w+\.py)$
+        # 守卫用例还会读取 README 与其他目录中的 Host 测试：tests/README.md、共享 fixture 与任一 test_host_*.py 变更都要触发
+        files: ^\.pre-commit-config\.yaml$|^cmake/third_party/makeself-fetch\.cmake$|^tests/(README\.md|conftest\.py|(.+/)?test_host_\w+\.py)$
       - id: build-run-cleanup-tests
         name: build.sh --run fixture cleanup Host tests
         # 守卫 #945：gen_data.py 中途失败后清理半成品数据（最小仓库 + cmake 桩，不做真实构建）
-        entry: python -m pytest -q test/common/test_host_build_run_cleanup.py
+        entry: python -m pytest -q tests/common/test_host_build_run_cleanup.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^build\.sh$|^test/common/test_host_build_run_cleanup\.py$
+        files: ^build\.sh$|^tests/common/test_host_build_run_cleanup\.py$
       - id: build-driver-contract-tests
         name: build.sh driver contract Host tests
-        entry: python -m pytest -q test/common/test_host_build_path_arguments.py
+        entry: python -m pytest -q tests/common/test_host_build_path_arguments.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        # 门控消息约定用例（#745）读取 test/*/CMakeLists.txt，门控文件改动时触发
-        files: ^build\.sh$|^test/complex_qr/(run_tests|run_package)\.sh$|^test/common/test_host_build_path_arguments\.py$|^test/[^/]+/CMakeLists\.txt$
+        # 门控消息约定用例（#745）读取 tests/*/CMakeLists.txt，门控文件改动时触发
+        files: ^build\.sh$|^tests/complex_qr/(run_tests|run_package)\.sh$|^tests/common/test_host_build_path_arguments\.py$|^tests/[^/]+/CMakeLists\.txt$
       - id: cholesky-fixtures-compat-tests
         name: Cholesky fixtures Python compatibility tests
-        entry: python -m pytest -q test/utils/cholesky/test_python_compat.py
+        entry: python -m pytest -q tests/utils/cholesky/test_python_compat.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/utils/cholesky/(fixtures|lapack_residual)\.py$|^test/utils/cholesky/test_python_compat\.py$|^test/cholesky/data/verify_result\.py$
+        files: ^tests/utils/cholesky/(fixtures|lapack_residual)\.py$|^tests/utils/cholesky/test_python_compat\.py$|^tests/cholesky/data/verify_result\.py$
       - id: cholesky-fixture-count-tests
         name: Cholesky fixture count and zip pairing Host tests
         # README 用例计数与 case_specs 同步、zip 配对长度一致（issue #744）
-        entry: python -m pytest -q test/utils/cholesky/test_host_cholesky_fixture_counts.py
+        entry: python -m pytest -q tests/utils/cholesky/test_host_cholesky_fixture_counts.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/utils/cholesky/(fixtures\.py|README\.md)$|^test/utils/cholesky/test_host_cholesky_fixture_counts\.py$
+        files: ^tests/utils/cholesky/(fixtures\.py|README\.md)$|^tests/utils/cholesky/test_host_cholesky_fixture_counts\.py$
       - id: cholesky-lapack-residual-tests
         name: Cholesky LAPACK residual Host tests
-        entry: python -m pytest -q test/cholesky/test_lapack_residual.py test/utils/cholesky/test_cpotri_residual.py
+        entry: python -m pytest -q tests/cholesky/test_lapack_residual.py tests/utils/cholesky/test_cpotri_residual.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/cholesky/(lapack_residual|test_lapack_residual|conftest)\.py$|^test/utils/cholesky/(fixtures|test_cpotri_residual)\.py$
+        files: ^tests/cholesky/(lapack_residual|test_lapack_residual|conftest)\.py$|^tests/utils/cholesky/(fixtures|test_cpotri_residual)\.py$
       - id: cholesky-data-verifier-tests
         name: Cholesky data verifier behavior Host tests
-        entry: python -m pytest -q test/cholesky/test_data_verify.py
+        entry: python -m pytest -q tests/cholesky/test_data_verify.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/cholesky/data/verify_result\.py$|^test/cholesky/test_data_verify\.py$
+        files: ^tests/cholesky/data/verify_result\.py$|^tests/cholesky/test_data_verify\.py$
       - id: cpack-run-registration-tests
         name: CPack run registration Host tests
         # 下载到临时目录先做 SHA256 校验（对齐 cmake/third_party/makeself-fetch.cmake
@@ -399,211 +399,204 @@ repos:
         # 幂等判断同时检查 makeself.sh 与 makeself-header.sh
         # （对齐 makeself-fetch.cmake:19），不齐则整体重新下载；缓存目录已存在但不含任何
         # makeself 文件时拒绝覆盖，避免 SOLVER_MAKESELF_CACHE 指向其他目录时被误删
-        entry: bash -c 'd="${SOLVER_MAKESELF_CACHE:-/tmp/ops-solver-makeself}"; u="https://gitcode.com/cann-src-third-party/makeself/releases/download/release-2.5.0-patch1.0/makeself-release-2.5.0-patch1.tar.gz"; h="bfa730a5763cdb267904a130e02b2e48e464986909c0733ff1c96495f620369a"; if [ ! -f "$d/makeself.sh" ] || [ ! -f "$d/makeself-header.sh" ]; then if [ -d "$d" ] && [ -n "$(ls -A "$d" 2>/dev/null)" ] && [ ! -f "$d/makeself.sh" ] && [ ! -f "$d/makeself-header.sh" ]; then echo "ERROR $d exists and is not a makeself cache, refusing to replace it; point SOLVER_MAKESELF_CACHE at an empty directory" >&2; exit 1; fi; t="$(mktemp -d)" || exit 1; curl -fsSL "$u" -o "$t/makeself.tar.gz" || { echo "ERROR makeself download failed, cannot run cpack registration tests" >&2; rm -rf "$t"; exit 1; }; echo "$h  $t/makeself.tar.gz" | sha256sum -c - > /dev/null || { echo "ERROR makeself archive sha256 mismatch, refusing to extract" >&2; rm -rf "$t"; exit 1; }; tar xzf "$t/makeself.tar.gz" -C "$t" --strip-components=1 || { echo "ERROR makeself extract failed" >&2; rm -rf "$t"; exit 1; }; rm -f "$t/makeself.tar.gz"; rm -rf "$d"; mkdir -p "$d" || { rm -rf "$t" "$d"; exit 1; }; cp -a "$t/." "$d/" || { echo "ERROR makeself cache populate failed" >&2; rm -rf "$t" "$d"; exit 1; }; rm -rf "$t"; fi; SOLVER_MAKESELF_PATH="$d" python -m pytest -q test/common/test_host_cpack_run_registration.py'
+        entry: bash -c 'd="${SOLVER_MAKESELF_CACHE:-/tmp/ops-solver-makeself}"; u="https://gitcode.com/cann-src-third-party/makeself/releases/download/release-2.5.0-patch1.0/makeself-release-2.5.0-patch1.tar.gz"; h="bfa730a5763cdb267904a130e02b2e48e464986909c0733ff1c96495f620369a"; if [ ! -f "$d/makeself.sh" ] || [ ! -f "$d/makeself-header.sh" ]; then if [ -d "$d" ] && [ -n "$(ls -A "$d" 2>/dev/null)" ] && [ ! -f "$d/makeself.sh" ] && [ ! -f "$d/makeself-header.sh" ]; then echo "ERROR $d exists and is not a makeself cache, refusing to replace it; point SOLVER_MAKESELF_CACHE at an empty directory" >&2; exit 1; fi; t="$(mktemp -d)" || exit 1; curl -fsSL "$u" -o "$t/makeself.tar.gz" || { echo "ERROR makeself download failed, cannot run cpack registration tests" >&2; rm -rf "$t"; exit 1; }; echo "$h  $t/makeself.tar.gz" | sha256sum -c - > /dev/null || { echo "ERROR makeself archive sha256 mismatch, refusing to extract" >&2; rm -rf "$t"; exit 1; }; tar xzf "$t/makeself.tar.gz" -C "$t" --strip-components=1 || { echo "ERROR makeself extract failed" >&2; rm -rf "$t"; exit 1; }; rm -f "$t/makeself.tar.gz"; rm -rf "$d"; mkdir -p "$d" || { rm -rf "$t" "$d"; exit 1; }; cp -a "$t/." "$d/" || { echo "ERROR makeself cache populate failed" >&2; rm -rf "$t" "$d"; exit 1; }; rm -rf "$t"; fi; SOLVER_MAKESELF_PATH="$d" python -m pytest -q tests/common/test_host_cpack_run_registration.py'
         language: python
         additional_dependencies: [cmake, pytest]
         pass_filenames: false
-        files: ^cmake/(makeself|package)\.cmake$|^cmake/third_party/makeself-fetch\.cmake$|^scripts/package/(install\.sh|help\.info)$|^test/common/test_host_cpack_run_registration\.py$|^test/conftest\.py$
+        files: ^cmake/(makeself|package)\.cmake$|^cmake/third_party/makeself-fetch\.cmake$|^scripts/package/(install\.sh|help\.info)$|^tests/common/test_host_cpack_run_registration\.py$|^tests/conftest\.py$
       - id: cpack-hook-cache-guard-tests
         name: CPack hook makeself cache guard Host tests
         # 守卫 #910 的缓存保护：非缓存目录不被覆盖、下载失败保持原状（curl 用桩替换，不联网）
-        entry: python -m pytest -q test/common/test_host_cpack_hook_cache_guard.py
+        entry: python -m pytest -q tests/common/test_host_cpack_hook_cache_guard.py
         language: python
         additional_dependencies: [pyyaml, pytest]
         pass_filenames: false
-        files: ^\.pre-commit-config\.yaml$|^test/common/test_host_cpack_hook_cache_guard\.py$
+        files: ^\.pre-commit-config\.yaml$|^tests/common/test_host_cpack_hook_cache_guard\.py$
       - id: doc-line-references-tests
         name: docs source line reference drift tests
         # docs/zh 返回值表的「文件:行号」引用漂移守卫（#763），锚定被引用的源码与文档
-        entry: python -m pytest -q test/common/test_host_doc_line_references.py
+        entry: python -m pytest -q tests/common/test_host_doc_line_references.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/(utils/\w+\.h|(\w+/arch35|sgetr[fi])/\w+_host\.cpp)$|^docs/zh/\w+\.md$|^test/common/test_host_doc\w*\.py$
-      - id: spotrf-data-chain-tests
-        name: Spotrf data chain Host tests
-        entry: python -m pytest -q test/spotrf/data/test_verify_result.py
-        language: python
-        additional_dependencies: [numpy, pytest]
-        pass_filenames: false
-        files: ^test/spotrf/data/(gen_data|verify_result|test_verify_result)\.py$
+        files: ^src/(utils/\w+\.h|(\w+/arch35|sgetr[fi])/\w+_host\.cpp)$|^docs/zh/\w+\.md$|^tests/common/test_host_doc\w*\.py$
       - id: complex-qr-apply-reference-tests
         name: Complex QR apply same-reflectors Host tests
-        entry: python -m pytest -q test/common/complex_qr/test_host_complex_qr_apply_reference.py
+        entry: python -m pytest -q tests/common/complex_qr/test_host_complex_qr_apply_reference.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/common/complex_qr/numerical_checks\.py$|^test/common/complex_qr/test_host_complex_qr_apply_reference\.py$|^test/common/complex_qr/fake_device_memory\.py$
+        files: ^tests/common/complex_qr/numerical_checks\.py$|^tests/common/complex_qr/test_host_complex_qr_apply_reference\.py$|^tests/common/complex_qr/fake_device_memory\.py$
       - id: residual-test-cli-tests
         name: Complex solver residual test CLI selection Host tests
-        entry: python -m pytest -q test/complex_solver/test_host_residual_test_cli.py
+        entry: python -m pytest -q tests/complex_solver/ut/test_host_residual_test_cli.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/complex_solver/residual_test\.py$|^test/complex_solver/test_host_residual_test_cli\.py$
+        files: ^tests/complex_solver/residual_test\.py$|^tests/complex_solver/ut/test_host_residual_test_cli\.py$
       - id: gen-data-output-dir-tests
         name: gen_data pre-creates the output directory for ofstream writers
         # cgetrf / cgetri_batched / cmatinv_batched 的测试二进制经 std::ofstream 写 data/output/*.bin，
         # ofstream 不自建目录；gen_data.py 不预建 output/ 时新克隆下 build.sh --run 必然失败
-        entry: python -m pytest -q test/common/test_host_gen_data_output_dir.py
+        entry: python -m pytest -q tests/common/test_host_gen_data_output_dir.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^test/(cgetrf|cgetri_batched|cmatinv_batched)/data/gen_data\.py$|^test/common/test_host_gen_data_output_dir\.py$
+        files: ^tests/(cgetrf|cgetri_batched|cmatinv_batched)/data/gen_data\.py$|^tests/common/test_host_gen_data_output_dir\.py$
       - id: complex-solver-range-host-tests
         name: Complex solver divide/pivot range Host tests
         # 需 Host g++ 与 CANN acl/acl.h：经 conftest toolkit_roots 自动探测，
         # 缺失以 skip 结束不阻断提交；显式配置但路径无效仍失败（issue #695）。
         # 锚定两测试逐字抽取的生产源码（kernel/register/cgetrf kernel）。
-        entry: python -m pytest -q test/complex_solver/test_host_complex_divide_range.py test/complex_solver/test_host_complex_pivot_range.py
+        entry: python -m pytest -q tests/complex_solver/ut/test_host_complex_divide_range.py tests/complex_solver/ut/test_host_complex_pivot_range.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/utils/complex_solver_(kernel|register|row_register)\.hpp$|^src/cgetrf/cgetrf_kernel\.cpp$|^test/complex_solver/(test_host_complex_(divide|pivot)_range\.py|complex_(divide|pivot)_range\.cpp)$|^test/conftest\.py$
+        files: ^src/utils/complex_solver_(kernel|register|row_register)\.hpp$|^src/cgetrf/cgetrf_kernel\.cpp$|^tests/complex_solver/(test_host_complex_(divide|pivot)_range\.py|complex_(divide|pivot)_range\.cpp)$|^tests/conftest\.py$
       - id: cheevj-benchmark-cleanup-host-tests
         name: cheevj_benchmark early-exit cleanup Host tests
         # cheevj_benchmark 在 Host 编译（算子与运行时打桩）：提前退出路径须释放已申请的运行时资源
-        entry: python -m pytest -q test/cheevj/test_host_cheevj_benchmark_cleanup.py
+        entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_benchmark_cleanup.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/(cheevj/cheevj_benchmark\.cpp|utils/test_utils\.h)$|^test/cheevj/test_host_cheevj_benchmark_cleanup\.py
+        files: ^tests/(cheevj/cheevj_benchmark\.cpp|utils/test_utils\.h)$|^tests/cheevj/ut/test_host_cheevj_benchmark_cleanup\.py
       - id: cholesky-host-entry-tests
         name: cholesky host entry tests
-        entry: python -m pytest -q test/cholesky/test_host_cholesky_entry.py test/cholesky/test_host_complex_cholesky_batched_entry.py test/cholesky/test_host_complex_cholesky_entry.py test/cpotrs/test_host_cpotrs_entry_guards.py
+        entry: python -m pytest -q tests/cholesky/ut/test_host_cholesky_entry.py tests/cholesky/ut/test_host_complex_cholesky_batched_entry.py tests/cholesky/ut/test_host_complex_cholesky_entry.py tests/cpotrs/ut/test_host_cpotrs_entry_guards.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/(cholesky|cpotrf|cpotri|cpotrf_batched|cpotrs|cpotrs_batched)/arch35/.*$|^src/utils/(aclsolver_scratch\.cpp|host_common\.h)$|^test/cholesky/test_host_cholesky_entry\.py$|^test/cholesky/test_host_complex_cholesky_batched_entry\.py$|^test/cholesky/test_host_complex_cholesky_entry\.py$|^test/cpotrs/test_host_cpotrs_entry_guards\.py$|^test/cholesky/entry_test_support\.py$
+        files: ^src/(cholesky|cpotrf|cpotri|cpotrf_batched|cpotrs|cpotrs_batched)/arch35/.*$|^src/utils/(aclsolver_scratch\.cpp|host_common\.h)$|^tests/cholesky/ut/test_host_cholesky_entry\.py$|^tests/cholesky/ut/test_host_complex_cholesky_batched_entry\.py$|^tests/cholesky/ut/test_host_complex_cholesky_entry\.py$|^tests/cpotrs/ut/test_host_cpotrs_entry_guards\.py$|^tests/cholesky/entry_test_support\.py$
       - id: cholesky-gen-data-cli-tests
         name: Cholesky gen_data CLI and output cleanup guard Host tests
-        entry: python -m pytest -q test/cholesky/test_host_cholesky_gen_data_cli.py
+        entry: python -m pytest -q tests/cholesky/ut/test_host_cholesky_gen_data_cli.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^test/utils/cholesky/fixtures\.py$|^test/(cholesky|cpotrf_950|cpotrf_batched|cpotri|cpotrs|cpotrs_batched)/data/gen_data\.py$|^test/cholesky/test_host_cholesky_gen_data_cli\.py$
+        files: ^tests/utils/cholesky/fixtures\.py$|^tests/(cholesky|cpotrf_950|cpotrs_batched)/data/gen_data\.py$|^tests/cholesky/ut/test_host_cholesky_gen_data_cli\.py$
       - id: complex-qr-runtime-host-tests
         name: complex qr runtime host tests
-        entry: python -m pytest -q test/complex_qr/test_host_complex_qr_runtime.py
+        entry: python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_runtime.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/(utils/complex_qr|ccgels)/arch35/.*$|^src/utils/host_common\.h$|^test/complex_qr/test_host_complex_qr_runtime\.py$
+        files: ^src/(utils/complex_qr|ccgels)/arch35/.*$|^src/utils/host_common\.h$|^tests/complex_qr/ut/test_host_complex_qr_runtime\.py$
       - id: ccgels-niter-host-guard-tests
         name: ccgels niter Host guard tests
-        entry: python -m pytest -q test/ccgels/test_host_ccgels_niter_host_guard.py
+        entry: python -m pytest -q tests/ccgels/ut/test_host_ccgels_niter_host_guard.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(src/utils/complex_qr/arch35/complex_qr_host\.cpp|test/ccgels/test_host_ccgels_niter_host_guard\.py)$
+        files: ^(src/utils/complex_qr/arch35/complex_qr_host\.cpp|tests/ccgels/ut/test_host_ccgels_niter_host_guard\.py)$
       - id: real-lu-entry-guard-tests
         name: real lu entry guard tests
-        entry: python -m pytest -q test/sgetri/test_host_sgetri_entry_guards.py
+        entry: python -m pytest -q tests/sgetri/ut/test_host_sgetri_entry_guards.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/sgetri/sgetri_host\.cpp$|^src/utils/real_lu_.*\.h$|^test/sgetri/test_host_sgetri_entry_guards\.py$
+        files: ^src/sgetri/sgetri_host\.cpp$|^src/utils/real_lu_.*\.h$|^tests/sgetri/ut/test_host_sgetri_entry_guards\.py$
       - id: real-lu-context-workspace-tests
         name: RealLU ContextWorkspace single null-handle guard tests
-        entry: python -m pytest -q test/common/test_host_real_lu_context_workspace.py
+        entry: python -m pytest -q tests/common/test_host_real_lu_context_workspace.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/utils/real_lu_runtime\.h$|^test/common/test_host_real_lu_context_workspace\.py$
+        files: ^src/utils/real_lu_runtime\.h$|^tests/common/test_host_real_lu_context_workspace\.py$
       - id: real-qr-host-entry-tests
         name: real qr host entry tests
-        entry: python -m pytest -q test/common/test_host_real_qr_entry_guards.py test/common/test_host_real_qr_lwork.py
+        entry: python -m pytest -q tests/common/test_host_real_qr_entry_guards.py tests/common/test_host_real_qr_lwork.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/(sgeqrf|sorgqr|sormqr|sgels)/(arch35|kernel)/.*$|^src/utils/host_common\.h$|^test/common/test_host_real_qr_entry_guards\.py$|^test/common/test_host_real_qr_lwork\.py$
+        files: ^src/(sgeqrf|sorgqr|sormqr|sgels)/(arch35|kernel)/.*$|^src/utils/host_common\.h$|^tests/common/test_host_real_qr_entry_guards\.py$|^tests/common/test_host_real_qr_lwork\.py$
       - id: xlarft-test-sync-guard-tests
         name: xlarft_test handle-stream synchronization guard Host tests
         # 参数校验段的合法调用在 handle 绑定的 stream 上异步下发，其后必须同步该 stream（nullptr 是另一条流）
-        entry: python -m pytest -q test/xlarft/test_host_xlarft_test_sync.py
+        entry: python -m pytest -q tests/xlarft/ut/test_host_xlarft_test_sync.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/xlarft/xlarft_test\.cpp$|^src/xlarft/arch35/.*$|^test/xlarft/test_host_xlarft_test_sync\.py$
+        files: ^tests/xlarft/xlarft_test\.cpp$|^src/xlarft/arch35/.*$|^tests/xlarft/ut/test_host_xlarft_test_sync\.py$
       - id: cheevj-cli-parse-host-tests
         name: cheevj_test CLI integer parsing Host tests
         # cheevj_test 在 Host 编译（算子与运行时打桩）：neg/negzero 设备号与 deviceId/n 的严格解析（#1009）
-        entry: python -m pytest -q test/cheevj/test_host_cheevj_cli_parse.py
+        entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_cli_parse.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/cheevj/cheevj_test\.cpp$|^test/utils/test_utils\.h$|^test/cheevj/test_host_cheevj_cli_parse\.py$|^test/common/cli_acl_stub\.h$
+        files: ^tests/cheevj/cheevj_test\.cpp$|^tests/utils/test_utils\.h$|^tests/cheevj/ut/test_host_cheevj_cli_parse\.py$|^tests/common/cli_acl_stub\.h$
       - id: test-readme-soc-examples-tests
         name: Test README SoC example consistency Host tests
-        # 测试 README 的 build.sh --run 示例 --soc 须与 test/<op>/CMakeLists.txt 的 SoC 门控一致
-        entry: python -m pytest -q test/common/test_host_test_readme_soc_examples.py
+        # 测试 README 的 build.sh --run 示例 --soc 须与 tests/<op>/CMakeLists.txt 的 SoC 门控一致
+        entry: python -m pytest -q tests/common/test_host_test_readme_soc_examples.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^test/[a-z0-9_]+/(README\.md|CMakeLists\.txt)$|^test/common/test_host_test_readme_soc_examples\.py$
+        files: ^tests/[a-z0-9_]+/(README\.md|CMakeLists\.txt)$|^tests/common/test_host_test_readme_soc_examples\.py$
       - id: complex-qr-readme-build-type-tests
         name: complex_qr README build type guard Host tests
         # 根 CMakeLists.txt 把空的 CMAKE_BUILD_TYPE 强制为 Release，README 不得再按「空值」描述 cmake 命令
-        entry: python -m pytest -q test/complex_qr/test_host_complex_qr_readme_build_type.py
+        entry: python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_readme_build_type.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^CMakeLists\.txt$|^test/complex_qr/README\.md$|^test/complex_qr/test_host_complex_qr_readme_build_type\.py$
+        files: ^CMakeLists\.txt$|^tests/complex_qr/README\.md$|^tests/complex_qr/ut/test_host_complex_qr_readme_build_type\.py$
       - id: cgeqrf-readme-run-behavior-tests
         name: cgeqrf README build.sh --run behaviour guard Host tests
         # build.sh --run 不运行文件样例的 cgeqrf_test，README 不得把其精度比对输出写成 --run 的预期结果
-        entry: python -m pytest -q test/cgeqrf/test_host_cgeqrf_readme_run_behavior.py
+        entry: python -m pytest -q tests/cgeqrf/ut/test_host_cgeqrf_readme_run_behavior.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(build\.sh|test/cgeqrf/(README\.md|run_tests\.sh)|test/cgeqrf/test_host_cgeqrf_readme_run_behavior\.py)$
+        files: ^(build\.sh|tests/cgeqrf/(README\.md|run_tests\.sh)|tests/cgeqrf/ut/test_host_cgeqrf_readme_run_behavior\.py)$
 
       - id: sgels-scenario-verdict-host-tests
         name: sgels scenario verdict Host tests
-        entry: python -m pytest -q test/sgels/test_host_sgels_accuracy_verdict.py
+        entry: python -m pytest -q tests/sgels/ut/test_host_sgels_accuracy_verdict.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(test/sgels/scenario\.inc|test/sgels/sgels_accuracy/verdict_test\.cpp|test/sgels/test_host_sgels_accuracy_verdict\.py)$|^test/conftest\.py$
+        files: ^(tests/sgels/scenario\.inc|tests/sgels/ut/sgels_accuracy/verdict_test\.cpp|tests/sgels/ut/test_host_sgels_accuracy_verdict\.py)$|^tests/conftest\.py$
       - id: sgels-pointer-guards-host-tests
         name: aclsolverSSgels dinfo device span and niter host guard tests
-        entry: python -m pytest -q test/sgels/test_host_sgels_pointer_guards.py
+        entry: python -m pytest -q tests/sgels/ut/test_host_sgels_pointer_guards.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^src/sgels/arch35/sgels_host\.cpp$|^test/sgels/test_host_sgels_pointer_guards\.py$
+        files: ^src/sgels/arch35/sgels_host\.cpp$|^tests/sgels/ut/test_host_sgels_pointer_guards\.py$
 
       - id: cpotrf-null-handle-order-tests
         name: cpotrf null handle order tests
-        entry: python -m pytest -q test/cpotrf/test_host_cpotrf_null_handle_order.py
+        entry: python -m pytest -q tests/cpotrf/ut/test_host_cpotrf_null_handle_order.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(src/cpotrf/arch35/cpotrf\.cpp|src/cpotrf_batched/arch35/cpotrf_batched\.cpp|test/cpotrf/test_host_cpotrf_null_handle_order\.py)$
+        files: ^(src/cpotrf/arch35/cpotrf\.cpp|src/cpotrf_batched/arch35/cpotrf_batched\.cpp|tests/cpotrf/ut/test_host_cpotrf_null_handle_order\.py)$
 
       - id: spotrs-batched-empty-info-guard-tests
         name: spotrs batched empty info guard tests
-        entry: python -m pytest -q test/cholesky/test_host_spotrs_batched_empty_info_guard.py
+        entry: python -m pytest -q tests/cholesky/ut/test_host_spotrs_batched_empty_info_guard.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(src/cholesky/arch35/cholesky_host\.cpp|test/cholesky/test_host_spotrs_batched_empty_info_guard\.py)$
+        files: ^(src/cholesky/arch35/cholesky_host\.cpp|tests/cholesky/ut/test_host_spotrs_batched_empty_info_guard\.py)$
 
       - id: complex-qr-buffer-guard-tests
         name: complex qr bufferSize lwork guard tests
-        entry: python -m pytest -q test/complex_qr/test_host_complex_qr_buffer_guard.py
+        entry: python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_buffer_guard.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(src/utils/complex_qr/arch35/complex_qr_host\.cpp|src/utils/host_common\.h|test/complex_qr/test_host_complex_qr_buffer_guard\.py)$
+        files: ^(src/utils/complex_qr/arch35/complex_qr_host\.cpp|src/utils/host_common\.h|tests/complex_qr/ut/test_host_complex_qr_buffer_guard\.py)$
 
       - id: cpotrs-null-handle-order-tests
         name: cpotrs null handle order tests
-        entry: python -m pytest -q test/cpotrs/test_host_cpotrs_null_handle_order.py
+        entry: python -m pytest -q tests/cpotrs/ut/test_host_cpotrs_null_handle_order.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(src/cpotrs/arch35/cpotrs\.cpp|src/cpotrs_batched/arch35/cpotrs_batched\.cpp|test/cpotrs/test_host_cpotrs_null_handle_order\.py)$
+        files: ^(src/cpotrs/arch35/cpotrs\.cpp|src/cpotrs_batched/arch35/cpotrs_batched\.cpp|tests/cpotrs/ut/test_host_cpotrs_null_handle_order\.py)$
 
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance

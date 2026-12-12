@@ -24,7 +24,7 @@ Based on the actual CPU architecture, select the corresponding `.run` installati
 
 Obtain the CANN software packages (toolkit/ops packages) from the [CANN official download center](https://www.hiascend.com/cann/download), and select the version matching the hardware based on the product series, CPU architecture, and operating system.
 
-Host-side build dependencies (Python/GCC/CMake/pigz/patch/LAPACK) can be installed in one go by `install_deps.sh` in the repository root directory. Among them, LAPACK is required only by the `test/complex_qr` (Ascend 950) test target. If it is missing, `find_package(LAPACK REQUIRED)` in the configure phase of the test project fails directly (issue #373).
+Host-side build dependencies (Python/GCC/CMake/pigz/patch/LAPACK) can be installed in one go by `install_deps.sh` in the repository root directory. Among them, LAPACK is required only by the `tests/complex_qr` (Ascend 950) test target. If it is missing, `find_package(LAPACK REQUIRED)` in the configure phase of the test project fails directly (issue #373).
 
 ## ⬇️Source Code Download
 
@@ -46,7 +46,7 @@ Note: For the CANNLab cloud development environment, the source code matching th
 
 - [Directory Structure](docs/en/install/dir_structure.md)
 - [API List](docs/api_list_en.md)
-- Ascend 950 complex QR and least squares: [Cgeqrf](docs/en/cgeqrf.md), [Cungqr](docs/en/cungqr.md), [Cunmqr](docs/en/cunmqr.md), [CCgels](docs/en/ccgels.md); [Build and tests](test/complex_qr/README.md).
+- Ascend 950 complex QR and least squares: [Cgeqrf](docs/en/cgeqrf.md), [Cungqr](docs/en/cungqr.md), [Cunmqr](docs/en/cunmqr.md), [CCgels](docs/en/ccgels.md); [Build and tests](tests/complex_qr/README.md).
 - [Contribution Guide](CONTRIBUTING_en.md)
 - [Security Statement](SECURITY_en.md)
 - [License](LICENSE)

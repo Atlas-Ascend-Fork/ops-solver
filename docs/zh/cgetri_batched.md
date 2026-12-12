@@ -70,4 +70,4 @@ aclsolverStatus_t aclsolverCgetriBatched(
 3. 将各矩阵的主元按 batch 顺序存入连续 Device `PivotArray`。
 4. 调用本接口，同步 stream 后读取输出矩阵和逐矩阵状态。
 
-完整调用与结果校验见[正式测试](../../test/cgetri_batched/cgetri_batched_test.cpp)。旧接口迁移见[迁移说明](complex_solver_migration.md)。
+完整调用与结果校验见[正式测试](../../tests/cgetri_batched/cgetri_batched_test.cpp)。旧接口迁移见[迁移说明](complex_solver_migration.md)。

@@ -196,7 +196,7 @@ Both entries return `aclsolverStatus_t`; this API **has no devInfo output**, and
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch |
 
 ## Invocation Example
-- Complete code example: [aclsolverXlarft example](../../test/xlarft/xlarft_test.cpp)
+- Complete code example: [aclsolverXlarft example](../../tests/xlarft/xlarft_test.cpp)
 - Core invocation steps:
 
     ```

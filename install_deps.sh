@@ -492,7 +492,7 @@ install_patch() {
 }
 
 # 复数 QR/最小二乘的 complex_qr 测试目标在 Ascend 950 分支无条件
-# find_package(LAPACK REQUIRED)（test/complex_qr/CMakeLists.txt），依赖缺失时
+# find_package(LAPACK REQUIRED)（tests/complex_qr/CMakeLists.txt），依赖缺失时
 # 测试工程配置阶段直接失败且此前无任何安装/提示（issue #373）。库存在性不能用
 # ldconfig 的子串判断：liblapack.so.3 运行库也会命中 "liblapack.so"，但缺少
 # 无版本链接库/BLAS 时 find_package(LAPACK) 仍失败。这里用与消费者相同的 CMake
@@ -576,7 +576,7 @@ install_lapack() {
             echo "Cannot verify LAPACK after installation: failed to create a temporary probe directory" >&2
             exit 1
         elif [[ ${lapack_rc} -ne 0 ]]; then
-            echo "LAPACK installation failed, install manually (required by test/complex_qr on Ascend 950)"
+            echo "LAPACK installation failed, install manually (required by tests/complex_qr on Ascend 950)"
             exit 1
         fi
     fi

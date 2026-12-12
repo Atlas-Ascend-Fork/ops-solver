@@ -1,0 +1,114 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[3]
+
+# ---------------------------------------------------------------------------
+# aclsolverSgetrf 执行入口的形状 / Device / 工作区守卫（src/sgetrf/sgetrf_host.cpp）
+# 被测源码自匿名命名空间起的入口文本（FactorArgument / LaunchFactor / aclsolverSgetrf）原样拼到精简桩上编译：
+# real_lu 校验器与 kernel 换成计数桩，每场景一行 RESULT <场景> <status> <info> <回写> <校验> <kernel 路径>。
+SGETRF_SOURCE = ROOT / "src" / "sgetrf" / "sgetrf_host.cpp"
+SGETRF_STUB = r"""#include <algorithm>
+#include <cstdio>
+using aclsolverHandle_t = void *; using aclrtStream = void *;
+enum aclsolverStatus_t { ACLSOLVER_STATUS_SUCCESS = 0, ACLSOLVER_STATUS_INVALID_VALUE = 3,
+                          ACLSOLVER_STATUS_EXECUTION_FAILED = 5, ACLSOLVER_STATUS_HANDLE_IS_NULLPTR = 9 };
+static float g_a[1 << 12], g_ws[1 << 12], g_host_a[4], g_host_ws[4];
+static int g_piv[64], g_info[1], g_host_piv[4], g_host_info[1], g_h = 0;
+static int g_fills = 0, g_checks = 0, g_kernels = 0, g_fail = 0;
+static const void *g_device[] = {g_a, g_ws, g_piv, g_info};  // 表内指针视为 Device，g_host_* 一律视为 Host
+void real_lu_fill_info_do(void* info, int count, int value, aclrtStream) { ++g_fills; *(int*)info = value; }
+// kernel 计数桩：g_kernels 记路径（1 普通 / 2 瘦板 / 4 blocked），g_fail 模拟 blocked kernel 返回非 0
+void real_lu_factor_do(void*, int, int, int, void*, void*, aclrtStream) { g_kernels = 1; }
+void real_lu_thin_factor_do(void*, void*, int, int, int, void*, void*, aclrtStream) { g_kernels = 2; }
+int real_lu_blocked_factor_do(void*, void*, void*, void*, int, int, int, aclrtStream) { g_kernels = 4; return g_fail; }
+namespace real_lu
+{
+inline aclrtStream Stream(aclsolverHandle_t handle) { return handle; }
+inline bool Device(const void *pointer) { return std::find(g_device, g_device + 4, pointer) != g_device + 4; }
+inline bool ThinFactor(int m, int n) { return m <= 32 && n > 128 && n > m; }  // ThinFactor / BlockedFactor 照抄
+inline bool BlockedFactor(int m, int n) { long long p = (m + 7) / 8 * 8; return m >= 64 && n >= 64 && p * n > 32768; }
+inline int FactorWorkspace(int m, int n)  // 只保留溢出判定（blocked 分支的公式与本用例无关）
+{
+    long long size = static_cast<long long>((m + 7) / 8 * 8) * n;
+    if (size > 2147483647) return -1;
+    return static_cast<int>(size);
+}
+#define OK(name, args, ...) inline aclsolverStatus_t name args{__VA_ARGS__; return ACLSOLVER_STATUS_SUCCESS; }
+OK(Launched, (), )
+OK(CheckSingle, (aclsolverHandle_t, int, int, float *, int, int *, float *, int, int *, bool), ++g_checks)
+OK(CheckFinite, (aclsolverHandle_t, const void *, int, int, int, int, bool, int *, int), ++g_checks)
+inline aclsolverStatus_t GuardStream(aclsolverHandle_t handle, aclrtStream &stream)
+{
+    if (handle == nullptr) return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;  // 未绑定流分支依赖 aclsolverGetStream，不在范围
+    stream = handle; return ACLSOLVER_STATUS_SUCCESS;
+}
+inline aclsolverStatus_t Invalid(aclsolverHandle_t handle, int *info, int count, int argument)
+{
+    if (Device(info)) real_lu_fill_info_do(info, count, -argument, handle);
+    return ACLSOLVER_STATUS_INVALID_VALUE;
+}
+OK(EmptyInfo, (aclsolverHandle_t handle, int *info, int count), real_lu_fill_info_do(info, count, 0, handle))
+}  // namespace real_lu
+#include "sgetrf_entry.inc"
+int main()
+{
+    for (int mode = 0; mode < 18; ++mode)
+    {
+        g_fills = g_checks = g_kernels = g_fail = 0;
+        aclsolverHandle_t handle = &g_h; int m = 8, n = 8, lda = 8; auto *a = g_a, *work = g_ws;
+        auto *piv = g_piv, *info = g_info;
+        switch (mode)
+        {
+            case 0: m = -1; break; case 1: m = lda = 8193; break; case 2: n = -1; break;
+            case 3: m = lda = 8192; n = 262144; break; case 4: a = g_host_a; break; case 5: lda = 7; break;
+            case 6: m = 16; n = 256; lda = 16 + 16384; break; case 7: work = g_host_ws; break; case 8: piv = g_host_piv; break;
+            case 9: info = g_host_info; break; case 11: n = 0; break; case 10: m = 0; break;
+            case 13: m = 16; n = 256; lda = 16; break; case 14: m = n = lda = 256; break; case 15: handle = nullptr; break;
+            case 16: m = n = lda = 256; g_fail = 1; break; case 17: m = 16; n = 256; lda = 16 + 16383; break;
+        }
+        g_info[0] = g_host_info[0] = -99; auto status = aclsolverSgetrf(handle, m, n, a, lda, work, piv, info);  // 哨兵
+        std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), *info, g_fills, g_checks, g_kernels);
+    }
+}
+"""
+SGETRF_CASES = (
+    "0 3 -1 1 0 0|1 3 -1 1 0 0|2 3 -2 1 0 0|3 3 -2 1 0 0|4 3 -3 1 0 0|5 3 -4 1 0 0|6 3 -4 1 0 0|"
+    "7 3 -5 1 0 0|8 3 -6 1 0 0|9 3 -99 0 0 0|10 0 0 1 0 0|11 0 0 1 0 0|12 0 -99 0 2 1|13 0 -99 0 2 2|"
+    "14 0 -99 0 2 4|15 9 -99 0 0 0|16 5 -99 0 2 4|17 0 -99 0 2 2"
+)
+
+
+@pytest.fixture(scope="module")
+def sgetrf_entry(tmp_path_factory):
+    """Splice the real sgetrf entry text onto the stub, compile, run, and map each scenario to its RESULT fields."""
+    compiler = shutil.which("g++")
+    if compiler is None:
+        pytest.skip("Host g++ is required to run the extracted sgetrf entry")
+    text = SGETRF_SOURCE.read_text(encoding="utf-8")
+    start = text.index("namespace\n{")
+    tmp = tmp_path_factory.mktemp("sgetrf_entry")
+    (tmp / "sgetrf_entry.inc").write_text(text[start:], encoding="utf-8")
+    (tmp / "sgetrf_driver.cpp").write_text(SGETRF_STUB, encoding="utf-8")
+    exe = str(tmp / "sgetrf_entry")
+    cmd = [compiler, "-std=c++17", "-I.", "sgetrf_driver.cpp", "-o", "sgetrf_entry"]
+    subprocess.run(cmd, cwd=tmp, check=True)
+    run = subprocess.run([exe], capture_output=True, text=True, check=True)
+    return {" ".join(line.split()[1:]) for line in run.stdout.splitlines()}
+
+
+@pytest.mark.parametrize("case", SGETRF_CASES.split("|"))
+def test_sgetrf_entry_guards(sgetrf_entry, case):
+    """非法入参被 FactorArgument 拒绝并按参数序号回写 devInfo；空问题只回写 0；下发失败不报成功。"""
+    assert case in sgetrf_entry, case

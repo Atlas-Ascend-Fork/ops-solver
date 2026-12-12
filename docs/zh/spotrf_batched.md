@@ -106,7 +106,7 @@ Device 逐矩阵错误，不能仅按 info 的数值或同码槽位数量判断�
 ## 调用示例
 
 完整的指针数组分配及 Host 到 Device 拷贝见
-[`cholesky_test.cpp`](../../test/cholesky/cholesky_test.cpp)。
+[`cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp)。
 下面沿用样例的 `Check(int)`；`dAarray` 必须是 Device 指针数组，不能直接传 Host `float**`。
 数组内存放各个已上传输入的 Device 地址；`dInfoArray` 有 `batchSize` 个 Device `int`。
 
@@ -121,7 +121,7 @@ Check(aclrtMemcpy(info.data(), info.size() * sizeof(int), dInfoArray,
 
 ## 编译运行
 
-在已完成[环境和依赖准备](../../test/cholesky/README.md#编译运行)的 solver 仓根目录执行：
+在已完成[环境和依赖准备](../../tests/cholesky/README.md#编译运行)的 solver 仓根目录执行：
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run

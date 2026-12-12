@@ -1,0 +1,117 @@
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "{device}",
+    "{n}",
+    "{n}",
+    "{uplo}"
+  ],
+  "cases": [
+    {
+      "name": "spotrf_16_lower",
+      "description": "16x16 positive-definite sample, lower triangle (CI self-test size)",
+      "n": 16,
+      "uplo": "L",
+      "seed": 42,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": [
+            "n",
+            "n"
+          ]
+        }
+      },
+      "outputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": [
+            "n",
+            "n"
+          ],
+          "triangle": "lower",
+          "input": "A",
+          "accuracy": {
+            "strategy": "residual",
+            "residual_limit": 16.0,
+            "diagonal_positive": true
+          }
+        }
+      }
+    },
+    {
+      "name": "spotrf_16_upper",
+      "description": "16x16 positive-definite sample, upper triangle",
+      "n": 16,
+      "uplo": "U",
+      "seed": 42,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": [
+            "n",
+            "n"
+          ]
+        }
+      },
+      "outputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": [
+            "n",
+            "n"
+          ],
+          "triangle": "upper",
+          "input": "A",
+          "accuracy": {
+            "strategy": "residual",
+            "residual_limit": 16.0,
+            "diagonal_positive": true
+          }
+        }
+      }
+    },
+    {
+      "name": "spotrf_129_upper",
+      "description": "129x129 panel boundary order, upper triangle",
+      "n": 129,
+      "uplo": "U",
+      "seed": 42,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": [
+            "n",
+            "n"
+          ]
+        }
+      },
+      "outputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": [
+            "n",
+            "n"
+          ],
+          "triangle": "upper",
+          "input": "A",
+          "accuracy": {
+            "strategy": "residual",
+            "residual_limit": 16.0,
+            "diagonal_positive": true
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch22"
+  ]
+}

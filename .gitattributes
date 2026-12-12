@@ -2,4 +2,4 @@
 *.sh text eol=lf
 
 # Preserve the original acceptance protocol header's CRLF bytes.
-test/complex_qr/solver_adapter.h -text whitespace=cr-at-eol
+tests/complex_qr/solver_adapter.h -text whitespace=cr-at-eol

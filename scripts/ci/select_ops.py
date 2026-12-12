@@ -25,15 +25,15 @@ REAL_QR_MIX_HEADERS = {
     "src/sgeqrf/kernel/larfb_plan.hpp",
     "src/sgeqrf/kernel/t_rowparallel.hpp",
 }
-COMMON_TEST_PREFIXES = ("test/utils/", "test/common/")
-BUILD_SYSTEM_FILES = {"build.sh", "CMakeLists.txt", "test/CMakeLists.txt"}
+COMMON_TEST_PREFIXES = ("tests/utils/", "tests/common/")
+BUILD_SYSTEM_FILES = {"build.sh", "CMakeLists.txt", "tests/CMakeLists.txt"}
 BUILD_SYSTEM_PREFIXES = ("cmake/", "include/")
 HARMLESS_PREFIXES = ("docs/",)
 HARMLESS_SUFFIXES = (".md",)
 
 
 def discover_ops(root: Path) -> Set[str]:
-    test_root = root / "test"
+    test_root = root / "tests"
     return {
         path.parent.name
         for path in test_root.glob("*/CMakeLists.txt")
@@ -45,7 +45,7 @@ def _mapping_ops(paths: List[str]) -> Set[str]:
     result = set()
     for path in paths:
         parts = PurePosixPath(path).parts
-        if len(parts) > 2 and parts[0] in {"src", "test"}:
+        if len(parts) > 2 and parts[0] in {"src", "tests"}:
             result.add(parts[1])
     return result
 
@@ -89,7 +89,7 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
         return sorted(available), "all"
     needs_full_smoke = False
     for path in paths:
-        if path.startswith(("test/complex_qr/", "test/complex_solver/")):
+        if path.startswith(("tests/complex_qr/", "tests/complex_solver/")):
             selected.update(
                 (COMPLEX_QR_OPS | {"complex_qr", "complex_solver"}) & available
             )

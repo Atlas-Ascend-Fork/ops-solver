@@ -1,0 +1,52 @@
+{
+  "profile": "cholesky",
+  "deadline": 200,
+  "cases": [
+    {
+      "name": "cpotrs_33_lower_1rhs",
+      "description": "33rd-order panel tail, lower triangle, one right-hand side",
+      "n": 33,
+      "nrhs": 1,
+      "batch": 1,
+      "upper": false,
+      "padding": 3
+    },
+    {
+      "name": "cpotrs_65_upper_2rhs",
+      "description": "65th-order fused/native transition, upper triangle, two right-hand sides",
+      "n": 65,
+      "nrhs": 2,
+      "batch": 1,
+      "upper": true,
+      "padding": 3
+    },
+    {
+      "name": "cpotrs_513_lower_1rhs",
+      "description": "513th-order just past the fused dispatch limit, lower triangle",
+      "n": 513,
+      "nrhs": 1,
+      "batch": 1,
+      "upper": false,
+      "padding": 0
+    },
+    {
+      "name": "cpotrs_bad_lda",
+      "description": "negative guard: lda smaller than the order must report info=-4",
+      "n": 33,
+      "nrhs": 1,
+      "batch": 1,
+      "upper": false,
+      "padding": 0,
+      "lda": 32,
+      "expected_status": 3,
+      "expected_info": -5,
+      "smoke": true
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "residual"
+  }
+}

@@ -79,4 +79,4 @@ aclsolverStatus_t aclsolverCgetri(
 - 主元非空时，当前实现会同步调用方 stream 并回读 `info`，以便通过返回值报告非法主元。
 - `n == 0` 时不计算矩阵，写 `devInfo = 0`；仍需满足 `lda`、非负 `Lwork` 和 `devInfo` 约束。
 
-完整调用与结果校验见[正式测试](../../test/cgetri/cgetri_test.cpp)；连续调用示例见[迁移说明](complex_solver_migration.md#单矩阵调用示例)。
+完整调用与结果校验见[正式测试](../../tests/cgetri/cgetri_test.cpp)；连续调用示例见[迁移说明](complex_solver_migration.md#单矩阵调用示例)。

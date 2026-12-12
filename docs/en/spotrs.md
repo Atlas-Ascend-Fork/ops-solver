@@ -105,7 +105,7 @@ This API does not re-judge the positive definiteness of the factors or detect ze
 
 ## Invocation Example
 
-For the complete code, see [`cholesky_test.cpp`](../../test/cholesky/cholesky_test.cpp).
+For the complete code, see [`cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp).
 The following follows the `Check(int)` of the sample; `dFactor` is the Device factor after successful factorization,
 `dB` already holds the right-hand side, `dInfo` is a Device scalar, and `handle` has been associated with `stream`.
 
@@ -119,7 +119,7 @@ Check(aclrtMemcpy(&info, sizeof(info), dInfo, sizeof(info), ACL_MEMCPY_DEVICE_TO
 
 ## Build and Run
 
-Execute in the root directory of the solver repository where the [environment and dependency preparation](../../test/cholesky/README_en.md#compile-and-run) has been completed:
+Execute in the root directory of the solver repository where the [environment and dependency preparation](../../tests/cholesky/README_en.md#compile-and-run) has been completed:
 
 ```bash
 bash build.sh --soc=ascend950 --ops=cholesky --run

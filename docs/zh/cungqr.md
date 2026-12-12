@@ -120,5 +120,5 @@ Host 等待和 D2H 回读的全部开销，不能据此宣称端到端延迟相�
 
 保留 geqrf 输出的反射器和 tau，查询本次 lwork 并分配 Device 工作区，调用接口、同步
 stream 后检查 devInfo。若后续还要调用 unmqr，应另存反射器，因为显式 Q 会覆盖 A。
-可运行 [profile_case.cpp](../../test/complex_qr/profile_case.cpp) 的 `--operator cungqr` 入口；
-完整精度、确定性和性能命令见 [测试说明](../../test/complex_qr/README.md)。
+可运行 [profile_case.cpp](../../tests/complex_qr/profile_case.cpp) 的 `--operator cungqr` 入口；
+完整精度、确定性和性能命令见 [测试说明](../../tests/complex_qr/README.md)。

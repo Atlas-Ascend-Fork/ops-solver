@@ -84,7 +84,7 @@ Destroy 记录首个错误并继续回收其他已确认不再使用的块；str
 内部 `aclrtMalloc` 失败返回 `ACLSOLVER_STATUS_ALLOC_FAILED` 并记录 ERROR；
 此时 `info` 未定义，即使已有异步初始化将其写为 0，也不表示分解成功。
 
-构建、实际设备测试入口见 [test/utils/cholesky/README.md](../../test/utils/cholesky/README.md)。
+构建、实际设备测试入口见 [tests/utils/cholesky/README.md](../../tests/utils/cholesky/README.md)。
 
 ## 单精度实数 Cholesky
 
@@ -105,8 +105,8 @@ Destroy 记录首个错误并继续回收其他已确认不再使用的块；str
 
 950 实现目录：`src/cholesky/arch35/`。
 接口声明：[cann_ops_solver.h](../../include/cann_ops_solver.h)。
-调用样例和通用测试：[test/cholesky/README.md](../../test/cholesky/README.md)。
-离线依赖准备：[CATLASS](../../test/cholesky/README.md#环境和依赖)。
+调用样例和通用测试：[tests/cholesky/README.md](../../tests/cholesky/README.md)。
+离线依赖准备：[CATLASS](../../tests/cholesky/README.md#环境和依赖)。
 
 实现通过 C API 直接启动原生 AscendC SIMD、SIMT 和 CATLASS Cube kernel。
 输入生成、CPU golden、TorchNPU 缓冲区管理只在测试程序中使用。
@@ -122,13 +122,13 @@ Destroy 记录首个错误并继续回收其他已确认不再使用的块；str
 `ACLSOLVER_STATUS_ARCH_MISMATCH`，空句柄优先返回 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`；
 两种情况下均不访问矩阵或改写 `Lwork`、Device info 等输出。
 
-`test/cholesky/` 沿用仓内 `${op_name}_test`、`data/gen_data.py`、
+`tests/cholesky/` 沿用仓内 `${op_name}_test`、`data/gen_data.py`、
 `data/verify_result.py` 三段组织方式，一个原生样例调用全部五个计算接口及两个查询接口。
 `build.sh --ops` 对应测试子目录，`--ops=cholesky` 开启该测试工程；
 该参数本身不筛选库的算子源码。库的源文件仍由仓内 CMake 按 SOC 收集并编译。
 
 在仓根目录完成 [CANN 环境](install/quick_install.md)及
-[CATLASS 离线准备](../../test/cholesky/README.md#环境和依赖)后执行：
+[CATLASS 离线准备](../../tests/cholesky/README.md#环境和依赖)后执行：
 
 ```bash
 # 构建公共库和这组接口的调用样例，安装到 build_out/。
@@ -138,13 +138,13 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
 ```
 
 每次调用 `build.sh` 都会重建 `build/`。无需按五个 C API 名分别编译，
-也无需新建 `test/spotrf/` 等重复工程。
-详细操作和安装产物见[测试说明](../../test/cholesky/README.md#编译运行)。
+也无需新建 `tests/spotrf/` 等重复工程。
+详细操作和安装产物见[测试说明](../../tests/cholesky/README.md#编译运行)。
 
 ### 接口公共约定
 
 调用程序包含 `cann_ops_solver.h`，先初始化 ACL、设置设备、创建流和 solver handle，
-再调用 `aclsolverSetStream`。完整代码见 [C API 样例](../../test/cholesky/cholesky_test.cpp)。
+再调用 `aclsolverSetStream`。完整代码见 [C API 样例](../../tests/cholesky/cholesky_test.cpp)。
 
 `uplo` 类型及返回状态定义见 `cann_ops_solver_common.h`：
 

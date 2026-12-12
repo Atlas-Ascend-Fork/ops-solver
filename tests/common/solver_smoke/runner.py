@@ -1,0 +1,503 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+"""Declared smoke suites: generate, execute and compare with one command.
+
+CI 冒烟与本地自测共用本入口（机制集中在公共模块，用例声明就近在算子 st/ 目录）::
+
+    python3 tests/common/solver_smoke/runner.py --op spotrf --build build
+
+流程：读取 ``tests/<op>/st/cases.json`` → 由 ``tests/<op>/st/golden.py``（cholesky
+profile 则用公共 fixtures）生成输入与参考到 ``tests/<op>/assets/data`` → 运行
+``build/tests/<op>/<op>_test`` → 按声明精度策略公共比对判定 → 每用例一行 JSONL
+结果加算子汇总，全部通过时退出码为 0。
+
+架构门控：``requires_arch`` 声明用例适用的架构标签（arch20/arch22/arch35）。
+``--soc``（默认 ``$SOC_VERSION``）经 :func:`soc_to_arch` 映射为标签后比对；也可用
+``--arch`` 直接给定。芯片名（ascend910b/910_93 同属 arch22）只在这里出现一次。
+
+``--simulate <dir>`` 用该目录下的桩二进制替换真实可执行文件，并把数据复制到临时
+仓库根执行，使整条链路可在无 NPU 环境端到端回归（Host UT 使用），同时不污染真实
+``tests/<op>/assets/data`` 目录。
+"""
+
+import argparse
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+_SMOKE_DIR = Path(__file__).resolve().parent
+_COMMON_DIR = _SMOKE_DIR.parent
+_TEST_DIR = _COMMON_DIR.parent
+_ROOT = str(_TEST_DIR.parent)
+for _path in (_ROOT, str(_COMMON_DIR)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
+
+from solver_smoke import cases as case_decl  # noqa: E402
+from solver_smoke import compare, generator, operands  # noqa: E402
+
+CHOLESKY_UTIL_DIR = _TEST_DIR / "utils" / "cholesky"
+DEFAULT_DEADLINE_SECONDS = 180
+# SoC 名 → 架构标签：与根 CMakeLists.txt 的 get_soc_arch_label 一致。
+ARCH_BY_SOC_PREFIX = (
+    ("ascend950", "arch35"),
+    ("ascend910", "arch22"),
+    ("ascend310p", "arch20"),
+)
+
+
+class SkippedSuite(Exception):
+    """Raised when the declared architecture gate excludes this operator on the runner."""
+
+
+def soc_to_arch(soc_version):
+    """Map a SoC name (e.g. ``ascend910b``) onto its architecture label (``arch22``)."""
+    lowered = (soc_version or "").strip().lower()
+    for prefix, label in ARCH_BY_SOC_PREFIX:
+        if lowered.startswith(prefix):
+            return label
+    return ""
+
+
+def load_fixtures():
+    """Import the shared Cholesky fixture helpers used by the fixture profile."""
+    path = str(CHOLESKY_UTIL_DIR)
+    if path not in sys.path:
+        sys.path.insert(0, path)
+    import fixtures  # noqa: PLC0415
+
+    return fixtures
+
+
+def load_suite(op_dir):
+    """Return the validated ``(suite, golden)`` pair for one operator directory."""
+    op_dir = Path(op_dir)
+    if not op_dir.is_dir():
+        raise FileNotFoundError(f"operator test directory is absent: {op_dir}")
+    return case_decl.load(op_dir), generator.load_golden(op_dir)
+
+
+def select_cases(suite, only=None):
+    """Smoke-declared cases, optionally narrowed to an explicit name list."""
+    selected = case_decl.smoke_cases(suite)
+    if not selected:
+        raise ValueError("cases.json declares no smoke cases")
+    if not only:
+        return selected
+    known = {case["name"] for case in selected}
+    unknown = sorted(set(only) - known)
+    if unknown:
+        raise ValueError(f"undeclared smoke case(s): {', '.join(unknown)}")
+    order = {name: position for position, name in enumerate(only)}
+    return sorted(
+        [case for case in selected if case["name"] in order],
+        key=lambda case: order[case["name"]],
+    )
+
+
+def binary_path(build_dir, op, suite):
+    """Located executable of one operator suite; None when the build skipped it."""
+    return Path(build_dir) / "tests" / op / suite.binary.format(op=op)
+
+
+def deadline_seconds(suite, override=None):
+    """Per-operator budget: CLI flag > SMOKE_TEST_TIMEOUT_SECONDS > cases.json."""
+    env = os.environ.get("SMOKE_TEST_TIMEOUT_SECONDS", "")
+    value = override or env or suite.deadline or DEFAULT_DEADLINE_SECONDS
+    try:
+        budget = int(value)
+    except ValueError as error:
+        raise ValueError(
+            f"timeout must be an integer number of seconds, got {value!r}"
+        ) from error
+    if budget < 1:
+        raise ValueError(f"timeout must be positive, got {budget}")
+    return budget
+
+
+def _scalar_case_values(case):
+    """Collect the scalar template parameters of one case (skip metadata and containers)."""
+    values = {}
+    for key, item in case.items():
+        if key in case_decl.META_KEYS:
+            continue
+        if isinstance(item, bool) or not isinstance(item, (int, float, str)):
+            continue
+        values[key] = item
+    return values
+
+
+def build_argv(suite, case, device):
+    """Render the case (or suite) argv template with ``{device}`` and scalar parameters."""
+    values = _scalar_case_values(case)
+    argv = []
+    for token in case.get("argv", suite.argv):
+        text = str(token).replace("{device}", str(device))
+        try:
+            rendered = text.format(**values)
+        except (KeyError, IndexError, ValueError) as error:
+            raise ValueError(
+                f"case {case['name']}: argv token {token!r} is invalid: {error}"
+            ) from error
+        if "{" in rendered or not case_decl.safe_token(rendered):
+            raise ValueError(
+                f"case {case['name']}: rendered argv token {rendered!r} is not a safe scalar"
+            )
+        argv.append(rendered)
+    return argv
+
+
+def run_binary(binary, argv, cwd, timeout):
+    """Execute one test binary; return ``(passed, detail, elapsed)``."""
+    command = [str(binary), *[str(item) for item in argv]]
+    logging.info("$ %s", " ".join(command))
+    started = time.monotonic()
+    try:
+        completed = subprocess.run(
+            command,
+            cwd=str(cwd),
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return False, f"timeout after {timeout}s", time.monotonic() - started
+    except OSError as error:
+        return False, f"execution failed: {error}", time.monotonic() - started
+    output = (completed.stdout + completed.stderr).strip()
+    return (
+        completed.returncode == 0,
+        f"exit={completed.returncode} {output[-1500:]}",
+        time.monotonic() - started,
+    )
+
+
+def _declared_path(data_dir, folder, owner, file_name):
+    """Join a validated declaration file name onto one data subdirectory."""
+    return Path(data_dir) / folder / case_decl.check_filename(file_name, owner)
+
+
+def compare_cli_case(op, case, data_dir, declared, suite=None):
+    """Compare every declared output operand of one CLI-profile case."""
+    suite = suite or case_decl.Suite(profile=case_decl.CLI_PROFILE)
+    results = []
+    for name, operand in declared.items():
+        spec = {**operand, "name": name}
+        owner = f"{op}/{case['name']}.outputs.{name}"
+        shape = operands.operand_shape(spec, case)
+        dtype = case_decl.storage_dtype(spec["dtype"], owner)
+        accuracy = case_decl.resolve_accuracy(
+            suite.accuracy, case.get("accuracy") or {}, operand, dtype, owner
+        )
+        actual = compare.read_matrix(
+            _declared_path(data_dir, "output", owner, spec["file"]), dtype, shape
+        )
+        reference = None
+        if spec.get("golden"):
+            reference = compare.read_matrix(
+                _declared_path(data_dir, "golden", f"{owner}.golden", spec["golden"]),
+                dtype,
+                shape,
+            )
+        original = None
+        if spec.get("input"):
+            inputs = case.get("inputs", {})
+            if spec["input"] not in inputs:
+                raise ValueError(f"{owner}: refers to unknown input {spec['input']!r}")
+            input_operand = inputs[spec["input"]]
+            original = compare.read_matrix(
+                _declared_path(
+                    data_dir,
+                    "input",
+                    f"{owner}.input",
+                    case_decl.operand_file(input_operand, owner),
+                ),
+                case_decl.storage_dtype(input_operand["dtype"], f"{owner}.input"),
+                shape,
+            )
+        passed, detail = compare.compare_operand(
+            spec, actual, reference, original, accuracy
+        )
+        results.append({"passed": passed, **detail})
+    return results
+
+
+def _failure_candidates(message, mapping):
+    """Map a fixtures error mentioning case ``<index>`` back to declared names."""
+    found = re.search(r"\b(\d+)\b", message or "")
+    if found is None:
+        return set(mapping)
+    return {name for name, index in mapping.items() if str(index) == found.group(1)}
+
+
+def run_fixture_suite(
+    op, golden, selected, data_dir, binary, budget, skip_run, cwd, device=None
+):
+    """Generate once, execute once and verify the whole declared manifest."""
+    fixtures = load_fixtures()
+    mapping = generator.generate_fixture_suite(op, golden, selected, data_dir, fixtures)
+    if skip_run:
+        return [
+            {"case": name, "passed": True, "detail": "generated"} for name in mapping
+        ]
+    if not Path(binary).is_file():
+        return [
+            {
+                "case": name,
+                "passed": False,
+                "detail": f"missing test executable: {binary}",
+            }
+            for name in mapping
+        ]
+    passed, detail, _elapsed = run_binary(binary, [str(_device(device))], cwd, budget)
+    if not passed:
+        return [{"case": name, "passed": False, "detail": detail} for name in mapping]
+    try:
+        # manifest 只含声明子集，因此不能用 require_complete（它校验全量 ST spec）。
+        fixtures.verify(Path(data_dir), op=fixtures.normalize_op_name(op))
+    except (RuntimeError, ValueError, OSError) as error:
+        culprit = _failure_candidates(str(error), mapping)
+        return [
+            {
+                "case": name,
+                "passed": False,
+                "detail": str(error)
+                if name in culprit
+                else f"aborted by earlier failure: {error}",
+            }
+            for name in mapping
+        ]
+    return [{"case": name, "passed": True, "detail": detail} for name in mapping]
+
+
+def run_cli_suite(
+    op, suite, golden, selected, data_dir, binary, budget, skip_run, cwd, device=None
+):
+    """Generate, execute and compare each declared CLI case independently."""
+    results = []
+    spent = 0.0
+    for case in selected:
+        generator.generate_cli_case(op, golden, case, data_dir)
+        generator.clear_output(data_dir)
+        record = {"case": case["name"], "profile": suite.profile}
+        if skip_run:
+            results.append({**record, "passed": True, "detail": "generated"})
+            continue
+        if not Path(binary).is_file():
+            results.append(
+                {
+                    **record,
+                    "passed": False,
+                    "detail": f"missing test executable: {binary}",
+                }
+            )
+            continue
+        remaining = budget - spent
+        if remaining < 1:
+            results.append(
+                {
+                    **record,
+                    "passed": False,
+                    "detail": f"deadline {budget}s exhausted before this case",
+                }
+            )
+            break
+        argv = build_argv(suite, case, _device(device))
+        passed, detail, elapsed = run_binary(binary, argv, cwd, remaining)
+        spent += elapsed
+        record = {**record, "passed": passed, "detail": detail}
+        if passed:
+            comparisons = compare_cli_case(
+                op, case, data_dir, case.get("outputs", {}), suite
+            )
+            record["comparisons"] = comparisons
+            record["passed"] = all(item["passed"] for item in comparisons)
+            if not record["passed"]:
+                record["detail"] = json.dumps(
+                    [item for item in comparisons if not item["passed"]], default=str
+                )
+        results.append(record)
+    return results
+
+
+def _device(explicit=None):
+    """Device id: explicit ``--device`` argument wins over the CI environment."""
+    return int(
+        explicit
+        if explicit is not None
+        else os.environ.get("NPU_DEVICE_ID", os.environ.get("DEVICE_ID", "0"))
+    )
+
+
+def _stage_data(op, data_dir, assets_dir):
+    """Copy declared data into a temporary repo root so stubs never touch the tree."""
+    staging = Path(tempfile.mkdtemp(prefix=f"solver-smoke-{op}-"))
+    target = staging / "tests" / op / "assets" / "data"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copytree(data_dir, target, dirs_exist_ok=True)
+    shutil.rmtree(target / "output", ignore_errors=True)
+    (target / "output").mkdir(parents=True, exist_ok=True)
+    declared_assets = Path(assets_dir)
+    if declared_assets.is_dir():
+        shutil.copytree(declared_assets, target, dirs_exist_ok=True)
+    return staging
+
+
+def run_suite(
+    repo_root,
+    op,
+    build_dir,
+    *,
+    only=None,
+    skip_run=False,
+    simulate_dir=None,
+    timeout=None,
+    soc=None,
+    arch=None,
+    device=None,
+):
+    """Run the declared smoke suite of one operator and return per-case records."""
+    op_dir = Path(repo_root) / "tests" / op
+    suite, golden = load_suite(op_dir)
+    if arch is None:
+        soc = os.environ.get("SOC_VERSION", "") if soc is None else soc
+        arch = soc_to_arch(soc)
+        gate_name = soc or "unknown SoC"
+    else:
+        gate_name = arch
+    if not suite.supports_arch(arch):
+        raise SkippedSuite(
+            f"declared unsupported on {gate_name} (requires_arch={list(suite.requires_arch)})"
+        )
+    selected = select_cases(suite, only)
+    budget = deadline_seconds(suite, timeout)
+    assets_dir = op_dir / "assets"
+    data_dir = assets_dir / "data"
+    binary = binary_path(build_dir, op, suite)
+    cwd = Path(repo_root).resolve()
+    staging = None
+    if simulate_dir:
+        stub = Path(simulate_dir) / suite.binary.format(op=op)
+        if not stub.is_file():
+            raise FileNotFoundError(f"simulated test executable is missing: {stub}")
+        stub.chmod(0o755)
+        binary = stub.resolve()
+        staging = _stage_data(op, data_dir, assets_dir)
+        data_dir = staging / "tests" / op / "assets" / "data"
+        cwd = staging
+    else:
+        generator.clear_output(data_dir)
+    try:
+        if suite.profile == case_decl.FIXTURE_PROFILE:
+            return run_fixture_suite(
+                op, golden, selected, data_dir, binary, budget, skip_run, cwd, device
+            )
+        return run_cli_suite(
+            op, suite, golden, selected, data_dir, binary, budget, skip_run, cwd, device
+        )
+    finally:
+        if staging is not None:
+            shutil.rmtree(staging, ignore_errors=True)
+
+
+def emit(op, results, stream=sys.stdout):
+    """Write one JSONL record per case plus the operator summary; return success."""
+    for record in results:
+        stream.write(compare.as_json({"op": op, **record}) + "\n")
+    summary = compare.summary_record(op, results)
+    stream.write(compare.as_json(summary) + "\n")
+    return bool(results) and summary["failed"] == 0
+
+
+def _arg_parser():
+    parser = argparse.ArgumentParser(
+        description="Run declared smoke cases for one operator."
+    )
+    parser.add_argument("--op", required=True, help="operator name under tests/")
+    parser.add_argument(
+        "--build", default="build", help="build directory containing tests/<op>/"
+    )
+    parser.add_argument("--root", default=_ROOT, help="repository root")
+    parser.add_argument(
+        "--device",
+        type=int,
+        default=None,
+        help="NPU device id (default: $NPU_DEVICE_ID or 0)",
+    )
+    parser.add_argument(
+        "--case", action="append", help="run only the named case (repeatable)"
+    )
+    parser.add_argument(
+        "--arch",
+        default=None,
+        choices=list(case_decl.ARCHES),
+        help="architecture label gate (default: derived from --soc/$SOC_VERSION)",
+    )
+    parser.add_argument(
+        "--timeout", type=int, default=None, help="per-operator deadline in seconds"
+    )
+    parser.add_argument(
+        "--skip-run", action="store_true", help="generate only (host self-check)"
+    )
+    parser.add_argument(
+        "--simulate", default=None, help="directory with a stub binary (CI self-test)"
+    )
+    parser.add_argument(
+        "--soc",
+        default=None,
+        help="SoC name mapped to an architecture label for the gate (default: $SOC_VERSION)",
+    )
+    return parser
+
+
+def main(argv=None):
+    """CLI entry: parse flags, run one operator suite, and emit the JSONL report."""
+    args = _arg_parser().parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
+    logging.getLogger("solver_smoke.stderr").handlers = [
+        logging.StreamHandler(sys.stderr)
+    ]
+    logging.getLogger("solver_smoke.stderr").propagate = False
+    try:
+        results = run_suite(
+            args.root,
+            args.op,
+            args.build,
+            only=args.case,
+            skip_run=args.skip_run,
+            simulate_dir=args.simulate,
+            timeout=args.timeout,
+            soc=args.soc,
+            arch=args.arch,
+            device=args.device,
+        )
+    except SkippedSuite as error:
+        logging.info("[INFO] %s: %s, skip.", args.op, error)
+        return 0
+    except (
+        ValueError,
+        OSError,
+        RuntimeError,
+        subprocess.SubprocessError,
+    ) as error:
+        logging.getLogger("solver_smoke.stderr").error("[ERROR] %s: %s", args.op, error)
+        return 2
+    return 0 if emit(args.op, results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -120,5 +120,5 @@ Both `aclsolverCungqr` and `aclsolverCungqr_bufferSize` return `aclsolverStatus_
 
 Keep the reflectors and tau output by geqrf, query the lwork this time and allocate the Device workspace, invoke the API, and check devInfo after synchronizing
 the stream. If unmqr is to be invoked later, save the reflectors separately, because the explicit Q overwrites A.
-You can run the `--operator cungqr` entry of [profile_case.cpp](../../test/complex_qr/profile_case.cpp);
-for complete precision, determinism, and performance commands, see the [Test Description](../../test/complex_qr/README.md).
+You can run the `--operator cungqr` entry of [profile_case.cpp](../../tests/complex_qr/profile_case.cpp);
+for complete precision, determinism, and performance commands, see the [Test Description](../../tests/complex_qr/README.md).

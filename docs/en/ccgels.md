@@ -138,7 +138,7 @@ Both `aclsolverCCgels` and `aclsolverCCgels_bufferSize` return `aclsolverStatus_
 
 Query `lwork_bytes` and allocate a Device workspace of the corresponding number of bytes; niter is allocated on the Host, and dinfo is allocated on the
 Device. After the invocation, synchronize the stream, and copy dinfo and X to the Host. Each repeated test must restore the modified A.
-The example entry is `--operator cgels` in [profile_case.cpp](../../test/complex_qr/profile_case.cpp);
-for multi-RHS, padding, empty problem, error parameter, precision, and performance commands, see the [Test Description](../../test/complex_qr/README.md).
+The example entry is `--operator cgels` in [profile_case.cpp](../../tests/complex_qr/profile_case.cpp);
+for multi-RHS, padding, empty problem, error parameter, precision, and performance commands, see the [Test Description](../../tests/complex_qr/README.md).
 
 Square matrices are judged by the maximum normalized residual of each RHS column; overdetermined matrices are judged by the normal equation optimality residual.

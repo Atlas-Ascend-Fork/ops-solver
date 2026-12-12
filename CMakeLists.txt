@@ -57,6 +57,28 @@ message(STATUS "SOC_ARCH_DIRS=${SOC_ARCH_DIRS}")
 # 架构特定目录列表（全局定义）
 set(ARCH_SPECIFIC_DIRS arch35 arch20 CACHE INTERNAL "Architecture specific directories")
 
+# ========= 测试用架构标签 =========
+# 冒烟/ST 按架构标签（arch22 / arch35 / arch20）而非芯片名分流：ascend910b 与
+# ascend910_93 同为 dav-2201（arch22），算子支持 A2/A3 时二者行为一致；ascend950*
+# 为 dav-3510（arch35）。避免 "ascend910" 与 "ascend910b" 混用造成支持面误读。
+function(get_soc_arch_label soc_version out_label)
+  string(TOLOWER "${soc_version}" soc_lower)
+  if(soc_lower MATCHES "^ascend950")
+    set(label "arch35")
+  elseif(soc_lower MATCHES "^ascend910")
+    set(label "arch22")
+  elseif(soc_lower MATCHES "^ascend310p")
+    set(label "arch20")
+  else()
+    set(label "")
+  endif()
+  set(${out_label} "${label}" PARENT_SCOPE)
+endfunction()
+
+get_soc_arch_label(${SOC_VERSION} SOLVER_TEST_ARCH)
+set(SOLVER_TEST_ARCH "${SOLVER_TEST_ARCH}" CACHE INTERNAL "Architecture label of the current SoC")
+message(STATUS "SOLVER_TEST_ARCH=${SOLVER_TEST_ARCH}")
+
 # CANN 包路径：尊重显式 -D 传入（issue #304）；未指定时回退到环境变量，
 # 两者皆空时保持为空并沿用 find_package(ASC) 的自动定位与报错路径
 if(NOT DEFINED ASCEND_CANN_PACKAGE_PATH)
@@ -258,7 +280,7 @@ install(FILES
 option(BUILD_TEST "Build test programs" OFF)
 if(BUILD_TEST)
     enable_testing()
-    add_subdirectory(test)
+    add_subdirectory(tests)
 endif()
 
 if(ENABLE_PACKAGE)

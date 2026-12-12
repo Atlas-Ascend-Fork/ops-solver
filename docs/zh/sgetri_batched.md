@@ -133,7 +133,7 @@
 
 ## 调用示例
 
-- 完整代码示例：[SgetriBatched基础测试](../../test/sgetri_batched/sgetri_batched_test.cpp)；构建和测试说明见[test/sgetri_batched](../../test/sgetri_batched/README.md)。
+- 完整代码示例：[SgetriBatched基础测试](../../tests/sgetri_batched/sgetri_batched_test.cpp)；构建和测试说明见[tests/sgetri_batched](../../tests/sgetri_batched/README.md)。
 
 - 核心调用步骤：
 
