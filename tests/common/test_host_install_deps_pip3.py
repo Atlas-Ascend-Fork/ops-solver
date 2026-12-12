@@ -318,3 +318,40 @@ def test_installed_cmake_does_not_skip_missing_make(tmp_path, keep_missing):
         assert "Make installation failed" in output
     else:
         assert "CMake meets requirements" in output
+
+
+def test_macos_python_uses_homebrew_prefix(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    python_prefix = tmp_path / "custom Homebrew" / "opt" / "python@3.10"
+    brew_bin = python_prefix / "libexec" / "bin"
+    brew_bin.mkdir(parents=True)
+    brew = bin_dir / "brew"
+    brew.write_text(
+        '#!/bin/bash\n[[ "$*" == "--prefix python@3.10" ]] || exit 7\nprintf "%s\\n" "$BREW_PREFIX"\n'
+    )
+    brew.chmod(0o755)
+    executable = brew_bin / "python3"
+    executable.write_text('#!/bin/bash\nprintf "Python 3.10.22\\n"\n')
+    executable.chmod(0o755)
+    # Emulate the missing/older interpreter before Homebrew installation.
+    old_python = bin_dir / "python3"
+    old_python.write_text('#!/bin/bash\nprintf "Python 3.6.0\\n"\n')
+    old_python.chmod(0o755)
+
+    zshrc = tmp_path / ".zshrc"
+    install = 'source "$1"; OS=macos; run_command() { :; }; install_python; command -v python3'
+    result = subprocess.run(
+        [shutil.which("bash"), "-c", install, "bash", str(ROOT / "install_deps.sh")],
+        capture_output=True,
+        text=True,
+        env=dict(
+            os.environ,
+            HOME=str(tmp_path),
+            BREW_PREFIX=str(python_prefix),
+            PATH=f"{bin_dir}:{os.environ['PATH']}",
+        ),
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.splitlines()[-1] == str(executable)
+    assert str(brew_bin).replace(" ", "\\ ") in zshrc.read_text(encoding="utf-8")

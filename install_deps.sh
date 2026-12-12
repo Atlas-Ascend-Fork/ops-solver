@@ -193,10 +193,14 @@ install_python() {
             ;;
         macos)
             run_command brew install python@3.10
-            echo 'export PATH="/usr/local/opt/python@3.10/bin:$PATH"' >> ~/.zshrc
-            # 子 shell 中 source 不影响父脚本，且 ~/.zshrc 缺失时会导致安装中止（issue #305）：
-            # 追加落盘供后续会话使用，并在当前 shell 直接 export 供脚本内后续步骤使用
-            export PATH="/usr/local/opt/python@3.10/bin:$PATH"
+            local brew_python_bin
+            brew_python_bin="$(brew --prefix python@3.10)/libexec/bin"
+            if [[ ! -x "${brew_python_bin}/python3" ]]; then
+                echo "Homebrew Python executable not found: ${brew_python_bin}/python3" >&2
+                exit 1
+            fi
+            printf 'export PATH=%q:$PATH\n' "$brew_python_bin" >> ~/.zshrc
+            export PATH="$brew_python_bin:$PATH"
             ;;
         euler)
             run_command sudo $PKG_MANAGER install -y python3 python3-pip python3-devel
