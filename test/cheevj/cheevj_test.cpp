@@ -174,13 +174,45 @@ int32_t RunStreamGuardNegCase(int32_t deviceId)
     return RunHandleStreamGuardNeg(deviceId, nullCall, unboundCall);
 }
 
+struct ZeroOrderRuntime
+{
+    int32_t deviceId = 0;
+    bool initialized = false;
+    bool deviceSet = false;
+    aclsolverHandle_t handle = nullptr;
+    aclrtStream stream = nullptr;
+
+    ~ZeroOrderRuntime()
+    {
+        if (handle != nullptr)
+        {
+            (void)aclsolverDestroy(handle);
+        }
+        if (stream != nullptr)
+        {
+            (void)aclrtDestroyStream(stream);
+        }
+        if (deviceSet)
+        {
+            (void)aclrtResetDevice(deviceId);
+        }
+        if (initialized)
+        {
+            (void)aclFinalize();
+        }
+    }
+};
+
 // n==0 边界负向用例（issue #810 检视 #665 P3）：handle/stream 守卫先于 n==0 快速
 // 返回，nullptr handle 与未绑定流的 handle 即使 n==0 也必须返回
 // ACL_ERROR_INVALID_PARAM；有效 handle 在 n==0 下保持返回 ACL_SUCCESS 的既有行为。
 int32_t RunZeroOrderGuardCase(int32_t deviceId)
 {
+    ZeroOrderRuntime runtime{deviceId};
     CHECK_ACL(aclInit(nullptr));
+    runtime.initialized = true;
     CHECK_ACL(aclrtSetDevice(deviceId));
+    runtime.deviceSet = true;
 
     auto zeroCall = [](aclsolverHandle_t handle)
     {
@@ -194,24 +226,17 @@ int32_t RunZeroOrderGuardCase(int32_t deviceId)
     std::cout << "n==0 nullptr handle -> ret=" << nullRet << std::endl;
     bool nullPass = (nullRet == ACL_ERROR_INVALID_PARAM);
 
-    aclsolverHandle_t bareHandle = nullptr;
-    CHECK_ACL(aclsolverCreate(&bareHandle));
-    const auto unboundRet = zeroCall(bareHandle);
+    CHECK_ACL(aclsolverCreate(&runtime.handle));
+    const auto unboundRet = zeroCall(runtime.handle);
     std::cout << "n==0 unbound-stream handle -> ret=" << unboundRet << std::endl;
     bool unboundPass = (unboundRet == ACL_ERROR_INVALID_PARAM);
 
     // 行为保持：有效 handle + n==0 仍成功返回，快速返回语义不变。
-    aclrtStream stream = nullptr;
-    CHECK_ACL(aclrtCreateStream(&stream));
-    CHECK_ACL(aclsolverSetStream(bareHandle, stream));
-    const auto validRet = zeroCall(bareHandle);
+    CHECK_ACL(aclrtCreateStream(&runtime.stream));
+    CHECK_ACL(aclsolverSetStream(runtime.handle, runtime.stream));
+    const auto validRet = zeroCall(runtime.handle);
     std::cout << "n==0 bound handle -> ret=" << validRet << std::endl;
     bool validPass = (validRet == ACL_SUCCESS);
-
-    CHECK_ACL(aclrtDestroyStream(stream));
-    CHECK_ACL(aclsolverDestroy(bareHandle));
-    CHECK_ACL(aclrtResetDevice(deviceId));
-    CHECK_ACL(aclFinalize());
 
     bool zeroPass = nullPass && unboundPass && validPass;
     std::cout << (zeroPass ? "[Success] n==0 guard cases behaved as expected."
