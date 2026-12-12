@@ -19,6 +19,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from common.solver_smoke import matrices  # noqa: E402
 
 STORAGE_DTYPE = "float32"
+# Manual samples use the same A_gm.bin paths as the smoke cases.
+ISOLATE_SMOKE_DATA = True
 
 
 def gen_inputs(case, rng):

@@ -399,6 +399,11 @@ def run_suite(
         staging = _stage_data(op, data_dir, assets_dir)
         data_dir = staging / "tests" / op / "assets" / "data"
         cwd = staging
+    elif not skip_run and getattr(golden, "ISOLATE_SMOKE_DATA", False):
+        binary = binary.resolve()
+        staging = Path(tempfile.mkdtemp(prefix=f"solver-smoke-{op}-"))
+        data_dir = staging / "tests" / op / "assets" / "data"
+        cwd = staging
     else:
         generator.clear_output(data_dir)
     try:

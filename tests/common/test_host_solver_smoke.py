@@ -550,3 +550,32 @@ def test_smoke_suite_prefers_declared_runner(tmp_path):
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert "[PASS] fakeop" in completed.stdout
     assert '"summary": true' in completed.stdout
+
+
+def test_spotrf_preserves_manual_data_on_failure(tmp_path, monkeypatch):
+    op_dir = tmp_path / "tests/spotrf"
+    shutil.copytree(ROOT / "tests/spotrf/st", op_dir / "st")
+    data = op_dir / "assets/data"
+    for folder in ("input", "output"):
+        (data / folder).mkdir(parents=True)
+        (data / folder / "A_gm.bin").write_bytes(b"manual")
+    binary = tmp_path / "build/tests/spotrf/spotrf_test"
+    binary.parent.mkdir(parents=True)
+    binary.touch()
+    roots = []
+
+    def fail_run(executable, argv, cwd, timeout):
+        roots.append(cwd)
+        assert cwd / executable == binary
+        assert (cwd / "tests/spotrf/assets/data/input/A_gm.bin").stat().st_size == 1024
+        return False, "exit 17", 0.0
+
+    monkeypatch.setattr(runner, "run_binary", fail_run)
+    monkeypatch.chdir(tmp_path)
+    results = runner.run_suite(
+        tmp_path, "spotrf", "build", only=["spotrf_16_lower"], arch="arch22", device=0
+    )
+    assert not results[0]["passed"]
+    for folder in ("input", "output"):
+        assert (data / folder / "A_gm.bin").read_bytes() == b"manual"
+    assert len(roots) == 1 and not roots[0].exists()
