@@ -251,6 +251,21 @@ def test_compare_cholesky_residual_accepts_and_rejects():
     assert passed_noise, "outside the selected triangle must be ignored"
 
 
+@pytest.mark.parametrize("strategy", ["relative", "absolute"])
+def test_int32_min_difference_fails_exact_comparison(strategy):
+    accuracy = case_decl.resolve_accuracy(
+        {}, {}, {"accuracy": {"strategy": strategy}}, "int32", "A"
+    )
+    reference = np.array([[1]], dtype=np.int32)
+    actual = np.array([[-2147483647]], dtype=np.int32)
+    passed, detail = compare.compare_operand({}, actual, reference, accuracy=accuracy)
+    assert not passed
+    assert detail["mismatch_rate"] == 1.0
+    assert detail["mere"] == 2147483648
+    minimum = np.array([[-2147483648]], dtype=np.int32)
+    assert compare.compare_operand({}, minimum, minimum, accuracy=accuracy)[0]
+
+
 def test_compare_relative_flags_perturbed_factor():
     reference = np.diag(np.arange(1, 6, dtype=np.float32))
     assert compare.relative_compare(reference.copy(), reference, "lower", 1e-4)[0]

@@ -71,8 +71,16 @@ def _adjoint(matrix):
     return matrix.conj().T if np.iscomplexobj(matrix) else matrix.T
 
 
+def _comparison_array(values):
+    """Widen int32 before subtraction and abs, including abs(INT32_MIN)."""
+    array = np.asarray(values)
+    return array.astype(np.int64) if array.dtype == np.int32 else array
+
+
 def elementwise_errors(actual, reference, mask):
     """MERE / MARE over the compared triangle (diagnostics by default)."""
+    actual = _comparison_array(actual)
+    reference = _comparison_array(reference)
     delta = np.abs(actual[mask] - reference[mask])
     if delta.size == 0:
         return 0.0, 0.0
@@ -146,7 +154,8 @@ def relative_compare(
     if diagonal_positive is None:
         diagonal_positive = triangle in TRIANGLES
     mask = region_mask(triangle, np.shape(actual))
-    reference_view, actual_view = np.asarray(reference), np.asarray(actual)
+    reference_view = _comparison_array(reference)
+    actual_view = _comparison_array(actual)
     diagonal_ok, _actual_scale = _diagonal_positive(actual_view, mask)
     finite_ok = bool(np.isfinite(reference_view[mask]).all()) and bool(
         np.isfinite(actual_view[mask]).all()
@@ -178,7 +187,8 @@ def absolute_compare(
     if diagonal_positive is None:
         diagonal_positive = triangle in TRIANGLES
     mask = region_mask(triangle, np.shape(actual))
-    reference_view, actual_view = np.asarray(reference), np.asarray(actual)
+    reference_view = _comparison_array(reference)
+    actual_view = _comparison_array(actual)
     finite_ok = bool(np.isfinite(reference_view).all()) and bool(
         np.isfinite(actual_view).all()
     )
