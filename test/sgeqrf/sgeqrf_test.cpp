@@ -625,15 +625,20 @@ bool GeqrfTimeOne(aclsolverHandle_t handle, aclrtStream stream, int m, int n, in
         buf.Free();
         return false;
     }
+    bool runOk = true;
     auto once = [&]()
     {
-        return aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<float *>(buf.tau),
-                               reinterpret_cast<float *>(buf.ws), Lwork, reinterpret_cast<int *>(buf.info));
+        const aclsolverStatus_t st =
+            aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<float *>(buf.tau),
+                            reinterpret_cast<float *>(buf.ws), Lwork, reinterpret_cast<int *>(buf.info));
+        runOk = runOk && (st == ACLSOLVER_STATUS_SUCCESS);
+        return st;
     };
+    bool reloadOk = true;
     auto reload = [&]()
     {
-        (void)aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
-                          ACL_MEMCPY_HOST_TO_DEVICE);
+        reloadOk = reloadOk && (aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
+                                            ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS);
     };
     if (!GeqrfWarmup(stream, m, n, Ah, buf, once))
     {
@@ -644,6 +649,11 @@ bool GeqrfTimeOne(aclsolverHandle_t handle, aclrtStream stream, int m, int n, in
     const int iters = (work < 1.0e4) ? 30 : ((work < 1.0e6) ? 10 : 3);
     *best = TimeSteadyMin(stream, iters, 0, reload, once);
     buf.Free();
+    if (!reloadOk || !runOk)
+    {
+        printf("  m=%-5d n=%-5d  **性能计时阶段 H2D 或 kernel 失败**\n", m, n);
+        return false;
+    }
     return true;
 }
 
