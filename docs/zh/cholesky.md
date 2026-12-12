@@ -312,6 +312,8 @@ status 使用单独 DMA 读写，避免小整数通过缓存行读改写而覆�
 
 ### 批量错误与内部资源约定
 
+对非空的 SpotrfBatched 和 SpotrsBatched，Host 入口在提交计算前将 Device 指针数组复制到 Host，并等待句柄绑定流完成复制，再检查矩阵存储区间是否重叠。该等待也可能包含同一流上先前排队的任务。计算本身仍是异步提交。
+
 SpotrsBatched 的 info 为 Device int 数组，容量须容纳 batchSize 个槽位（入口校验设备范围），不是单个标量；写入语义分两类。
 Host 参数错误在 batchSize>0 时向全部槽位写同一负编号，batchSize=0 不写，负 batchSize 仅写首槽（#681 口径）。
 设备侧指针槽位检查在计算前并行遍历全部槽位，最终由单一线程把全局结果写入首槽：
@@ -319,7 +321,7 @@ Host 参数错误在 batchSize>0 时向全部槽位写同一负编号，batchSiz
 检查使用至多 4 KiB 的块内共享内存，不增加 GM 工作区。
 任一 A 槽位为空时写 info[0]=-4，否则任一 B 槽位为空时写 info[0]=-6，所有维数使用相同优先级；首槽之外的槽位不被该检查写入、保持调用前值。
 此时不修改 RHS；矩阵索引不通过 info 返回，调用者须整体修正指针数组后重新调用。
-该检查不复制指针数组到 Host，也不增加 kernel 种类或启动次数。
+Device 侧空槽位检查与 Host 入口的指针数组复制和重叠校验是两个步骤。该 Device 检查不增加 kernel 种类或启动次数。
 
 SpotrfBatched 的 Host 参数错误在 batchSize>0 且 infoArray 可写时填充全部槽位同一负码；
 batchSize=0 不写任何槽位，负 batchSize 仅在 infoArray 非空时写第一个槽位。

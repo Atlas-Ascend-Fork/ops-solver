@@ -58,6 +58,8 @@ info 的写入分两类。Host 参数校验失败时 `batchSize>0` 向全部槽�
 
 ## 算子约束
 
+当 `n > 0` 且 `batchSize > 0` 时，Host 入口在提交计算前将 Device 指针数组复制到 Host，并等待句柄绑定流完成复制，再检查矩阵存储区间是否重叠。该等待也可能包含同一流上先前排队的任务。计算本身仍是异步提交。
+
 - 仅支持 FLOAT32，有效计算（`n>0 && batchSize>0`）仅支持单 RHS：此时 `nrhs != 1`（含 `nrhs=0`）返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写全部 info 槽位 = -3（`nrhs` 为第 3 参数，编号不计 handle）；`n` 超出 `[0, 4096]` 同返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写全部 info 槽位 = -2；`batchSize < 0` 仅写首个 info 槽位 = -9。
 - 空问题（`n=0` 或 `batchSize=0`）允许非负 nrhs、空 Aarray/Barray；
   仍须满足 `lda/ldb >= max(1,n)` 并提供 Device info，成功时写 0。

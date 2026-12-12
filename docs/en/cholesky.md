@@ -311,6 +311,8 @@ Development and acceptance use the official CANN 9.0.0; pure SIMT independent de
 
 ### Batched Errors and Internal Resource Conventions
 
+For non-empty SpotrfBatched and SpotrsBatched calls, the Host copies the Device pointer arrays to Host memory and waits for the copies on the handle’s stream before checking matrix storage for overlap. This wait can also include earlier work queued on the same stream. Computation is still submitted asynchronously.
+
 The info of SpotrsBatched is a Device int array whose capacity must hold batchSize slots (the entry validates the device range), not a single scalar; the write semantics fall into two categories.
 Host parameter errors write the same negative number to all slots when batchSize>0, write nothing when batchSize=0, and write only the first slot for negative batchSize (#681 convention).
 The device-side pointer slot check traverses all slots in parallel before computation, and finally a single thread writes the global result into the first slot:
@@ -318,7 +320,7 @@ thread blocks select 128 to 1024 threads based on the batch size to amortize the
 The check uses at most 4 KiB of intra-block shared memory, and does not add GM workspace.
 When any A slot is empty, info[0]=-4 is written; otherwise when any B slot is empty, info[0]=-6 is written, with the same priority for all dimensions; slots other than the first slot are not written by this check and retain their pre-invocation values.
 At this point the RHS is not modified; matrix indices are not returned through info, and the caller must fix the pointer array as a whole and invoke again.
-This check does not copy the pointer array to the Host, and does not add kernel types or launch counts.
+The Device null-slot check is separate from the Host pointer-array copy and overlap validation. The Device check does not add kernel types or launches.
 
 Host parameter errors of SpotrfBatched fill all slots with the same negative code when batchSize>0 and infoArray is writable;
 batchSize=0 writes no slots, and negative batchSize writes only the first slot when infoArray is non-null.

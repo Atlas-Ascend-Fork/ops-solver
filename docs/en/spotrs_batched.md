@@ -58,6 +58,8 @@ This API does not re-judge factor positive definiteness or detect zero diagonals
 
 ## Operator Constraints
 
+When `n > 0` and `batchSize > 0`, the Host copies the Device pointer arrays to Host memory and waits for the copies on the bound stream before checking matrix storage for overlap. This wait can also include earlier work queued on the same stream. Computation is still submitted asynchronously.
+
 - Only FLOAT32 is supported, and valid computation (`n>0 && batchSize>0`) supports only a single RHS: in that case, `nrhs != 1` (including `nrhs=0`) returns `ACLSOLVER_STATUS_INVALID_VALUE` and writes all info slots = -3 (`nrhs` is the 3rd parameter, and the numbering does not count handle); `n` beyond `[0, 4096]` likewise returns `ACLSOLVER_STATUS_INVALID_VALUE` and writes all info slots = -2; `batchSize < 0` writes only the first info slot = -9.
 - Empty problems (`n=0` or `batchSize=0`) allow non-negative nrhs and null Aarray/Barray;
   `lda/ldb >= max(1,n)` must still be satisfied, and a Device info must be provided, written as 0 on success.

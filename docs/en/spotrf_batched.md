@@ -92,10 +92,11 @@ Negative numbers are all defined by the parameter positions of each API; in `Spo
 
 ## Operator Constraints
 
+When `n > 0` and `batchSize > 0`, the Host copies the Device pointer arrays to Host memory and waits for the copies on the bound stream before checking matrix storage for overlap. This wait can also include earlier work queued on the same stream. Computation is still submitted asynchronously.
+
 - Only FLOAT32 is supported; only the selected triangle is read and overwritten, and the other triangle and padding remain unchanged.
 - The slots to be factorized must point to valid matrices, and the valid storage of the matrices must be independent of each other.
-  The Host does not read the Device pointer array; the Device provides only the preceding per-matrix error reporting for null slots,
-  and does not check whether non-null addresses are accessible or whether the matrices overlap.
+  Per-matrix Device errors cover null slots. The caller must ensure that each non-null address is accessible.
 - `Aarray=nullptr` is allowed when `n=0` or `batchSize=0`, and the other parameters are still validated.
   When `batchSize>0`, infoArray must still be provided; `n=0` sets all info values to 0.
   When `batchSize=0`, infoArray can be null and info is not written.
