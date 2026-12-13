@@ -830,6 +830,31 @@ int RunSweepMode(const std::string &mode, int argc, char **argv)
     return rc;
 }
 
+// The quotient rounds to FLT_MAX, but rounding the reciprocal first produces infinity.
+bool RunFiniteQuotient(aclsolverHandle_t handle, aclrtStream stream)
+{
+    constexpr float diag = 0x1.8fe48ap-1f;
+    constexpr float rhs = 0x1.8fe488p127f;
+    constexpr float limit = std::numeric_limits<float>::max();
+    const std::vector<float> a{1.0f, 0.0f, 0.0f, diag};
+    const std::vector<float> b{1.0f, rhs, 2.0f, -rhs, 3.0f, 0.0f};
+    const std::vector<float> expected{1.0f, limit, 2.0f, -limit, 3.0f, 0.0f};
+    size_t bytes = 0;
+    Buffers buf;
+    if (aclsolverSSgels_bufferSize(handle, 2, 2, 3, nullptr, 2, nullptr, 2, nullptr, 2, nullptr, &bytes) !=
+            ACLSOLVER_STATUS_SUCCESS ||
+        !GelsAlloc(&buf, a.size() * sizeof(float), b.size() * sizeof(float), b.size() * sizeof(float), bytes))
+    {
+        return false;
+    }
+    GelsRunOut out;
+    const bool ran = GelsRunRepeats(handle, stream, 2, 2, 3, 2, 2, 2, buf, bytes, a, b, 2, &out);
+    buf.Free();
+    const bool ok = ran && out.info == 0 && out.niter == 0 && out.Bback == b && out.Xdev == expected;
+    printf("[%s] SSgels finite quotient at FP32 limit\n", ok ? "PASS" : "FAIL");
+    return ok;
+}
+
 /// 形状覆盖：含 nrhs 1/8/32/128、方阵与超定、padding；各跑 2 次比 bit-wise
 void RunShapeCases(aclsolverHandle_t handle, aclrtStream stream, int *pass, int *total)
 {
@@ -884,6 +909,7 @@ int main(int argc, char **argv)
         Tally(RunEmpty(handle, t[0], t[1], t[2]), &pass, &total);
     }
 
+    Tally(RunFiniteQuotient(handle, stream), &pass, &total);
     RunShapeCases(handle, stream, &pass, &total);
 
     printf("\n%d / %d PASS\n", pass, total);

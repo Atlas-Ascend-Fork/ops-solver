@@ -172,8 +172,9 @@ __aicore__ inline void TrsmSolveOneCol(const AscendC::LocalTensor<float>& col, c
         //   因此 codecheck 的除零红线（G.EXP.22-CPP）仍然过。
         //   早期版本在这里置 0，会给出"看起来合法"的有限解、把奇异性掩盖掉。
         const float diagR = rl.GetValue(i * nb + i);
-        const float dinv = (diagR != 0.0f) ? (1.0f / diagR) : __builtin_inff();
-        const float xi = col.GetValue(i) * dinv;
+        // 先对倒数舍入再乘可能使可表示的商溢出。
+        const float rhs = col.GetValue(i);
+        const float xi = (diagR != 0.0f) ? (rhs / diagR) : (rhs * __builtin_inff());
         col.SetValue(i, xi);
         if (i > 0)
         {
