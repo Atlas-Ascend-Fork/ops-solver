@@ -23,7 +23,7 @@ template <class Pointer, class TauPointer>
 __simt_callee__ inline void ReflectorBody(Pointer a, TauPointer tau, uint32_t m, uint64_t lda, uint32_t k)
 {
     float scale = 0;
-    for (uint32_t r = k + threadIdx.x; r < m; r += 32)
+    for (uint32_t r = k + 1 + threadIdx.x; r < m; r += 32)
     {
         Complex z = Load(a, r + uint64_t(k) * lda);
         scale = fmaxf(scale, fmaxf(fabsf(z.r), fabsf(z.i)));
@@ -34,19 +34,8 @@ __simt_callee__ inline void ReflectorBody(Pointer a, TauPointer tau, uint32_t m,
     }
     scale = asc_shfl(scale, 0);
     Complex alpha = Load(a, k + uint64_t(k) * lda);
-    float tail = 0;
-    if (scale != 0)
-    {
-        for (uint32_t r = k + 1 + threadIdx.x; r < m; r += 32)
-        {
-            Complex z = Load(a, r + uint64_t(k) * lda);
-            z.r /= scale;
-            z.i /= scale;
-            tail += z.r * z.r + z.i * z.i;
-        }
-    }
-    tail = Sum(tail);
-    if (tail == 0 && alpha.i == 0)
+    // A nonzero tail can disappear when its scaled components are squared.
+    if (scale == 0 && alpha.i == 0)
     {
         if (threadIdx.x == 0)
         {
@@ -54,6 +43,16 @@ __simt_callee__ inline void ReflectorBody(Pointer a, TauPointer tau, uint32_t m,
         }
         return;
     }
+    scale = fmaxf(scale, fmaxf(fabsf(alpha.r), fabsf(alpha.i)));
+    float tail = 0;
+    for (uint32_t r = k + 1 + threadIdx.x; r < m; r += 32)
+    {
+        Complex z = Load(a, r + uint64_t(k) * lda);
+        z.r /= scale;
+        z.i /= scale;
+        tail += z.r * z.r + z.i * z.i;
+    }
+    tail = Sum(tail);
     float ar = alpha.r / scale, ai = alpha.i / scale;
     float beta = -copysignf(sqrtf(ar * ar + ai * ai + tail), alpha.r);
     Complex t = {(beta - ar) / beta, -ai / beta};

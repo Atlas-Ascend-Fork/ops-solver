@@ -49,10 +49,25 @@ __simd_callee__ inline void ReflectorScale(State& state, __ubuf__ float* vector,
         Reg::Abs(state.vr, state.vr, state.full);
         Reg::Abs(state.vi, state.vi, state.full);
         Reg::Max(state.tmp, state.vr, state.vi, state.full);
+        if (r == 0)
+        {
+            Reg::Select(state.tmp, state.zero, state.tmp, state.firstLane);
+        }
         Reg::Max(state.scale, state.scale, state.tmp, state.full);
     }
     Reg::Reduce<Reg::ReduceType::MAX>(state.scale, state.scale, state.full);
     Reg::Duplicate(state.scale, state.scale, state.full);
+    // Test the tail maximum before including the diagonal or squaring.
+    Reg::Gather(state.alphaR, vector, state.zeros, state.full);
+    Reg::Gather(state.alphaI, vector + 1, state.zeros, state.full);
+    Reg::MaskReg tailZero, imagZero;
+    Reg::Compares<float, CMPMODE::EQ>(tailZero, state.scale, 0.0f, state.full);
+    Reg::Compares<float, CMPMODE::EQ>(imagZero, state.alphaI, 0.0f, state.full);
+    Reg::And(state.unchanged, tailZero, imagZero, state.full);
+    Reg::Abs(state.tmp, state.alphaR, state.full);
+    Reg::Abs(state.other, state.alphaI, state.full);
+    Reg::Max(state.scale, state.scale, state.tmp, state.full);
+    Reg::Max(state.scale, state.scale, state.other, state.full);
     Reg::MaskReg scaleZero;
     Reg::Compares<float, CMPMODE::EQ>(scaleZero, state.scale, 0.0f, state.full);
     Reg::Select(state.scale, state.one, state.scale, scaleZero);
@@ -61,8 +76,6 @@ __simd_callee__ inline void ReflectorScale(State& state, __ubuf__ float* vector,
 template <uint32_t FixedChunks, typename State>
 __simd_callee__ inline void ReflectorTail(State& state, __ubuf__ float* vector, uint32_t active)
 {
-    Reg::Gather(state.alphaR, vector, state.zeros, state.full);
-    Reg::Gather(state.alphaI, vector + 1, state.zeros, state.full);
     Reg::Div(state.ar, state.alphaR, state.scale, state.full);
     Reg::Div(state.ai, state.alphaI, state.scale, state.full);
     Reg::Duplicate(state.tail, 0.0f);
@@ -89,10 +102,6 @@ __simd_callee__ inline void ReflectorTail(State& state, __ubuf__ float* vector, 
 template <typename State>
 __simd_callee__ inline void ReflectorCoefficients(State& state, __ubuf__ float* tau, uint32_t k)
 {
-    Reg::MaskReg tailZero, imagZero;
-    Reg::Compares<float, CMPMODE::EQ>(tailZero, state.tail, 0.0f, state.full);
-    Reg::Compares<float, CMPMODE::EQ>(imagZero, state.alphaI, 0.0f, state.full);
-    Reg::And(state.unchanged, tailZero, imagZero, state.full);
     Reg::Mul(state.tmp, state.ar, state.ar, state.full);
     Reg::Mul(state.other, state.ai, state.ai, state.full);
     Reg::Add(state.tmp, state.tmp, state.other, state.full);

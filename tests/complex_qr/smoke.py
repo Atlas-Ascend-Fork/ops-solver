@@ -17,7 +17,7 @@ import ctypes as ct
 import json
 
 import numpy as np
-from scipy.linalg.lapack import cungqr
+from scipy.linalg.lapack import cgeqrf, cungqr
 from test_support import report, require
 
 
@@ -105,7 +105,30 @@ def smoke_apply(rt, rng, shape, factors, results):
             )
 
 
+def check_small_tail(rt):
+    # The ratio is representable in FP32, but its square rounds to zero.
+    tiny = 2.0**-80
+    for m in (2, 65, 257, 1025):
+        for diagonal, tail in ((1, tiny - 1j * tiny), (-1, 1j * tiny), (1, 0), (1j, 0)):
+            column = np.zeros((m, 1), dtype=np.complex64, order="F")
+            column[0, 0] = diagonal
+            column[-1, 0] = tail
+            expected, tau, _, info = cgeqrf(column)
+            require(info == 0, "LAPACK cgeqrf failed")
+            a = rt.upload(column)
+            factors = rt.alloc(column.itemsize)
+            rt.run("aclsolverCgeqrf", [m, 1, a, m, factors])
+            np.testing.assert_allclose(
+                rt.download(factors, (1,)), tau, rtol=1e-6, atol=0
+            )
+            np.testing.assert_allclose(
+                rt.download(a, column.shape), expected, rtol=1e-6, atol=0
+            )
+            rt.free_all()
+
+
 def run_smoke(rt):
+    check_small_tail(rt)
     rng = np.random.default_rng(1729)
     results = []
     for m, n in [(1, 1), (7, 3), (3, 7), (32, 32), (65, 33)]:
