@@ -140,6 +140,28 @@ __simt_callee__ __aicore__ inline aclFloatComplex Divide(aclFloatComplex a, aclF
     return {Quotient(ar, br, ai, bi, denominator, error), Quotient(ai, br, -ar, bi, denominator, error)};
 }
 
+// A subnormal pivot can overflow the reciprocal used by device division.
+// Scale both operands exactly before normalizing a panel multiplier.
+__simt_callee__ __aicore__ inline bool TinyPivot(aclFloatComplex b)
+{
+    return Abs(b.real) < 0x1p-126f && Abs(b.imag) < 0x1p-126f;
+}
+
+__simt_callee__ __aicore__ inline aclFloatComplex ScalePivotOperand(aclFloatComplex x)
+{
+    // Even 2^-149 becomes normal after this shift.
+    return {x.real * 0x1p24f, x.imag * 0x1p24f};
+}
+
+__simt_callee__ __aicore__ inline aclFloatComplex DivideByPivot(aclFloatComplex a, aclFloatComplex b)
+{
+    if (TinyPivot(b))
+    {
+        return Divide(ScalePivotOperand(a), ScalePivotOperand(b));
+    }
+    return Divide(a, b);
+}
+
 __simt_callee__ __aicore__ inline bool Zero(aclFloatComplex a) { return a.real == 0.0f && a.imag == 0.0f; }
 
 __simt_callee__ __aicore__ inline __gm__ aclFloatComplex* MatrixPointer(__gm__ uint8_t* array, uint32_t batch)
@@ -225,7 +247,7 @@ __simt_callee__ __aicore__ inline void DivideColumn(MatrixPointer a, int m, int 
         for (int row = col + 1 + threadIdx.x; row < m; row += blockDim.x)
         {
             uint64_t index = static_cast<uint64_t>(col) * lda + row;
-            Store(a, index, Divide(Load(a, index), diagonal));
+            Store(a, index, DivideByPivot(Load(a, index), diagonal));
         }
     }
     asc_syncthreads();

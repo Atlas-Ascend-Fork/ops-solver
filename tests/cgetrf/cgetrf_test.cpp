@@ -44,6 +44,33 @@ void CheckQueryExecStreamGuard()
     std::cout << "[Success] cgetrf query/exec stream guard cases behaved as expected." << std::endl;
 }
 
+void CheckPivotRange(const Session& session, int m, int n, float d)
+{
+    const char* soc = aclrtGetSocName();
+    if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0)
+    {
+        return;
+    }
+    // (d/2) / (d + di) is exactly (1-i)/4 for every tested scale.
+    std::vector<aclFloatComplex> matrix(static_cast<size_t>(m) * n, aclFloatComplex{0.0f, 0.0f});
+    matrix[0] = {d, d};
+    matrix[m - 1] = {0.5f * d, 0.0f};
+    for (int k = 1; k < n; ++k)
+    {
+        matrix[k * m + k] = {1.0f, 0.0f};
+    }
+    const size_t bytes = matrix.size() * sizeof(aclFloatComplex);
+    DeviceBuffer a(bytes), pivots(n * sizeof(int)), info(sizeof(int));
+    a.Upload(matrix.data(), bytes);
+    Factor(session, m, n, a.As<aclFloatComplex>(), m, pivots.As<int>(), info.As<int>());
+    CheckInfo(info, 1);
+    a.Download(matrix.data(), bytes);
+    const auto lower = matrix[m - 1];
+    Require(matrix[0].real == d && matrix[0].imag == d && lower.real == 0.25f && lower.imag == -0.25f &&
+                matrix[m + 1].real == 1.0f && matrix[m + 1].imag == 0.0f,
+            "complex pivot normalization corrupted the LU factors");
+}
+
 // 负向用例（issue #896）：全 NaN 枢轴列曾使分布式面板的枢轴归约停在 0x7fffffff
 // 哨兵行上，原样写入用户可见 devIpiv，并被行重排核当作行索引产生设备越界读写。
 // 修复后 NaN 分数按缓存路径 PivotScore 的 "NaN has the inactive score" 口径归一为
@@ -103,6 +130,10 @@ int main(int argc, char** argv)
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
         CheckQueryExecStreamGuard();
+        CheckPivotRange(session, 1024, 9, 0x1p-140f);
+        CheckPivotRange(session, 2048, 8, -0x1p-140f);
+        CheckPivotRange(session, 4096, 9, 0x1p-140f);
+        CheckPivotRange(session, 4096, 9, 0x1.8p127f);
         CheckAllNanPivotColumn(session);
         RunSingle(session, false, m, n, "cgetrf");
         return 0;

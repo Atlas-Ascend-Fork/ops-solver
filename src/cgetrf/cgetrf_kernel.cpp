@@ -104,6 +104,8 @@ __simt_callee__ __aicore__ inline void FactorCachedColumn(__ubuf__ aclFloatCompl
     SwapRows(panel, columns, rowsCount, column, pivot);
     auto diagonal = Load(panel, column * rowsCount + column);
     bool nonzero = !Zero(diagonal);
+    const bool tiny = nonzero && TinyPivot(diagonal);
+    if (tiny) diagonal = ScalePivotOperand(diagonal);
     auto divisor = PrepareDivisor(nonzero ? diagonal : aclFloatComplex{1, 0});
     float inverseScale = divisor.scale >= 0x1p-126f ? 1.0f / divisor.scale : 0.0f;
     // One thread owns a complete panel row; normalized L never crosses threads.
@@ -112,7 +114,7 @@ __simt_callee__ __aicore__ inline void FactorCachedColumn(__ubuf__ aclFloatCompl
         auto lower = Load(panel, column * rowsCount + row);
         if (nonzero)
         {
-            lower = NormalizeCachedValue(lower, divisor, inverseScale);
+            lower = NormalizeCachedValue(tiny ? ScalePivotOperand(lower) : lower, divisor, inverseScale);
             Store(panel, column * rowsCount + row, lower);
         }
         for (int target = column + 1; target < columns; ++target)

@@ -41,6 +41,19 @@ __aicore__ inline void ComplexRecipSafe(float dr, float di, float& invR, float& 
 }
 
 #if __NPU_ARCH__ == 3510
+__simt_vf__ __aicore__ LAUNCH_BOUND(128) inline void DivideExtremeColumnVf(__ubuf__ const float* colR,
+                                                                           __ubuf__ const float* colI,
+                                                                           __ubuf__ float* multR, __ubuf__ float* multI,
+                                                                           float dr, float di, int count)
+{
+    for (int row = threadIdx.x; row < count; row += blockDim.x)
+    {
+        auto value = ComplexSolverKernel::DivideByPivot({colR[row], colI[row]}, {dr, di});
+        multR[row] = value.real;
+        multI[row] = value.imag;
+    }
+}
+
 __simt_vf__ __aicore__ LAUNCH_BOUND(32) inline void ReducePanelPivotVf(
     __ubuf__ const float* input, __ubuf__ float* output, int first, int count, int stride, int rowBase)
 {
@@ -336,17 +349,32 @@ class State {
 
     __aicore__ inline void Normalize(float dr, float di)
     {
-        float invR = 0.0f, invI = 0.0f;
-        DistributedPanel::ComplexRecipSafe(dr, di, invR, invI);
         PipeBarrier<PIPE_ALL>();
-
-        // Scale multipliers and fuse the remaining panel columns into a rank-1 update.
         Mul(colR, localR[j * ldLocal], maskVec, ldLocal);
         Mul(colI, localI[j * ldLocal], maskVec, ldLocal);
-        Muls(multR, colR, invR, ldLocal);
-        Axpy<float, float>(multR, colI, -invI, ldLocal);
-        Muls(multI, colI, invR, ldLocal);
-        Axpy<float, float>(multI, colR, invI, ldLocal);
+        const float ar = dr < 0.0f ? -dr : dr;
+        const float ai = di < 0.0f ? -di : di;
+        const float scale = ar > ai ? ar : ai;
+        // The reciprocal or its denominator can overflow even for a bounded multiplier.
+        if (scale < 0x1p-126f || scale >= 0x1p126f)
+        {
+            PipeBarrier<PIPE_ALL>();
+            asc_vf_call<DivideExtremeColumnVf>(dim3{128, 1, 1},
+                                               reinterpret_cast<__ubuf__ const float*>(colR.GetPhyAddr()),
+                                               reinterpret_cast<__ubuf__ const float*>(colI.GetPhyAddr()),
+                                               reinterpret_cast<__ubuf__ float*>(multR.GetPhyAddr()),
+                                               reinterpret_cast<__ubuf__ float*>(multI.GetPhyAddr()), dr, di, ldLocal);
+            PipeBarrier<PIPE_ALL>();
+        }
+        else
+        {
+            float invR = 0.0f, invI = 0.0f;
+            DistributedPanel::ComplexRecipSafe(dr, di, invR, invI);
+            Muls(multR, colR, invR, ldLocal);
+            Axpy<float, float>(multR, colI, -invI, ldLocal);
+            Muls(multI, colI, invR, ldLocal);
+            Axpy<float, float>(multI, colR, invI, ldLocal);
+        }
 
         Mul(localR[j * ldLocal], localR[j * ldLocal], invMaskVec, ldLocal);
         Add(localR[j * ldLocal], localR[j * ldLocal], multR, ldLocal);
