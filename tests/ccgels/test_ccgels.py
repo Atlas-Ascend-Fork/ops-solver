@@ -145,6 +145,16 @@ def check_boundary(rt):
     run_and_check(rt, (m, n, rhs, a, b), (b, 1e-5, 1e-5, 0, "boundary"))
 
 
+def check_panel_writeback(rt):
+    """Check every solved lane across vector and panel boundaries."""
+    for n in (65, 129):
+        m, rhs = n + 4, 3
+        a = np.eye(m, n, dtype=np.complex64, order="F")
+        values = np.arange(1, m * rhs + 1, dtype=np.float32).reshape(rhs, m).T
+        b = np.asfortranarray(values + 1j * (values + 1), dtype=np.complex64)
+        run_and_check(rt, (m, n, rhs, a, b), (b[:n], 0, 0, 0, f"panel_{n}"))
+
+
 def check_directed(rt):
     """A=I、b=e_j（j>0）与 2x2 定向写回回归（对齐 #502 验收口径，issue #532）。
 
@@ -215,6 +225,7 @@ def check_rejections(rt):
 
 
 def check_all(rt):
+    check_panel_writeback(rt)
     check_operator(rt)
     check_boundary(rt)
     check_directed(rt)

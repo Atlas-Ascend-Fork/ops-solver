@@ -118,6 +118,8 @@ __simd_vf__ inline void SolvePanel(__ubuf__ float* matrix, __ubuf__ float* rhs, 
     Reg::Duplicate(zeros, uint32_t(0));
     uint32_t one = 1;
     auto firstLane = Reg::UpdateMask<float>(one);
+    // Keep solved entries out of the partially masked RHS updates.
+    auto solution = rhs + 2 * stride;
     for (uint32_t step = 0; step < columns; ++step)
     {
         const uint32_t localColumn = columns - 1 - step;
@@ -147,8 +149,8 @@ __simd_vf__ inline void SolvePanel(__ubuf__ float* matrix, __ubuf__ float* rhs, 
         Reg::Mul(temp, ar, bi, full);
         Reg::Sub(xi, xi, temp, full);
         Reg::Div(xi, xi, denominator, full);
-        Reg::Scatter(rhs + 2 * column, xr, zeros, firstLane);
-        Reg::Scatter(rhs + 2 * column + 1, xi, zeros, firstLane);
+        Reg::Scatter(solution + 2 * column, xr, zeros, firstLane);
+        Reg::Scatter(solution + 2 * column + 1, xi, zeros, firstLane);
         UpdateSolvedColumn(values, rhs, column, offsets, xr, xi);
         Reg::LocalMemBar<Reg::MemType::VEC_STORE, Reg::MemType::VEC_LOAD>();
     }
@@ -196,7 +198,12 @@ __aicore__ inline uint32_t SolvePanelWidth(uint32_t stride, uint32_t columns)
     {
         return 1;
     }
+    // Reserve one column of the existing panel budget for the completed solution.
     uint32_t width = 16384 / stride;
+    if (width > 1)
+    {
+        --width;
+    }
     if (width > 128)
     {
         width = 128;
@@ -218,11 +225,12 @@ __global__ __aicore__ void SolveSimdKernel(__gm__ const float* a, __gm__ const f
     const uint32_t matrixFloats = 2 * stride * width;
     TPipe pipe;
     TBuf<TPosition::VECCALC> buffer;
-    pipe.InitBuffer(buffer, (matrixFloats + 2 * stride + 1024 + 64) * sizeof(float));
+    pipe.InitBuffer(buffer, (matrixFloats + 4 * stride + 1024 + 64) * sizeof(float));
     auto matrix = buffer.Get<float>();
     auto rhs = matrix[matrixFloats];
-    auto diagonal = rhs[2 * stride];
-    auto result = buffer.Get<uint32_t>()[matrixFloats + 2 * stride + 1024];
+    auto solution = rhs[2 * stride];
+    auto diagonal = solution[2 * stride];
+    auto result = buffer.Get<uint32_t>()[matrixFloats + 4 * stride + 1024];
     auto matrixAddress = reinterpret_cast<__ubuf__ float*>(matrix.GetPhyAddr());
     auto rhsAddress = reinterpret_cast<__ubuf__ float*>(rhs.GetPhyAddr());
     GlobalTensor<float> aGm, yGm, xGm;
@@ -250,7 +258,7 @@ __global__ __aicore__ void SolveSimdKernel(__gm__ const float* a, __gm__ const f
             asc_vf_call<SolvePanel>(matrixAddress, rhsAddress, stride, first, count);
         }
         Sync<HardEvent::V_MTE3>();
-        Write(xGm, 2 * uint64_t(column) * s.ldx, rhs, 1, 2 * s.n, 2 * s.n, 2 * stride);
+        Write(xGm, 2 * uint64_t(column) * s.ldx, solution, 1, 2 * s.n, 2 * s.n, 2 * stride);
         Sync<HardEvent::MTE3_V>();
     }
 }
