@@ -12,6 +12,7 @@ ACL_STUB = r"""#pragma once
 #include <algorithm>
 #include <cstddef>
 #include <cstdlib>
+#include <map>
 using aclError = int;
 using aclrtStream = void*;
 constexpr int ACL_SUCCESS = 0, ACL_MEM_MALLOC_HUGE_FIRST = 0;
@@ -19,14 +20,26 @@ constexpr int ACL_MEMCPY_HOST_TO_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1;
 constexpr int ACL_ERROR_INVALID_PARAM = 100000;
 struct aclFloat16 { unsigned short val; };
 inline float aclFloat16ToFloat(aclFloat16) { return 0.0f; }
+// Device 内存桩：记录每块尚未释放的分配，供用例检查失败路径是否泄漏
+inline std::map<void*, size_t> g_liveAllocations;
 inline int aclrtMalloc(void** p, size_t n, int)
 {
     *p = std::malloc(n ? n : 1);
-    return *p ? 0 : 1;
+    if (*p == nullptr) return 1;
+    g_liveAllocations[*p] = n;
+    return 0;
 }
-inline int aclrtFree(void* p) { std::free(p); return 0; }
-inline int aclrtMemcpy(void* d, size_t capacity, const void* s, size_t n, int)
+inline int aclrtFree(void* p)
 {
+    g_liveAllocations.erase(p);
+    std::free(p);
+    return 0;
+}
+// 故障开关：g_failMemcpyDir 等于该方向的拷贝一律失败（-1 表示不注入）
+inline int g_failMemcpyDir = -1;
+inline int aclrtMemcpy(void* d, size_t capacity, const void* s, size_t n, int dir)
+{
+    if (dir == g_failMemcpyDir) return 1;
     if (!d || !s || n > capacity) return 1;
     std::copy_n(static_cast<const unsigned char*>(s), n,
                 static_cast<unsigned char*>(d));
@@ -44,7 +57,12 @@ inline int aclrtMallocHost(void** p, size_t n)
 {
     return aclrtMalloc(p, n, ACL_MEM_MALLOC_HUGE_FIRST);
 }
-inline int aclrtFreeHost(void* p) { std::free(p); return 0; }
+inline int aclrtFreeHost(void* p)
+{
+    g_liveAllocations.erase(p);
+    std::free(p);
+    return 0;
+}
 inline const char* aclGetRecentErrMsg() { return nullptr; }
 inline int aclInit(const char*) { return 0; }
 inline int aclFinalize() { return 0; }

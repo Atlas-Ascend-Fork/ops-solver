@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""sormqr_test 的 SQRT03 判据对非有限输出的裁决：整个测试 TU 在 Host 编译，直接调用判据函数。"""
+"""sormqr_test 的 SQRT03 裁决、BuildQ 回读拒绝与 RunEmpty 释放守卫。"""
 
 from common.qr_verdict import run_qr_program
 
@@ -61,3 +61,87 @@ def test_nonfinite_outputs_fail_the_sqrt03_verdict(tmp_path, compile_and_run):
     """op1（被测 Sormqr 的输出）或显式 Q 含 NaN / Inf 时 OrmqrJudge 须判失败，CPU 参考输出仍判通过。"""
     output = run_qr_program(tmp_path, compile_and_run, "sormqr", VERDICT_TEST)
     assert "cases=10 failures=0" in output, output
+
+
+# OrmqrBuildQ / RunEmpty 在匿名命名空间里，整文件包含后直接调用；sorgqr / sormqr 入口打桩为成功，
+# 用桩的故障开关让指定方向的拷贝失败
+BUILD_Q_TEST = r"""#include <acl/acl.h>
+#define main original_sormqr_main
+#include "sormqr_test.cpp"
+#undef main
+
+aclsolverStatus_t aclsolverSorgqr(aclsolverHandle_t, int, int, int, float*, int, const float*, float*, int, int*)
+{
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+aclsolverStatus_t aclsolverSormqr_bufferSize(aclsolverHandle_t, aclsolverSideMode_t, aclsolverOperation_t, int, int,
+                                             int, const float*, int, const float*, const float*, int, int* lwork)
+{
+    *lwork = 0;
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+aclsolverStatus_t aclsolverSormqr(aclsolverHandle_t, aclsolverSideMode_t, aclsolverOperation_t, int, int, int,
+                                  const float*, int, const float*, float*, int, float*, int, int*)
+{
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+
+int main()
+{
+    int failures = 0;
+    const MCase c{ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_N, 8, 4, 3, 8, 8};
+    std::vector<float> A, tau, C0;
+    MakeInput(true, c.m, c.n, c.k, c.lda, c.ldc, 1, A, tau, C0);
+    const int nq = c.Nq();
+    Buffers buf;
+    if (!AllocFor(buf, A.size(), tau.size(), C0.size(), static_cast<size_t>(nq) * nq, 64))
+    {
+        std::printf("alloc failed\n");
+        return 2;
+    }
+    std::vector<float> Q;
+    if (!OrmqrBuildQ(nullptr, nullptr, c, buf, A, 64, &Q))
+    {
+        ++failures;
+        std::printf("FAILED build Q succeeds without fault\n");
+    }
+    // 显式 Q 回读（D2H）失败：不得把没读回来的 Q 当作有效结果交给判据
+    g_failMemcpyDir = ACL_MEMCPY_DEVICE_TO_HOST;
+    if (OrmqrBuildQ(nullptr, nullptr, c, buf, A, 64, &Q))
+    {
+        ++failures;
+        std::printf("FAILED build Q must fail when the D2H copy fails\n");
+    }
+    // 对照：上传（H2D）失败同样被拒绝
+    g_failMemcpyDir = ACL_MEMCPY_HOST_TO_DEVICE;
+    if (OrmqrBuildQ(nullptr, nullptr, c, buf, A, 64, &Q))
+    {
+        ++failures;
+        std::printf("FAILED build Q must fail when the H2D copy fails\n");
+    }
+    g_failMemcpyDir = -1;
+    buf.Free();
+    // RunEmpty：devInfo 上传失败时返回 false，且已分配的 info 必须释放（不留设备内存泄漏）
+    g_failMemcpyDir = ACL_MEMCPY_HOST_TO_DEVICE;
+    if (RunEmpty(nullptr, 0, 0, 0))
+    {
+        ++failures;
+        std::printf("FAILED empty problem must fail when the info upload fails\n");
+    }
+    if (!g_liveAllocations.empty())
+    {
+        ++failures;
+        std::printf("FAILED empty problem leaks %zu device allocation(s) after the upload failure\n",
+                    g_liveAllocations.size());
+    }
+    g_failMemcpyDir = -1;
+    std::printf("failures=%d\n", failures);
+    return failures != 0;
+}
+"""
+
+
+def test_build_q_rejects_failed_readback(tmp_path, compile_and_run):
+    """OrmqrBuildQ 上传/回读失败须拒绝；RunEmpty 失败不遗留设备分配。"""
+    output = run_qr_program(tmp_path, compile_and_run, "sormqr", BUILD_Q_TEST)
+    assert "failures=0" in output, output
