@@ -130,6 +130,17 @@ def test_complete_driver_preserves_paths_and_cmake_list(driver, kind, pack):
         assert "-DCANN_3RD_LIB_PATH=" + str(repo / "build/third_party") in configure
 
 
+def test_run_discovers_current_test_tree(driver):
+    repo, _, _, env = driver("plain", "-S")
+    (repo / "tests/common").mkdir()
+    run = _run_driver(repo, env, "--run")
+    # Stop at configure so the probe never needs a device or a test binary.
+    assert run.returncode == 17, run.stdout + run.stderr
+    (configure,) = recorded_calls(env)
+    assert "-DBUILD_TEST=ON" in configure
+    assert "-DTEST_NAMES=cgetrf;sgetrf" in configure
+
+
 def test_build_respects_configured_parallel_level(driver):
     repo, _, _, env = driver("plain")
     env["CMAKE_BUILD_PARALLEL_LEVEL"] = "2"

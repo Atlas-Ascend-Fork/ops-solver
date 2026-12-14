@@ -145,11 +145,11 @@ if [ "${RUN_TEST}" == "ON" ] && [ "${ENABLE_PACKAGE}" == "TRUE" ]; then
   exit 1
 fi
 
-# --run 且未指定 --ops：默认包含 test 下所有含 CMakeLists.txt 的算子子目录
+# --run 且未指定 --ops：默认包含 tests 下所有含 CMakeLists.txt 的算子子目录
 if [ "${RUN_TEST}" == "ON" ] && [ -z "${BUILD_OPS}" ]; then
     TEST_OP_LIST=()
     shopt -s nullglob
-    for d in "${BASE_PATH}/test"/*/; do
+    for d in "${BASE_PATH}/tests"/*/; do
         [ -d "$d" ] || continue
         name=$(basename "$d")
         if [ -f "${d}/CMakeLists.txt" ]; then
