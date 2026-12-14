@@ -96,6 +96,18 @@ int main() {
     assert(real_lu::ContextWorkspace(&handle, cache) ==
            ACLSOLVER_STATUS_SUCCESS);
     assert(cache != nullptr && cache->context == &dummyCtx);
+
+    // Metadata on a failed ContextWorkspace keeps cache == nullptr:
+    // Sync must reject with INVALID_VALUE instead of writing the retained
+    // staging slots through a null cache pointer (#1193), and the
+    // destructor must not touch the null cache on the freeHost failure
+    // branch (#1196).
+    {
+        real_lu::Metadata dead(nullptr, 64);
+        assert(dead.ready != ACLSOLVER_STATUS_SUCCESS);
+        assert(dead.data == nullptr);
+        assert(dead.Sync(ACL_SUCCESS) == ACLSOLVER_STATUS_INVALID_VALUE);
+    }
     return 0;
 }
 """
@@ -113,6 +125,23 @@ def test_context_workspace_has_single_null_handle_check():
     body = match.group(1)
     assert body.count("if (handle == nullptr)") == 1
     assert "ACLSOLVER_STATUS_HANDLE_IS_NULLPTR" in body
+
+
+def test_metadata_null_cache_guards():
+    """Metadata 判空守卫：Sync 空 cache 返回 INVALID_VALUE，析构滞留槽写入前判空（#1193/#1196）。"""
+    text = RUNTIME_HDR.read_text(encoding="utf-8")
+    sync_match = re.search(
+        r"aclsolverStatus_t Sync\(aclError copy, void \*flags = nullptr\)\s*\{(.*?)^\s{4}\}",
+        text,
+        re.MULTILINE | re.DOTALL,
+    )
+    assert sync_match is not None, "Metadata::Sync definition not found"
+    assert "if (cache == nullptr)" in sync_match.group(1)
+    dtor_match = re.search(
+        r"~Metadata\(\)\s*\{(.*?)^\s{4}\}", text, re.MULTILINE | re.DOTALL
+    )
+    assert dtor_match is not None, "Metadata destructor not found"
+    assert "cache != nullptr" in dtor_match.group(1)
 
 
 def test_context_workspace_compiled_execution(tmp_path):

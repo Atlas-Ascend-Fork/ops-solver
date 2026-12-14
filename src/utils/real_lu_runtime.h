@@ -291,13 +291,20 @@ class Metadata
     }
     ~Metadata()
     {
-        if (data != nullptr && aclrtFreeHost(data) != ACL_SUCCESS)
+        // 防御性判空：ContextWorkspace 失败时 cache 为空，析构失败分支不得写滞留槽
+        // （issue #1196；当前构造不变量下不可达，仅消除异常路径的空指针写）。
+        if (data != nullptr && aclrtFreeHost(data) != ACL_SUCCESS && cache != nullptr)
         {
             cache->validationHost = data;
         }
     }
     aclsolverStatus_t Sync(aclError copy, void *flags = nullptr)
     {
+        // 防御性判空：cache 为空说明 ContextWorkspace 未成功，无滞留槽可写（issue #1193）。
+        if (cache == nullptr)
+        {
+            return ACLSOLVER_STATUS_INVALID_VALUE;
+        }
         // A failed synchronization does not prove that an asynchronous copy
         // or the finite-check kernel has stopped accessing these buffers.
         if (aclrtSynchronizeStream(stream) != ACL_SUCCESS)
