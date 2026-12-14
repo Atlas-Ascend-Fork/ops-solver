@@ -520,3 +520,5 @@ def test_runner_respects_unsupported_soc(tmp_path, op, soc, required):
     result = run_smoke(tmp_path, op, soc=soc)
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"declared unsupported on {soc}" in result.stdout
+
+# smoke timeout argument range is covered by the CI smoke entry tests.

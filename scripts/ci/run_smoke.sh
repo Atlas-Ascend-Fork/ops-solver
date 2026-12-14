@@ -21,6 +21,10 @@ SMOKE_TIMEOUT_SECONDS=${SMOKE_TIMEOUT_SECONDS:-2340}
 SMOKE_TEST_TIMEOUT_SECONDS=${SMOKE_TEST_TIMEOUT_SECONDS:-240}
 declare -a SELECTED_OPS=()
 
+# test 内建只支持 64 位整数：对超长数字串直接做 -lt 比较会返回 2，在 if 中表现为
+# "条件不成立"，脚本会静默穿过校验继续执行。这里先裁掉前导零，再按位数与字典序
+# 比较上界，最后才进入整数比较，保证任何非法取值都以退出码 2 结束。
+SMOKE_TIMEOUT_MAX=2147483647
 for name in SMOKE_TIMEOUT_SECONDS SMOKE_TEST_TIMEOUT_SECONDS; do
     value=${!name}
     case "${value}" in
@@ -29,7 +33,18 @@ for name in SMOKE_TIMEOUT_SECONDS SMOKE_TEST_TIMEOUT_SECONDS; do
             exit 2
             ;;
     esac
-    if [ "${value}" -lt 1 ]; then
+    normalized=${value#"${value%%[!0]*}"}
+    if [ -z "${normalized}" ]; then
+        normalized=0
+    fi
+    # 位数先卡住 18 位：保证下一步的算术展开不会越过 64 位整数上限，再用 10# 显式
+    # 按十进制求值（前导零已裁掉，避免被当作八进制）。
+    if [ ${#normalized} -gt 18 ] ||
+        [ $((10#${normalized})) -gt "${SMOKE_TIMEOUT_MAX}" ]; then
+        echo "[ERROR] ${name} must be a positive integer no greater than ${SMOKE_TIMEOUT_MAX}" >&2
+        exit 2
+    fi
+    if [ "${normalized}" -lt 1 ]; then
         echo "[ERROR] ${name} must be a positive integer" >&2
         exit 2
     fi
