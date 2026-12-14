@@ -891,10 +891,54 @@ int RunSweepMode(const std::string &mode, int argc, char **argv)
     return rc;
 }
 
+/// A small but nonzero tail must still be eliminated when its squared norm rounds away.
+bool RunSmallTail(aclsolverHandle_t handle, aclrtStream stream, float diag, float tail)
+{
+    constexpr int m = 3;
+    constexpr int n = 2;
+    const std::vector<float> input = {diag, tail, -0.5f * tail, 1.0f, 1.0f, 0.0f};
+    const std::vector<double> original(input.begin(), input.end());
+    std::vector<float> ref = input;
+    std::vector<float> tau(n);
+    QrCore::Geqr2(m, n, ref.data(), m, tau.data());
+    const double threshold = std::max(5.0 * Sqrt01(m, n, m, original, ref, tau), 0.1);
+
+    int lwork = -1;
+    Buffers buf;
+    if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, m, &lwork) != ACLSOLVER_STATUS_SUCCESS || lwork < 0 ||
+        !GeqrfAlloc(&buf, input.size(), n, lwork))
+    {
+        return false;
+    }
+    GeqrfRepState state;
+    bool ok = true;
+    for (int rep = 0; rep < 3; ++rep)
+    {
+        if (!GeqrfOneRep(handle, stream, m, n, m, n, lwork, buf, input, original, ref, tau, threshold, rep, &state,
+                         &ok))
+        {
+            buf.Free();
+            return false;
+        }
+    }
+    buf.Free();
+    if (!ok || state.first.size() != input.size() + n || std::abs(state.first[input.size()] - tau[0]) > 1.0e-6f)
+    {
+        printf("  [FAIL] small tail: diag=%g tail=%g\n", diag, tail);
+        return false;
+    }
+    return true;
+}
+
 /// 正向形状覆盖：取自任务包 cases.json，各跑 3 次
 void RunShapeCases(aclsolverHandle_t handle, aclrtStream stream, int *pass, int *total)
 {
     printf("== 正向用例（取自任务包 cases.json，各跑 3 次）==\n");
+    Tally(RunSmallTail(handle, stream, 1.0f, 0x1p-14f), pass, total);
+    Tally(RunSmallTail(handle, stream, -1.0f, 0x1p-14f), pass, total);
+    Tally(RunSmallTail(handle, stream, 0x1p-80f, 0x1p-94f), pass, total);
+    Tally(RunSmallTail(handle, stream, -0x1p-80f, 0x1p-94f), pass, total);
+    Tally(RunSmallTail(handle, stream, 1.0f, 0.0f), pass, total);
     struct Shape
     {
         int m, n, pad;

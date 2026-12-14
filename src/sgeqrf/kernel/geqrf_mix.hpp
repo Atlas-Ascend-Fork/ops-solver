@@ -175,7 +175,7 @@ __aicore__ inline void GeqrfAbsorbPrior(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb
 
 /// 极端量级列的定标重算 —— LAPACK slarfg 里 snrm2 定标在这里的等价物。
 ///
-/// **稳态不会进来**：只有 `norm2` 溢出成 Inf/NaN，或平方整体下溢导致
+/// **稳态不会进来**：只有 `norm2` 溢出成 Inf/NaN，或下溢、舍入导致
 /// `sumSqBelow <= 0` 时才调用，所以正常数据的指令序列与数值都不变。
 /// 不定标时 fp32 下的两类错误输入（真机可复现）：
 ///   · |元素| 约 >= 1.8e19：`norm2` 溢出 ⇒ alpha = ±Inf ⇒ v0 = ±Inf 被写进 A、tau 写 0；
@@ -183,22 +183,44 @@ __aicore__ inline void GeqrfAbsorbPrior(PanelCtx& cx, const GeqrfGm& gm, GeqrfUb
 ///     该列根本不消元，而真实范数（例如 m=100、元素 1e-20 时约 1e-19）本是可表示的
 ///     ⇒ QR 恒等式不成立。
 ///
-/// 返回 false 表示定标后对角以下仍然全零（该列确实退化）⇒ 调用方维持 tau = 0、对角原样。
+/// 返回 false 表示对角以下全零（该列确实退化）⇒ 调用方维持 tau = 0、对角原样。
 __aicore__ inline bool GeqrfScaledReflector(
     PanelCtx& cx, int i, float diag, float* alphaOut, float* v0Out, float* tauPrimeOut)
 {
-    // cmax = max |a(myBase+i .. curM-1, i)|；hv 此刻还没被写入反射子，可当暂存
+    // 先单独检查对角以下的最大绝对值。小尾项的平方加到对角平方时可能被舍掉。
     AscendC::Abs(cx.hv, cx.a[cx.offset * i], cx.curM);
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::Duplicate<float>(cx.hv, 0.0f, cx.myBase + i);
+    AscendC::Duplicate<float>(cx.hv, 0.0f, cx.myBase + i + 1);
     AscendC::PipeBarrier<PIPE_ALL>();
     AscendC::ReduceMax<float>(cx.hv, cx.hv, cx.hv, cx.curM, true);
     AscendC::PipeBarrier<PIPE_ALL>();
-    const float cmax = cx.hv.GetValue(0);
-    if (!(cmax > 0.0f)) {
-        return false; // 整列（含对角）全零
+    const float tailMax = cx.hv.GetValue(0);
+    if (!(tailMax > 0.0f))
+    {
+        return false;
     }
-    const float inv = 1.0f / cmax;
+    const float absDiag = diag < 0.0f ? -diag : diag;
+    const float cmax = tailMax > absDiag ? tailMax : absDiag;
+    // The panel stores an unnormalized v. Scale its active part before 1/scaledMax^2 can overflow.
+    // Even the smallest FP32 subnormal becomes at least 2^-61. Preserve previously computed R entries.
+    float scaledMax = cmax;
+    if (cmax < 0x1p-63f)
+    {
+        constexpr float scale = 0x1p88f;
+        AscendC::Duplicate<float>(cx.hv, scale, cx.curM);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Duplicate<float>(cx.hv, 1.0f, cx.myBase + i);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        AscendC::Mul(cx.a[cx.offset * i], cx.a[cx.offset * i], cx.hv, cx.curM);
+        AscendC::PipeBarrier<PIPE_ALL>();
+        scaledMax *= scale;
+        diag *= scale;
+    }
+    if (!(scaledMax > 0.0f))
+    {
+        return false;
+    }
+    const float inv = 1.0f / scaledMax;
     AscendC::Muls(cx.workLocal, cx.a[cx.offset * i], inv, cx.curM);
     AscendC::PipeBarrier<PIPE_ALL>();
     AscendC::Duplicate<float>(cx.workLocal, 0.0f, cx.myBase + i);
@@ -207,17 +229,14 @@ __aicore__ inline bool GeqrfScaledReflector(
     AscendC::PipeBarrier<PIPE_ALL>();
     AscendC::ReduceSum<float>(cx.workLocal, cx.workLocal, cx.workLocal, cx.curM);
     AscendC::PipeBarrier<PIPE_ALL>();
-    const float s2 = cx.workLocal.GetValue(0); // = (norm/cmax)^2，落在 [1, curM]，不会溢出
+    const float s2 = cx.workLocal.GetValue(0); // = (norm/scaledMax)^2，落在 [1, curM]，不会溢出
     const float d = diag * inv;                // |d| <= 1
-    if (s2 - d * d <= 0.0f) {
-        return false; // 定标后对角以下仍为 0 ⇒ 真退化
-    }
     const float sq = sqrt(s2);
     const float as = (diag < 0.0f) ? -sq : sq;
     *alphaOut = cmax * as;
-    *v0Out = cmax * (d + as);
+    *v0Out = scaledMax * (d + as);
     // tauPrime = 1/(norm2 + diag*alpha) = inv*inv/(s2 + d*as)。
-    // 拆成 inv*(inv/den) 三步算：直接写 cmax*cmax 在 cmax >= 2e19 时会溢出。
+    // 拆成 inv*(inv/den) 三步算：直接写 scaledMax*scaledMax 在 scaledMax >= 2e19 时会溢出。
     const float den = s2 + d * as;
     *tauPrimeOut = (den != 0.0f) ? (inv * (inv / den)) : 0.0f;
     return true;
@@ -230,7 +249,7 @@ __aicore__ inline void GeqrfColumnReflector(PanelCtx& cx, int i, float norm2, fl
     // （NaN 的所有比较都为假），不写 isfinite 以免被 fast-math 化简掉。
     const bool usable = (norm2 >= 0.0f) && (norm2 <= 3.0e38f);
     // norm2 这里包含对角元（Duplicate 只清掉对角**以上**），所以减一次 diag^2
-    // 就是对角以下的平方和，且两边都是同一个 fp32 乘积 ⇒ 退化情形判得精确。
+    // 估计对角以下的平方和；差值为零时由定标分支直接检查尾项。
     const float sumSqBelow = norm2 - diag * diag;
     if (usable && sumSqBelow > 0.0f) {
         const float normX = sqrt(norm2);
