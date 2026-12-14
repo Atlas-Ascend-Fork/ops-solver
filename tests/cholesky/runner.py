@@ -331,6 +331,7 @@ def main():
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
+    args.output.write_text("[]")
     solver = Solver(args.library)
     rows = []
     try:
