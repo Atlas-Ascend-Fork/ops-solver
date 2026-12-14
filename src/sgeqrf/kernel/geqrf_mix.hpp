@@ -213,7 +213,7 @@ __aicore__ inline bool GeqrfScaledReflector(
         return false; // 定标后对角以下仍为 0 ⇒ 真退化
     }
     const float sq = sqrt(s2);
-    const float as = (d <= 0.0f) ? -sq : sq;
+    const float as = (diag < 0.0f) ? -sq : sq;
     *alphaOut = cmax * as;
     *v0Out = cmax * (d + as);
     // tauPrime = 1/(norm2 + diag*alpha) = inv*inv/(s2 + d*as)。
@@ -234,7 +234,8 @@ __aicore__ inline void GeqrfColumnReflector(PanelCtx& cx, int i, float norm2, fl
     const float sumSqBelow = norm2 - diag * diag;
     if (usable && sumSqBelow > 0.0f) {
         const float normX = sqrt(norm2);
-        cx.alpha[i] = (diag <= 0.0f) ? -normX : normX;
+        // Match QrCore::Larfg: sign(0) = +1 and beta = -alpha.
+        cx.alpha[i] = (diag < 0.0f) ? -normX : normX;
         const float den = norm2 + diag * cx.alpha[i];
         cx.tauPrime[i] = (den != 0.0f) ? 1.0f / den : 0.0f;
         cx.v0[i] = diag + cx.alpha[i];

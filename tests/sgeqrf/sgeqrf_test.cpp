@@ -294,6 +294,40 @@ bool GeqrfOneRep(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int
     return true;
 }
 
+/// SQRT01 不能区分同时翻转的 R 和反射向量。直接检查零对角列的符号约定。
+bool RunZeroDiagonal(aclsolverHandle_t handle, aclrtStream stream, float scale)
+{
+    constexpr int m = 3;
+    const std::vector<float> input = {0.0f, 3.0f * scale, 4.0f * scale};
+    const std::vector<double> original(input.begin(), input.end());
+    const std::vector<float> expected = {-5.0f * scale, 0.6f, 0.8f};
+    int lwork = -1;
+    Buffers buf;
+    if (aclsolverSgeqrf_bufferSize(handle, m, 1, nullptr, m, &lwork) != ACLSOLVER_STATUS_SUCCESS || lwork < 0 ||
+        !GeqrfAlloc(&buf, m, 1, lwork))
+    {
+        return false;
+    }
+    GeqrfRepState state;
+    bool ok = true;
+    const bool ran =
+        GeqrfOneRep(handle, stream, m, 1, m, 1, lwork, buf, input, original, expected, {1.0f}, 1.0, 0, &state, &ok);
+    buf.Free();
+    if (!ran || !ok || state.first.size() != m + 1)
+    {
+        return false;
+    }
+    const auto &out = state.first;
+    constexpr float tol = 1.0e-6f;
+    if (std::abs(out[0] - expected[0]) > tol * std::abs(scale) || std::abs(out[1] - expected[1]) > tol ||
+        std::abs(out[2] - expected[2]) > tol || std::abs(out[m] - 1.0f) > tol)
+    {
+        printf("  [FAIL] scale=%g R=%g v=[1,%g,%g] tau=%g\n", scale, out[0], out[1], out[2], out[m]);
+        return false;
+    }
+    return true;
+}
+
 /// 正向用例：跑 3 次，验判据 + devInfo + 跨次 bit-wise 一致
 /// scale 用来把输入整体放大/缩小到极端量级，触发 Householder 范数的定标兜底
 /// （不传就是 1.0f，与原来的用例完全一致）。
@@ -932,6 +966,9 @@ int main(int argc, char **argv)
         Tally(RunEmpty(handle, mn.first, mn.second), &pass, &total);
     }
 
+    Tally(RunZeroDiagonal(handle, stream, 1.0f), &pass, &total);
+    // 元素在接口范围内，平方和超出 FP32，覆盖定标路径。
+    Tally(RunZeroDiagonal(handle, stream, 4.0e18f), &pass, &total);
     RunShapeCases(handle, stream, &pass, &total);
 
     // 极端量级的用例这里**刻意不设**：实测可用窗口是双边的（见 include/cann_ops_solver.h
