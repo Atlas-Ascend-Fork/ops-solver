@@ -384,6 +384,23 @@ def test_int32_min_difference_fails_exact_comparison(strategy):
     assert compare.compare_operand({}, minimum, minimum, accuracy=accuracy)[0]
 
 
+def test_relative_complex64_magnitude_stays_finite():
+    reference = np.array([[3e38 + 3e38j]], dtype=np.complex64)
+    accuracy = case_decl.resolve_accuracy(
+        {"strategy": "relative"}, {}, {}, "complex64", "A"
+    )
+    with np.errstate(over="raise", invalid="raise"):
+        passed, detail = compare.compare_operand(
+            {"name": "A"}, np.zeros_like(reference), reference, accuracy=accuracy
+        )
+        assert not passed
+        assert np.isfinite(detail["reference_scale"])
+        assert detail["mare"] == pytest.approx(1.0)
+        assert compare.compare_operand(
+            {"name": "A"}, reference.copy(), reference, accuracy=accuracy
+        )[0]
+
+
 def test_compare_relative_flags_perturbed_factor():
     reference = np.diag(np.arange(1, 6, dtype=np.float32))
     assert compare.relative_compare(reference.copy(), reference, "lower", 1e-4)[0]

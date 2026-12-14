@@ -109,8 +109,10 @@ def _adjoint(matrix):
 
 
 def _comparison_array(values):
-    """Widen int32 before subtraction and abs, including abs(INT32_MIN)."""
+    """Keep differences and magnitudes of finite 32-bit components in range."""
     array = np.asarray(values)
+    if array.dtype == np.complex64:
+        return array.astype(np.complex128)
     return array.astype(np.int64) if array.dtype == np.int32 else array
 
 
@@ -122,7 +124,7 @@ def elementwise_errors(actual, reference, mask):
     if delta.size == 0:
         return 0.0, 0.0
     scale = np.abs(reference[mask])
-    floor = np.finfo(np.float32).tiny
+    floor = float(np.finfo(np.float32).tiny)
     mere = float(np.max(delta / np.maximum(scale, floor)))
     mare = float(np.max(delta)) / max(float(np.max(scale)), floor)
     return mere, mare
