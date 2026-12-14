@@ -303,6 +303,20 @@ def test_document_only_changes_skip_device_smoke(tmp_path):
     assert not (tmp_path / "build-invocation.txt").exists()
 
 
+def test_relative_filelist_from_caller_directory(tmp_path):
+    filelist = tmp_path / "changes.txt"
+    filelist.write_text("docs/QUICKSTART.md\n", encoding="utf-8")
+    result = subprocess.run(
+        [ROOT / "scripts/ci/run_smoke.sh", filelist.name],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "reason=none" in result.stdout
+
+
 def test_per_operator_timeout_is_enforced(tmp_path):
     make_smoke_repository(tmp_path, sleep_seconds=10)
     result = run_smoke(tmp_path, "spotrf")

@@ -10,6 +10,9 @@
 set -euo pipefail
 
 ROOT_PATH=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+if [ "$#" -eq 1 ] && [ "$1" != all ] && [ -f "$1" ]; then
+    set -- "$(realpath -- "$1")"
+fi
 cd "${ROOT_PATH}"
 PYTHON_BIN=${PYTHON:-python3}
 SOC_VERSION=${SOC_VERSION:-ascend910b}
