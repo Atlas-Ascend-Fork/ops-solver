@@ -148,6 +148,17 @@ def golden(case, inputs):
 """
 
 
+@pytest.mark.parametrize("key", ["rtol", "atol", "residual_limit"])
+def test_load_rejects_overflowing_threshold(tmp_path, key):
+    document = cli_document()
+    document["cases"][0]["outputs"]["A"]["accuracy"][key] = "threshold"
+    op_dir = write_suite(tmp_path, document, GOLDEN_STUB)
+    path = op_dir / "st/cases.json"
+    path.write_text(path.read_text().replace('"threshold"', "1e309"))
+    with pytest.raises(ValueError, match=key):
+        case_decl.load(op_dir)
+
+
 def test_load_accepts_minimal_cli_suite(tmp_path):
     suite = case_decl.load(write_suite(tmp_path, cli_document(), GOLDEN_STUB))
     assert suite.profile == "cli"

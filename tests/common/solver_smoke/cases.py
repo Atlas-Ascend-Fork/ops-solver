@@ -84,6 +84,7 @@ runner / compare 共用，避免各处解析口径漂移。
 """
 
 import json
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -352,6 +353,8 @@ def _validate_accuracy_block(block, owner):
         value = block.get(key)
         if value is None:
             continue
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError(f"{owner}: accuracy.{key} must be finite")
         if not _plain_number(value) or value < 0:
             raise ValueError(f"{owner}: accuracy.{key} must be a non-negative number")
     rate = block.get("mismatch_rate")
