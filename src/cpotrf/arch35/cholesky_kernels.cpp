@@ -223,6 +223,74 @@ __simt_callee__ inline bool SolveDotPhase(const __gm__ aclsolverFloatComplex* a,
                                                                                            energy);
 }
 
+template <int ROWS, bool UPPER, bool DIRECT_DIAGONAL>
+__simt_callee__ inline bool TryRegisterSolve(const __gm__ aclsolverFloatComplex* a, int n, int lda, float (&re)[ROWS],
+                                             float (&im)[ROWS], const float (&inverseD)[DIRECT_DIAGONAL ? 1 : ROWS]);
+
+__simt_callee__ inline bool WarpSolveRisk(bool risk);
+
+// Retry a non-finite register solve once with eight bits of exponent headroom.
+// Read the original RHS before any lane writes back. A warp owns one RHS.
+constexpr float RHS_HEADROOM = 0x1p8f;
+
+template <int ROWS>
+__simt_callee__ inline bool RetryRegisterRhs(float (&re)[ROWS], float (&im)[ROWS], bool scaled)
+{
+    bool invalid = false;
+#pragma unroll
+    for (int j = 0; j < ROWS; ++j)
+    {
+        invalid = invalid || !isfinite(re[j]) || !isfinite(im[j]);
+        if (scaled)
+        {
+            re[j] *= RHS_HEADROOM;
+            im[j] *= RHS_HEADROOM;
+        }
+    }
+    return !scaled && WarpSolveRisk(invalid);
+}
+
+template <int ROWS, bool UPPER, bool FUSED, bool DIRECT_DIAGONAL = false>
+__simt_callee__ inline bool SolveRegisterRhs(const __gm__ aclsolverFloatComplex* a,
+                                             const __gm__ aclsolverFloatComplex* b, int n, int lda, int ldb,
+                                             float (&re)[ROWS], float (&im)[ROWS])
+{
+    int lane = threadIdx.x % WARP_SIZE;
+    float inverseD[DIRECT_DIAGONAL ? 1 : ROWS];
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
+#pragma unroll
+        for (int j = 0; j < ROWS; ++j)
+        {
+            int row = lane + j * WARP_SIZE;
+            auto z = row < n ? ReadLower(b, ldb, row, 0, false) : aclsolverFloatComplex{0, 0};
+            re[j] = attempt ? z.real / RHS_HEADROOM : z.real;
+            im[j] = attempt ? z.imag / RHS_HEADROOM : z.imag;
+            if constexpr (!DIRECT_DIAGONAL)
+            {
+                inverseD[j] = row < n ? 1.0f / ReadLower(a, lda, row, row, UPPER, true).real : 0;
+            }
+        }
+        if constexpr (FUSED)
+        {
+            if (TryRegisterSolve<ROWS, UPPER, DIRECT_DIAGONAL>(a, n, lda, re, im, inverseD))
+            {
+                return true;
+            }
+        }
+        else
+        {
+            SolvePhase<ROWS, UPPER, false, 0>(a, n, lda, re, im, inverseD);
+            SolvePhase<ROWS, UPPER, true, 0>(a, n, lda, re, im, inverseD);
+        }
+        if (!RetryRegisterRhs<ROWS>(re, im, attempt != 0))
+        {
+            break;
+        }
+    }
+    return false;
+}
+
 template <int ROWS, bool UPPER>
 __simt_callee__ inline void SolveWarp(const __gm__ aclsolverFloatComplex* singleA, __gm__ const uint64_t* aarray,
                                       __gm__ aclsolverFloatComplex* singleB, __gm__ const uint64_t* barray, int n,
@@ -246,18 +314,8 @@ __simt_callee__ inline void SolveWarp(const __gm__ aclsolverFloatComplex* single
         auto a = aarray ? reinterpret_cast<__gm__ aclsolverFloatComplex*>(aarray[m]) : singleA;
         auto b = (barray ? reinterpret_cast<__gm__ aclsolverFloatComplex*>(barray[m]) : singleB) +
                  static_cast<int64_t>(rhs) * ldb;
-        float re[ROWS], im[ROWS], inverseD[ROWS];
-#pragma unroll
-        for (int j = 0; j < ROWS; ++j)
-        {
-            int r = lane + j * WARP_SIZE;
-            auto z = r < n ? ReadLower(b, ldb, r, 0, false) : aclsolverFloatComplex{0, 0};
-            re[j] = z.real;
-            im[j] = z.imag;
-            inverseD[j] = r < n ? 1.0f / ReadLower(a, lda, r, r, UPPER, true).real : 0;
-        }
-        SolvePhase<ROWS, UPPER, false, 0>(a, n, lda, re, im, inverseD);
-        SolvePhase<ROWS, UPPER, true, 0>(a, n, lda, re, im, inverseD);
+        float re[ROWS], im[ROWS];
+        SolveRegisterRhs<ROWS, UPPER, false>(a, b, n, lda, ldb, re, im);
 #pragma unroll
         for (int j = 0; j < ROWS; ++j)
         {
@@ -444,20 +502,8 @@ __simt_callee__ inline void FusedSolveWarp(const __gm__ aclsolverFloatComplex* s
         auto a = aarray ? reinterpret_cast<const __gm__ aclsolverFloatComplex*>(aarray[m]) : singleA;
         auto b = (barray ? reinterpret_cast<__gm__ aclsolverFloatComplex*>(barray[m]) : singleB) +
                  static_cast<int64_t>(rhs) * ldb;
-        float re[ROWS], im[ROWS], inverseD[DIRECT_DIAGONAL ? 1 : ROWS];
-#pragma unroll
-        for (int j = 0; j < ROWS; ++j)
-        {
-            int row = lane + j * WARP_SIZE;
-            auto z = row < n ? ReadLower(b, ldb, row, 0, false) : aclsolverFloatComplex{0, 0};
-            re[j] = z.real;
-            im[j] = z.imag;
-            if constexpr (!DIRECT_DIAGONAL)
-            {
-                inverseD[j] = row < n ? 1.0f / ReadLower(a, lda, row, row, UPPER, true).real : 0;
-            }
-        }
-        bool accurate = TryRegisterSolve<ROWS, UPPER, DIRECT_DIAGONAL>(a, n, lda, re, im, inverseD);
+        float re[ROWS], im[ROWS];
+        bool accurate = SolveRegisterRhs<ROWS, UPPER, true, DIRECT_DIAGONAL>(a, b, n, lda, ldb, re, im);
         if (lane == 0)
         {
             flags[task] = accurate;
@@ -1055,6 +1101,25 @@ __simt_callee__ inline void AccurateRegisterStep(const __gm__ aclsolverFloatComp
 }
 
 template <int LANES, int ROWS>
+__simt_callee__ inline bool CompensatedRhsOverflow(const aclsolverFloatComplex (&value)[ROWS])
+{
+    int lane = threadIdx.x % LANES;
+    // Small matrices share a warp. Only combine lanes belonging to this RHS.
+    int invalid = 0;
+#pragma unroll
+    for (int part = 0; part < ROWS; ++part)
+    {
+        invalid |= !isfinite(value[part].real) || !isfinite(value[part].imag);
+    }
+    int base = threadIdx.x % WARP_SIZE - lane;
+    for (int shift = LANES / 2; shift; shift /= 2)
+    {
+        invalid |= asc_shfl(invalid, base + (lane ^ shift));
+    }
+    return invalid != 0;
+}
+
+template <int LANES, int ROWS>
 __simt_callee__ inline void SolveCompensatedRegisters(const __gm__ aclsolverFloatComplex* a,
                                                       __gm__ aclsolverFloatComplex* b,
                                                       const __gm__ aclsolverFloatComplex* saved, int n, int lda,
@@ -1062,19 +1127,29 @@ __simt_callee__ inline void SolveCompensatedRegisters(const __gm__ aclsolverFloa
 {
     int lane = threadIdx.x % LANES;
     aclsolverFloatComplex value[ROWS], low[ROWS];
+    float restore = 1.0f;
+    for (int attempt = 0; attempt < 2; ++attempt)
+    {
 #pragma unroll
-    for (int part = 0; part < ROWS; ++part)
-    {
-        int row = lane + part * LANES;
-        value[part] = row < n ? ReadLower(saved, n, row, rhs, false) : aclsolverFloatComplex{0, 0};
-        low[part] = {0, 0};
-    }
-    for (int pass = 0; pass < 2; ++pass)
-    {
-        for (int step = 0; step < n; ++step)
+        for (int part = 0; part < ROWS; ++part)
         {
-            AccurateRegisterStep<LANES, ROWS>(a, n, lda, upper, pass, step, value, low);
+            int row = lane + part * LANES;
+            auto z = row < n ? ReadLower(saved, n, row, rhs, false) : aclsolverFloatComplex{0, 0};
+            value[part] = {z.real / restore, z.imag / restore};
+            low[part] = {0, 0};
         }
+        for (int pass = 0; pass < 2; ++pass)
+        {
+            for (int step = 0; step < n; ++step)
+            {
+                AccurateRegisterStep<LANES, ROWS>(a, n, lda, upper, pass, step, value, low);
+            }
+        }
+        if (attempt || !CompensatedRhsOverflow<LANES, ROWS>(value))
+        {
+            break;
+        }
+        restore = RHS_HEADROOM;
     }
 #pragma unroll
     for (int part = 0; part < ROWS; ++part)
@@ -1082,7 +1157,7 @@ __simt_callee__ inline void SolveCompensatedRegisters(const __gm__ aclsolverFloa
         int row = lane + part * LANES;
         if (row < n)
         {
-            WriteLower(b, ldb, row, rhs, false, value[part]);
+            WriteLower(b, ldb, row, rhs, false, {value[part].real * restore, value[part].imag * restore});
         }
     }
 }

@@ -294,6 +294,71 @@ void VerifyMixedScratch(const Device<float> &rhs, const Device<aclsolverFloatCom
         }
 }
 
+void RunLargeComplexRhs(aclsolverHandle_t handle, aclrtStream stream, aclsolverFillMode_t uplo)
+{
+    // L = [[1, 0], [1, 2]]. Subtracting the first pivot from the second RHS entry
+    // overflows before division by two, but both solution entries are finite.
+    constexpr float v = 0x1p127f;
+    Device<aclsolverFloatComplex> factor(4), rhs(4);
+    Device<int> info(1);
+    std::vector<aclsolverFloatComplex> a{{1, 0}, {0, 0}, {0, 0}, {2, 0}};
+    a[uplo == ACLSOLVER_FILL_MODE_LOWER ? 1 : 2] = {1, 0};
+    factor.Put(a);
+    rhs.Put({{v, -v}, {-v, v}, {1, 0}, {1, 0}});
+    info.Put({-1});
+    Check(aclsolverCpotrs(handle, uplo, 2, 2, factor.data, 2, rhs.data, 2, info.data));
+    Check(aclrtSynchronizeStream(stream));
+    Require(info.Get()[0] == 0);
+    auto x = rhs.Get();
+    Require(x[0].real == 1.5f * v && x[0].imag == -1.5f * v);
+    Require(x[1].real == -0.5f * v && x[1].imag == 0.5f * v);
+    Require(x[2].real == 1 && x[2].imag == 0 && x[3].real == 0 && x[3].imag == 0);
+}
+
+void RunMultiRowComplexRhs(aclsolverHandle_t handle, aclrtStream stream, aclsolverFillMode_t uplo)
+{
+    // Put the second nontrivial row in the next register and exercise both solve dispatches.
+    using Complex = aclsolverFloatComplex;
+    constexpr int n = 33, batch = 16, last = n - 1;
+    constexpr float v = 0x1p127f;
+    Device<Complex> factor(n * n * batch), rhs(n * batch);
+    Device<Complex *> matrices(batch), columns(batch);
+    Device<int> info(batch);
+    std::vector<Complex> a(factor.count, {0, 0}), b(rhs.count, {0, 0});
+    std::vector<Complex *> pa(batch), pb(batch);
+    for (int m = 0; m < batch; ++m)
+    {
+        int offset = m * n * n;
+        pa[m] = factor.data + offset;
+        pb[m] = rhs.data + m * n;
+        for (int j = 0; j < n; ++j) a[offset + j * (n + 1)] = {1, 0};
+        a[offset + (uplo == ACLSOLVER_FILL_MODE_LOWER ? last : last * n)] = {1, 0};
+        a[offset + n * n - 1] = {2, 0};
+        b[m * n] = {v, -v};
+        b[m * n + last] = {-v, v};
+    }
+    factor.Put(a);
+    matrices.Put(pa);
+    columns.Put(pb);
+    for (bool batched : {false, true})
+    {
+        rhs.Put(b);
+        info.Put(std::vector<int>(batch, -1));
+        if (batched)
+            Check(aclsolverCpotrsBatched(handle, uplo, n, 1, matrices.data, n, columns.data, n, info.data, batch));
+        else
+            Check(aclsolverCpotrs(handle, uplo, n, 1, factor.data, n, rhs.data, n, info.data));
+        Check(aclrtSynchronizeStream(stream));
+        Require(info.Get()[0] == 0);
+        auto x = rhs.Get();
+        for (int m = 0; m < (batched ? batch : 1); ++m)
+        {
+            Require(x[m * n].real == 1.5f * v && x[m * n].imag == -1.5f * v);
+            Require(x[m * n + last].real == -0.5f * v && x[m * n + last].imag == 0.5f * v);
+        }
+    }
+}
+
 void RunMixedScratch(bool complexFirst, bool separateStreams, bool upper)
 {
     constexpr int n = MIXED_N, ld = MIXED_LD, nrhs = MIXED_NRHS;
@@ -548,6 +613,10 @@ int main(int argc, char **argv)
         Require(stream == returned);
         Run(handle, stream, false, argc == 1);
         Run(handle, stream, true, argc == 1);
+        RunLargeComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_LOWER);
+        RunLargeComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_UPPER);
+        RunMultiRowComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_LOWER);
+        RunMultiRowComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_UPPER);
         RunBatchedShortInfo(handle, stream);
         RunBatchedSolveErrorContract(handle, stream);
         RunSingleInfoSpan(handle, stream);
