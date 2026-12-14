@@ -346,6 +346,10 @@ def main():
                 row["pass"] = row["pass"] and row["final_precision_pass"]
     finally:
         solver.close()
+        for row in rows:
+            if "final_precision_pass" not in row:
+                row["pass"] = False
+                row["final_precision_method"] = "incomplete run"
         report = json_report_value(rows)
         Path(args.output).write_text(json.dumps(report, indent=2, allow_nan=False))
     for row in report:
