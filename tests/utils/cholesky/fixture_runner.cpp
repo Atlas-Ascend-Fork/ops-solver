@@ -364,6 +364,25 @@ std::vector<int> ReadExpectedInfo(const std::string& root, const std::string& st
     return values;
 }
 
+size_t InfoSlots(Operation operation, int storageBatch)
+{
+    // PotrfBatched 与 PotrsBatched 的入口均按 batchSize 校验 info 的设备容量（issue #670），
+    // 两者都按 storageBatch 分配。期望值与落盘按写入语义区分：PotrfBatched 按 batch 全量
+    // 逐槽写；PotrsBatched 的 Finish 单槽写要求至少 max(batch, 1) 个槽位（cholesky_span.h
+    // 口径）——合法零批量用例 storageBatch == 0 时也须保留 1 槽，否则空 info 向量与零字节
+    // 设备缓冲会在 RepeatFixture 与落盘路径越界（issue #1342，接续未合入的 !1226）；
+    // 非批量接口只写首槽。
+    if (operation == Operation::PotrfBatched)
+    {
+        return static_cast<size_t>(storageBatch);
+    }
+    if (operation == Operation::PotrsBatched)
+    {
+        return static_cast<size_t>(std::max(1, storageBatch));
+    }
+    return 1;
+}
+
 void RunCase(Session& session, Operation operation, const std::string& root, Fixture& f)
 {
     const bool batched = operation == Operation::PotrfBatched || operation == Operation::PotrsBatched;
@@ -385,10 +404,8 @@ void RunCase(Session& session, Operation operation, const std::string& root, Fix
     DeviceBuffer arrayB(batched && solve ? storageBatch * sizeof(aclsolverFloatComplex*) : 0);
     arrayA.Upload(pointersA.data());
     arrayB.Upload(pointersB.data());
-    // PotrsBatched 与 PotrfBatched 的入口均按 batchSize 校验 info 的设备容量（issue #670），
-    // 两者都按 storageBatch 分配；期望值仍按写入语义读取：PotrfBatched 逐槽、其余只写首槽。
-    const bool batchedInfo = operation == Operation::PotrfBatched || operation == Operation::PotrsBatched;
-    std::vector<int> info(batchedInfo ? storageBatch : 1, INFO_SENTINEL);
+    // 期望值仍按写入语义读取：PotrfBatched 逐槽、其余只写首槽（槽位语义见 InfoSlots）。
+    std::vector<int> info(InfoSlots(operation, storageBatch), INFO_SENTINEL);
     f.expectedInfo = ReadExpectedInfo(root, stem, operation == Operation::PotrfBatched ? info.size() : 1);
     DeviceBuffer deviceInfo(info.size() * sizeof(int));
     int lwork = 0;
