@@ -395,7 +395,8 @@ def _stage_data(op, data_dir, assets_dir):
     staging = Path(tempfile.mkdtemp(prefix=f"solver-smoke-{op}-"))
     target = staging / "tests" / op / "assets" / "data"
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(data_dir, target, dirs_exist_ok=True)
+    if data_dir.exists():
+        shutil.copytree(data_dir, target, dirs_exist_ok=True)
     shutil.rmtree(target / "output", ignore_errors=True)
     (target / "output").mkdir(parents=True, exist_ok=True)
     declared_assets = Path(assets_dir)

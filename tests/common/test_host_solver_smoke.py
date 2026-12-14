@@ -527,6 +527,16 @@ def _run_fake_suite(repo, tmp_path, stub_body):
     )
 
 
+def test_simulate_without_generated_data(tmp_path):
+    repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
+    assets = repo / "tests/fakeop/assets"
+    if assets.exists():
+        shutil.rmtree(assets)
+    results = _run_fake_suite(repo, tmp_path, STUB_COPY_GOLDEN)
+    assert [record["passed"] for record in results] == [True]
+    assert not assets.exists()
+
+
 def test_runner_end_to_end_passes_with_matching_output(tmp_path):
     repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
     results = _run_fake_suite(repo, tmp_path, STUB_COPY_GOLDEN)
