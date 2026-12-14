@@ -73,6 +73,7 @@ def ubsan_toolchain(tmp_path_factory):
         capture_output=True,
         text=True,
         check=False,
+        timeout=120,
     )
     if build.returncode != 0:
         # 缺少 UBSan 运行库（如链接报 cannot find -lubsan）属环境缺失，按 hook 约定以 skip 结束
@@ -106,7 +107,7 @@ def compile_and_run():
 
     def checked_output(command, timeout):
         result = subprocess.run(
-            command, capture_output=True, text=True, timeout=timeout
+            command, check=False, capture_output=True, text=True, timeout=timeout
         )
         if result.returncode:
             pytest.fail(

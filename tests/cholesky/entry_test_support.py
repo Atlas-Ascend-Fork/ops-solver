@@ -63,8 +63,10 @@ def run_entry_scenarios(directory, driver, units, scenario_count):
     ]
     for unit in ("utils/aclsolver_scratch.cpp", *units):
         command.extend(["-include", str(ROOT / "src" / unit)])
-    subprocess.run([*command, "-"], input=driver, text=True, check=True)
-    run = subprocess.run([str(binary)], capture_output=True, text=True, check=True)
+    subprocess.run([*command, "-"], input=driver, text=True, check=True, timeout=600)
+    run = subprocess.run(
+        [str(binary)], capture_output=True, text=True, check=True, timeout=120
+    )
     rows = [
         line.split() for line in run.stdout.splitlines() if line.startswith("RESULT ")
     ]

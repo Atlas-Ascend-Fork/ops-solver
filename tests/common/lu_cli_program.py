@@ -7,12 +7,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 """Build the LU test programs with CPU transport and stub solver entry points."""
 
-from pathlib import Path
 import shutil
 import subprocess
+from pathlib import Path
 
 import pytest
-
 from common.acl_transport import ACL_STUB
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -155,5 +154,6 @@ def build_program(tmp_path, program, source=None):
         check=True,
         capture_output=True,
         text=True,
+        timeout=600,
     )
     return binary
