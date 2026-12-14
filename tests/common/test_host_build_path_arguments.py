@@ -399,6 +399,21 @@ def test_ops_list_is_normalized_for_cmake(driver, ops, expected):
     assert f"-DTEST_NAMES={expected}" in configure
 
 
+@pytest.mark.parametrize(
+    "ops", ["sgetrf\n,cgetrf", "sgetrf,\ncgetrf", "sgetrf\r\n,cgetrf"]
+)
+def test_multiline_operator_list_fails_before_cleanup(driver, ops):
+    repo, _, _, env = driver("plain")
+    marker = repo / "build/existing-artifact"
+    marker.parent.mkdir()
+    marker.touch()
+    run = _run_driver(repo, env, f"--ops={ops}")
+    assert run.returncode == 1
+    assert "Invalid --ops" in run.stdout
+    assert marker.is_file()
+    assert recorded_calls(env) == []
+
+
 def test_ops_list_of_only_empty_items_is_rejected_before_cleaning_build(driver):
     """--ops 全为空项时在清理 build/ 之前报错退出，且不调用 cmake（#761）。"""
     repo, _, _, env = driver("plain")

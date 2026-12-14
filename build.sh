@@ -111,6 +111,11 @@ fi
 
 # 规范化并去重 --ops 列表：去除空项、保留首次出现顺序，非法空列表在清理 build/ 前退出
 if [ "${OPS_EXPLICIT}" == "TRUE" ]; then
+    # read consumes one line only. Never silently drop the rest of a selection.
+    if [[ "${BUILD_OPS}" == *$'\n'* || "${BUILD_OPS}" == *$'\r'* ]]; then
+        print_error "Invalid --ops value: expected a single comma-separated line."
+        exit 1
+    fi
     IFS=',' read -ra _RAW_OPS <<< "${BUILD_OPS}"
     _UNIQUE_OPS=()
     for _op in "${_RAW_OPS[@]}"; do
