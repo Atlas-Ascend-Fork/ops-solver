@@ -90,6 +90,60 @@ class Device
     }
 };
 
+struct StreamGuard
+{
+    aclrtStream value = nullptr;
+    StreamGuard() = default;
+    StreamGuard(const StreamGuard &) = delete;
+    StreamGuard &operator=(const StreamGuard &) = delete;
+    ~StreamGuard()
+    {
+        if (value) aclrtDestroyStream(value);
+    }
+    void Destroy()
+    {
+        aclrtStream s = value;
+        value = nullptr;
+        if (s) Check(aclrtDestroyStream(s));
+    }
+};
+
+struct HandleGuard
+{
+    aclsolverHandle_t value = nullptr;
+    HandleGuard() = default;
+    HandleGuard(const HandleGuard &) = delete;
+    HandleGuard &operator=(const HandleGuard &) = delete;
+    ~HandleGuard()
+    {
+        if (value) aclsolverDestroy(value);
+    }
+    void Destroy()
+    {
+        aclsolverHandle_t h = value;
+        value = nullptr;
+        if (h) Check(aclsolverDestroy(h));
+    }
+};
+
+struct HostIntGuard
+{
+    int *data = nullptr;
+    HostIntGuard() = default;
+    HostIntGuard(const HostIntGuard &) = delete;
+    HostIntGuard &operator=(const HostIntGuard &) = delete;
+    ~HostIntGuard()
+    {
+        if (data) aclrtFreeHost(data);
+    }
+    void Free()
+    {
+        int *p = data;
+        data = nullptr;
+        if (p) Check(aclrtFreeHost(p));
+    }
+};
+
 // 短 info 的「尾部视图」须落在 aclrtMalloc 物理块的最后一个 int 上：剩余 span 恒为 4 字节，
 // 小于 count=2 所需的 8 字节。运行时按分配粒度回报地址范围（CANN 9.1.0 实测 12 字节分配
 // 回报 32 字节），直接取小分配的逻辑尾部时剩余 span 可达 24 字节，范围守卫会正常放行。
@@ -384,27 +438,27 @@ void RunMixedScratch(bool complexFirst, bool separateStreams, bool upper)
     ca.Put(complexFactor);
     cb.Put(complexRhs);
     info.Put({-777, -777});
-    aclrtStream first = nullptr, second = nullptr;
-    aclsolverHandle_t mixed = nullptr;
-    Check(aclrtCreateStream(&first));
-    Check(aclrtCreateStream(&second));
-    Check(aclsolverCreate(&mixed));
+    StreamGuard first, second;
+    HandleGuard mixed;
+    Check(aclrtCreateStream(&first.value));
+    Check(aclrtCreateStream(&second.value));
+    Check(aclsolverCreate(&mixed.value));
     auto invoke = [&](bool isComplex)
     {
         if (isComplex)
-            Check(aclsolverCpotrs(mixed, uplo, n, nrhs, ca.data, ld, cb.data, ld, info.data + 1));
+            Check(aclsolverCpotrs(mixed.value, uplo, n, nrhs, ca.data, ld, cb.data, ld, info.data + 1));
         else
-            Check(aclsolverSpotrs(mixed, uplo, n, nrhs, a.data, ld, b.data, ld, info.data));
+            Check(aclsolverSpotrs(mixed.value, uplo, n, nrhs, a.data, ld, b.data, ld, info.data));
     };
-    Check(aclsolverSetStream(mixed, first));
+    Check(aclsolverSetStream(mixed.value, first.value));
     invoke(complexFirst);
-    Check(aclsolverSetStream(mixed, separateStreams ? second : first));
+    Check(aclsolverSetStream(mixed.value, separateStreams ? second.value : first.value));
     invoke(!complexFirst);
     // Destroy must wait for both families without a preceding caller synchronization.
-    Check(aclsolverDestroy(mixed));
+    mixed.Destroy();
     VerifyMixedScratch(b, cb, info);
-    Check(aclrtDestroyStream(first));
-    Check(aclrtDestroyStream(second));
+    first.Destroy();
+    second.Destroy();
 }
 
 // issue #493：非法参数错误路径同样经 Error()/BatchedErrorCount 按 count 全量回写
@@ -510,33 +564,33 @@ void RequireHostInfoGuard(aclsolverHandle_t handle, aclrtStream stream)
     int factorSize = 0;
     Check(aclsolverSpotrf_bufferSize(handle, ACLSOLVER_FILL_MODE_LOWER, n, a.data, ld, &factorSize));
     Device<float> work(std::max(1, factorSize));
-    int *hostInfo = nullptr;
-    Check(aclrtMallocHost(reinterpret_cast<void **>(&hostInfo), sizeof(int)));
-    *hostInfo = -777;
-    auto status = aclsolverSpotrf(handle, ACLSOLVER_FILL_MODE_LOWER, 0, nullptr, 1, nullptr, 0, hostInfo);
+    HostIntGuard hostInfo;
+    Check(aclrtMallocHost(reinterpret_cast<void **>(&hostInfo.data), sizeof(int)));
+    *hostInfo.data = -777;
+    auto status = aclsolverSpotrf(handle, ACLSOLVER_FILL_MODE_LOWER, 0, nullptr, 1, nullptr, 0, hostInfo.data);
     Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
-    Require(*hostInfo == -777);
-    *hostInfo = -777;
-    status = aclsolverSpotri(handle, ACLSOLVER_FILL_MODE_LOWER, 0, nullptr, 1, nullptr, 0, hostInfo);
+    Require(*hostInfo.data == -777);
+    *hostInfo.data = -777;
+    status = aclsolverSpotri(handle, ACLSOLVER_FILL_MODE_LOWER, 0, nullptr, 1, nullptr, 0, hostInfo.data);
     Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
-    Require(*hostInfo == -777);
-    *hostInfo = -777;
-    status = aclsolverSpotrs(handle, ACLSOLVER_FILL_MODE_LOWER, 0, 0, nullptr, 1, nullptr, 1, hostInfo);
+    Require(*hostInfo.data == -777);
+    *hostInfo.data = -777;
+    status = aclsolverSpotrs(handle, ACLSOLVER_FILL_MODE_LOWER, 0, 0, nullptr, 1, nullptr, 1, hostInfo.data);
     Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
-    Require(*hostInfo == -777);
+    Require(*hostInfo.data == -777);
     Check(aclrtSynchronizeStream(stream));
     // 非法参数错误路径同样先校验，返回 INVALID_VALUE 且宿主哨兵不动。
-    *hostInfo = -777;
-    status =
-        aclsolverSpotrf(handle, static_cast<aclsolverFillMode_t>(7), n, a.data, ld, work.data, factorSize, hostInfo);
+    *hostInfo.data = -777;
+    status = aclsolverSpotrf(handle, static_cast<aclsolverFillMode_t>(7), n, a.data, ld, work.data, factorSize,
+                             hostInfo.data);
     Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
-    Require(*hostInfo == -777);
-    *hostInfo = -777;
-    status = aclsolverSpotrs(handle, static_cast<aclsolverFillMode_t>(7), n, 1, a.data, ld, b.data, ld, hostInfo);
+    Require(*hostInfo.data == -777);
+    *hostInfo.data = -777;
+    status = aclsolverSpotrs(handle, static_cast<aclsolverFillMode_t>(7), n, 1, a.data, ld, b.data, ld, hostInfo.data);
     Require(status == ACLSOLVER_STATUS_INVALID_VALUE);
-    Require(*hostInfo == -777);
+    Require(*hostInfo.data == -777);
     Check(aclrtSynchronizeStream(stream));
-    Check(aclrtFreeHost(hostInfo));
+    hostInfo.Free();
 }
 
 // 契约二：合法 device info + 非法参数，错误路径回写契约保持（info[0] = -1）。
