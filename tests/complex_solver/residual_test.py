@@ -515,6 +515,17 @@ def adversarial_regression_cases(op):
     ]
 
 
+def load_cases(path, parser):
+    try:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        parser.error(f"cannot read --case-file {path}: {error}")
+    cases = data.get("cases") if isinstance(data, dict) else None
+    if not isinstance(cases, list) or not all(isinstance(case, dict) for case in cases):
+        parser.error("--case-file must contain a cases array of objects")
+    return cases
+
+
 def selected_cases(args, parser):
     if args.panel_regression:
         if args.op != "cgetrf":
@@ -531,7 +542,7 @@ def selected_cases(args, parser):
     else:
         if not args.case_file:
             parser.error("provide --case-file or a regression option")
-        return json.loads(Path(args.case_file).read_text())["cases"]
+        return load_cases(args.case_file, parser)
 
 
 def evaluate_case(runtime, args, case, index):

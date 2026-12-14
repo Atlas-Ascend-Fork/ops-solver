@@ -84,6 +84,16 @@ def run_driver(tmp_path, cases, extra, driver_source=DRIVER):
     return run, output
 
 
+@pytest.mark.parametrize("cases", [{"case_id": "a"}, "abc", [None], [{}, 1]])
+def test_malformed_cases_preserve_report(tmp_path, cases):
+    output = tmp_path / "result.jsonl"
+    output.write_text("previous report", encoding="utf-8")
+    run, _ = run_driver(tmp_path, cases, [])
+    assert run.returncode == 2
+    assert "cases array of objects" in run.stderr
+    assert output.read_text(encoding="utf-8") == "previous report"
+
+
 @pytest.mark.parametrize(
     "extra",
     [["--limit", "0"], ["--limit", "-5"], ["--iterations", "-1"]],
