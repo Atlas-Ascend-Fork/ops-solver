@@ -120,6 +120,23 @@ def test_shared_qr_headers_cover_their_source_consumers():
         assert operators <= set(selected), header
 
 
+def test_complex_qr_shared_headers_select_their_consumers():
+    ops = {"ccgels", "cgeqrf", "cungqr", "cunmqr"}
+    consumers = {}
+    for op in ops:
+        for path in kernel_include_closure(ROOT / "src" / op / "arch35"):
+            parts = path.relative_to(ROOT).parts
+            if parts[0] == "src" and parts[1] in ops and parts[1] != op:
+                consumers.setdefault(path.relative_to(ROOT).as_posix(), set()).add(op)
+    assert "src/cunmqr/arch35/cunmqr_launch.h" in consumers
+    for header, users in consumers.items():
+        selected, reason = select_module.select_ops([header], AVAILABLE)
+        assert reason == "selected"
+        assert set(selected) == users | {header.split("/")[1]}, header
+    private = "src/cunmqr/arch35/cunmqr_host.cpp"
+    assert select_module.select_ops([private], AVAILABLE) == (["cunmqr"], "selected")
+
+
 def test_private_sgeqrf_kernel_keeps_its_own_smoke_test():
     available = {"sgeqrf", "sorgqr", "xlarft"}
     selected, reason = select_module.select_ops(

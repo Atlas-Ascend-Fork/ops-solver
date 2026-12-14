@@ -17,6 +17,17 @@ from typing import List, Set, Tuple
 
 CI_SELFTEST_OP = "spotrf"
 COMPLEX_QR_OPS = {"cgeqrf", "cungqr", "cunmqr", "ccgels"}
+# Cross-operator includes in the arch35 complex QR sources.
+COMPLEX_QR_CONSUMERS = {
+    "src/cgeqrf/arch35/cgeqrf_internal.h": {"ccgels"},
+    "src/cungqr/arch35/cungqr_internal.h": {"ccgels", "cunmqr"},
+    "src/cunmqr/arch35/complex_qr_algorithms.h": {"ccgels", "cgeqrf", "cungqr"},
+    "src/cunmqr/arch35/complex_qr_matmul.h": {"ccgels", "cgeqrf", "cungqr"},
+    "src/cunmqr/arch35/complex_qr_panel_simd.h": {"cgeqrf"},
+    "src/cunmqr/arch35/cunmqr_apply_helpers.h": {"cgeqrf"},
+    "src/cunmqr/arch35/cunmqr_internal.h": {"ccgels", "cungqr"},
+    "src/cunmqr/arch35/cunmqr_launch.h": {"ccgels", "cgeqrf", "cungqr"},
+}
 REAL_QR_MIX_OPS = {"sgels", "sgeqrf", "sorgqr", "sormqr", "xlarft"}
 # The five MIX kernels include mix_common.hpp and its three local headers.
 REAL_QR_MIX_HEADERS = {
@@ -72,6 +83,8 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
     if any(path.startswith(("src/utils/",) + COMMON_TEST_PREFIXES) for path in paths):
         return sorted(available), "all"
     selected = _mapping_ops(paths) & available
+    for header in COMPLEX_QR_CONSUMERS.keys() & normalized:
+        selected.update(COMPLEX_QR_CONSUMERS[header] & available)
     if REAL_QR_MIX_HEADERS.intersection(paths):
         selected.update(REAL_QR_MIX_OPS & available)
     ignored = {"utils", "common"}
