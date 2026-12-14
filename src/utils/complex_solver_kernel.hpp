@@ -68,6 +68,24 @@ __simt_callee__ __aicore__ inline aclFloatComplex SubMul(aclFloatComplex x, aclF
     return {fmaf(a.imag, b.imag, fmaf(-a.real, b.real, x.real)), fmaf(-a.imag, b.real, fmaf(-a.real, b.imag, x.imag))};
 }
 
+// The first FMA can overflow before the second product cancels it.
+// Scale both additive terms by an exact power of two only on overflow.
+__simt_callee__ __aicore__ inline aclFloatComplex PanelSubMul(aclFloatComplex x, aclFloatComplex lower,
+                                                              aclFloatComplex upper)
+{
+    aclFloatComplex y = SubMul(x, lower, upper);
+    const bool retryReal = Abs(y.real) > 0x1.fffffep127f;
+    const bool retryImag = Abs(y.imag) > 0x1.fffffep127f;
+    if (retryReal || retryImag)
+    {
+        aclFloatComplex scaled =
+            SubMul({x.real * 0.25f, x.imag * 0.25f}, lower, {upper.real * 0.25f, upper.imag * 0.25f});
+        if (retryReal) y.real = scaled.real * 4.0f;
+        if (retryImag) y.imag = scaled.imag * 4.0f;
+    }
+    return y;
+}
+
 __simt_callee__ __aicore__ inline float Quotient(float ar, float br, float ai, float bi, float denominator,
                                                  float denominatorError)
 {
@@ -264,8 +282,8 @@ __simt_callee__ __aicore__ inline void UpdatePanel(MatrixPointer a, int m, int l
         int column = col + 1 + index / rows;
         uint64_t offset = static_cast<uint64_t>(column) * lda + row;
         Store(a, offset,
-              SubMul(Load(a, offset), Load(a, static_cast<uint64_t>(col) * lda + row),
-                     Load(a, static_cast<uint64_t>(column) * lda + col)));
+              PanelSubMul(Load(a, offset), Load(a, static_cast<uint64_t>(col) * lda + row),
+                          Load(a, static_cast<uint64_t>(column) * lda + col)));
     }
     asc_syncthreads();
 }

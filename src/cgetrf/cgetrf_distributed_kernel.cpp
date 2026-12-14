@@ -23,6 +23,25 @@ using namespace AscendC;
 // 与文件内其他内核的守卫口径对齐。
 #if __NPU_ARCH__ == 3510
 namespace DistributedPanel {
+__simt_vf__ __aicore__ LAUNCH_BOUND(256) inline void UpdateLargePivotVf(__ubuf__ float* real, __ubuf__ float* imag,
+                                                                        __ubuf__ const float* lowerR,
+                                                                        __ubuf__ const float* lowerI,
+                                                                        __ubuf__ const float* pivot, int pitch,
+                                                                        int first, int cols)
+{
+    for (int row = threadIdx.x; row < pitch; row += blockDim.x)
+    {
+        const aclFloatComplex lower{lowerR[row], lowerI[row]};
+        for (int c = first; c < cols; ++c)
+        {
+            const int idx = c * pitch + row;
+            auto value = ComplexSolverKernel::PanelSubMul({real[idx], imag[idx]}, lower, {pivot[c], pivot[64 + c]});
+            real[idx] = value.real;
+            imag[idx] = value.imag;
+        }
+    }
+}
+
 __aicore__ inline void ComplexRecipSafe(float dr, float di, float& invR, float& invI)
 {
     const float adr = (dr >= 0.0f) ? dr : -dr;
@@ -384,6 +403,24 @@ class State {
 
     __aicore__ inline void Update(LocalTensor<float> curPiv)
     {
+        // With partial pivoting a small U cannot push even FLT_MAX past the rounding midpoint.
+        for (int c = j + 1; c < kb; ++c)
+        {
+            const float r = curPiv.GetValue(c);
+            const float i = curPiv.GetValue(64 + c);
+            if (r > 0x1p100f || r < -0x1p100f || i > 0x1p100f || i < -0x1p100f)
+            {
+                PipeBarrier<PIPE_ALL>();
+                asc_vf_call<UpdateLargePivotVf>(dim3{256, 1, 1}, reinterpret_cast<__ubuf__ float*>(localR.GetPhyAddr()),
+                                                reinterpret_cast<__ubuf__ float*>(localI.GetPhyAddr()),
+                                                reinterpret_cast<__ubuf__ const float*>(multR.GetPhyAddr()),
+                                                reinterpret_cast<__ubuf__ const float*>(multI.GetPhyAddr()),
+                                                reinterpret_cast<__ubuf__ const float*>(curPiv.GetPhyAddr()), ldLocal,
+                                                j + 1, kb);
+                PipeBarrier<PIPE_ALL>();
+                return;
+            }
+        }
         Muls(colR, multR, -1.0f, ldLocal);
         Muls(colI, multI, -1.0f, ldLocal);
         const int32_t maxRemCols = (kb - 1 - j < TILE_C) ? (kb - 1 - j) : TILE_C;

@@ -103,6 +103,35 @@ void CheckAllNanPivotColumn(const Session& session)
     std::cout << "[Success] cgetrf all-NaN pivot column case behaved as expected." << std::endl;
 }
 
+void CheckFinitePanelUpdate(const Session& session, int m, int n, bool imaginary)
+{
+    const char* soc = aclrtGetSocName();
+    if (soc == nullptr || std::strncmp(soc, "Ascend950", 9) != 0)
+    {
+        return;
+    }
+    // v + 3v/8 overflows float, but the other product cancels the increment exactly.
+    constexpr float v = 0x1.8p127f;
+    std::vector<aclFloatComplex> matrix(static_cast<size_t>(m) * n, aclFloatComplex{0.0f, 0.0f});
+    matrix[0] = {1.0f, 0.0f};
+    matrix[1] = {0.375f, 0.375f};
+    matrix[m] = {imaginary ? v : -v, -v};
+    matrix[m + 1] = imaginary ? aclFloatComplex{0.0f, v} : aclFloatComplex{v, 0.0f};
+    for (int k = 2; k < n; ++k)
+    {
+        matrix[k * m + k] = {1.0f, 0.0f};
+    }
+    const size_t bytes = matrix.size() * sizeof(aclFloatComplex);
+    DeviceBuffer a(bytes), pivots(n * sizeof(int)), info(sizeof(int));
+    a.Upload(matrix.data(), bytes);
+    Factor(session, m, n, a.As<aclFloatComplex>(), m, pivots.As<int>(), info.As<int>());
+    CheckInfo(info, 1);
+    a.Download(matrix.data(), bytes);
+    const auto u = matrix[m + 1];
+    Require(u.real == (imaginary ? -0.75f * v : v) && u.imag == (imaginary ? v : 0.75f * v),
+            "finite complex panel update lost cancellation at U(2,2)");
+}
+
 namespace
 {
 int ParseIntArg(const char* value, const char* name)
@@ -135,6 +164,12 @@ int main(int argc, char** argv)
         CheckPivotRange(session, 4096, 9, 0x1p-140f);
         CheckPivotRange(session, 4096, 9, 0x1.8p127f);
         CheckAllNanPivotColumn(session);
+        for (bool imaginary : {false, true})
+        {
+            CheckFinitePanelUpdate(session, 2, 2, imaginary);
+            CheckFinitePanelUpdate(session, 2048, 8, imaginary);
+            CheckFinitePanelUpdate(session, 4096, 9, imaginary);
+        }
         RunSingle(session, false, m, n, "cgetrf");
         return 0;
     }

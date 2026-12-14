@@ -120,7 +120,7 @@ __simt_callee__ __aicore__ inline void FactorCachedColumn(__ubuf__ aclFloatCompl
         for (int target = column + 1; target < columns; ++target)
         {
             int address = target * rowsCount + row;
-            Store(panel, address, SubMul(Load(panel, address), lower, Load(panel, target * rowsCount + column)));
+            Store(panel, address, PanelSubMul(Load(panel, address), lower, Load(panel, target * rowsCount + column)));
         }
     }
     asc_syncthreads();
@@ -238,7 +238,7 @@ __simt_callee__ __aicore__ inline void SolveUpperColumn(__gm__ aclFloatComplex* 
     for (int pivot = 0; pivot < end - begin; ++pivot)
     {
         aclFloatComplex solved{asc_shfl(value.real, pivot), asc_shfl(value.imag, pivot)};
-        if (lane > pivot && row < end) value = SubMul(value, Load(lower, pivot * PANEL + lane), solved);
+        if (lane > pivot && row < end) value = PanelSubMul(value, Load(lower, pivot * PANEL + lane), solved);
     }
     if (row < end) Store(a, static_cast<uint64_t>(column) * lda + row, value);
 }
