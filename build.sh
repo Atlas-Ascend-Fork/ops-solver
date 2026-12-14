@@ -384,11 +384,20 @@ if [ "${RUN_TEST}" == "ON" ]; then
         fi
 
         echo "step 1: generate test data..."
+        new_data_dirs=()
+        for data_kind in input output golden; do
+            data_dir="${BASE_PATH}/tests/${op}/data/${data_kind}"
+            if [ ! -e "${data_dir}" ] && [ ! -L "${data_dir}" ]; then
+                new_data_dirs+=("${data_dir}")
+            fi
+        done
         if ! python3 "${GEN_SCRIPT}"; then
             echo "[FAIL] ${op}_test (test data generation failed)"
             FAILED_OPS+=("${op}")
-            # 生成中途失败（如磁盘写满）时清理半成品数据，避免在源码树残留大量输入文件
-            rm -rf "${BASE_PATH}/tests/${op}/data/input" "${BASE_PATH}/tests/${op}/data/output" "${BASE_PATH}/tests/${op}/data/golden"
+            # 清理本轮生成的半成品目录，保留生成前已经存在的数据目录。
+            if [ "${#new_data_dirs[@]}" -gt 0 ]; then
+                rm -rf -- "${new_data_dirs[@]}"
+            fi
             continue
         fi
 

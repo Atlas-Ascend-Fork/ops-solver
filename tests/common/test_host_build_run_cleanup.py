@@ -132,6 +132,22 @@ def test_generation_failure_removes_partial_input(repository):
         assert (data / name).is_file(), name
 
 
+def test_generation_failure_preserves_existing_output(repository):
+    root, shims = repository
+    data = root / "tests" / OPERATOR / "data"
+    output = data / "output"
+    output.mkdir()
+    notes = output / "notes.txt"
+    notes.write_bytes(b"previous run")
+
+    result = run_build(root, shims)
+
+    assert result.returncode == 1
+    assert notes.read_bytes() == b"previous run"
+    assert not (data / "input").exists()
+    assert not (data / "golden").exists()
+
+
 # --run 的汇总退出码：任一算子进入 FAILED_OPS 即 exit 1，全部通过为 exit 0
 RUN_CASES = [
     ("binary-missing", "", "", None, "[ERROR] Test binary not found", 1),
