@@ -562,8 +562,13 @@ extern "C"
      * @param Barray Device array of device right-hand sides, overwritten by their solutions; pointer slots are
      *               preserved. May be null for n=0 or batchSize=0. Output buffers must be disjoint.
      * @param ldb Right-hand side column stride in float elements, at least max(1,n); padding is preserved.
-     * @param info Device scalar, zero or negative invalid argument index excluding handle. Any null Aarray slot
-     *             sets -4; otherwise any null Barray slot sets -6. These slot errors leave all right-hand sides intact.
+     * @param info Non-null writable Device int array whose length must hold batchSize slots; the entry
+     *             validates the device range before any write. A writable info is required even for empty
+     *             problems (n=0 or batchSize=0). Host argument errors write the same negative argument index
+     *             excluding handle, numbered uplo,n,nrhs,Aarray,lda,Barray,ldb,info,batchSize, to all slots
+     *             when batchSize>0, to info[0] only when batchSize<0, and write nothing when batchSize=0.
+     *             A null Aarray slot sets info[0]=-4, otherwise a null Barray slot sets info[0]=-6; a passing
+     *             slot check writes info[0]=0. Slot errors leave all right-hand sides intact.
      * @param batchSize Non-negative batch count, constrained by available device memory.
      * @return ACLSOLVER_STATUS_SUCCESS, ACLSOLVER_STATUS_INVALID_VALUE, ACLSOLVER_STATUS_EXECUTION_FAILED,
      *         ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, or ACLSOLVER_STATUS_ARCH_MISMATCH.
