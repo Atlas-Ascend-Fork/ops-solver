@@ -546,7 +546,7 @@ bool RunEmpty(aclsolverHandle_t handle, int64_t n, int64_t k)
 }
 
 /// 绝对耗时模式：任务包里没有 xlarft 的 GPU 基线，所以只报耗时、不做达标判定
-void RunPerfMode(aclsolverHandle_t handle, aclrtStream stream)
+bool RunPerfMode(aclsolverHandle_t handle, aclrtStream stream)
 {
     printf("== Xlarft 绝对耗时（任务书无 GPU 基线，**不做达标判定**）==\n");
     struct P
@@ -559,14 +559,17 @@ void RunPerfMode(aclsolverHandle_t handle, aclrtStream stream)
                     {2048, 64, false, ""},      {256, 64, false, ""},       {4096, 128, true, ""},
                     {2048, 256, true, ""},      {1, 1, false, ""}};
     int idx = 0;
+    bool allOk = true;
     for (const auto &p : ps)
     {
         double us = 0.0;
         ++idx;
         const bool ok = RunShape(handle, stream, idx, p.backward, p.n, p.k, p.n, p.k, 4, false, &us);
+        allOk = allOk && ok;
         printf("  %-6s n=%-5lld k=%-4lld %s  %9.2f us  %s\n", p.tag, (long long)p.n, (long long)p.k,
                p.backward ? "BACKWARD" : "FORWARD ", us, ok ? "" : "**结果不对**");
     }
+    return allOk;
 }
 
 /// 形状覆盖用例表（任务书 §3.5 入参生成规则）：n 覆盖 2 的幂与 2 的幂-1；
@@ -617,9 +620,9 @@ int main(int argc, char **argv)
 
     if (argc >= 2 && std::string(argv[1]) == "perf")
     {
-        RunPerfMode(handle, stream);
+        const bool ok = RunPerfMode(handle, stream);
         TeardownAcl(handle, stream);
-        return 0;
+        return ok ? 0 : 1;
     }
 
     int pass = 0, total = 0;
