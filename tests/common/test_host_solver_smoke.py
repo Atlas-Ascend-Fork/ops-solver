@@ -590,6 +590,28 @@ def test_runner_accepts_explicit_arch_label(tmp_path):
     assert results and all(record["passed"] for record in results)
 
 
+def test_runner_spends_fractional_budget(tmp_path, monkeypatch):
+    document = cli_document(
+        cases=[
+            {"name": "first", "n": 4, **_case_io(4)},
+            {"name": "second", "n": 6, **_case_io(6)},
+        ]
+    )
+    repo = _fake_repository(tmp_path, document, STUB_COPY_GOLDEN)
+    budgets = []
+
+    def run_case(binary, argv, cwd, timeout):
+        budgets.append(timeout)
+        data = Path(cwd) / DATA
+        shutil.copyfile(data / "golden/A_std.bin", data / "output/A_gm.bin")
+        return True, "ok", 0.25
+
+    monkeypatch.setattr(runner, "run_binary", run_case)
+    rows = runner.run_suite(repo, "fakeop", repo / "build", timeout=1)
+    assert budgets == [1, 0.75]
+    assert all(row["passed"] for row in rows)
+
+
 SLEEP_STUB = "#!/bin/sh\nsleep 1.2\n"
 
 

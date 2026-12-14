@@ -354,7 +354,7 @@ def run_cli_suite(
             )
             continue
         remaining = budget - spent
-        if remaining < 1:
+        if remaining <= 0:
             results.append(
                 {
                     **record,
