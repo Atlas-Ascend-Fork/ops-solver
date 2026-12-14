@@ -549,6 +549,13 @@ def test_runner_end_to_end_passes_with_matching_output(tmp_path):
         )
 
 
+def test_runner_keeps_relative_build_path_across_cwd_change(tmp_path, monkeypatch):
+    repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
+    monkeypatch.chdir(repo / "tests")
+    rows = runner.run_suite("..", "fakeop", "../build")
+    assert len(rows) == 1 and rows[0]["passed"], rows
+
+
 def test_runner_end_to_end_fails_on_wrong_output(tmp_path):
     repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_INPUT)
     results = _run_fake_suite(repo, tmp_path, STUB_COPY_INPUT)

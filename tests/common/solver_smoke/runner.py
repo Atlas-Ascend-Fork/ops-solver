@@ -439,7 +439,7 @@ def run_suite(
     budget = deadline_seconds(suite, timeout)
     assets_dir = op_dir / "assets"
     data_dir = assets_dir / "data"
-    binary = binary_path(build_dir, op, suite)
+    binary = binary_path(build_dir, op, suite).resolve()
     cwd = Path(repo_root).resolve()
     staging = None
     if simulate_dir:
@@ -452,7 +452,6 @@ def run_suite(
         data_dir = staging / "tests" / op / "assets" / "data"
         cwd = staging
     elif not skip_run and getattr(golden, "ISOLATE_SMOKE_DATA", False):
-        binary = binary.resolve()
         staging = Path(tempfile.mkdtemp(prefix=f"solver-smoke-{op}-"))
         data_dir = staging / "tests" / op / "assets" / "data"
         cwd = staging
