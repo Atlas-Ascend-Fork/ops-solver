@@ -92,15 +92,18 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 > 注意：`bash build.sh --run` 在测试结束后会清理生成的测试数据（旧式套件位于 `tests/<算子名>/data/`，声明式冒烟套件位于 `tests/<算子名>/assets/data/`，均含 input/output/golden），直接运行二进制前需先按下例重新生成（参数需与测试用例的调用参数一致；测试数据生成与校验脚本依赖 numpy/scipy，首次执行前请完成[环境准备](#环境准备)中的 Python 依赖安装）：
 >
 > ```bash
-> python3 tests/cmatinv_batched/data/gen_data.py 3 2
-> LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/cmatinv_batched/cmatinv_batched_test 0 3 2
+> python3 tests/sgetrf/data/gen_data.py 32 32
+> LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/sgetrf/sgetrf_test
 > ```
+>
+> 已迁入声明式冒烟框架的算子（`tests/<算子名>/st/cases.json`，如 spotrf、cpotrf/cpotrs/cpotri 族、sgetrs/cgetrs、cgetrf、求逆族 cgetri/cgetri_batched/cmatinv_batched/sgetri）无需手工造数：生成、执行与精度判定统一由公共 runner 完成，直接运行二进制前先执行 `python3 tests/common/solver_smoke/runner.py --op <算子名> --build build --soc <SoC>`（或在仓库根目录重跑 `bash build.sh --run`）。
 >
 > 运行二进制时需带上 `LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` 前缀（与 `bash build.sh --run` 内部一致）：按安全编译要求库产物不携带 RPATH/RUNPATH，而 ascend950 构建的 `libops_solver.so` 依赖只存在于构建树中的 `libcholesky_simt.so`，不带该前缀会报 `error while loading shared libraries: libcholesky_simt.so`（退出码 127）。
 >
 > 测试二进制的首参数是**设备号**（默认 0，见"常见问题排查"的设备检查清单）：
-> 参数依次为 `设备号、矩阵阶数 n、批量大小 batch`，后两个需与 `gen_data.py` 的
-> `矩阵阶数、批量大小` 保持一致。只传形状（如 `cmatinv_batched_test 4 8`）会把
+> 参数依次为 `设备号、矩阵阶数 n、批量大小 batch`，后两个需与造数输入（声明式套件即
+> `st/cases.json` 用例的 `矩阵阶数、批量大小`，由 runner 按 `argv` 模板传入）保持一致。
+> 只传形状（如 `cmatinv_batched_test 4 8`）会把
 > 阶数当成设备号，导致打开设备失败或在错误设备上以错位参数运行。
 
 ## 二、算子开发
@@ -288,13 +291,15 @@ $
 
     ```txt
     cmatinv_batched
-    ├── data
-    |    ├── gen_data.py
-    |    └── verify_result.py
+    ├── st
+    |    ├── cases.json
+    |    └── golden.py
     ├── cmatinv_batched_test.cpp
     ├── CMakeLists.txt
     └── README.md
     ```
+
+    冒烟用例走声明式框架（见下文「算子测试用例补充」）：`st/cases.json` 声明用例与精度判据，`st/golden.py` 构造 CPU 侧输入，公共 runner `tests/common/solver_smoke/runner.py` 负责生成、执行与比对，测试数据落在 `assets/data/`（未追踪）。
 
 - 在`docs/zh`目录下新增算子说明文档`cmatinv_batched.md`。
 
@@ -1512,178 +1517,109 @@ __aicore__ inline void CmatinvBatchedAIV<T>::ComplexCombinationAndCopyout(uint32
 
 算子实现后，在`test`目录下新增目录`cmatinv_batched`，补充算子测试用例，测试算子的正确性。
 
-### gen_data.py
-文件路径：`tests/cmatinv_batched/data/gen_data.py`
-主要功能：生成测试用例的输入数据和期望输出数据。
+### st/cases.json
+文件路径：`tests/cmatinv_batched/st/cases.json`
+主要功能：声明冒烟用例（矩阵形状、输入输出文件与精度判据），供公共 runner `tests/common/solver_smoke/runner.py` 消费。
 
-```python
-import sys, os
-import numpy as np
+求逆族没有逐元素可对照的 CPU 金标准（设备按自己的 LU 分解结果求逆，与 NumPy 的
+分块路径不同，直接逐元素比较会把合法的舍入差判为失败），因此声明后向判据
+`inverse_residual`：runner 用 `st/golden.py` 生成的原始输入乘以设备逆输出，与单位阵
+逐元素比较（加宽累加后回落存储 dtype，保留溢出判负；整块全零的逆输出直接判失败）。
 
-_D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "")
-
-np.random.seed(42)
-
-# 从命令行读取矩阵维度 n 和 batchSize
-n = int(sys.argv[1]) if len(sys.argv) > 1 else 3
-# 参数域校验（issue #466）：负数/零此前在 numpy 深处报 'negative dimensions'
-if n <= 0:
-    raise ValueError(f"n 必须是正整数, got {n}")
-batchSize = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-if batchSize <= 0:
-    raise ValueError(f"batchSize 必须是正整数, got {batchSize}")
-
-# 生成批量随机复数矩阵 (complex64)
-a_real = np.random.randn(batchSize, n, n).astype(np.float32)
-a_imag = np.random.randn(batchSize, n, n).astype(np.float32)
-a = a_real + 1j * a_imag
-
-# 确保每个矩阵对角占优（复数情况）
-for b in range(batchSize):
-    for i in range(n):
-        # 计算非对角线元素的绝对值之和（复数取模）
-        row_sum = np.sum(np.abs(a[b, i, :])) - np.abs(a[b, i, i])
-        # 调整对角线元素，使其模大于行其他元素模之和
-        a[b, i, i] = (row_sum + np.random.rand() * 10) * (1 + 1j)
-
-# 计算每个batch的逆矩阵
-inv_a = np.zeros((batchSize, n, n), dtype=np.complex64)
-for b in range(batchSize):
-    inv_a[b] = np.linalg.inv(a[b]).astype(np.complex64)
-
-os.makedirs(os.path.dirname(f"{_D}input/A_gm.bin"), exist_ok=True)
-os.makedirs(os.path.dirname(f"{_D}golden/Ainv_gm.bin"), exist_ok=True)
-os.makedirs(os.path.dirname(f"{_D}output/Ainv_gm.bin"), exist_ok=True)
-
-# 写入输入数据 (原始矩阵)；路径以 __file__ 所在目录为基准，与仓内脚本一致
-with open(f"{_D}input/A_gm.bin", "wb") as f:
-    f.write(a.tobytes())
-
-# 写入输出数据 (逆矩阵)
-with open(f"{_D}golden/Ainv_gm.bin", "wb") as f:
-    f.write(inv_a.tobytes())
-
-print(f"Generated batch {batchSize} of {n}x{n} complex matrices and their inverses")
+```json
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "{device}",
+    "{n}",
+    "{batchSize}"
+  ],
+  "cases": [
+    {
+      "name": "cmatinv_batched_3_2",
+      "description": "Two 3x3 complex inverses via CmatinvBatched, legacy default sizes",
+      "n": 3,
+      "batchSize": 2,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["batchSize", "n", "n"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "Ainv_gm.bin",
+          "dtype": "complex64",
+          "shape": ["batchSize", "n", "n"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "inverse_residual"
+  }
+}
 ```
 
-### verify_result.py
-文件路径：`tests/cmatinv_batched/data/verify_result.py`
-主要功能：验证算子输出结果是否正确。
+- `profile: cli` 表示「生成数据 → 带参执行测试二进制 → 读取输出比对」的通用流程；`argv` 中的 `{device}`、`{n}`、`{batchSize}` 由每个用例的标量字段渲染（`{device}` 缺省取 `$DEVICE_ID`/`$NPU_DEVICE_ID` 或 0）。
+- `accuracy` 可在套件级声明并被用例级覆盖；`inverse_residual` 的缺省阈值 `rtol=atol=5e-3`、`mismatch_rate=1e-4` 钉在 `tests/common/solver_smoke/cases.py`，与存量 `verify_utils` 口径一致，可按用例覆写。
+- `requires_arch: ["arch35"]` 与 CMake 的 SoC 门控对齐：runner 在不匹配的 SoC 上报 skip 而非失败。
+
+### st/golden.py
+文件路径：`tests/cmatinv_batched/st/golden.py`
+主要功能：CPU 侧构造输入数据（本算子的判据是后向自校验，无需金标准输出）。
 
 ```python
-import os
-import sys
-
 import numpy as np
 
-# utils 导入路径以 __file__ 所在目录为基准（与仓内脚本一致）
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils")
-)
-from verify_utils import read_binary_strict  # noqa: E402
-
-# for float32
-relative_tol = 5e-3
-absolute_tol = 5e-3
-error_tol = 1e-4
+STORAGE_DTYPE = "complex64"
+# 旧 gen_data.py 的固定种子：设备侧行为对齐的前提，勿随意改动。
+LEGACY_SEED = 42
 
 
-def verify_result(A, invA, batchSize, N):
-    # read_binary_strict 拒绝尾部脏字节/截断文件（issue #202/#598）：
-    # 裸 np.fromfile 会静默丢弃不完整元素，损坏文件被后续 reshape 误判为成功
-    A = read_binary_strict(A, np.complex64, batchSize * N * N).reshape(batchSize, N, N)
-    invA = read_binary_strict(invA, np.complex64, batchSize * N * N).reshape(
-        batchSize, N, N
-    )
+def gen_inputs(case, rng):
+    """Reproduce the legacy batched diagonally-dominant complex matrices byte for byte.
 
-    if not np.isfinite(A).all() or not np.isfinite(invA).all():
-        print("Non-finite input or inverse output cannot pass accuracy verification.")
-        return False
-
-    # 计算每个batch的误差
-    total_elements = 0
-    total_different = 0
-
-    for b in range(batchSize):
-        output = np.dot(A[b], invA[b]).reshape(-1)
-        if not np.isfinite(output).all():
-            print("Non-finite inverse product cannot pass accuracy verification.")
-            return False
-        golden = np.eye(N).astype(np.complex64).reshape(-1)
-        different_element_results = np.isclose(
-            output, golden, rtol=relative_tol, atol=absolute_tol, equal_nan=True
-        )
-        different_element_indexes = np.flatnonzero(~different_element_results)
-
-        # 打印跨 batch 合计前 32 个不匹配的元素（issue #243）：
-        # 以局部计数器统一限流，首个坏 batch 不再吞掉后续明细
-        printed_this_run = 0
-        for index in range(len(different_element_indexes)):
-            if total_different + printed_this_run >= 32:
-                break
-            real_index = different_element_indexes[index]
-            golden_data = golden[real_index]
-            output_data = output[real_index]
-            # 除零防护（issue #243）：golden 为单位阵，对角外位置为 0，
-            # 相对差分母为 0 时改打印绝对差
-            denom = abs(golden_data)
-            if denom != 0:
-                diff_desc = "rdiff: %.6f" % (abs(output_data - golden_data) / denom)
-            else:
-                diff_desc = "absdiff: %.6f" % abs(output_data - golden_data)
-            print(
-                "batch: %d, data index: %08d, expected: %.9f%+.9fj, actual: %.9f%+.9fj, %s"
-                % (
-                    b,
-                    real_index,
-                    golden_data.real,
-                    golden_data.imag,
-                    output_data.real,
-                    output_data.imag,
-                    diff_desc,
-                )
-            )
-            printed_this_run += 1
-
-        total_elements += golden.size
-        total_different += different_element_indexes.size
-
-    error_ratio = float(total_different) / total_elements
-    print("error ratio: %.4f, tolerance: %.4f" % (error_ratio, error_tol))
-    return error_ratio <= error_tol
+    ``rng`` 由框架按用例 seed 构造；历史数据固定使用 seed 42，故忽略入参，与
+    cgetri_batched 声明式套件保持同一「复现存量构造」口径。
+    """
+    n = case["n"]
+    batch = case["batchSize"]
+    state = np.random.RandomState(LEGACY_SEED)
+    a_real = state.randn(batch, n, n).astype(np.float32)
+    a_imag = state.randn(batch, n, n).astype(np.float32)
+    a = a_real + 1j * a_imag
+    for b in range(batch):
+        for i in range(n):
+            row_sum = np.sum(np.abs(a[b, i, :])) - np.abs(a[b, i, i])
+            a[b, i, i] = (row_sum + state.rand() * 10) * (1 + 1j)
+    return {"A": np.ascontiguousarray(a.astype(np.complex64))}
 
 
-# 数据定位保持 cwd 相对路径（build.sh --run 在仓库根目录执行本脚本；
-# Host 测试亦以 tmp_path 为 cwd 构造数据并运行，issue #448 口径）。
-if __name__ == "__main__":
-    try:
-        # 参数序与同目录 gen_data.py 及 cmatinv_batched_test 保持一致：(n, batchSize)
-        n = int(sys.argv[1]) if len(sys.argv) > 1 else 3
-        batchSize = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-
-        res = verify_result(
-            "./tests/cmatinv_batched/data/input/A_gm.bin",
-            "./tests/cmatinv_batched/data/output/Ainv_gm.bin",
-            batchSize,
-            n,
-        )
-
-        if not res:
-            print("[Failed] Case accuracy verification failed.")
-            sys.exit(1)
-        else:
-            print("[Success] Case accuracy verification passed.")
-            sys.exit(0)
-    except Exception as e:
-        print(e)
-        sys.exit(1)
+def golden(case, inputs):
+    """No CPU reference: the direct batched inverse verdict is backward (per-block A@Ainv)."""
+    return {}
 ```
+
+`gen_inputs` 返回「操作数名 → ndarray」字典，框架按 `cases.json` 中 `inputs.A.file` 写出
+`tests/cmatinv_batched/assets/data/input/A_gm.bin`；输入构造逐字节复现旧 `gen_data.py`
+（seed 42 的 randn 与逐 batch 对角占优循环消耗同一 RNG 流），保证迁移前后设备消费的输入完全相同。
+后向判据不需要 `golden/` 产物，`golden()` 返回空字典即可。
 
 ### cmatinv_batched_test.cpp
 文件路径：`tests/cmatinv_batched/cmatinv_batched_test.cpp`
 主要功能：运行算子测试用例。
 
-真实测试是共享测试头 `tests/utils/complex_solver_test.h` 的薄封装：参数解析后由 `Session` 完成 ACL 初始化、设备/流创建、`aclsolverCreate`/`aclsolverSetStream` 与析构时的逆序释放，`RunBatched` 完成「读取 `data/input/A_gm.bin` → 上传 Device → 组装指针数组 → 调用 `aclsolverCmatinvBatched` → 同步 → `CheckInfo` → 下载并写 `data/output/Ainv_gm.bin`」整条链路。
+真实测试是共享测试头 `tests/utils/complex_solver_test.h` 的薄封装：参数解析后由 `Session` 完成 ACL 初始化、设备/流创建、`aclsolverCreate`/`aclsolverSetStream` 与析构时的逆序释放，`RunBatched` 经 `DataDirectory` 完成「读取 `tests/cmatinv_batched/assets/data/input/A_gm.bin` → 上传 Device → 组装指针数组 → 调用 `aclsolverCmatinvBatched` → 同步 → `CheckInfo` → 下载并写 `assets/data/output/Ainv_gm.bin`」整条链路。
 
 ```c++
 #include <cstdlib>
@@ -1712,7 +1648,7 @@ int main(int argc, char** argv)
 }
 ```
 
-参数依次为 `设备号、矩阵阶数 n、批量大小 batch`（默认 0、3、2），后两个须与 `gen_data.py` 的参数一致。测试二进制本身**不打印矩阵**：结果校验由下一步的 `verify_result.py` 完成。
+参数依次为 `设备号、矩阵阶数 n、批量大小 batch`（默认 0、3、2），后两个由 `cases.json` 的用例标量经 `argv` 模板渲染，测试二进制本身**不打印矩阵**：结果校验由公共 runner 的 `inverse_residual` 判据完成。
 
 ### CMakeLists.txt
 文件路径：`tests/cmatinv_batched/CMakeLists.txt`
@@ -1743,22 +1679,16 @@ target_link_libraries(cmatinv_batched_test PRIVATE
 
 ### 运行结果示例
 
+`bash build.sh --soc=ascend950 --ops=cmatinv_batched --run` 会命中声明式分支，直接调用公共 runner（数据生成、二进制执行与比对逐用例输出 JSONL，最后一行为汇总）：
+
 ```text
-========== Running cmatinv_batched_test ==========
-step 1: generate test data...
-Generated batch 2 of 3x3 complex matrices and their inverses
-
-step 2: run cmatinv_batched_test...
-（测试二进制静默执行：共享头 complex_solver_test.h 的 RunBatched 完成读取、上传、
-  调用、同步、info 检查与结果落盘，不打印矩阵）
-
-step 3: verify result...
-error ratio: 0.0000, tolerance: 0.0001
-[Success] Case accuracy verification passed.
-[PASS] cmatinv_batched_test
-Test for cmatinv_batched completed.
-
+{{"op": "cmatinv_batched", "case": "cmatinv_batched_3_2", "profile": "cli", "passed": true, "detail": "...", "comparisons": [{{"operand": "Ainv", "passed": true, "mismatch_rate": 0.0}}]}}
+{{"op": "cmatinv_batched", "case": "cmatinv_batched_16_2", "profile": "cli", "passed": true, "detail": "...", "comparisons": [{{"operand": "Ainv", "passed": true, "mismatch_rate": 0.0}}]}}
+{{"op": "cmatinv_batched", "summary": true, "cases": 2, "passed": 2, "failed": 0}}
+[PASS] cmatinv_batched
 ```
+
+测试二进制静默执行：共享头 complex_solver_test.h 的 RunBatched 完成读取、上传、调用、同步、info 检查与结果落盘，不打印矩阵；判定细节（`mismatch_rate`、`zero_output_batch` 等）都在 JSONL 记录里。
 
 ## 编译说明
 

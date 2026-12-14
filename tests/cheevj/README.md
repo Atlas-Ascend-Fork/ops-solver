@@ -11,9 +11,9 @@
 （详见 [接口说明](../../docs/zh/cheevj.md) 的产品支持情况）
 
 
-> **运行前提**：测试二进制与 gen/verify 脚本须在**仓库根目录**下执行（binary 以 `./tests/cheevj/data/...` 相对路径读写数据文件）。
+> **运行前提**：测试二进制须以**仓库根目录**为当前目录执行（binary 以 `./tests/cheevj/assets/data/...` 相对路径读写数据文件，由声明式冒烟框架 `tests/common/solver_smoke/runner.py` 生成与比对）。
 
-> **确定性**：`gen_data.py [n] [jobz] [uplo] [seed] [matrix_kind]`：seed 是脚本名后的第 4 个参数，默认 42；矩阵类型是第 5 个参数（random_hermitian/diagonal/clustered 等）。单独指定矩阵类型时，可省略 seed——同参数组合下产物逐字节可复现。
+> **确定性**：`st/cases.json` 声明 11 个用例（`n`/`jobz`/`uplo`/`matrix_kind` 的组合），`st/golden.py` 逐字节复现存量 `gen_data.py` 的九种 Hermitian 构造器，固定种子 42（用例可用 `seed` 键覆盖）；同参数组合下输入与参考谱逐字节可复现。
 
 ## Build
 
@@ -49,28 +49,41 @@ LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
 
 ## Correctness test
 
-仓库统一构建入口会生成输入、运行调用样例并校验输出：
+正确性冒烟已迁入声明式框架：`st/cases.json` 声明用例矩阵，`st/golden.py` 生成输入与
+CPU 参考谱，`tests/common/solver_smoke/runner.py` 负责生成、执行 `cheevj_test` 并按
+`eigen_residual` 策略比对 `assets/data/output/` 的产物。仓库统一构建入口一条命令完成：
 
 ```bash
 bash build.sh --ops=cheevj --soc=ascend910b --run
 ```
 
-也可通过标准数据脚本指定规模、计算模式、三角区域、随机种子和矩阵类型：
+也可在**仓库根目录**下手动执行声明套件（先按 A2/A3 构建）：
 
 ```bash
-python3 tests/cheevj/data/gen_data.py 128 V L 42 random_hermitian
-LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/cheevj/cheevj_test 0 128 V L
-python3 tests/cheevj/data/verify_result.py 128 V L random_hermitian
+python3 tests/common/solver_smoke/runner.py --op cheevj --build build --soc ascend910b
 ```
 
-verify_result.py 的判定容差（与脚本内常量逐一对应，调整口径时同步更新本表）：
+runner 逐用例把输入写入 `assets/data/input/`（`A_gm.bin`，行主序、只保留声明三角；
+`cheevj_test.cpp` 读入后做存储序置换，接口仍以列主序消费同一 Hermitian 三角），以
+`cheevj_test <device> <n> <jobz> <uplo>` 调用二进制，再由 `compare.eigen_residual`
+读取 `output/W_gm.bin` 与（`jobz=V` 时）`output/V_gm.bin` 完成判定。非 A2/A3 时
+`st/cases.json` 的 `requires_arch` 门控使 runner 输出 `skipped` 并以 0 退出。
 
-| 常量 | 值 | 判定对象 |
+`eigen_residual` 的判定容差（`tests/common/solver_smoke/cases.py` 的
+`DEFAULT_ACCURACY["float32"]["eigen_residual"]`，与 `compare.py` 实现逐一对应，调整口径时同步更新本表）：
+
+| 键 | 值 | 判定对象 |
 |---|---|---|
-| `EIGEN_RTOL` / `EIGEN_ATOL` | 5e-3 | 特征值 vs golden（`np.allclose`，equal_nan=False；实际 atol 为 `EIGEN_ATOL · min(1, max\|golden\|)`，随特征值整体量级缩放，#852） |
-| `SORT_ATOL` | 1e-5 | 输出特征值升序（相邻允许回退量） |
-| `RESIDUAL_TOL` | 1e-2 | `\|\|A@V − V·diag(W)\|\|_F / \|\|A\|\|_F`（仅零矩阵回落到 1，#852） |
-| `ORTHOGONAL_TOL` | 1e-2 | 特征向量正交性误差 `max\|VᴴV − I\|`（全阶数精确计算，按列块分块，#780） |
+| `eigen_atol` / `eigen_rtol` | 5e-3 | 特征值 vs golden：`\|W − golden\| <= eigen_atol · min(1, max\|golden\|) + eigen_rtol · \|golden\|`（绝对容差随特征值整体量级缩放，#852） |
+| `sort_atol` | 1e-5 | 输出特征值升序（相邻允许回退量 `diff(W) >= −sort_atol`） |
+| `residual_tol` | 1e-2 | `\|\|A@V − V·diag(W)\|\|_F / \|\|A\|\|_F`（仅零矩阵回落到 1，#852） |
+| `ortho_tol` | 1e-2 | 特征向量正交性误差 `max\|VᴴV − I\|`（全阶数精确计算，按列块分块，#780） |
+
+`jobz=N` 的用例不声明特征向量 aux，只执行前两判据；`jobz=V` 执行全部四判据。残差与
+正交性在 complex128 下计算，非有限特征值或非有限基直接判负。特征向量不做逐元素 golden
+比对——复数特征向量在简并子空间内相位不唯一，由后向判据覆盖。声明的 `matrix_kind`
+（random_hermitian/diagonal/identity/circulant/sparse_2x2/repeated/clustered/tiny/cross_scale）
+由 `compare.apply_hermitian` 逐条核验结构后才走快速路径，防止用结构声明掩盖错误基。
 
 ## Symbol and loader checks
 
@@ -84,10 +97,11 @@ ldd -r build/libops_solver.so
 ## Performance gate
 
 性能测试应使用已经通过正确性测试的同一构建产物。以下命令采用同进程 public API、
-预热 2 次、记录 7 次并输出中位数：
+预热 2 次、记录 7 次并输出中位数。声明套件只覆盖冒烟规模（`n <= 16`），大阶数输入用
+`st/golden.py` 的手动入口生成（落盘 `assets/data/`，语义同存量 `gen_data.py`）：
 
 ```bash
-python3 tests/cheevj/data/gen_data.py 2048 N U 42 random_hermitian
+python3 tests/cheevj/st/golden.py 2048 N U 42 random_hermitian
 LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
   ./build/tests/cheevj/cheevj_benchmark 0 2048 N U 2 7
 ```

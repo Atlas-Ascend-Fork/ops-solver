@@ -79,7 +79,7 @@ repos:
         language: python
         additional_dependencies: [pytest, numpy, scipy]
         pass_filenames: false
-        files: ^scripts/ci/|^\.gitcode/workflows/|^tests/common/solver_smoke/|^tests/utils/cholesky/fixtures\.py$|^tests/(spotrf|cpotrf|cpotrs|cpotri|cpotrf_batched)/st/(cases\.json|golden\.py)$|^tests/common/test_host_(ci_smoke|solver_smoke)\.py$
+        files: ^scripts/ci/|^\.gitcode/workflows/|^tests/common/solver_smoke/|^tests/utils/cholesky/fixtures\.py$|^tests/(spotrf|cpotrf|cpotrs|cpotri|cpotrf_batched|cpotrs_batched|cpotrf_950|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|cgeqrf|cheevj)/st/(cases\.json|golden\.py)$|^tests/common/test_host_(ci_smoke|solver_smoke)\.py$
       - id: complex-qr-devinfo-sentinel-tests
         name: Complex QR devInfo/niter sentinel Host tests
         entry: python -m pytest -q tests/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py
@@ -89,34 +89,39 @@ repos:
         files: ^tests/common/complex_qr/numerical_checks\.py$|^tests/complex_qr/(smoke|contracts)\.py$|^tests/common/complex_qr/test_host_complex_qr_devinfo_sentinel\.py$|^tests/common/complex_qr/fake_device_memory\.py$
       - id: qr-ulp-host-tests
         name: QR ULP hard limit Host tests
-        # 仅执行 QR-ULP 用例（两个 qr_ulp 测试只消费 cgeqrf verify 脚本），
-        # files 与 entry 匹配收窄；全量判定门禁由 nonfinite-verdict-tests 承担
+        # cgeqrf 已迁声明式框架：QR-ULP 用例改锚 qr_residual 判据的公共 compare 实现
+        # 与重接后的判定回归；全量判定门禁仍由 nonfinite-verdict-tests 承担
         entry: python -m pytest -q tests/utils/test_host_nonfinite_accuracy_verdict.py -k qr_ulp
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^tests/cgeqrf/data/verify_result\.py$
+        files: ^tests/common/solver_smoke/compare\.py$|^tests/utils/test_host_nonfinite_accuracy_verdict\.py$
       - id: getrf-verify-gemm-tests
         name: getrf verify gemm equivalence, shared compare helpers and main behaviour Host tests
+        # cgetrf 已迁声明式框架：gemm 等价性改由 st/ 声明与公共 compare 锚定；
+        # sgetrf 仍是 basic-mode，继续锚定其 data/verify_result.py
         entry: python -m pytest -q tests/utils/test_host_getrf_verify_gemm.py tests/sgetrf/ut/test_host_sgetrf_entry_guards.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^tests/(cgetrf|sgetrf)/data/verify_result\.py$|^tests/utils/getrf_verify_utils\.py$|^tests/utils/test_host_getrf_verify_gemm\.py$|^src/(sgetrf|sgetri)/[a-z]+_host\.cpp$|^tests/sgetrf/ut/test_host_sgetrf_entry_guards\.py$|^scripts/generate_real_lu_fixed_vf\.py$
+        files: ^tests/sgetrf/data/verify_result\.py$|^tests/cgetrf/st/(cases\.json|golden\.py)$|^tests/common/solver_smoke/compare\.py$|^tests/utils/getrf_verify_utils\.py$|^tests/utils/test_host_getrf_verify_gemm\.py$|^src/(sgetrf|sgetri)/[a-z]+_host\.cpp$|^tests/sgetrf/ut/test_host_sgetrf_entry_guards\.py$|^scripts/generate_real_lu_fixed_vf\.py$
       - id: cgeqrf-gen-data-tests
         name: cgeqrf gen_data zero column Host tests
+        # cgeqrf 已迁声明式框架：零列注入逻辑住在 st/golden.py 的 gen_inputs
         entry: python -m pytest -q tests/cgeqrf/ut/test_host_cgeqrf_gen_data.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^tests/cgeqrf/data/gen_data\.py$|^tests/cgeqrf/ut/test_host_cgeqrf_gen_data\.py$
+        files: ^tests/cgeqrf/st/golden\.py$|^tests/cgeqrf/ut/test_host_cgeqrf_gen_data\.py$
       - id: nonfinite-verdict-tests
         name: Nonfinite accuracy verdict Host tests
         entry: python -m pytest -q tests/utils/test_host_nonfinite_accuracy_verdict.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^tests/(cgeqrf|sgetrf|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|sgetrs|cgetrs)/data/verify_result\.py$|^tests/common/solver_smoke/compare\.py$|^tests/utils/test_host_nonfinite_accuracy_verdict\.py$
+        # 求逆族（sgetri/cgetri/cgetri_batched/cmatinv_batched）与 QR（cgeqrf）已迁声明式框架：
+        # inverse_residual/qr_residual 判据锚定其 st 声明与公共 compare，不再锚已删除的 data/ 脚本
+        files: ^tests/sgetrf/data/verify_result\.py$|^tests/(sgetrs|cgetrs|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|cgeqrf)/st/(cases\.json|golden\.py)$|^tests/common/solver_smoke/(compare|cases|generator|runner)\.py$|^tests/utils/test_host_nonfinite_accuracy_verdict\.py$
       - id: cheevj-host-block-tests
         name: Cheevj Host numeric block tests
         entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_2x2_vector_host.py
@@ -134,11 +139,13 @@ repos:
         files: ^src/cheevj/cheevj_host\.cpp$|^src/utils/pivot_check\.h$|^tests/cheevj/ut/test_host_cheevj_host_buffer_guard\.py$|^tests/cheevj/ut/cheevj_host_source\.py$|^tests/common/acl_device_pointer_stub\.h$
       - id: cheevj-basis-verdict-tests
         name: Cheevj basis verdict Host tests
+        # cheevj 已迁声明式框架：判据回归改锚公共 compare.eigen_residual 实现与 st 声明，
+        # 不再锚已删除的 data/verify_result.py
         entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_basis_verdict.py tests/cheevj/ut/test_host_cheevj_structured_residual.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^tests/cheevj/(README\.md|data/verify_result\.py)$|^tests/cheevj/ut/test_host_cheevj_basis_verdict\.py$|^tests/cheevj/ut/test_host_cheevj_structured_residual\.py$
+        files: ^tests/cheevj/(README\.md|st/(cases\.json|golden\.py))$|^tests/common/solver_smoke/compare\.py$|^tests/cheevj/ut/test_host_cheevj_basis_verdict\.py$|^tests/cheevj/ut/test_host_cheevj_structured_residual\.py$
       - id: complex-qr-package-accuracy-tests
         name: Complex QR package accuracy loader Host tests
         entry: python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_package_accuracy.py
@@ -279,11 +286,14 @@ repos:
         files: ^tests/sgeqrf/ut/test_host_sgeqrf_failure_verdicts\.py$|^tests/(sgeqrf/sgeqrf_test\.cpp|utils/qr_test_utils\.h)$|^tests/common/qr_verdict\.py$|^tests/common/qr_verdict_checks\.h$|^tests/conftest\.py$|^tests/common/acl_transport\.py$
       - id: read-binary-strict-tests
         name: read_binary_strict Host tests
-        entry: python -m pytest -q tests/utils/test_host_read_binary_strict.py tests/utils/test_host_verify_inverse.py tests/utils/test_host_run_verification.py
+        # verify_inverse / run_verification 的存量防护随求逆族迁移并入
+        # tests/utils/test_host_nonfinite_accuracy_verdict.py（inverse_residual 段），
+        # 这里只守仍被跨套件复用的 read_binary_strict / inverse_product。
+        entry: python -m pytest -q tests/utils/test_host_read_binary_strict.py
         language: python
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
-        files: ^tests/utils/verify_utils\.py$|^tests/utils/test_host_(read_binary_strict|verify_inverse|run_verification)\.py$
+        files: ^tests/utils/verify_utils\.py$|^tests/utils/test_host_read_binary_strict\.py$
       - id: test-cmake-env-fallback-tests
         name: tests/CMakeLists.txt build.sh env fallback Host tests
         # 21 个 tests/*/CMakeLists.txt 依赖 build.sh 导出的 LINUX_INCLUDE_PATH / EAGER_LIBRARY_PATH；
@@ -434,15 +444,6 @@ repos:
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
         files: ^tests/complex_solver/residual_test\.py$|^tests/complex_solver/ut/test_host_residual_test_cli\.py$
-      - id: gen-data-output-dir-tests
-        name: gen_data pre-creates the output directory for ofstream writers
-        # cgetrf / cgetri_batched / cmatinv_batched 的测试二进制经 std::ofstream 写 data/output/*.bin，
-        # ofstream 不自建目录；gen_data.py 不预建 output/ 时新克隆下 build.sh --run 必然失败
-        entry: python -m pytest -q tests/common/test_host_gen_data_output_dir.py
-        language: python
-        additional_dependencies: [numpy, pytest]
-        pass_filenames: false
-        files: ^tests/(cgetrf|cgetri_batched|cmatinv_batched)/data/gen_data\.py$|^tests/common/test_host_gen_data_output_dir\.py$
       - id: complex-solver-range-host-tests
         name: Complex solver divide/pivot range Host tests
         # 需 Host g++ 与 CANN acl/acl.h：经 conftest toolkit_roots 自动探测，
@@ -474,7 +475,7 @@ repos:
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        files: ^tests/utils/cholesky/fixtures\.py$|^tests/(cholesky|cpotrf_950|cpotrs_batched)/data/gen_data\.py$|^tests/cholesky/ut/test_host_cholesky_gen_data_cli\.py$
+        files: ^tests/utils/cholesky/fixtures\.py$|^tests/cholesky/data/gen_data\.py$|^tests/cholesky/ut/test_host_cholesky_gen_data_cli\.py$
       - id: complex-qr-runtime-host-tests
         name: complex qr runtime host tests
         entry: python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_runtime.py
@@ -544,12 +545,12 @@ repos:
         files: ^CMakeLists\.txt$|^tests/complex_qr/README\.md$|^tests/complex_qr/ut/test_host_complex_qr_readme_build_type\.py$
       - id: cgeqrf-readme-run-behavior-tests
         name: cgeqrf README build.sh --run behaviour guard Host tests
-        # build.sh --run 不运行文件样例的 cgeqrf_test，README 不得把其精度比对输出写成 --run 的预期结果
+        # README 与 --run 路由（声明式套件 + complex_qr 包运行器二次执行）保持一致
         entry: python -m pytest -q tests/cgeqrf/ut/test_host_cgeqrf_readme_run_behavior.py
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(build\.sh|tests/cgeqrf/(README\.md|run_tests\.sh)|tests/cgeqrf/ut/test_host_cgeqrf_readme_run_behavior\.py)$
+        files: ^(build\.sh|scripts/ci/smoke_suite\.sh|tests/cgeqrf/(README\.md|run_tests\.sh|st/cases\.json)|tests/cgeqrf/ut/test_host_cgeqrf_readme_run_behavior\.py)$
 
       - id: sgels-scenario-verdict-host-tests
         name: sgels scenario verdict Host tests

@@ -30,26 +30,6 @@
 using namespace std::chrono;
 using namespace std;
 
-namespace
-{
-bool ParseIntArg(const char* value, int& out)
-{
-    if (value == nullptr || *value == '\0')
-    {
-        return false;
-    }
-    errno = 0;
-    char* end = nullptr;
-    const long parsed = std::strtol(value, &end, 10);
-    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX)
-    {
-        return false;
-    }
-    out = static_cast<int>(parsed);
-    return true;
-}
-}  // namespace
-
 bool ParseOptions(int argc, char** argv, int& deviceId, int& M, int& N, char& uplo)
 {
     deviceId = 0;

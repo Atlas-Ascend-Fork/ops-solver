@@ -18,7 +18,8 @@ from common.lu_cli_program import build_program
 @pytest.mark.parametrize("factor_info", [0, 1])
 def test_cgetri_batched_checks_factorization_before_inversion(tmp_path, factor_info):
     binary = build_program(tmp_path, "cgetri_batched")
-    data = tmp_path / "tests/cgetri_batched/data"
+    # cgetri_batched 已迁声明式框架，RunBatched 经 DataDirectory 读写 assets/data/。
+    data = tmp_path / "tests/cgetri_batched/assets/data"
     (data / "input").mkdir(parents=True)
     (data / "output").mkdir()
     (data / "input/A_gm.bin").write_bytes(bytes(16))

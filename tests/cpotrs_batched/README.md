@@ -9,11 +9,10 @@
 
 ```text
 cpotrs_batched/
-├── CMakeLists.txt          # 测试目标构建配置
+├── CMakeLists.txt          # 测试目标构建配置（按 SOLVER_TEST_ARCH=arch35 门控）
 ├── cpotrs_batched_test.cpp # CholeskyTest::Run 薄入口（fixture_runner 驱动全部用例）
-└── data/
-    ├── gen_data.py          # 生成 fixtures 用例（输入因子、RHS 与 golden）
-    └── verify_result.py     # fixtures.verify：LAPACK 残差两步判定
+├── st/                     # 声明式冒烟用例：cases.json（参数 + accuracy 声明）+ golden.py（fixtures 规格）
+└── assets/data/            # runner 生成的 fixtures 数据（manifest 与逐用例输入/golden）
 ```
 
 ## 编译运行
@@ -22,8 +21,13 @@ cpotrs_batched/
 bash build.sh --ops=cpotrs_batched --soc=ascend950 --run
 ```
 
-运行流程：`gen_data.py` 生成用例 → `cpotrs_batched_test` 执行 NPU 调用与逐位确定性检查 → `verify_result.py` 按 LAPACK 残差口径校验。直接运行测试二进制前须先执行数据生成，并清理上一次的 input/output 产物。
+运行流程：`build.sh --run`（或 `python3 tests/common/solver_smoke/runner.py --op cpotrs_batched --build build --soc ascend950pr`）由 `st/cases.json` + `st/golden.py` 生成 fixtures 用例到 `assets/data/` → `cpotrs_batched_test` 执行 NPU 调用与逐位确定性检查 → runner 按 `st/cases.json` 的 accuracy 声明（`strategy: residual`，LAPACK 后向残差口径，判定实现见 `tests/common/solver_smoke/compare.py` 与 `tests/utils/cholesky/fixtures.py`）校验。
 
-> **磁盘与内存提示**：默认用例集包含两个 `n=1100`、`batch=257` 的大批量用例，数据生成会在 `data/` 下写出约 17 GiB 的输入与 golden 文件（单个输入文件最大约 2.3 GiB），耗时数分钟，生成期间峰值主机内存接近 10 GiB。执行前请确认磁盘空间与内存充足；`bash build.sh --run` 结束（含数据生成失败）后会清理这些数据，直接运行 `gen_data.py` 生成的数据需手动清理。
+> **磁盘与内存提示**：CI 冒烟只跑 panel/边界规模用例（n ≤ 865、batch ≤ 17），数据量在百 MB 级。两个 `n=1100`、`batch=257` 的大批量回归用例已随套件以 `smoke: false` 声明保留（约 17 GiB 输入与 golden，生成期间峰值主机内存接近 10 GiB），执行前请确认磁盘与内存充足：
+>
+> ```bash
+> python3 tests/common/solver_smoke/runner.py --op cpotrs_batched --build build \
+>     --soc ascend950pr --case cpotrs_batched_1100_upper_257 --case cpotrs_batched_1100_lower_257
+> ```
 
 - 完整数值/契约门禁与可配置维数、batch、RHS、padding 的通用测试见 [tests/cholesky](../cholesky/README.md)。

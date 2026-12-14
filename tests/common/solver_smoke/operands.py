@@ -46,11 +46,19 @@ def resolve_dimension(value, case, owner, position):
 
 
 def operand_shape(operand, case):
-    """Return ``(rows, columns)`` for a declared ``{"shape": [rows, cols]}`` operand."""
+    """Return the declared operand shape as a 1-, 2- or 3-tuple.
+
+    ``[count]`` 为向量（如 cheevj 的特征值 W）；``[rows, cols]`` 为单矩阵；
+    ``[batch, rows, cols]`` 为批量算子的连续块布局（求逆族的 cgetri_batched /
+    cmatinv_batched 按 (batch, n, n) 读写）。
+    """
     shape = operand.get("shape")
     owner = operand.get("name", "operand")
-    if not isinstance(shape, (list, tuple)) or len(shape) != 2:
-        raise ValueError(f"{owner}: shape must be [rows, columns], got {shape!r}")
+    if not isinstance(shape, (list, tuple)) or len(shape) not in (1, 2, 3):
+        raise ValueError(
+            f"{owner}: shape must be [count], [rows, columns] or "
+            f"[batch, rows, columns], got {shape!r}"
+        )
     return tuple(
         resolve_dimension(value, case, owner, index)
         for index, value in enumerate(shape)

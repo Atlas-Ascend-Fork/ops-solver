@@ -9,11 +9,10 @@
 
 ```text
 cpotrf_950/
-├── CMakeLists.txt      # 测试目标构建配置
+├── CMakeLists.txt      # 测试目标构建配置（按 SOLVER_TEST_ARCH=arch35 门控）
 ├── cpotrf_950_test.cpp # CholeskyTest::Run 薄入口（fixture_runner 驱动全部用例）
-└── data/
-    ├── gen_data.py      # 生成 fixtures 用例（input/manifest.tsv 与逐用例输入/golden）
-    └── verify_result.py # fixtures.verify：LAPACK 残差两步判定
+├── st/                 # 声明式冒烟用例：cases.json（参数 + accuracy 声明）+ golden.py（fixtures 规格）
+└── assets/data/        # runner 生成的 fixtures 数据（manifest 与逐用例输入/golden）
 ```
 
 ## 编译运行
@@ -22,7 +21,7 @@ cpotrf_950/
 bash build.sh --ops=cpotrf_950 --soc=ascend950 --run
 ```
 
-运行流程：`gen_data.py` 生成用例 → `cpotrf_950_test` 执行 NPU 调用与逐位确定性检查 → `verify_result.py` 按 [LAPACK 残差口径](../../docs/zh/cpotrf.md) 校验。直接运行测试二进制前须先执行数据生成，并清理上一次的 input/output 产物。
+运行流程：`build.sh --run`（或 `python3 tests/common/solver_smoke/runner.py --op cpotrf_950 --build build --soc ascend950pr`）由 `st/cases.json` + `st/golden.py` 生成 fixtures 用例到 `assets/data/` → `cpotrf_950_test` 执行 NPU 调用与逐位确定性检查 → runner 按 `st/cases.json` 的 accuracy 声明（`strategy: residual`，[LAPACK 残差口径](../../docs/zh/cpotrf.md)，判定实现见 `tests/utils/cholesky/fixtures.py`）校验。`st/golden.py` 的 `OP = "cpotrf"` 与迁移前 `data/gen_data.py` 显式传参一致：按目录名推导会让 `case_specs` 的 cpotrf 专属 nonpositive 回归用例落空。
 
 - 完整数值/契约门禁与可配置维数、batch、padding 的通用测试见 [tests/cholesky](../cholesky/README.md)。
 - 非 950 SoC 上本测试按仓内构建约定跳过或报架构不支持。

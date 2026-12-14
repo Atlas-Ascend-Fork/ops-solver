@@ -9,9 +9,10 @@
 """Host tests for the declared smoke framework (tests/common/solver_smoke).
 
 覆盖三层：声明契约校验（cases.load 的负例：requires_arch / accuracy 策略）、比对
-判据（relative/absolute/residual 三策略的正/负样本）、以及端到端 runner（桩二进制 +
-``--simulate`` 走完整 生成→执行→比对 链路，数据落 ``assets/data``），外加对仓库内
-5 个真实声明套件的一致性检查（与 CMake ``SOLVER_TEST_ARCH`` 门控对齐）。
+判据（relative/absolute/residual/lu_residual/pivot/inverse_residual/qr_residual 七策略的正/负
+样本）、以及端到端 runner（桩二进制 + ``--simulate`` 走完整 生成→执行→比对 链路，
+数据落 ``assets/data``），外加对仓库内 16 个真实声明套件的一致性检查（与 CMake
+``SOLVER_TEST_ARCH`` 门控对齐）。
 """
 
 import json
@@ -32,7 +33,24 @@ for _path in (str(FRAMEWORK), str(ROOT / "tests"), str(ROOT / "tests/utils")):
 from solver_smoke import cases as case_decl  # noqa: E402
 from solver_smoke import compare, runner  # noqa: E402
 
-DECLARED_OPS = ("spotrf", "cpotrf", "cpotrs", "cpotri", "cpotrf_batched")
+DECLARED_OPS = (
+    "spotrf",
+    "cpotrf",
+    "cpotrs",
+    "cpotri",
+    "cpotrf_batched",
+    "cpotrs_batched",
+    "cpotrf_950",
+    "sgetrs",
+    "cgetrs",
+    "cgetrf",
+    "cgetri",
+    "cgetri_batched",
+    "cmatinv_batched",
+    "sgetri",
+    "cgeqrf",
+    "cheevj",
+)
 
 
 def _case_io(n):
@@ -59,6 +77,50 @@ def cli_document(**overrides):
     document = {
         "profile": "cli",
         "cases": [{"name": "tiny", "n": 4, **_case_io(4)}],
+    }
+    document.update(overrides)
+    return document
+
+
+def lu_document(**overrides):
+    """One minimal valid LU-decomposition suite document (lu_residual + pivot)."""
+    document = {
+        "profile": "cli",
+        "cases": [
+            {
+                "name": "lu",
+                "m": 3,
+                "n": 3,
+                "inputs": {
+                    "A": {
+                        "file": "A_gm.bin",
+                        "dtype": "complex64",
+                        "shape": ["m", "n"],
+                    }
+                },
+                "outputs": {
+                    "LU": {
+                        "file": "A_gm.bin",
+                        "dtype": "complex64",
+                        "shape": ["m", "n"],
+                        "input": "A",
+                        "pivots": "W",
+                        "accuracy": {
+                            "strategy": "lu_residual",
+                            "rtol": 1e-3,
+                            "mismatch_rate": 1e-4,
+                        },
+                    },
+                    "W": {
+                        "file": "W_gm.bin",
+                        "dtype": "int32",
+                        "shape": [1, "m"],
+                        "input": "A",
+                        "accuracy": {"strategy": "pivot"},
+                    },
+                },
+            }
+        ],
     }
     document.update(overrides)
     return document
@@ -163,6 +225,47 @@ def test_load_rejects_broken_declarations(tmp_path, mutate, message):
         case_decl.load(directory)
 
 
+def test_load_accepts_lu_strategy_declaration(tmp_path):
+    """lu_residual（带 pivots 引用）与 pivot 策略是合法声明。"""
+    suite = case_decl.load(write_suite(tmp_path, lu_document(), GOLDEN_STUB))
+    assert suite.profile == "cli"
+    accuracy = suite.cases[0]["outputs"]["LU"]["accuracy"]
+    assert accuracy["strategy"] == "lu_residual"
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        # pivots 必须指向已声明的输出操作数
+        (
+            lambda d: d["cases"][0]["outputs"]["LU"].update(pivots="missing"),
+            "needs a 'pivots' output",
+        ),
+        # pivots 指向非 int32 输出同样非法
+        (
+            lambda d: d["cases"][0]["outputs"]["W"].update(dtype="float32"),
+            "needs a 'pivots' output",
+        ),
+        # lu_residual 必须声明后向参考的来源输入
+        (
+            lambda d: d["cases"][0]["outputs"]["LU"].pop("input"),
+            "needs an existing input name",
+        ),
+        # pivot 策略同样需要 input 提供行界
+        (
+            lambda d: d["cases"][0]["outputs"]["W"].pop("input"),
+            "needs an existing input name",
+        ),
+    ],
+)
+def test_load_rejects_broken_lu_declarations(tmp_path, mutate, message):
+    """LU 声明的引用完整性：cli_document 没有主元输出，负例建在 lu_document 上。"""
+    document = lu_document()
+    mutate(document)
+    with pytest.raises(ValueError, match=message):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_smoke_false_cases_are_excluded_from_selection(tmp_path):
     document = cli_document()
     extra = json.loads(json.dumps(document["cases"][0]))
@@ -170,6 +273,10 @@ def test_smoke_false_cases_are_excluded_from_selection(tmp_path):
     document["cases"].append(extra)
     suite = case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
     assert [case["name"] for case in runner.select_cases(suite)] == ["tiny"]
+    # 显式点名仍可运行：smoke: false 只是不进 CI 默认集，不是死配置。
+    assert [case["name"] for case in runner.select_cases(suite, only=["nightly"])] == [
+        "nightly"
+    ]
 
 
 def test_undeclared_case_selection_fails(tmp_path):
@@ -304,6 +411,59 @@ def test_compare_absolute_requires_finite():
     assert not compare.compare_operand(
         {"name": "A"}, nan_output, reference, accuracy=accuracy
     )[0]
+
+
+def test_compare_lu_residual_accepts_and_rejects():
+    """LU 后向门：P·A 与重建 L@U 一致才通过；不重排、脏因子或非法主元判败。"""
+    rng = np.random.default_rng(11)
+    lower = np.tril(rng.standard_normal((6, 6)).astype(np.complex64), -1)
+    lower[np.arange(6), np.arange(6)] = 1.0
+    upper = np.triu(rng.standard_normal((6, 6)).astype(np.complex64))
+    # one-based LAPACK 主元，逐位置满足 [i+1, rows]
+    pivots = np.array([3, 3, 5, 4, 6, 6], dtype=np.int32)
+    # 打包布局与设备输出一致：严格下三角是 L 的乘子，上三角（含对角）是 U
+    packed = np.tril(lower, -1) + np.triu(upper)
+    product = lower @ upper
+    # 按主元交换序列复原 A：交换后 A[permutation] 即 L@U
+    permutation = np.arange(6)
+    for index, pivot in enumerate(pivots):
+        permutation[[index, pivot - 1]] = permutation[[pivot - 1, index]]
+    original = np.empty_like(product)
+    original[permutation] = product
+    passed, detail = compare.lu_residual(packed, pivots, original, 1e-3, 1e-4)
+    assert passed, detail
+    # 未经主元重排的 A 对不上重建乘积
+    assert not compare.lu_residual(packed, pivots, product, 1e-3, 1e-4)[0]
+    broken = packed.copy()
+    broken[0, 0] += 1.0
+    assert not compare.lu_residual(broken, pivots, original, 1e-3, 1e-4)[0]
+    # 非法主元是判定失败而非异常（旧 verify 抛 ValueError 转框架判负）
+    rejected, detail = compare.lu_residual(
+        packed, np.array([3, 3, 0, 4, 6, 6], dtype=np.int32), original, 1e-3
+    )
+    assert not rejected
+    assert detail["pivots_valid"] is False
+    assert "invalid pivot at index 2" in detail["reason"]
+
+
+def test_compare_pivot_range_accepts_and_rejects():
+    """one-based 主元逐位置必须落在 [i+1, rows]；越界 0/rows+1 均判败。"""
+    original = np.ones((4, 4), dtype=np.float32)
+    passed, detail = compare.pivot_range(np.arange(1, 5, dtype=np.int32), original)
+    assert passed and detail["pivots_valid"]
+    assert not compare.pivot_range(np.array([1, 4, 2, 5], dtype=np.int32), original)[0]
+    assert not compare.pivot_range(np.array([0, 2, 3, 4], dtype=np.int32), original)[0]
+    assert not compare.pivot_range(np.array([], dtype=np.int32), original)[0]
+
+
+def test_compare_lu_product_keeps_storage_dtype():
+    """乘积按存储 dtype 计算：complex64 溢出不提前加宽，保住硬失败语义。"""
+    factors = np.zeros((2, 2), dtype=np.complex64)
+    factors[1, 0] = 1e30
+    factors[0, 1] = 1e30
+    product = compare.lu_product(factors)
+    assert product.dtype == np.complex64
+    assert not np.isfinite(product).all()
 
 
 def test_compare_operand_without_declared_accuracy_fails():
@@ -511,6 +671,14 @@ def test_real_declared_suites_declare_accuracy(op):
     if suite.profile != case_decl.CLI_PROFILE:
         assert suite.accuracy.get("strategy") == "residual"
         return
+    if suite.accuracy.get("strategy") == "lu_residual":
+        # 分解类套件（cgetrf）：主元判据的输出必须引用 int32 操作数
+        for case in case_decl.smoke_cases(suite):
+            for name, operand in case["outputs"].items():
+                if operand.get("accuracy", {}).get("strategy") == "pivot":
+                    assert operand["dtype"] == "int32", f"{op}/{case['name']}.{name}"
+                if operand.get("pivots"):
+                    assert case["outputs"][operand["pivots"]]["dtype"] == "int32"
     for case in case_decl.smoke_cases(suite):
         for name, operand in case["outputs"].items():
             resolved = case_decl.resolve_accuracy(
@@ -550,6 +718,117 @@ def test_smoke_suite_prefers_declared_runner(tmp_path):
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert "[PASS] fakeop" in completed.stdout
     assert '"summary": true' in completed.stdout
+
+
+def test_smoke_suite_keeps_sgetri_basic_mode(tmp_path):
+    """sgetri 声明用例跑完后，smoke_suite.sh 仍要无参数二次执行 basic 设备自检。
+
+    RunBasicCases（tests/sgetrf/real_lu_test_impl.h）覆盖奇异/极小尺寸/非方阵等
+    边界守卫（#307/#953/#954），声明式 cases.json 无法表达二进制内部自检，因此
+    路由层为 sgetri 保留一次无参数执行；桩二进制只在 ``$# -eq 0`` 时记录。
+    """
+    repo = tmp_path / "repo"
+    scripts = repo / "scripts/ci"
+    scripts.mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts/ci/smoke_suite.sh", scripts / "smoke_suite.sh")
+    (repo / "tests/utils").mkdir(parents=True)
+    shutil.copytree(FRAMEWORK, repo / "tests/common/solver_smoke")
+    shutil.copy2(
+        ROOT / "tests/utils/verify_utils.py", repo / "tests/utils/verify_utils.py"
+    )
+    (repo / "tests/common/__init__.py").touch()
+    write_suite(repo / "tests/sgetri", cli_document(), GOLDEN_STUB)
+    stub = (
+        "#!/bin/sh\n"
+        "mkdir -p tests/sgetri/assets/data/output\n"
+        "cp tests/sgetri/assets/data/golden/A_std.bin "
+        "tests/sgetri/assets/data/output/A_gm.bin\n"
+        'if [ "$#" -eq 0 ]; then printf "basic\\n" >> execution.log; fi\n'
+    )
+    binary = repo / "build/tests/sgetri"
+    binary.mkdir(parents=True)
+    (binary / "sgetri_test").write_text(stub, encoding="utf-8")
+    (binary / "sgetri_test").chmod(0o755)
+    (repo / "build.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    (scripts / "run_smoke.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    env = {
+        "SOC_VERSION": "ascend950pr",
+        "DEVICE_ID": "0",
+        "PYTHON_BIN": sys.executable,
+        "SMOKE_TEST_TIMEOUT_SECONDS": "20",
+        "PATH": "/usr/bin:/bin",
+    }
+    completed = subprocess.run(
+        ["bash", "scripts/ci/smoke_suite.sh", "sgetri"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "[PASS] sgetri" in completed.stdout
+    assert "[PASS] sgetri (basic functionality and boundaries)" in completed.stdout
+    # 恰好一次无参数 basic 执行（声明 argv 带 device 参数，不应记录）。
+    assert (repo / "execution.log").read_text().splitlines() == ["basic"]
+
+
+def test_smoke_suite_keeps_cgeqrf_package_runner(tmp_path):
+    """cgeqrf 声明套件跑完后，smoke_suite.sh 仍要二次执行 complex_qr 包运行器。
+
+    cgeqrf 属 complex_qr 四件套：st/cases.json 的 qr_residual 套件只覆盖文件样例，
+    算子自身的 run_tests.sh（转交 tests/complex_qr/run_package.sh）承载官方任务包
+    回归，声明式迁移不得削减这部分既有覆盖，因此路由层在声明分支内为 cgeqrf 保留
+    一次包运行器执行。
+    """
+    repo = tmp_path / "repo"
+    scripts = repo / "scripts/ci"
+    scripts.mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts/ci/smoke_suite.sh", scripts / "smoke_suite.sh")
+    (repo / "tests/utils").mkdir(parents=True)
+    shutil.copytree(FRAMEWORK, repo / "tests/common/solver_smoke")
+    shutil.copy2(
+        ROOT / "tests/utils/verify_utils.py", repo / "tests/utils/verify_utils.py"
+    )
+    (repo / "tests/common/__init__.py").touch()
+    write_suite(repo / "tests/cgeqrf", cli_document(), GOLDEN_STUB)
+    stub = (
+        "#!/bin/sh\n"
+        "mkdir -p tests/cgeqrf/assets/data/output\n"
+        "cp tests/cgeqrf/assets/data/golden/A_std.bin "
+        "tests/cgeqrf/assets/data/output/A_gm.bin\n"
+    )
+    binary = repo / "build/tests/cgeqrf"
+    binary.mkdir(parents=True)
+    (binary / "cgeqrf_test").write_text(stub, encoding="utf-8")
+    (binary / "cgeqrf_test").chmod(0o755)
+    (repo / "tests/cgeqrf/run_tests.sh").write_text(
+        "#!/bin/sh\nprintf 'package\\n' >> package.log\n", encoding="utf-8"
+    )
+    (repo / "build.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    (scripts / "run_smoke.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    env = {
+        "SOC_VERSION": "ascend950pr",
+        "DEVICE_ID": "0",
+        "PYTHON_BIN": sys.executable,
+        "SMOKE_TEST_TIMEOUT_SECONDS": "20",
+        "PATH": "/usr/bin:/bin",
+    }
+    completed = subprocess.run(
+        ["bash", "scripts/ci/smoke_suite.sh", "cgeqrf"],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert "[PASS] cgeqrf" in completed.stdout
+    assert "[PASS] cgeqrf (complex_qr package runner)" in completed.stdout
+    # 包运行器恰好执行一次（声明分支的二次执行，不是 run_tests.sh 主分支）。
+    assert (repo / "package.log").read_text().splitlines() == ["package"]
 
 
 def test_spotrf_preserves_manual_data_on_failure(tmp_path, monkeypatch):

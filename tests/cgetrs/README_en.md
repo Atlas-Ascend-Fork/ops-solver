@@ -162,24 +162,22 @@ Execute the following steps in the root directory of this sample to compile and 
   bash build.sh --soc=ascend910b --ops=cgetrs --run # Replace --soc by the actual device model: ascend910b for Atlas A2, and ascend910_93 for Atlas A3; --run is optional and executes the test sample
   ```
 
-  > **Running prerequisite**: the test binary reads and writes data files with relative paths such as `./test/<op>/data/...`, so it must be executed in the **repository root directory** (`gen_data.py` and `verify_result.py` have been changed to resolve paths based on the script directory, and can produce/read from any cwd; only the test binary still depends on the repository root directory).
+  > **How to run**: the smoke cases have migrated to the declarative framework (`st/cases.json` + `st/golden.py`); `build.sh --run` goes through `tests/common/solver_smoke/runner.py` to generate data (`tests/cgetrs/assets/data/`), execute and verify. Manual run:
+  >
+  > ```bash
+  > python3 tests/common/solver_smoke/runner.py --op cgetrs --build build --soc ascend910b
+  > ```
+  >
+  > The test binary reads and writes data files with repository-root-relative paths such as `./tests/cgetrs/assets/data/...`, so running it directly must happen in the **repository root directory**.
 
-> **Accuracy verdict convention**: `verify_result.py` uses `error_tol = 1e-4` as the criterion (the reference solution and the actual solution are compared element by element, and a proportion of elements whose absolute error and relative error both exceed eps (eps = 1e-3) ≤ 0.01% is judged as passing, that is, one in ten thousand).
+> **Accuracy verdict convention**: `st/cases.json` declares a suite-level `accuracy` (`strategy: relative`, `rtol = 1e-3` error threshold relative to the maximum magnitude of the reference solution, `mismatch_rate = 1e-4` cap on the fraction of mismatched elements), aligned with the legacy `verify_result.py` eps double-condition verdict (eps = 1e-3, error_tol = 1e-4); see `tests/common/solver_smoke/compare.py` for the implementation.
 
-> **Determinism**: `gen_data.py` fixes `np.random.seed(149)`. The sample data is reproducible under the same environment and parameters. The script first enhances the diagonal and shuffles the rows, and then uses SciPy to generate the corresponding LU factors and pivots; the factorization output of the GETRF standalone sample must not be used directly as the input of this sample.
+> **Determinism**: `st/golden.py` fixes `np.random.RandomState(149)`. The sample data is reproducible under the same environment and parameters. The script first enhances the diagonal and shuffles the rows, and then uses SciPy to generate the corresponding LU factors and 1-based pivots (`W_gm.bin`); the factorization output of the GETRF standalone sample must not be used directly as the input of this sample.
 
-> **Multi-level trans coverage (issue #637)**: the test binary executes level by level per the trans values promised by the document (complex 0: AX=B, 1: AᵀX=B, 2: A^HX=B), restoring the right-hand side B from the backup before each level; outputs are written to disk per level as `output/X_gm.bin` (trans=0) and `output/X_gm_trans1.bin`, `output/X_gm_trans2.bin`. `verify_result.py` reads the corresponding output level by level and compares it with the transposed-chain reference solution (shared utility `lu_verify_utils.solve_lu(..., trans=...)`, with trans=2 taking the conjugate of the triangular factors), and `gen_data.py` likewise generates `golden.bin` / `golden_trans1.bin` / `golden_trans2.bin` per level. Legacy fixtures that provide only `X_gm.bin` (such as Host unit tests) automatically regress only the trans=0 level.
+> **Multi-level trans coverage (issue #637)**: the test binary executes level by level per the trans values promised by the document (complex 0: AX=B, 1: AᵀX=B, 2: A^HX=B), restoring the right-hand side B from the backup before each level; outputs are written to disk per level as `assets/data/output/X_gm.bin` (trans=0) and `assets/data/output/X_gm_trans1.bin`, `assets/data/output/X_gm_trans2.bin`. The declarative runner compares every output declared in `cases.json` against the CPU reference (`scipy.linalg.lu_solve` per trans level, conjugate for trans=2); a missing or mismatched level fails the case.
 
 The execution result is as follows, indicating the accuracy comparison succeeds.
 
   ```bash
   [Success] Case accuracy verification passed.
   ```
-
-`--run` cleans the test data after finishing. Before running the binary directly, the data needs to be regenerated (parameters must be consistent):
-
-```bash
-python3 tests/cgetrs/data/gen_data.py 32 32   # Parameters: matrix order n, number of right-hand side columns nrhs
-./build/test/cgetrs/cgetrs_test 0 32 32        # Parameters: device ID, n, nrhs
-python3 tests/cgetrs/data/verify_result.py 32 32 # Parameters: n, nrhs
-```

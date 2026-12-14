@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cerrno>
+#include <climits>
 #include <cmath>
 #include <complex>
 #include <cstdint>
@@ -99,6 +100,25 @@ typedef enum
     } while (0)
 
 #define LOG_PRINT(message, ...) printf(message, ##__VA_ARGS__)
+
+// 各测试 main() 共用的严格整数 CLI 解析（避免跨测试文件重复块）：空串/非数字/
+// 溢出一律拒绝，成功时写出解析后的 int 值。
+bool ParseIntArg(const char* value, int& out)
+{
+    if (value == nullptr || *value == '\0')
+    {
+        return false;
+    }
+    errno = 0;
+    char* end = nullptr;
+    const long parsed = std::strtol(value, &end, 10);
+    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX)
+    {
+        return false;
+    }
+    out = static_cast<int>(parsed);
+    return true;
+}
 
 bool ReadFile(const std::string& filePath, size_t& fileSize, void* buffer, size_t bufferSize)
 {

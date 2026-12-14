@@ -1,0 +1,110 @@
+{
+  "profile": "cli",
+  "deadline": 220,
+  "argv": [
+    "{device}",
+    "{m}",
+    "{n}"
+  ],
+  "cases": [
+    {
+      "name": "cgeqrf_1024_256",
+      "description": "Default legacy file case: 1024x256 tall complex matrix, one zero column (issue #854 guard)",
+      "m": 1024,
+      "n": 256,
+      "k": 256,
+      "zero_ratio": 0.001,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"]
+        }
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {
+            "file": "tau.bin",
+            "dtype": "complex64",
+            "shape": [1, "k"]
+          },
+          "accuracy": {
+            "strategy": "qr_residual"
+          }
+        }
+      }
+    },
+    {
+      "name": "cgeqrf_64_16",
+      "description": "Small tall 64x16 factorization: dense input, economy k = 16",
+      "m": 64,
+      "n": 16,
+      "k": 16,
+      "zero_ratio": 0,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"]
+        }
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {
+            "file": "tau.bin",
+            "dtype": "complex64",
+            "shape": [1, "k"]
+          },
+          "accuracy": {
+            "strategy": "qr_residual"
+          }
+        }
+      }
+    },
+    {
+      "name": "cgeqrf_32_64",
+      "description": "Wide 32x64 factorization exercises the k = m branch of the compact layout",
+      "m": 32,
+      "n": 64,
+      "k": 32,
+      "zero_ratio": 0,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"]
+        }
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {
+            "file": "tau.bin",
+            "dtype": "complex64",
+            "shape": [1, "k"]
+          },
+          "accuracy": {
+            "strategy": "qr_residual"
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "qr_residual"
+  }
+}

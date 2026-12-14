@@ -6,7 +6,12 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""getrf 系 verify：gemm 等价性（#781）；主元置换、共享比对与失配明细（#853）。"""
+"""getrf 系 verify：gemm 等价性（#781）；主元置换、共享比对与失配明细（#853）。
+
+cgetrf 已迁到声明式框架（tests/cgetrf/st/），其存量防护等价地重跑在公共
+``solver_smoke.compare`` 的 ``lu_product`` / ``lu_residual`` 上；sgetrf 仍是
+basic-mode，保留经 ``data/verify_result.py`` 的子进程回归。
+"""
 
 import logging
 import os
@@ -23,6 +28,8 @@ import pytest
 import getrf_verify_utils as shared
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tests" / "common"))
+from solver_smoke import compare as smoke_compare  # noqa: E402
 
 
 def reference_entry(a, i, j):
@@ -56,35 +63,38 @@ def sample(shape, complex_values):
 
 @pytest.mark.parametrize("shape", [(17, 23), (23, 17), (32, 32), (65, 65)])
 @pytest.mark.parametrize(
-    "operator,complex_values", [("cgetrf", True), ("sgetrf", False)]
+    "rebuild,complex_values", [("script", False), ("declared", True)]
 )
-def test_gemm_matches_elementwise_reference(operator, complex_values, shape):
-    module = runpy.run_path(str(ROOT / "tests" / operator / "data/verify_result.py"))
+def test_gemm_matches_elementwise_reference(rebuild, complex_values, shape):
+    """BLAS 分块 gemm 与 master 逐元素三重循环在两种实现下逐字等价（#781）。"""
     a = sample(shape, complex_values)
     expected = reference_gemm(a)
-    actual = module["gemm"](a)
+    if rebuild == "script":
+        # sgetrf 仍是 basic-mode：判据走存量 verify_result.py 的 gemm
+        module = runpy.run_path(str(ROOT / "tests/sgetrf/data/verify_result.py"))
+        actual = module["gemm"](a)
+    else:
+        # cgetrf 迁移后判据在公共模块上：lu_product 与 legacy gemm 同源
+        actual = smoke_compare.lu_product(a)
     assert actual.dtype == expected.dtype
     # 求和次序不同带来的 float32/complex64 舍入差异，远低于 verify 的 eps=1e-3
     np.testing.assert_allclose(actual, expected, rtol=2e-5, atol=2e-6)
 
 
-def test_cgetrf_large_finite_reference_rejects_zero(tmp_path, monkeypatch):
-    monkeypatch.chdir(tmp_path)
-    data = tmp_path / "tests/cgetrf/data"
-    for name in ("input", "output"):
-        (data / name).mkdir(parents=True)
-    reference = np.array([3e38 + 3e38j], dtype=np.complex64)
-    reference.tofile(data / "input/A_gm.bin")
-    np.array([1], dtype=np.uint32).tofile(data / "output/W_gm.bin")
-    module = runpy.run_path(str(ROOT / "tests/cgetrf/data/verify_result.py"))
-    monkeypatch.setattr(sys, "argv", ["verify_result.py", "1", "1"])
-    reference.tofile(data / "output/A_gm.bin")
-    assert module["main"]()
-    np.zeros_like(reference).tofile(data / "output/A_gm.bin")
-    assert not module["main"]()
+def test_cgetrf_large_finite_reference_rejects_zero():
+    """存储 dtype 顶格（3e38）的有限参考：等价因子通过，零因子必须判败（#781）。"""
+    original = np.array([[3e38 + 3e38j]], dtype=np.complex64)
+    pivots = np.array([1], dtype=np.int32)
+    passed, detail = smoke_compare.lu_residual(original, pivots, original, 1e-3, 1e-4)
+    assert passed, detail
+    passed, detail = smoke_compare.lu_residual(
+        np.zeros_like(original), pivots, original, 1e-3, 1e-4
+    )
+    assert not passed
+    assert detail["mismatch_rate"] > 1e-4
 
 
-OPERATORS = (("cgetrf", np.complex64), ("sgetrf", np.float32))
+OPERATORS = (("sgetrf", np.float32),)
 
 
 @pytest.mark.parametrize("operator,dtype", OPERATORS)
@@ -241,16 +251,11 @@ def test_report_mismatches_orders_capped_and_returns_total(caplog):
     assert lines[8] == "index: 0, 1, golden: 1.0000, actual: 0.0000, ratio: 1.0000"
 
 
-def test_both_verify_scripts_use_the_shared_helper():
-    """cgetrf 与 sgetrf 的 verify 均取用 getrf_verify_utils 的比对口径。"""
-    for operator in ("cgetrf", "sgetrf"):
-        module = runpy.run_path(
-            str(ROOT / "tests" / operator / "data/verify_result.py")
-        )
-        assert module["report_mismatches"] is shared.report_mismatches
-        assert (
-            "error_ratio" not in module or module["error_ratio"] is shared.error_ratio
-        )
+def test_sgetrf_verify_uses_the_shared_helper():
+    """sgetrf 的 verify 取用 getrf_verify_utils 的比对口径（cgetrf 已迁声明式框架）。"""
+    module = runpy.run_path(str(ROOT / "tests/sgetrf/data/verify_result.py"))
+    assert module["report_mismatches"] is shared.report_mismatches
+    assert "error_ratio" not in module or module["error_ratio"] is shared.error_ratio
 
 
 # ---------------------------------------------------------------------------

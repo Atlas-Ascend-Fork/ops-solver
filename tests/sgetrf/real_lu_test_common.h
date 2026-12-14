@@ -293,7 +293,9 @@ inline void SaveFilePivots(const std::string& directory, int m, int n, DeviceBuf
 inline void RunFileCase(Runtime& runtime, int m, int n, bool inverse)
 {
     const std::string name = inverse ? "sgetri" : "sgetrf";
-    const std::string directory = "./tests/" + name + "/data/";
+    // sgetri 已迁入声明式冒烟框架（tests/sgetri/st/），数据读写在 assets/data/；
+    // sgetrf 仍是 basic-mode，继续用旧的 data/ 目录（与 complex_solver_test.h 同口径）。
+    const std::string directory = "./tests/" + name + (inverse ? "/assets/data/" : "/data/");
     auto input = ReadMatrix(directory + "input/A_gm.bin", m, n);
     auto columnMajor = ColumnMajor(input, m, n);
     const size_t bytes = input.size() * sizeof(float);

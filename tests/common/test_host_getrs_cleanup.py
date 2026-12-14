@@ -293,8 +293,8 @@ def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
 
 def _write_getrs_inputs(tmp_path, operator, n=4, nrhs=2):
     elem_bytes = 4 if operator == "sgetrs" else 8
-    input_dir = tmp_path / "tests" / operator / "data" / "input"
-    output_dir = tmp_path / "tests" / operator / "data" / "output"
+    input_dir = tmp_path / "tests" / operator / "assets" / "data" / "input"
+    output_dir = tmp_path / "tests" / operator / "assets" / "data" / "output"
     input_dir.mkdir(parents=True, exist_ok=True)
     output_dir.mkdir(parents=True, exist_ok=True)
     sizes = {

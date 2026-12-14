@@ -1,0 +1,63 @@
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "--files",
+    "{n}",
+    "{device}"
+  ],
+  "cases": [
+    {
+      "name": "sgetri_32",
+      "description": "32x32 real inverse via Sgetrf+Sgetri, legacy default order, A@Ainv = I",
+      "n": 32,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["n", "n"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    },
+    {
+      "name": "sgetri_65",
+      "description": "65x65 real inverse, exercises the blocked path (n > 32)",
+      "n": 65,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["n", "n"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "inverse_residual"
+  }
+}

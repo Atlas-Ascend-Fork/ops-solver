@@ -173,9 +173,23 @@ inline void CheckInfo(const DeviceBuffer& info, int batch)
     Require(std::all_of(values.begin(), values.end(), [](int value) { return value == 0; }), "nonzero Device info");
 }
 
+// 已迁入声明式冒烟框架（tests/<op>/st/cases.json）的算子把数据读写在
+// tests/<op>/assets/data/，其余算子仍用旧的 tests/<op>/data/：目录由调用方给出，
+// 避免迁移一个算子顺带改动共用本头的其它测试程序的数据位置。
+inline bool UsesDeclaredData(const std::string& op)
+{
+    return op == "cgetrf" || op == "cgetri" || op == "cgetri_batched" || op == "cmatinv_batched";
+}
+
+inline std::string DataDirectory(const std::string& op)
+{
+    return "./tests/" + op + (UsesDeclaredData(op) ? "/assets/data/" : "/data/");
+}
+
 inline void RunSingle(const Session& session, bool inverse, int m, int n, const std::string& op)
 {
-    auto matrix = ReadMatrix("./tests/" + op + "/data/input/A_gm.bin", m, n, 1);
+    const std::string directory = DataDirectory(op);
+    auto matrix = ReadMatrix(directory + "input/A_gm.bin", m, n, 1);
     size_t bytes = matrix.size() * sizeof(aclFloatComplex);
     DeviceBuffer a(bytes), pivots(std::min(m, n) * sizeof(int)), info(sizeof(int));
     a.Upload(matrix.data(), bytes);
@@ -192,12 +206,12 @@ inline void RunSingle(const Session& session, bool inverse, int m, int n, const 
         CheckInfo(info, 1);
     }
     a.Download(matrix.data(), bytes);
-    WriteMatrix("./tests/" + op + "/data/output/A_gm.bin", matrix, m, n, 1);
+    WriteMatrix(directory + "output/A_gm.bin", matrix, m, n, 1);
     if (!inverse)
     {
         std::vector<int> values(std::min(m, n));
         pivots.Download(values.data(), values.size() * sizeof(int));
-        std::ofstream output("./tests/cgetrf/data/output/W_gm.bin", std::ios::binary);
+        std::ofstream output(directory + "output/W_gm.bin", std::ios::binary);
         output.write(reinterpret_cast<const char*>(values.data()), values.size() * sizeof(int));
         output.close();
         Require(bool(output), "write pivots");
@@ -206,7 +220,7 @@ inline void RunSingle(const Session& session, bool inverse, int m, int n, const 
 
 inline void RunBatched(const Session& session, bool direct, int n, int batch, const std::string& op)
 {
-    auto matrix = ReadMatrix("./tests/" + op + "/data/input/A_gm.bin", n, n, batch);
+    auto matrix = ReadMatrix(DataDirectory(op) + "input/A_gm.bin", n, n, batch);
     size_t bytes = matrix.size() * sizeof(aclFloatComplex);
     DeviceBuffer a(bytes), c(bytes), pivots(static_cast<size_t>(n) * static_cast<size_t>(batch) * sizeof(int)),
         info(static_cast<size_t>(batch) * sizeof(int));
@@ -232,6 +246,6 @@ inline void RunBatched(const Session& session, bool direct, int n, int batch, co
     session.Sync();
     CheckInfo(info, batch);
     c.Download(matrix.data(), bytes);
-    WriteMatrix("./tests/" + op + "/data/output/" + "Ainv_gm.bin", matrix, n, n, batch);
+    WriteMatrix(DataDirectory(op) + "output/Ainv_gm.bin", matrix, n, n, batch);
 }
 }  // namespace ComplexSolverTest

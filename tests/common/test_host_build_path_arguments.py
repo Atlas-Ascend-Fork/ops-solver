@@ -35,7 +35,8 @@ def driver(tmp_path):
         original = Path(__file__).resolve().parents[2]
         for filename in ["build.sh", "CMakeLists.txt"]:
             shutil.copyfile(original / filename, repo / filename)
-        for operator in ("sgetrf", "cgetrf"):
+        # cgetrf 已迁声明式框架（tests/cgetrf/st/），data 三步流水线的代表改用同族 cgetri
+        for operator in ("sgetrf", "cgetri"):
             test_dir = repo / "tests" / operator
             test_dir.mkdir(parents=True)
             (test_dir / "CMakeLists.txt").touch()
@@ -101,7 +102,7 @@ def test_complete_driver_preserves_paths_and_cmake_list(driver, kind, pack):
         bash_executable(),
         str(repo / "build.sh"),
         "--soc=ascend950",
-        "--ops=sgetrf,cgetrf",
+        "--ops=sgetrf,cgetri",
     ]
     if pack:
         command.append("--pkg")
@@ -114,7 +115,7 @@ def test_complete_driver_preserves_paths_and_cmake_list(driver, kind, pack):
     configure = calls[0]
     assert configure[:4] == ["-S", str(repo), "-B", str(repo / "build")]
     assert "-DASCEND_CANN_PACKAGE_PATH=" + str(sdk) in configure
-    assert "-DTEST_NAMES=sgetrf;cgetrf" in configure
+    assert "-DTEST_NAMES=sgetrf;cgetri" in configure
     assert calls[1] == ["--build", str(repo / "build"), "-j"]
     assert calls[2] == (
         ["--build", str(repo / "build"), "--target", "package"]
@@ -366,7 +367,7 @@ def test_soc_gate_message_matches_build_sh_skip_detection(gate):
     "ops, expected",
     [
         ("sgetrf,,sgetrf", "sgetrf"),
-        ("cgetrf,sgetrf,cgetrf", "cgetrf;sgetrf"),
+        ("cgetri,sgetrf,cgetri", "cgetri;sgetrf"),
         ("sgetrf,sgetrf", "sgetrf"),
     ],
     ids=["empty-item", "dedup-keeps-first-order", "duplicate"],
@@ -492,8 +493,8 @@ def test_run_passes_library_path_without_trailing_empty_entry(
     """--run 运行测试二进制时 LD_LIBRARY_PATH 前置 build 目录，未设置时不留尾随空项（#865）。"""
     repo, _, _, env = driver("plain")
     tools = Path(env["PATH"].split(os.pathsep)[0])
-    recorded = cmake_recorder_creating_binary(tools, repo, "cgetrf")
-    data = repo / "tests" / "cgetrf" / "data"
+    recorded = cmake_recorder_creating_binary(tools, repo, "cgetri")
+    data = repo / "tests" / "cgetri" / "data"
     data.mkdir()
     (data / "gen_data.py").write_text("pass\n")
     (data / "verify_result.py").write_text("pass\n")
@@ -501,7 +502,7 @@ def test_run_passes_library_path_without_trailing_empty_entry(
         bash_executable(),
         str(repo / "build.sh"),
         "--soc=ascend950",
-        "--ops=cgetrf",
+        "--ops=cgetri",
         "--run",
     ]
     run = subprocess.run(

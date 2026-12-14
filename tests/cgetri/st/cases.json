@@ -1,0 +1,62 @@
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "{device}",
+    "{m}"
+  ],
+  "cases": [
+    {
+      "name": "cgetri_32",
+      "description": "32x32 complex inverse, legacy default order, A@Ainv = I self-check",
+      "m": 32,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "m"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "m"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    },
+    {
+      "name": "cgetri_65",
+      "description": "65x65 complex inverse, exercises the blocked path (n > 32)",
+      "m": 65,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "m"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "m"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "inverse_residual"
+  }
+}

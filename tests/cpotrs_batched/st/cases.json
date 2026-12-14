@@ -1,0 +1,70 @@
+{
+  "profile": "cholesky",
+  "deadline": 200,
+  "cases": [
+    {
+      "name": "cpotrs_batched_33_upper_17",
+      "description": "seventeen 33rd-order panel tails, upper triangle, one right-hand side",
+      "n": 33,
+      "nrhs": 1,
+      "batch": 17,
+      "upper": true,
+      "padding": 3
+    },
+    {
+      "name": "cpotrs_batched_65_lower_17",
+      "description": "seventeen 65th-order matrices, lower triangle, partial final warp",
+      "n": 65,
+      "nrhs": 1,
+      "batch": 17,
+      "upper": false,
+      "padding": 3
+    },
+    {
+      "name": "cpotrs_batched_865_lower_17",
+      "description": "just past the UB launch limit, lower triangle, padded leading dimensions",
+      "n": 865,
+      "nrhs": 1,
+      "batch": 17,
+      "upper": false,
+      "padding": 3
+    },
+    {
+      "name": "cpotrs_batched_1100_upper_257",
+      "description": "buffered large-batch regression: n=1100 with 257 matrices, upper triangle (local only, ~17 GiB of fixtures)",
+      "n": 1100,
+      "nrhs": 1,
+      "batch": 257,
+      "upper": true,
+      "padding": 3,
+      "smoke": false
+    },
+    {
+      "name": "cpotrs_batched_1100_lower_257",
+      "description": "buffered large-batch regression: n=1100 with 257 matrices, lower triangle (local only, ~17 GiB of fixtures)",
+      "n": 1100,
+      "nrhs": 1,
+      "batch": 257,
+      "upper": false,
+      "padding": 3,
+      "smoke": false
+    },
+    {
+      "name": "cpotrs_batched_bad_nrhs",
+      "description": "negative guard: a right-hand-side count of two must report info=-3",
+      "n": 33,
+      "nrhs": 2,
+      "batch": 17,
+      "upper": false,
+      "padding": 0,
+      "expected_status": 3,
+      "expected_info": -3
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "residual"
+  }
+}

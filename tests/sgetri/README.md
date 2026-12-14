@@ -21,9 +21,9 @@ Solver Sgetri算子实现。
 │   ├── sgetri_test.cpp              // 基础功能与边界测试
 │   ├── sgetri_adapter.cpp           // 固定协议与公开Device接口之间的适配
 │   ├── solver_adapter.h            // 官方固定v2协议定义
-│   └── data
-│       ├── gen_data.py             // 官方样例原始矩阵生成
-│       └── verify_result.py        // 官方求逆结果校验
+│   └── st                          // 声明式冒烟套件（tests/common/solver_smoke）
+│       ├── cases.json              // 用例与精度判据声明（含 basic 模式之外的文件用例）
+│       └── golden.py               // CPU 侧数据构造（复现存量 gen_data）
 ```
 
 构建产物为 `sgetri_test` 和 `libsgetri_adapter.so`。
@@ -135,7 +135,7 @@ Solver Sgetri算子实现。
 
     完整函数原型、内存容量和返回码见[Sgetri接口说明](../../docs/zh/sgetri.md)。
 
-> **路径解析不对称说明**：`gen_data.py` 按脚本所在目录产出数据（`__file__` 相对），`verify_result.py` 按 cwd 相对读取——`build.sh --run` 从仓根执行两端均可正确定位；单步运行 `verify_result.py` 时须以仓库根目录为 cwd（与测试二进制同前提）。
+> **数据路径说明**：文件模式的数据读写在 `tests/sgetri/assets/data/`（仓库根相对），由声明式冒烟框架的公共 runner 生成并判定；测试二进制与 runner 均以仓库根为 cwd 解析该相对路径。
 
 ## 编译运行
 
@@ -185,20 +185,18 @@ Solver Sgetri算子实现。
 
 ### 官方文件样例
 
-在仓库根目录运行，以下命令使用32×32输入和设备0：
+文件用例已迁入声明式框架（`st/cases.json` + `st/golden.py`，n=32/65），`build.sh --run` 与 CI 冒烟都会经由公共 runner 生成数据（`tests/sgetri/assets/data/`）、执行 `--files` 模式并以 `inverse_residual` 判据（`np.isclose(rtol=atol=5e-3)`、超差占比 ≤ `1e-4`、整块全零逆输出硬失败）判定。手动运行（在仓库根目录）：
 
 ```bash
-python3 tests/sgetri/data/gen_data.py 32
-LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/tests/sgetri/sgetri_test --files 32 0
-python3 tests/sgetri/data/verify_result.py 32
+python3 tests/common/solver_smoke/runner.py --op sgetri --build build --soc ascend950
 ```
 
 文件模式参数为 `--files n [device_id]`。生成脚本按原规则写入原始矩阵，测试程序转换为Device列主序，
 先执行Sgetrf并检查实际INFO，再将对应LU、主元和查询得到的workspace传给Sgetri。
 求逆前重新设置INFO哨兵，计算后同步并读取实际结果及INFO，普通样例要求INFO=0。
-输出逆矩阵和INFO分别写入 `data/output/A_gm.bin`、`INFO_gm.bin`，由官方脚本校验求逆结果。
+输出逆矩阵和INFO分别写入 `tests/sgetri/assets/data/output/A_gm.bin`、`INFO_gm.bin`，由公共 runner 以 `inverse_residual` 判据校验求逆结果（`INFO_gm.bin` 由测试程序内部校验）。
 
-造数脚本保留原始输入生成规则，移除未被该校验流程读取的NumPy求逆和 `golden.bin` 生成。
+`st/golden.py` 保留存量造数脚本的原始输入生成规则（`np.random.RandomState(42)` 逐字节复现），未声明的 `golden.bin` 不再产出——判据只依赖原始输入与设备逆输出。
 该文件样例用于接口回归；正式Sgetri性能自测的前置LU准备在目标采集区间外完成。
 
 

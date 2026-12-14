@@ -14,7 +14,7 @@ See [revised official package instructions](../complex_qr/REVISED_PACKAGE.md).
 
 ---
 
-The following is the file sample test description of the seven-parameter C++ API. The test binary `cgeqrf_test` is currently built only on 950 (see `CMakeLists.txt` in this directory), and the actual behavior of `build.sh --run` is described in "Build and Run" below.
+The following is the file sample test description of the seven-parameter C++ API. The test binary `cgeqrf_test` is currently built only on 950 (see `CMakeLists.txt` in this directory); its smoke cases have been migrated to the declared framework (`st/cases.json` + `st/golden.py`, strategy `qr_residual`). The actual behavior of `build.sh --run` is described in "Build and Run" below.
 
 ## Cgeqrf Operator Implementation
 
@@ -34,9 +34,10 @@ Solver Cgeqrf operator implementation.
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── cgeqrf_test.cpp     // Operator invocation sample
-│   └── data                // Test data directory
-│       ├── gen_data.py     // Test data generation script
-│       └── verify_result.py // Result verification script
+│   ├── run_tests.sh        // complex_qr package runner transfer script
+│   └── st                  // Declared smoke suite (tests/common/solver_smoke)
+│       ├── cases.json      // Case and qr_residual accuracy declarations
+│       └── golden.py       // Input construction (reproduces the legacy gen_data, fixed seed=42)
 ```
 
 ## Operator Description
@@ -173,19 +174,23 @@ Execute the following steps in the root directory of this sample to compile and 
   bash build.sh --soc=ascend910b --ops=cgeqrf --run # Replace --soc by the actual device model: ascend910b for Atlas A2, and ascend910_93 for Atlas A3; --run is optional and executes the test sample
   ```
 
-  `--run` does not run the `cgeqrf_test` of the file sample (`gen_data.py` and `verify_result.py` are likewise not run): this directory provides `run_tests.sh`, and `build.sh --run` transfers to `tests/complex_qr/run_package.sh` through it — on non-950 (such as `ascend910b` and `ascend910_93`), only the Host-side ABI stub check `cgeqrf_arch_mismatch` is executed, and exit code 0 is recorded as Passed; on 950, `test_cgeqrf.py` is executed (see Independent regression below).
+  `--run` executes in two stages. First, the declared smoke suite (`st/cases.json` + `st/golden.py`) generates data, runs `cgeqrf_test` and compares the results through the `qr_residual` strategy via `tests/common/solver_smoke/runner.py`, so the file sample `cgeqrf_test` is now covered by `--run` (see the declared smoke suite below). Second, this directory provides `run_tests.sh`, and `build.sh --run` transfers to `tests/complex_qr/run_package.sh` through it — on non-950 (such as `ascend910b` and `ascend910_93`), only the Host-side ABI stub check `cgeqrf_arch_mismatch` is executed, and exit code 0 is recorded as Passed; on 950, `test_cgeqrf.py` is executed (see Independent regression below).
 
-- Manual execution of the file sample
+- Manual execution of the declared smoke suite
 
-  `cgeqrf_test` is built only on 950 (on non-950, `CMakeLists.txt` outputs a WARNING and skips). It needs to be compiled with 950 first in a 950 environment (such as `bash build.sh --soc=ascend950 --ops=cgeqrf`), and then executed in sequence in the **repository root directory**:
+  `cgeqrf_test` is built only on 950 (on non-950, `CMakeLists.txt` outputs a WARNING and skips). It needs to be compiled with 950 first in a 950 environment (such as `bash build.sh --soc=ascend950 --ops=cgeqrf`), and then executed in the **repository root directory**:
 
   ```bash
-  python3 tests/cgeqrf/data/gen_data.py 1024 256
-  LD_LIBRARY_PATH="build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" build/test/cgeqrf/cgeqrf_test 0 1024 256
-  python3 tests/cgeqrf/data/verify_result.py 1024 256
+  python3 tests/common/solver_smoke/runner.py --op cgeqrf --build build --soc ascend950
   ```
 
-  > **Running prerequisite**: the test binary reads and writes data files with relative paths such as `./test/<op>/data/...`, so it must be executed in the **repository root directory** (`gen_data.py` and `verify_result.py` have been changed to resolve paths based on the script directory, and can produce/read from any cwd; only the test binary still depends on the repository root directory).
+  The runner generates the inputs according to `st/golden.py` (`tests/cgeqrf/assets/data/input/A_gm.bin`), invokes `cgeqrf_test <device> <m> <n>` per declared case, and lets the `qr_residual` strategy of `tests/common/solver_smoke/compare.py` read `assets/data/output/` (`R_gm.bin` + `tau.bin`) for the verdict. On non-950, the `requires_arch` gate in `st/cases.json` makes the runner report `skipped` and exit with 0.
+
+  > **Running prerequisite**: the test binary reads and writes data files with repository-root-relative paths such as `./tests/cgeqrf/assets/data/...`, so a direct run must happen in the **repository root directory**.
+
+  > **Accuracy verdict**: `qr_residual` shares its source with the legacy `verify_result.py` (deleted by this migration) without changing the strictness, and consists of three gates. The DQRT01 backward ratio `ratio = ‖R − Q^H A‖₁ / (m·‖A‖₁·eps)` must stay below `min(30, max(10·ratio_cpu, 10))`, where `ratio_cpu` is the same ratio for the f32 LAPACK (`cgeqrf`+`cungqr`) reference on the same A, defaulting to 1.0 when LAPACK is unavailable. The reconstruction `A_recon = Q·R` is compared against the original with `atol + rtol·|A|` (`2^-13`) elementwise, requiring the mismatch rate ≤ 1% or passing the Frobenius-norm fallback, and elementwise errors are additionally capped by the ULP-anchored hard limit `max(1e-2, 32·ULP)`. Orthogonality requires `max|Q^H Q − I| ≤ 1e-4`. The phases of complex Householder factors are not unique, so the factors themselves are never compared elementwise.
+
+  > **Determinism**: `st/golden.py` pins `np.random.RandomState(42)` and reproduces, byte for byte, the global-stream construction of the legacy `gen_data.py` (`np.random.seed(42)`, including the zero-column injection rule of #854). When modifying the generation logic, keep the seed unchanged or update the verification baseline accordingly.
 
 ## Independent regression
 

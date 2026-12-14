@@ -17,9 +17,9 @@ Solver Cgetrf算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cgetrf_test.cpp     // 算子调用样例
-│   └── data                // 测试数据目录
-│       ├── gen_data.py     // 生成测试数据脚本
-│       └── verify_result.py // 验证结果脚本
+│   └── st                  // 声明式冒烟套件（tests/common/solver_smoke）
+│       ├── cases.json      // 用例与精度判据声明
+│       └── golden.py       // CPU 侧数据构造（复现存量 gen_data）
 ```
 
 ## 算子描述
@@ -133,23 +133,20 @@ Solver Cgetrf算子实现。
   ```bash
   bash build.sh --soc=ascend950 --ops=cgetrf --run # --ops=<算子名> --run可选参数，执行测试样例
   ```
-  > **精度判定口径**：`verify_result.py` 以 `error_tol = 1e-4` 为判据（LU 重构后与参考逐元素比较，相对误差 `ratio = |a−b|/|a| > eps（eps = 1e-3）` 的元素计入超差，占比 ≤ 0.01% 判通过（即 error_tol = 1e-4，万分之一）；非有限值直接拒绝）。
 
-> **路径解析不对称说明**：`gen_data.py` 按脚本所在目录产出数据（`__file__` 相对），`verify_result.py` 按 cwd 相对读取——`build.sh --run` 从仓根执行两端均可正确定位；单步运行 `verify_result.py` 时须以仓库根目录为 cwd（与测试二进制同前提）。
+  > **运行方式**：冒烟用例已迁入声明式框架（`st/cases.json` + `st/golden.py`），`build.sh --run` 会经由 `tests/common/solver_smoke/runner.py` 生成数据（`tests/cgetrf/assets/data/`）、执行并判定。手动运行：
+  >
+  > ```bash
+  > python3 tests/common/solver_smoke/runner.py --op cgetrf --build build --soc ascend950
+  > ```
+  >
+  > 测试二进制以 `./tests/cgetrf/assets/data/...` 仓库根相对路径读写数据文件，直接运行须在**仓库根目录**下执行。
 
-> **确定性**：`gen_data.py` 固定 `np.random.seed(149)`——产物逐字节可复现（CI 稳定性与排障比对前提）；修改生成逻辑时须保持 seed 不变或同步更新验证基线。
+> **精度判定口径**：`st/cases.json` 声明后向判据——LU 输出走 `strategy: lu_residual`（按设备主元重排 `P·A`，重建 `L·U` 逐元素比较，`rtol = 1e-3`、超差元素占比 `mismatch_rate ≤ 1e-4`；非有限输入/因子/乘积直接拒绝，参考为 0 的位置退化为绝对误差），主元输出走 `strategy: pivot`（每个 1-based 主元须落在 `[i+1, m]`）。判定实现见 `tests/common/solver_smoke/compare.py`，与存量 `verify_result.py`（eps = 1e-3、error_tol = 1e-4）口径一致，迁移不改变严格度。
 
-执行结果如下，说明精度对比成功。
+> **确定性**：`st/golden.py` 固定 `np.random.RandomState(149)`，逐字节复现存量 `gen_data.py` 的整数矩阵构造（CI 稳定性与排障比对前提）；修改生成逻辑时须保持 seed 不变或同步更新验证基线。
+
+执行结果如下，说明精度对比成功（每个声明用例一行 JSONL，`"passed": true`）。
   ```bash
-  [Success] Case accuracy verification passed.
+  {"op": "cgetrf", "case": "cgetrf_32_32", "passed": true, ...}
   ```
-
-> **运行前提**：直接运行测试二进制须在**仓库根目录**下执行（二进制以 `./tests/<op>/data/...` 相对路径读取数据）。
-
-直接运行前需重新生成数据（参数与测试一致）：
-
-```bash
-python3 tests/cgetrf/data/gen_data.py 32 32
-./build/tests/cgetrf/cgetrf_test 0 32 32
-python3 tests/cgetrf/data/verify_result.py 32 32
-```

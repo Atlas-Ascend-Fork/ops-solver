@@ -43,6 +43,30 @@ for op in "$@"; do
             echo "[ERROR] ${op}: declared smoke suite failed" >&2
             exit 1
         fi
+        # sgetri keeps its device-side boundary self-checks (RunBasicCases: singular /
+        # tiny / non-square guards from issues #307/#953/#954) on top of the declared
+        # file cases, so run the no-argument basic mode as well.
+        if [ "${op}" = sgetri ] && [ -x "${ROOT_PATH}/build/tests/sgetri/sgetri_test" ]; then
+            if run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" \
+                "${ROOT_PATH}/build/tests/sgetri/sgetri_test"; then
+                echo "[PASS] sgetri (basic functionality and boundaries)"
+            else
+                echo "[ERROR] sgetri: basic-mode self-check failed" >&2
+                exit 1
+            fi
+        fi
+        # cgeqrf is part of the complex_qr family: the declared qr_residual suite covers
+        # the file case, but the operator's own package runner (in-tree official suite,
+        # or the official task package when COMPLEX_QR_CASES_ROOT is set) stays in the
+        # smoke run as well, so the migrated declaration does not drop that coverage.
+        if [ "${op}" = cgeqrf ] && [ -f "tests/${op}/run_tests.sh" ]; then
+            if run_bounded bash "tests/${op}/run_tests.sh" "${ROOT_PATH}/build"; then
+                echo "[PASS] cgeqrf (complex_qr package runner)"
+            else
+                echo "[ERROR] cgeqrf: complex_qr package runner failed" >&2
+                exit 1
+            fi
+        fi
         continue
     fi
 
@@ -72,7 +96,7 @@ for op in "$@"; do
     gen_script="tests/${op}/data/gen_data.py"
     verify_script="tests/${op}/data/verify_result.py"
     case "${op}" in
-        sgetrf|sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
+        sgetrf|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
             # Match build.sh: these suites prepare small inputs and verify Device results internally.
             if [ "${op}" = sgetrf ]; then
                 subnormal_binary="${ROOT_PATH}/build/tests/sgetrf/sgetrf_subnormal_pivot_test"
@@ -92,9 +116,11 @@ for op in "$@"; do
                 continue
             else
                 # These binaries take device ID first and default to zero when it is omitted.
+                # cheevj 已迁入声明式套件（tests/cheevj/st/cases.json），经上方的
+                # solver_smoke runner 路由（--device 传入设备号），不再走本数据脚本分支。
                 device_args=()
                 case "${op}" in
-                    cgetrf|cgetri|cgetri_batched|cgetrs|cheevj|cmatinv_batched|cpotrf|cpotrf_950|cpotrf_batched|cpotri|cpotrs|cpotrs_batched|sgetrs)
+                    cpotrf|cpotrf_batched|cpotri|cpotrs)
                         device_args=("${DEVICE_ID}")
                         ;;
                 esac

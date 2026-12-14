@@ -31,7 +31,21 @@
 
 namespace
 {
-constexpr const char *INPUT_A_PATH = "./tests/cheevj/data/input/A_gm.bin";
+constexpr const char *INPUT_A_PATH = "./tests/cheevj/assets/data/input/A_gm.bin";
+
+// 声明式冒烟套件（st/cases.json）把输入按行主序落盘，而 aclsolverCheevj 按列主序
+// （A[row + column * lda]）消费，故读入后做一次存储序置换（不取共轭：这是内存布局的
+// 置换，不是共轭转置）。与 cheevj_test.cpp 的 TransposeStorageOrder 同构。
+void TransposeStorageOrder(const std::complex<float> *source, std::complex<float> *target, int64_t order)
+{
+    for (int64_t row = 0; row < order; ++row)
+    {
+        for (int64_t col = 0; col < order; ++col)
+        {
+            target[static_cast<size_t>(col) * order + row] = source[static_cast<size_t>(row) * order + col];
+        }
+    }
+}
 
 struct BenchmarkConfig
 {
@@ -214,10 +228,14 @@ static int32_t RunBenchmark(int32_t argc, char *argv[])
     CHECK_ACL(aclsolverSetStream(runtime.handle, runtime.stream));
 
     CHECK_ACL(aclrtMallocHost(reinterpret_cast<void **>(&runtime.matrix), config.matrixBytes));
+    // 按文件顺序（行主序）读回后置换到接口期望的列主序缓冲区。
     size_t readSize = config.matrixBytes;
-    CHECK_RET(ReadFile(INPUT_A_PATH, readSize, runtime.matrix, config.matrixBytes) && readSize == config.matrixBytes,
-              LOG_PRINT("Read input matrix failed: %s\n", INPUT_A_PATH);
-              return 1);
+    std::vector<std::complex<float>> rowMajorInput(config.matrixElements);
+    CHECK_RET(
+        ReadFile(INPUT_A_PATH, readSize, rowMajorInput.data(), config.matrixBytes) && readSize == config.matrixBytes,
+        LOG_PRINT("Read input matrix failed: %s\n", INPUT_A_PATH);
+        return 1);
+    TransposeStorageOrder(rowMajorInput.data(), runtime.matrix, config.n);
 
     const std::vector<std::complex<float>> originalMatrix(runtime.matrix, runtime.matrix + config.matrixElements);
     std::vector<float> eigenvalues(static_cast<size_t>(config.n), 0.0f);

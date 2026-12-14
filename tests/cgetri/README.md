@@ -17,9 +17,9 @@ Solver Cgetri算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cgetri_test.cpp     // 算子调用样例
-│   └── data                // 测试数据目录
-│       ├── gen_data.py     // 生成测试数据脚本
-│       └── verify_result.py // 验证结果脚本
+│   └── st                  // 声明式冒烟套件（tests/common/solver_smoke）
+│       ├── cases.json      // 用例与精度判据声明
+│       └── golden.py       // CPU 侧数据构造（复现存量 gen_data）
 ```
 
 ## 算子描述
@@ -132,24 +132,19 @@ Solver Cgetri算子实现。
   ```bash
   bash build.sh --soc=ascend950 --ops=cgetri --run # --ops=<算子名> --run可选参数，执行测试样例
   ```
-  > **精度判定口径**：`verify_result.py` 以共享 `verify_utils` 的两层判据：逐元素 `np.isclose(rtol=atol=5e-3)` 判定超差元素，超差占比 ≤ `error_tol = 1e-4`（0.01%）判通过。
+  > **运行方式**：冒烟用例已迁入声明式框架（`st/cases.json` + `st/golden.py`），`build.sh --run` 会经由 `tests/common/solver_smoke/runner.py` 生成数据（`tests/cgetri/assets/data/`）、执行并判定。手动运行：
+  >
+  > ```bash
+  > python3 tests/common/solver_smoke/runner.py --op cgetri --build build --soc ascend950
+  > ```
+  >
+  > 测试二进制以 `./tests/cgetri/assets/data/...` 仓库根相对路径读写数据文件，直接运行须在**仓库根目录**下执行。
 
-> **路径解析不对称说明**：`gen_data.py` 按脚本所在目录产出数据（`__file__` 相对），`verify_result.py` 按 cwd 相对读取——`build.sh --run` 从仓根执行两端均可正确定位；单步运行 `verify_result.py` 时须以仓库根目录为 cwd（与测试二进制同前提）。
+> **精度判定口径**：`st/cases.json` 声明后向判据 `strategy: inverse_residual`——设备逆输出与原始输入相乘（加宽累加后回落 complex64，保留溢出判负）与单位阵逐元素 `np.isclose(rtol=atol=5e-3)` 比较，超差占比 ≤ `mismatch_rate = 1e-4`（0.01%）判通过；非有限输入/输出/乘积直接拒绝。判定实现见 `tests/common/solver_smoke/compare.py`，与存量 `verify_utils.verify_inverse`（RELATIVE_TOL=ABSOLUTE_TOL=5e-3、ERROR_TOL=1e-4）口径一致，迁移不改变严格度。
 
-> **确定性**：`gen_data.py` 固定 `np.random.seed(42)`——产物逐字节可复现。
+> **确定性**：`st/golden.py` 固定 `np.random.RandomState(42)`，逐字节复现存量 `gen_data.py` 的对角占优复数矩阵构造（seed 42 的 randn、shuffle 与 n 次 rand 消耗次序一致）；修改生成逻辑时须保持 seed 不变或同步更新验证基线。
 
-执行结果如下，说明精度对比成功。
+执行结果如下，说明精度对比成功（每个声明用例一行 JSONL，`"passed": true`）。
   ```bash
-
-[Success] Case accuracy verification passed.
+  {"op": "cgetri", "case": "cgetri_32", "passed": true, ...}
   ```
-
-> **运行前提**：直接运行测试二进制须在**仓库根目录**下执行（二进制以 `./tests/<op>/data/...` 相对路径读取数据）。
-
-直接运行前需重新生成数据（参数与测试一致）：
-
-```bash
-python3 tests/cgetri/data/gen_data.py 32
-./build/tests/cgetri/cgetri_test 0 32
-python3 tests/cgetri/data/verify_result.py 32
-```

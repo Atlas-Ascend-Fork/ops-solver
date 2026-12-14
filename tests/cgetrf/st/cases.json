@@ -1,0 +1,93 @@
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "{device}",
+    "{m}",
+    "{n}"
+  ],
+  "cases": [
+    {
+      "name": "cgetrf_32_32",
+      "description": "32x32 complex LU factorization, pivots and P*A = L*U reconstruction",
+      "m": 32,
+      "n": 32,
+      "t": 32,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"]
+        }
+      },
+      "outputs": {
+        "LU": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"],
+          "input": "A",
+          "pivots": "W",
+          "accuracy": {
+            "strategy": "lu_residual",
+            "rtol": 0.001,
+            "mismatch_rate": 0.0001
+          }
+        },
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "int32",
+          "shape": [1, "t"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "pivot"
+          }
+        }
+      }
+    },
+    {
+      "name": "cgetrf_24_16",
+      "description": "Rectangular 24x16 complex LU factorization, min(m, n) pivots",
+      "m": 24,
+      "n": 16,
+      "t": 16,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"]
+        }
+      },
+      "outputs": {
+        "LU": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["m", "n"],
+          "input": "A",
+          "pivots": "W",
+          "accuracy": {
+            "strategy": "lu_residual",
+            "rtol": 0.001,
+            "mismatch_rate": 0.0001
+          }
+        },
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "int32",
+          "shape": [1, "t"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "pivot"
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "lu_residual",
+    "rtol": 0.001,
+    "mismatch_rate": 0.0001
+  }
+}

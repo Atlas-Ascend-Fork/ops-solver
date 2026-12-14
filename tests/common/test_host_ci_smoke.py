@@ -41,7 +41,7 @@ spec.loader.exec_module(select_module)
     ("paths", "expected", "reason"),
     [
         (
-            ["./src/sgetri/sgetri_host.cpp\r", "./tests/sgetri/data/gen_data.py"],
+            ["./src/sgetri/sgetri_host.cpp\r", "./tests/sgetri/st/cases.json"],
             ["sgetri"],
             "selected",
         ),
@@ -269,11 +269,11 @@ def test_unconditional_warning_with_target_requires_binary(tmp_path):
 
 def test_all_selection_runs_discovered_operators(tmp_path):
     make_smoke_repository(tmp_path)
-    add_operator(tmp_path, "sgetrs", data_scripts=True)
+    add_operator(tmp_path, "sgetrf", subnormal=True)
     result = run_smoke(tmp_path, "all")
     assert result.returncode == 0, result.stdout + result.stderr
     assert "reason=all" in result.stdout
-    assert "[PASS] sgetrs" in result.stdout
+    assert "[PASS] sgetrf" in result.stdout
     assert "[PASS] spotrf" in result.stdout
 
 
@@ -353,19 +353,10 @@ def test_data_suite_without_device_argument_matches_build_sh_defaults(tmp_path):
 @pytest.mark.parametrize(
     "operator",
     [
-        "cgetrf",
-        "cgetri",
-        "cgetri_batched",
-        "cgetrs",
-        "cheevj",
-        "cmatinv_batched",
         "cpotrf",
-        "cpotrf_950",
         "cpotrf_batched",
         "cpotri",
         "cpotrs",
-        "cpotrs_batched",
-        "sgetrs",
     ],
 )
 def test_data_suite_passes_selected_device(tmp_path, monkeypatch, operator):

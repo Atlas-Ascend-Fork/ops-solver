@@ -11,27 +11,26 @@ import os
 import runpy
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import numpy as np
 import pytest
 import scipy.linalg
 
-from lu_verify_utils import solve_lu
-
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tests/common"))
+from solver_smoke import cases as smoke_cases  # noqa: E402
 from solver_smoke import compare as smoke_compare  # noqa: E402
+from solver_smoke import generator as smoke_generator  # noqa: E402
+from solver_smoke import runner as smoke_runner  # noqa: E402
 
 
-OPERATORS = (
-    "sgetrf",
-    "cgetrf",
-    "sgetri",
-    "cgetri",
-    "cgetri_batched",
-    "cmatinv_batched",
-)
+# cgetrf 已迁到声明式框架（tests/cgetrf/st/），其后向判据回归见本文件
+# test_cgetrf_* 段；求逆族（sgetri/cgetri/cgetri_batched/cmatinv_batched）同样已迁声明式
+# 框架，其 A@Ainv≈I 判据回归见 test_inverse_* 段。OPERATORS 保留仍走 data/verify_result.py
+# 的存量算子。
+OPERATORS = ("sgetrf",)
 CASES = (
     "identity",
     "valid_diagonal",
@@ -114,30 +113,154 @@ def run_comparison(operator, n, batch, directory):
     )
 
 
-@pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
-def test_exact_batched_inverse_with_cancellation(operator, tmp_path):
+# ---------------------------------------------------------------------------
+# 求逆族（sgetri/cgetri/cgetri_batched/cmatinv_batched）的 A@Ainv≈I 判据已迁入声明式
+# 冒烟框架，旧 data/verify_result.py 随之删除。下面的回归直接跑在公共
+# ``solver_smoke.compare.inverse_residual`` 上：判据与存量
+# ``verify_utils.verify_inverse`` / ``verify_batched_inverse`` 同源（乘积加宽后回落存储
+# dtype、单位阵参考、非有限与整块全零硬失败、isclose(rtol=5e-3, atol=5e-3) +
+# mismatch_rate=1e-4），因此这些存量防护逐条对应迁移前的用例。
+# ---------------------------------------------------------------------------
+INVERSE_ACCURACY = {"rtol": 5e-3, "atol": 5e-3, "mismatch_rate": 1e-4}
+
+
+def inverse_verdict(output, a, **overrides):
+    """Run the declared inverse gate with the legacy thresholds; ``(passed, detail)``."""
+    accuracy = {**INVERSE_ACCURACY, **overrides}
+    return smoke_compare.inverse_residual(
+        np.asarray(output),
+        np.asarray(a),
+        accuracy["rtol"],
+        accuracy["atol"],
+        accuracy["mismatch_rate"],
+    )
+
+
+def test_exact_batched_inverse_with_cancellation():
+    """8192 阶近奇异整系数矩阵的精确逆：乘积逐位为 I，零容差预算也必须判过。"""
     n = 8192
     a = np.array([[[n, n - 1], [n + 1, n]]], dtype=np.complex64)
     inverse = np.array([[[n, 1 - n], [-1 - n, n]]], dtype=np.complex64)
-    write_inputs(operator, a, inverse, tmp_path)
-    assert run_comparison(operator, 2, 1, tmp_path).returncode == 0
+    passed, detail = inverse_verdict(inverse, a, mismatch_rate=0.0)
+    assert passed, detail
+    assert detail["mismatch_rate"] == 0.0, detail
 
 
-@pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
 @pytest.mark.parametrize("missing_inverse", (False, True))
-def test_batched_inverse_cannot_hide_zero_slot(operator, missing_inverse, tmp_path):
+def test_batched_inverse_cannot_hide_zero_slot(missing_inverse):
+    """整块全零的逆输出必须硬失败：10000 个 batch 里坏 1 个只占 1e-4 量级，
+    不计入占比预算（issue #703）；全 1 的正常批量则判过。"""
     batch = 10_000
     a = np.ones((batch, 1, 1), dtype=np.complex64)
     output = a.copy()
     if missing_inverse:
         output[-1] = 0
-
-    write_inputs(operator, a, output, tmp_path)
-    run = run_comparison(operator, 1, batch, tmp_path)
-
-    assert run.returncode == int(missing_inverse), run.stdout + run.stderr
+    passed, detail = inverse_verdict(output, a)
+    assert passed is not missing_inverse, detail
     if missing_inverse:
-        assert "batch 9999: zero inverse output" in run.stdout + run.stderr
+        assert detail["zero_output_batch"] == batch - 1, detail
+        assert "zero inverse output" in detail["reason"], detail
+
+
+def test_inverse_rejects_nonfinite_input_or_output():
+    """非有限的输入或输出直接判负，不落进 isclose 的 equal_nan 语义。"""
+    a = np.eye(4, dtype=np.complex64)
+    for bad in (float("nan"), float("inf")):
+        for field in ("input", "output"):
+            source = a.copy()
+            output = a.copy()
+            (source if field == "input" else output)[0, 0] = bad
+            passed, detail = inverse_verdict(output, source, mismatch_rate=0.0)
+            assert not passed, (bad, field, detail)
+            assert detail["reason"] == "non-finite input or inverse output", detail
+
+
+def test_inverse_overflowing_product_is_a_hard_failure():
+    """乘积溢出成 inf 时硬失败：它发生在加宽累加回落存储 dtype 之后，
+    与 mismatch_rate 预算无关。"""
+    a = np.eye(4, dtype=np.complex64)
+    output = a.copy()
+    a[0, 0] = 1e30
+    output[0, 0] = 1e30
+    passed, detail = inverse_verdict(output, a, mismatch_rate=1.0)
+    assert not passed, detail
+    assert detail["non_finite_product_batch"] == 0, detail
+    assert detail["reason"] == "non-finite inverse product", detail
+
+
+def test_inverse_offdiagonal_leak_fails_on_zero_reference():
+    """单位阵参考的非对角位置为 0：循环移位矩阵每行一个 1 全部落在非对角，
+    偏差 1 远超 atol=5e-3，必须整体判负（对应旧 absdiff 明细路径）。"""
+    n = 32
+    a = np.eye(n, dtype=np.complex64)
+    rows = np.arange(n)
+    output = np.zeros((n, n), dtype=np.complex64)
+    output[rows, (rows + 1) % n] = 1
+    passed, detail = inverse_verdict(output, a)
+    assert not passed, detail
+    assert detail["mismatch_rate"] > INVERSE_ACCURACY["mismatch_rate"], detail
+
+
+def test_inverse_shape_and_squareness_are_rejected():
+    """输入与逆输出形状不一致、或矩阵非方阵时按失败上报而非抛错。"""
+    a = np.eye(3, dtype=np.complex64)
+    passed, detail = inverse_verdict(np.eye(4, dtype=np.complex64), a)
+    assert not passed and "shapes differ" in detail["reason"], detail
+    tall = np.ones((4, 3), dtype=np.complex64)
+    passed, detail = inverse_verdict(tall, tall)
+    assert not passed and "square" in detail["reason"], detail
+
+
+@pytest.mark.parametrize(
+    "operator", ("cgetri", "cgetri_batched", "cmatinv_batched", "sgetri")
+)
+def test_declared_inverse_accuracy_matches_the_legacy_thresholds(operator):
+    """求逆族声明解析出的阈值必须与存量 verify_utils 常量逐位相同（5e-3/5e-3/1e-4）。"""
+    suite = smoke_cases.load(ROOT / "tests" / operator)
+    assert suite.accuracy["strategy"] == "inverse_residual"
+    for case in suite.cases:
+        for name, operand in case["outputs"].items():
+            resolved = smoke_cases.resolve_accuracy(
+                suite.accuracy,
+                case.get("accuracy") or {},
+                operand,
+                operand["dtype"],
+                f"{operator}/{case['name']}.{name}",
+            )
+            assert resolved["rtol"] == INVERSE_ACCURACY["rtol"], resolved
+            assert resolved["atol"] == INVERSE_ACCURACY["atol"], resolved
+            assert resolved["mismatch_rate"] == INVERSE_ACCURACY["mismatch_rate"], (
+                resolved
+            )
+
+
+@pytest.mark.parametrize(
+    "operator,n,batch", (("cgetri_batched", 48, 2), ("cmatinv_batched", 3, 2))
+)
+def test_batched_declared_case_compares_through_runner(tmp_path, operator, n, batch):
+    """一次 compare_cli_case 走通批量声明：真实逆判过，全零输出判败。"""
+    suite = smoke_cases.load(ROOT / "tests" / operator)
+    case = next(item for item in suite.cases if item["n"] == n)
+    case = dict(case, batchSize=batch)
+    golden = smoke_generator.load_golden(ROOT / "tests" / operator)
+    data = tmp_path / "tests" / operator / "assets" / "data"
+    original = golden.gen_inputs(case, np.random.default_rng(0))["A"]
+    smoke_generator.write_matrix(data / "input" / "A_gm.bin", original, "complex64")
+    inverse = np.stack(
+        [np.linalg.inv(block).astype(np.complex64) for block in original]
+    )
+    smoke_generator.write_matrix(data / "output" / "Ainv_gm.bin", inverse, "complex64")
+    results = smoke_runner.compare_cli_case(
+        operator, case, data, case["outputs"], suite
+    )
+    assert [item["passed"] for item in results] == [True], results
+    smoke_generator.write_matrix(
+        data / "output" / "Ainv_gm.bin", np.zeros_like(inverse), "complex64"
+    )
+    results = smoke_runner.compare_cli_case(
+        operator, case, data, case["outputs"], suite
+    )
+    assert [item["passed"] for item in results] == [False], results
 
 
 @pytest.mark.parametrize("operator", OPERATORS)
@@ -154,41 +277,40 @@ def test_nonfinite_accuracy_is_not_a_tolerated_error(operator, case, tmp_path):
     assert ("[Success]" if valid else "[Failed]") in run.stdout + run.stderr
 
 
+# cgeqrf 已迁到声明式框架（tests/cgeqrf/st/）：QR 三判据（DQRT01 残差 / 重构 / 正交性）
+# 的回归改跑公共 solver_smoke.compare.qr_residual，不再经由已删除的 data/verify_result.py。
+# 声明缺省（cases.DEFAULT_ACCURACY）即 legacy verify 的常量表。
+CGEQRF_DEFAULTS = smoke_cases.DEFAULT_ACCURACY["complex64"]["qr_residual"]
+
+
+def qr_verdict(a, factor, tau, **overrides):
+    """Run the declared qr_residual gate on the legacy fixture layout."""
+    accuracy = {"strategy": "qr_residual", **overrides}
+    return smoke_compare.qr_residual(
+        np.asarray(factor, dtype=np.complex64),
+        np.asarray(tau, dtype=np.complex64),
+        np.asarray(a, dtype=np.complex64),
+        accuracy,
+    )
+
+
 @pytest.mark.parametrize("sign", (1, -1))
 @pytest.mark.parametrize("steps", (0, 1, 32, 64))
-def test_qr_ulp_cli_keeps_a_finite_hard_limit(sign, steps, tmp_path):
-    """Use controlled finite QR files; no device output is produced by this test."""
+def test_qr_ulp_hard_limit_keeps_a_finite_bound(sign, steps):
+    """Use controlled finite QR fixtures; no device output is produced by this test."""
     n = 16
     maximum = np.float32(np.finfo(np.float32).max * sign)
     a = np.eye(n, dtype=np.complex64) * maximum
-    result = a.copy()
+    factor = a.copy()
     changed = maximum
     for _ in range(steps):
         changed = np.nextafter(changed, np.float32(0))
-    result[0, 0] = changed
-    data = tmp_path / "tests/cgeqrf/data"
-    (data / "input").mkdir(parents=True)
-    (data / "output").mkdir()
-    a.T.tofile(data / "input/A_gm.bin")
-    result.T.tofile(data / "output/R_gm.bin")
-    np.zeros(n, dtype=np.complex64).tofile(data / "output/tau.bin")
+    factor[0, 0] = changed
     # Q is exactly the identity (zero tau); A has condition number one.
-    run = subprocess.run(
-        [
-            sys.executable,
-            str(ROOT / "tests/cgeqrf/data/verify_result.py"),
-            str(n),
-            str(n),
-        ],
-        cwd=tmp_path,
-        env=dict(os.environ, OPENBLAS_NUM_THREADS="1"),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    passed, detail = qr_verdict(a, factor, np.zeros(n, dtype=np.complex64))
     valid = steps <= 32
-    assert run.returncode == (0 if valid else 1), run.stdout + run.stderr
-    assert ("[Success]" if valid else "[Failed]") in run.stdout + run.stderr
+    assert passed is valid, detail
+    assert detail["reconstruction_passed"] is valid, detail
 
 
 @pytest.mark.parametrize(
@@ -202,177 +324,319 @@ def test_qr_ulp_cli_keeps_a_finite_hard_limit(sign, steps, tmp_path):
     ),
 )
 def test_qr_ulp_spacing_matches_float32_grid(value, expected):
-    module = runpy.run_path(str(ROOT / "tests/cgeqrf/data/verify_result.py"))
-    assert module["ulp_f32"](value) == expected
+    assert float(smoke_compare._ulp(value, np.float32)) == float(expected)
 
 
-CGETRS_SCRIPT = (
-    Path(__file__).resolve().parents[2] / "tests/cgetrs/data/verify_result.py"
-)
-SGETRS_SCRIPT = (
-    Path(__file__).resolve().parents[2] / "tests/sgetrs/data/verify_result.py"
-)
+# getrs 冒烟判据已迁到声明式框架（tests/{sgetrs,cgetrs}/st/cases.json 的 accuracy：
+# relative, rtol=1e-3, mismatch_rate=1e-4）。存量脚本的回归防护等价地跑在声明式
+# golden 与公共 compare 模块上，不再经由已删除的 data/verify_result.py。
+GETRS_GOLDEN = {
+    operator: ROOT / "tests" / operator / "st" / "golden.py"
+    for operator in ("sgetrs", "cgetrs")
+}
 
 
-def identity_inputs(n=2, nrhs=1, dtype=np.complex64):
-    lu = np.eye(n, dtype=dtype)
-    rhs = np.ones((n, nrhs), dtype=dtype)
-    return {
-        "LU": lu,
-        "B": rhs,
-        "X": rhs.copy(),
-        "piv": np.arange(1, n + 1, dtype=np.int32),
-    }
+def getrs_golden(operator):
+    """Import the operator's declared golden module without a subprocess."""
+    return runpy.run_path(str(GETRS_GOLDEN[operator]))
 
 
-def run_cli(directory, arrays, operator="cgetrs"):
-    data = directory / f"tests/{operator}/data"
-    (data / "input").mkdir(parents=True, exist_ok=True)
-    (data / "output").mkdir(exist_ok=True)
-    for name, location in {
-        "LU": "input/A_gm.bin",
-        "B": "input/B_gm.bin",
-        "X": "output/X_gm.bin",
-        "piv": "input/W_gm.bin",
-    }.items():
-        if arrays.get(name) is not None:
-            arrays[name].tofile(data / location)
-    n = arrays["LU"].shape[0]
-    nrhs = arrays["B"].shape[1]
-    script = SGETRS_SCRIPT if operator == "sgetrs" else CGETRS_SCRIPT
-    return subprocess.run(
-        [sys.executable, str(script), str(n), str(nrhs)],
-        cwd=directory,
-        env=dict(os.environ, OPENBLAS_NUM_THREADS="1"),
-        capture_output=True,
-        text=True,
-        check=False,
+def getrs_suite(operator):
+    """The declared suite and its single case (trans sweep in one binary run)."""
+    suite = smoke_cases.load(ROOT / "tests" / operator)
+    return suite, suite.cases[0]
+
+
+def getrs_verdict(gm, std):
+    """Run the declared getrs relative accuracy gate (no triangle)."""
+    return smoke_compare.relative_compare(
+        np.asarray(gm), np.asarray(std), None, 1e-3, 1e-4, False
     )
 
 
-@pytest.mark.parametrize("field", ("LU", "B", "X"))
+@pytest.mark.parametrize("operator", ("sgetrs", "cgetrs"))
+def test_getrs_golden_inputs_and_trans_references_are_finite(operator):
+    """Declared gen_inputs/golden reproduce finite LU inputs and every trans reference."""
+    module = getrs_golden(operator)
+    suite, case = getrs_suite(operator)
+    arrays = module["gen_inputs"](case, np.random.default_rng(0))
+    assert set(arrays) == set(case["inputs"])
+    dtype = np.float32 if operator == "sgetrs" else np.complex64
+    n = case["n"]
+    assert arrays["A"].shape == (n, n) and arrays["A"].dtype == dtype
+    assert arrays["B"].shape == (n, case["nrhs"])
+    # 1-based LAPACK pivot contract, every entry in [i+1, n]
+    piv = arrays["W"]
+    assert piv.dtype == np.int32
+    assert np.all(piv >= np.arange(1, n + 1)) and np.all(piv <= n)
+    references = module["golden"](case, arrays)
+    declared = {o["golden"] for o in case["outputs"].values()}
+    assert declared <= set(references)
+    assert len(references) == len(module["TRANS_LIST"])
+    for name, reference in references.items():
+        assert reference.dtype == dtype
+        assert np.isfinite(reference).all(), name
+    assert suite.accuracy["strategy"] == "relative"
+    assert suite.accuracy["rtol"] == 1e-3
+    assert suite.accuracy["mismatch_rate"] == 1e-4
+
+
+@pytest.mark.parametrize("operator", ("sgetrs", "cgetrs"))
+def test_getrs_golden_references_satisfy_the_transposed_equations(operator):
+    """Each declared reference solves A·X=B / A^T·X=B / A^H·X=B from the LU factors."""
+    module = getrs_golden(operator)
+    _, case = getrs_suite(operator)
+    arrays = module["gen_inputs"](case, np.random.default_rng(0))
+    references = module["golden"](case, arrays)
+    dtype = np.float64 if operator == "sgetrs" else np.complex128
+    lu = arrays["A"].astype(dtype)
+    b = arrays["B"].astype(dtype)
+    piv = arrays["W"].astype(np.int64) - 1
+    for trans, name in zip(module["TRANS_LIST"], sorted(references)):
+        expected = scipy.linalg.lu_solve((lu, piv), b, trans=trans)
+        np.testing.assert_allclose(references[name], expected, rtol=1e-4, atol=1e-5)
+
+
+@pytest.mark.parametrize("field", ("gm", "std"))
 @pytest.mark.parametrize("bad", (float("nan"), float("inf"), float("-inf")))
-def test_cgetrs_nonfinite_input_or_solution_is_rejected(tmp_path, field, bad):
-    arrays = identity_inputs()
+def test_getrs_nonfinite_output_or_reference_is_rejected(field, bad):
+    reference = np.ones((4, 4), dtype=np.float32)
+    arrays = {"gm": reference.copy(), "std": reference.copy()}
     arrays[field][0, 0] = bad
-    run = run_cli(tmp_path, arrays)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Failed]" in run.stdout
-
-
-@pytest.mark.parametrize("case", ("overflow", "zero_division"))
-def test_cgetrs_nonfinite_reference_from_finite_arrays_is_rejected(tmp_path, case):
-    arrays = identity_inputs()
-    arrays["LU"][0, 0] = 1e-30 if case == "overflow" else 0
-    arrays["B"][0, 0] = 1e30 if case == "overflow" else 0
-    arrays["X"].fill(0)
-    assert all(np.isfinite(value).all() for value in arrays.values())
-    run = run_cli(tmp_path, arrays)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "Non-finite reference solution" in run.stdout
-    assert "[Failed]" in run.stdout
+    passed, detail = getrs_verdict(arrays["gm"], arrays["std"])
+    assert not passed, detail
+    assert not detail["finite"], detail
 
 
 @pytest.mark.parametrize(
-    "case", ("identity", "zero_rhs", "complex", "small_error", "large_error", "pivot")
+    "case", ("identity", "small_error", "large_error", "all_zero_output")
 )
-def test_cgetrs_finite_reference_preserves_accuracy_verdict(tmp_path, case):
-    arrays = identity_inputs()
-    if case == "zero_rhs":
-        arrays["B"].fill(0)
-        arrays["X"].fill(0)
-    elif case == "complex":
-        arrays["LU"] *= 2 + 1j
-        arrays["B"] *= 2 + 1j
-    elif case in ("small_error", "large_error"):
-        arrays["X"][0, 0] += 5e-4 if case == "small_error" else 0.1
-    elif case == "pivot":
-        arrays["LU"] = np.array([[1, 1], [0, 2]], dtype=np.complex64)
-        arrays["B"] = np.array([[4], [3]], dtype=np.complex64)
-        arrays["X"] = np.array([[1], [2]], dtype=np.complex64)
-        arrays["piv"] = np.array([2, 2], dtype=np.int32)
-    run = run_cli(tmp_path, arrays)
-    passed = case != "large_error"
-    assert run.returncode == (0 if passed else 1), run.stdout + run.stderr
-    assert ("[Success]" if passed else "[Failed]") in run.stdout
+def test_getrs_finite_reference_preserves_accuracy_verdict(case):
+    std = np.ones((4, 4), dtype=np.complex64) * (2 + 1j)
+    gm = std.copy()
+    if case == "small_error":
+        gm[0, 0] += 5e-4
+    elif case == "large_error":
+        gm[0, 0] += 0.1 * np.max(np.abs(std))
+    elif case == "all_zero_output":
+        gm.fill(0)
+    passed, detail = getrs_verdict(gm, std)
+    assert passed == (case in ("identity", "small_error")), detail
+    if not passed:
+        assert detail["mismatch_rate"] > 1e-4 or "reference" in detail.get("reason", "")
 
 
-def test_cgetrs_existing_finite_mismatch_fraction_is_preserved(tmp_path):
-    arrays = identity_inputs(128, 128)
-    arrays["X"][0, 0] += 0.1
-    run = run_cli(tmp_path, arrays)
-    assert run.returncode == 0, run.stdout + run.stderr
-    assert "[Success]" in run.stdout
+def test_getrs_zero_reference_cannot_pass_with_zero_output():
+    """An all-zero reference must not validate an all-zero device output."""
+    passed, detail = getrs_verdict(
+        np.zeros((4, 4), np.float32), np.zeros((4, 4), np.float32)
+    )
+    assert not passed
+    assert detail["reason"] == "reference is all zero"
+
+
+@pytest.mark.parametrize("operator", ("sgetrs", "cgetrs"))
+def test_getrs_existing_finite_mismatch_fraction_is_preserved(operator):
+    """A single outlier inside the declared 1e-4 budget still passes."""
+    dtype = np.float32 if operator == "sgetrs" else np.complex64
+    std = np.ones((128, 128), dtype=dtype)
+    gm = std.copy()
+    gm[0, 0] += 0.1
+    assert getrs_verdict(gm, std)[0]
+    # Two full rows exceed the mismatch budget on the same matrix.
+    gm = std.copy()
+    gm[:2, :] += 0.1
+    assert not getrs_verdict(gm, std)[0]
 
 
 @pytest.mark.parametrize("bad", (float("nan"), float("inf")))
-def test_cgetrs_nonfinite_solution_is_not_diluted_by_mismatch_fraction(tmp_path, bad):
-    arrays = identity_inputs(128, 128)
-    arrays["X"][0, 0] = bad
-    run = run_cli(tmp_path, arrays)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Failed]" in run.stdout
+def test_getrs_nonfinite_solution_is_not_diluted_by_mismatch_fraction(bad):
+    std = np.ones((128, 128), dtype=np.float32)
+    gm = std.copy()
+    gm[0, 0] = bad
+    passed, detail = getrs_verdict(gm, std)
+    assert not passed
+    assert not detail["finite"]
 
 
-@pytest.mark.parametrize("field", ("LU", "B", "X"))
-@pytest.mark.parametrize("bad", (float("nan"), float("inf"), float("-inf")))
-def test_sgetrs_nonfinite_input_or_solution_is_rejected(tmp_path, field, bad):
-    arrays = identity_inputs(dtype=np.float32)
-    arrays[field][0, 0] = bad
-    run = run_cli(tmp_path, arrays, operator="sgetrs")
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Failed]" in run.stdout
+# cgetrf 冒烟判据已迁到声明式框架（tests/cgetrf/st/cases.json 的 accuracy：
+# lu_residual, rtol=1e-3, mismatch_rate=1e-4；主元另走 pivot 范围判据）。存量
+# verify 的回归防护等价地跑在公共 compare 模块上，不再经由已删除的
+# data/verify_result.py。
+CGETRF_GOLDEN = ROOT / "tests" / "cgetrf" / "st" / "golden.py"
+CGETRF_ACCURACY = {
+    "strategy": "lu_residual",
+    "rtol": 1e-3,
+    "mismatch_rate": 1e-4,
+}
 
 
-@pytest.mark.parametrize("case", ("overflow", "zero_division"))
-def test_sgetrs_nonfinite_reference_from_finite_arrays_is_rejected(tmp_path, case):
-    arrays = identity_inputs(dtype=np.float32)
-    arrays["LU"][0, 0] = 1e-30 if case == "overflow" else 0
-    arrays["B"][0, 0] = 1e30 if case == "overflow" else 0
-    arrays["X"].fill(0)
-    assert all(np.isfinite(value).all() for value in arrays.values())
-    run = run_cli(tmp_path, arrays, operator="sgetrs")
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "Non-finite reference solution" in run.stdout
-    assert "[Failed]" in run.stdout
+def cgetrf_module():
+    """Import the declared cgetrf golden module without a subprocess."""
+    return runpy.run_path(str(CGETRF_GOLDEN))
 
 
-@pytest.mark.parametrize(
-    "case", ("identity", "zero_rhs", "small_error", "large_error", "pivot")
-)
-def test_sgetrs_finite_reference_preserves_accuracy_verdict(tmp_path, case):
-    arrays = identity_inputs(dtype=np.float32)
-    if case == "zero_rhs":
-        arrays["B"].fill(0)
-        arrays["X"].fill(0)
-    elif case in ("small_error", "large_error"):
-        arrays["X"][0, 0] += 5e-4 if case == "small_error" else 0.1
-    elif case == "pivot":
-        arrays["LU"] = np.array([[1, 1], [0, 2]], dtype=np.float32)
-        arrays["B"] = np.array([[4], [3]], dtype=np.float32)
-        arrays["X"] = np.array([[1], [2]], dtype=np.float32)
-        arrays["piv"] = np.array([2, 2], dtype=np.int32)
-    run = run_cli(tmp_path, arrays, operator="sgetrs")
-    passed = case != "large_error"
-    assert run.returncode == (0 if passed else 1), run.stdout + run.stderr
-    assert ("[Success]" if passed else "[Failed]") in run.stdout
+def cgetrf_suite():
+    """The declared cgetrf suite and its first (square) case."""
+    suite = smoke_cases.load(ROOT / "tests" / "cgetrf")
+    return suite, suite.cases[0]
 
 
-def test_sgetrs_existing_finite_mismatch_fraction_is_preserved(tmp_path):
-    arrays = identity_inputs(128, 128, dtype=np.float32)
-    arrays["X"][0, 0] += 0.1
-    run = run_cli(tmp_path, arrays, operator="sgetrs")
-    assert run.returncode == 0, run.stdout + run.stderr
-    assert "[Success]" in run.stdout
+def cgetrf_verdict(factors, pivots, original):
+    """Run the declared cgetrf backward gate; returns ``(passed, detail)``."""
+    return smoke_compare.lu_residual(
+        np.asarray(factors),
+        np.asarray(pivots),
+        np.asarray(original),
+        CGETRF_ACCURACY["rtol"],
+        CGETRF_ACCURACY["mismatch_rate"],
+    )
 
 
+def test_cgetrf_golden_inputs_reproduce_the_legacy_construction():
+    """声明 gen_inputs 逐字节复现旧 gen_data 的 seed=149 整数矩阵构造。"""
+    module = cgetrf_module()
+    suite, case = cgetrf_suite()
+    arrays = module["gen_inputs"](case, np.random.default_rng(0))
+    assert set(arrays) == set(case["inputs"])
+    matrix = arrays["A"]
+    assert matrix.shape == (case["m"], case["n"]) and matrix.dtype == np.complex64
+    assert np.isfinite(matrix).all()
+    reference = (
+        np.random.RandomState(module["LEGACY_SEED"])
+        .randint(1, 11, size=(case["m"], case["n"] * 2))
+        .astype(np.float32)
+        .view(np.complex64)
+    )
+    assert matrix.tobytes() == reference.tobytes()
+    # 分解类算子不产出 CPU golden 参考；声明的判据全部是后向的
+    assert module["golden"](case, arrays) == {}
+    assert all("golden" not in operand for operand in case["outputs"].values())
+    assert suite.accuracy["strategy"] == "lu_residual"
+    assert suite.accuracy["rtol"] == 1e-3
+    assert suite.accuracy["mismatch_rate"] == 1e-4
+
+
+def test_cgetrf_exact_factorization_passes_backward_and_pivot_gates():
+    """scipy 重建的 LU 精确通过后向判据；1-based 主元通过范围判据（含矩形）。"""
+    module = cgetrf_module()
+    suite, case = cgetrf_suite()
+    case = dict(case, m=6, n=4, t=4)  # 矩形：主元只有 min(m, n) 项
+    original = module["gen_inputs"](case, np.random.default_rng(0))["A"]
+    packed, pivots = scipy.linalg.lu_factor(original.astype(np.complex128))
+    # scipy 返回 0-based ipiv；LAPACK/设备契约与存量 verify 均为 1-based。
+    pivots = (pivots + 1).astype(np.int32)
+    passed, detail = cgetrf_verdict(packed.astype(np.complex64), pivots, original)
+    assert passed, detail
+    range_passed, range_detail = smoke_compare.pivot_range(pivots, original)
+    assert range_passed, range_detail
+    assert range_detail["pivots_valid"] and range_detail["invalid_pivot_count"] == 0
+
+
+@pytest.mark.parametrize("field", ("factor", "original"))
 @pytest.mark.parametrize("bad", (float("nan"), float("inf")))
-def test_sgetrs_nonfinite_solution_is_not_diluted_by_mismatch_fraction(tmp_path, bad):
-    arrays = identity_inputs(128, 128, dtype=np.float32)
-    arrays["X"][0, 0] = bad
-    run = run_cli(tmp_path, arrays, operator="sgetrs")
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Failed]" in run.stdout
+def test_cgetrf_nonfinite_factor_or_input_is_rejected(field, bad):
+    """非有限输入/因子不是可容忍误差：finite 门必须为 False。"""
+    n = 4
+    original = np.eye(n, dtype=np.complex64)
+    factors = original.copy()
+    pivots = np.arange(1, n + 1, dtype=np.int32)
+    target = factors if field == "factor" else original
+    target[0, 0] = bad
+    passed, detail = cgetrf_verdict(factors, pivots, original)
+    assert not passed, detail
+    assert not detail["finite"], detail
+
+
+def test_cgetrf_zero_reference_mismatch_reports_absolute_error():
+    """cgetrf 对零参考元素的失配不得产生 inf 或 RuntimeWarning（#703）。
+
+    单位阵的非对角位置参考为 0；注入 U 的首行非对角元素，使乘积在 127 个
+    零参考位置同时失配——这些位置退化为绝对误差比较，明细里的 max_ratio
+    必须保持有限。
+    """
+    n = 128
+    original = np.eye(n, dtype=np.complex64)
+    factors = original.copy()
+    factors[0, 1:] = 0.5
+    pivots = np.arange(1, n + 1, dtype=np.int32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        passed, detail = cgetrf_verdict(factors, pivots, original)
+    assert not passed
+    assert np.isfinite(detail["max_ratio"]), detail
+    assert detail["mismatch_rate"] > 1e-4
+
+
+def test_cgetrf_existing_finite_mismatch_fraction_is_preserved():
+    """单元素失配仍在存量 1e-4 占比预算内；超预算必须照旧判败。"""
+    n = 128
+    original = 2 * np.eye(n, dtype=np.complex64)
+    pivots = np.arange(1, n + 1, dtype=np.int32)
+    factors = original.copy()
+    factors[0, 0] += 0.5
+    passed, detail = cgetrf_verdict(factors, pivots, original)
+    assert passed, detail
+    assert 0 < detail["mismatch_rate"] <= 1e-4
+    factors[0, 1:] += 0.5
+    assert not cgetrf_verdict(factors, pivots, original)[0]
+
+
+def test_cgetrf_overflowing_lu_product_is_a_hard_failure():
+    """存储 dtype 下溢出的 L·U 必须硬失败：NaN 的 ratio>rtol 恒 False，不能被占比预算吞掉。"""
+    n = 4
+    original = np.eye(n, dtype=np.complex64)
+    factors = original.copy()
+    factors[-1, 0] = 1e30  # 严格下三角
+    factors[0, -1] = 1e30  # U 首行；乘积出现 1e60 → complex64 inf
+    pivots = np.arange(1, n + 1, dtype=np.int32)
+    passed, detail = cgetrf_verdict(factors, pivots, original)
+    assert not passed
+    assert detail["reason"] == "non-finite LU product"
+
+
+def test_cgetrf_invalid_pivot_reports_first_offending_index():
+    """越界主元必须判败并指出首个违规下标（#459/#601 口径）。"""
+    n = 4
+    original = np.eye(n, dtype=np.complex64)
+    pivots = np.arange(1, n + 1, dtype=np.int32)
+    pivots[2] = 1
+    expected = "invalid pivot at index 2: 1, expected [3, 4]"
+    passed, detail = cgetrf_verdict(original, pivots, original)
+    assert not passed
+    assert detail["pivots_valid"] is False
+    assert detail["reason"] == expected
+    passed, detail = smoke_compare.pivot_range(pivots, original)
+    assert not passed
+    assert detail["invalid_pivot_count"] == 1
+    assert detail["reason"] == expected
+
+
+def test_cgetrf_declared_outputs_compare_through_runner(tmp_path):
+    """一次 compare_cli_case 覆盖 LU（后向）与 W（主元范围）双声明。"""
+    module = cgetrf_module()
+    suite, case = cgetrf_suite()
+    case = dict(case, m=4, n=4, t=4)
+    data = tmp_path / "tests" / "cgetrf" / "assets" / "data"
+    original = module["gen_inputs"](case, np.random.default_rng(0))["A"]
+    smoke_generator.write_matrix(data / "input" / "A_gm.bin", original, "complex64")
+    packed, pivots = scipy.linalg.lu_factor(original.astype(np.complex128))
+    pivots = (pivots + 1).astype(np.int32)  # LAPACK 1-based 契约（同设备输出）
+    smoke_generator.write_matrix(data / "output" / "A_gm.bin", packed, "complex64")
+    smoke_generator.write_matrix(data / "output" / "W_gm.bin", pivots, "int32")
+    results = smoke_runner.compare_cli_case(
+        "cgetrf", case, data, case["outputs"], suite
+    )
+    assert [item["passed"] for item in results] == [True, True], results
+    assert [item["strategy"] for item in results] == ["lu_residual", "pivot"]
+    # 全零设备输出：后向判据必须判败 LU，主元本身仍合法
+    smoke_generator.write_matrix(
+        data / "output" / "A_gm.bin", np.zeros_like(original), "complex64"
+    )
+    results = smoke_runner.compare_cli_case(
+        "cgetrf", case, data, case["outputs"], suite
+    )
+    assert [item["passed"] for item in results] == [False, True], results
 
 
 # cpotrf 冒烟判据已迁到声明式框架（tests/cpotrf/st/cases.json 的 accuracy：
@@ -489,249 +753,100 @@ def test_cpotrf_finite_large_error_still_fails():
 
 
 @pytest.mark.parametrize("operator", ("sgetrs", "cgetrs"))
-@pytest.mark.parametrize(
-    "location",
-    ("input/A_gm.bin", "input/B_gm.bin", "input/W_gm.bin", "output/X_gm.bin"),
-)
-def test_getrs_rejects_partial_binary_elements(tmp_path, operator, location):
-    dtype = np.float32 if operator == "sgetrs" else np.complex64
-    arrays = identity_inputs(dtype=dtype)
-    data = tmp_path / f"tests/{operator}/data"
-    (data / "input").mkdir(parents=True)
-    (data / "output").mkdir()
-    for name, target in {
-        "LU": "input/A_gm.bin",
-        "B": "input/B_gm.bin",
-        "X": "output/X_gm.bin",
-        "piv": "input/W_gm.bin",
-    }.items():
-        arrays[name].tofile(data / target)
-    corrupted = data / location
-    corrupted.write_bytes(corrupted.read_bytes() + b"\x00")
-    script = SGETRS_SCRIPT if operator == "sgetrs" else CGETRS_SCRIPT
-    run = subprocess.run(
-        [sys.executable, str(script), "2", "1"],
-        cwd=tmp_path,
-        env=dict(os.environ, OPENBLAS_NUM_THREADS="1"),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "corrupted binary file" in run.stdout
-
-
-@pytest.mark.parametrize("dtype", (np.float32, np.complex64))
-def test_solve_lu_transposed_chain_matches_numpy(dtype):
-    """trans≠0 转置链参考解与 numpy 转置方程一致（随机矩阵含主元交换，issue #637）。
-
-    矩阵不做对角占优偏置（检视采纳）：严格对角占优会使部分主元法恒取对角行、
-    piv 恒为单位置换，inverse_permutation 的置换 gather 退化为拷贝而零真实覆盖；
-    此处断言 piv 非单位置换，保证逆序 laswp / P^T 还原解序路径被真实触发。
-    """
-    rng = np.random.RandomState(42)
-    n = 16
-    trans = 1 if dtype is np.float32 else 2
-    if dtype is np.float32:
-        a = rng.rand(n, n).astype(np.float32)
-        b = rng.rand(n, 3).astype(dtype)
-    else:
-        a = (rng.rand(n, n) + 1j * rng.rand(n, n)).astype(np.complex64)
-        b = (rng.rand(n, 3) + 1j * rng.rand(n, 3)).astype(dtype)
-    target = np.complex128 if np.iscomplexobj(a) else np.float64
-    lu, piv = scipy.linalg.lu_factor(a.astype(target))
-    assert not np.array_equal(piv, np.arange(1, n + 1)), (
-        "piv is identity, no real pivot swap"
-    )
-    x = solve_lu(lu.astype(dtype), b, piv.astype(np.int32), trans)
-    lhs = a.T if trans == 1 else a.conj().T
-    expected = np.linalg.solve(lhs.astype(target), b.astype(target))
-    np.testing.assert_allclose(x, expected, rtol=1e-3, atol=1e-4)
-
-
-def make_nontrivial_getrs_case(operator):
-    """构造含真实主元交换的非平凡 getrs 用例（检视采纳），返回 (dtype, a, lu, piv, rhs)。
-
-    [[1, 2], [3, 4]] 实数 / 对角含虚部的复数变体，scipy 部分主元法首列必选
-    第 2 行（piv=[2, 2]），置换路径被真实触发；cgetrs 对角虚部使 trans=2 共轭档非平凡。
-    """
-    dtype = np.float32 if operator == "sgetrs" else np.complex64
+@pytest.mark.parametrize("file", ("X_gm.bin", "X_gm_trans1.bin"))
+def test_getrs_rejects_partial_binary_elements(tmp_path, operator, file):
+    """声明式比对必须拒绝截短/带脏字节的设备输出（#202/#598 口径不变）。"""
+    data = tmp_path / "tests" / operator / "assets" / "data"
+    (data / "output").mkdir(parents=True)
+    (data / "golden").mkdir()
+    suite, case = getrs_suite(operator)
     n = 2
-    if operator == "sgetrs":
-        a = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float64)
-    else:
-        a = np.array([[1 + 1j, 2.0], [3.0, 4 - 0.5j]], dtype=np.complex128)
-    lu_np, piv_np = scipy.linalg.lu_factor(a)
-    lu = lu_np.astype(dtype)
-    # scipy lu_factor 返回 0-based 交换伙伴索引，W_gm.bin 契约为 1-based LAPACK ipiv（与 gen_data 口径一致）
-    piv = (piv_np + 1).astype(np.int32)
-    assert not np.array_equal(piv, np.arange(1, n + 1)), (
-        "piv is identity, no real pivot swap"
+    case = dict(case, n=n, nrhs=1)
+    dtype = np.float32 if operator == "sgetrs" else np.complex64
+    name = "X" if file == "X_gm.bin" else "X_trans1"
+    operand = case["outputs"][name]
+    reference = np.ones((n, 1), dtype=dtype)
+    reference.tofile(data / "golden" / operand["golden"])
+    np.ones((n, 1), dtype=dtype).tofile(data / "output" / file)
+    (data / "output" / file).write_bytes(
+        (data / "output" / file).read_bytes() + b"\x00"
     )
-    rhs = np.array([[1.0], [2.0]], dtype=dtype)
-    return dtype, a, lu, piv, rhs
+    with pytest.raises(ValueError, match="corrupted binary file"):
+        compare_declared_case(operator, case, data, {name: operand}, suite)
+
+
+def compare_declared_case(operator, case, data, outputs, suite):
+    """Run the declared comparator on staged data without any device binary."""
+    return smoke_runner.compare_cli_case(operator, case, data, outputs, suite)
 
 
 @pytest.mark.parametrize("operator", ("sgetrs", "cgetrs"))
-def test_getrs_trans_outputs_are_verified_per_case(tmp_path, operator, monkeypatch):
-    """逐档输出文件与转置链参考解一致（含真实主元交换的非平凡 LU，issue #637）。"""
-    dtype, a, lu, piv, rhs = make_nontrivial_getrs_case(operator)
+def test_getrs_trans_outputs_are_verified_per_case(tmp_path, operator):
+    """每个声明的 trans 档输出都参与比对；缺失任一档判失败而非静默跳过。"""
+    data = tmp_path / "tests" / operator / "assets" / "data"
+    (data / "output").mkdir(parents=True)
+    (data / "golden").mkdir()
+    module = getrs_golden(operator)
+    suite, case = getrs_suite(operator)
+    case = dict(case, n=2, nrhs=1)
+    dtype = np.float32 if operator == "sgetrs" else np.complex64
+    real_only = operator == "sgetrs"
     expected = {
-        0: np.linalg.solve(a, rhs),
-        1: np.linalg.solve(a.T, rhs),
-        2: np.linalg.solve(a.conj().T, rhs),
+        0: np.array([[1.0], [2.0]], dtype=dtype),
+        1: np.array([[2.0] if real_only else [2.0 + 0j], [1.0]], dtype=dtype),
+        2: np.array([[1.0 + 1j], [2.0 - 1j]], dtype=np.complex64),
     }
-    trans_list = (0, 1) if operator == "sgetrs" else (0, 1, 2)
-    arrays = {
-        "LU": lu,
-        "B": rhs,
-        "X": expected[0].astype(dtype),
-        "piv": piv,
-    }
-    # 仅提供 X_gm.bin 的历史 fixture 形态：trans=0 参与比对，非零档缺文件自动跳过
-    run = run_cli(tmp_path, arrays, operator)
-    assert run.returncode == 0, run.stdout + run.stderr
-    assert "[Success]" in run.stdout
-    assert "not found, skipped" in run.stdout
-    monkeypatch.setenv("SOLVER_REQUIRE_ALL_GETRS_TRANS", "1")
-    run = run_cli(tmp_path, arrays, operator)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "trans=1 required output" in run.stdout
-    # 逐档补齐输出文件后：全部档位参与比对
-    output_dir = tmp_path / f"tests/{operator}/data/output"
-    for trans in trans_list:
-        name = "X_gm.bin" if trans == 0 else f"X_gm_trans{trans}.bin"
-        reference = expected.get(trans)
-        assert reference is not None, f"missing expected reference for trans={trans}"
-        reference.astype(dtype).tofile(output_dir / name)
-    run = run_cli(tmp_path, arrays, operator)
-    assert run.returncode == 0, run.stdout + run.stderr
-    assert "[Success]" in run.stdout
-    for trans in trans_list:
-        assert f"verify trans={trans}" in run.stdout
+    for trans, (name, operand) in zip(module["TRANS_LIST"], case["outputs"].items()):
+        reference = expected[trans].astype(dtype)
+        reference.tofile(data / "golden" / operand["golden"])
+        reference.tofile(data / "output" / operand["file"])
+        results = compare_declared_case(operator, case, data, {name: operand}, suite)
+        assert len(results) == 1 and results[0]["passed"], results
+        assert results[0]["strategy"] == "relative"
+    # 全部档位齐备：一次 compare_cli_case 覆盖所有声明输出
+    results = compare_declared_case(operator, case, data, case["outputs"], suite)
+    assert all(item["passed"] for item in results)
+    assert len(results) == len(module["TRANS_LIST"])
+    # 删除 trans=1 档输出：声明式比对不再有"缺档跳过"，必须抛错
+    (data / "output" / "X_gm_trans1.bin").unlink()
+    with pytest.raises((ValueError, OSError)):
+        compare_declared_case(operator, case, data, case["outputs"], suite)
 
 
 @pytest.mark.parametrize("operator", ("sgetrs", "cgetrs"))
 def test_getrs_wrong_trans_output_fails(tmp_path, operator):
-    """trans=1 档输出错误必须判失败且失败可归因于该档（issue #637，检视采纳）。
-
-    trans=0 输出提供正确解：失败轮中唯一错误档为 trans=1，[Failed] 可归因于
-    非零档确实被读取比对，而非 trans=0 自身错误混入。
-    """
-    dtype, a, lu, piv, rhs = make_nontrivial_getrs_case(operator)
-    x0 = np.linalg.solve(a, rhs).astype(dtype)
-    arrays = {"LU": lu, "B": rhs, "X": x0, "piv": piv}
-    # 第一轮：trans=0 正确、非零档缺文件跳过 → 通过
-    run = run_cli(tmp_path, arrays, operator)
-    assert run.returncode == 0, run.stdout + run.stderr
-    assert "[Success]" in run.stdout
-    # 第二轮：trans=1 写入错误解（cgetrs 的 trans=2 提供正确解，失败仅归因 trans=1）
-    output_dir = tmp_path / f"tests/{operator}/data/output"
-    x_trans1 = np.linalg.solve(a.T, rhs)
-    wrong = x_trans1.copy()
-    wrong[0, 0] += 0.1
-    wrong.astype(dtype).tofile(output_dir / "X_gm_trans1.bin")
-    if operator == "cgetrs":
-        x_trans2 = np.linalg.solve(a.conj().T, rhs)
-        x_trans2.astype(dtype).tofile(output_dir / "X_gm_trans2.bin")
-    run = run_cli(tmp_path, arrays, operator)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Failed]" in run.stdout
-    assert "verify trans=1" in run.stdout
-
-
-@pytest.mark.parametrize("operator", ("sgetrs", "cgetrs"))
-def test_getrs_missing_all_trans_outputs_fails(tmp_path, operator):
-    """全部档位输出缺失必须判失败：零比对不得假通过（issue #637，检视采纳）。
-
-    算子未产出任何 X 输出（调用失败/提前返回/落盘路径不一致）时，旧口径
-    all_pass 初值 True 会静默判过；新口径零命中返回 False 并明确报错。
-    """
+    """trans=1 档输出错误必须判失败且失败可归因于该档（issue #637 口径）。"""
+    data = tmp_path / "tests" / operator / "assets" / "data"
+    (data / "output").mkdir(parents=True)
+    (data / "golden").mkdir()
+    module = getrs_golden(operator)
+    suite, case = getrs_suite(operator)
+    case = dict(case, n=2, nrhs=1)
     dtype = np.float32 if operator == "sgetrs" else np.complex64
-    if operator == "sgetrs":
-        a = np.array([[1.0, 2.0], [3.0, 4.0]], dtype=np.float64)
-    else:
-        a = np.array([[1 + 1j, 2.0], [3.0, 4 - 0.5j]], dtype=np.complex128)
-    lu_np, piv_np = scipy.linalg.lu_factor(a)
-    arrays = {
-        "LU": lu_np.astype(dtype),
-        "B": np.array([[1.0], [2.0]], dtype=dtype),
-        # 0-based 交换伙伴转 1-based LAPACK ipiv（与 gen_data 口径一致）
-        "piv": (piv_np + 1).astype(np.int32),
-    }
-    run = run_cli(tmp_path, arrays, operator)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Failed]" in run.stdout
-    assert "no trans output was compared" in run.stdout
+    for trans, operand in zip(module["TRANS_LIST"], case["outputs"].values()):
+        reference = np.full((2, 1), 2.0, dtype=dtype)
+        reference.tofile(data / "golden" / operand["golden"])
+        actual = reference.copy()
+        if trans == 1:
+            actual[0, 0] += 0.1
+        actual.tofile(data / "output" / operand["file"])
+    results = compare_declared_case(operator, case, data, case["outputs"], suite)
+    assert [item["passed"] for item in results] == [
+        trans != 1 for trans in module["TRANS_LIST"]
+    ], results
 
 
-@pytest.mark.parametrize("operator", ("sgetri", "cgetri"))
-def test_zero_golden_mismatch_reports_absolute_difference(operator, tmp_path):
-    """单位阵非对角失配的明细不得打印 rdiff: inf，且须限流 32 条（issue #699）。
-
-    golden 非对角位置 expected=0，相对差分母为 0：此前 sgetri/cgetri 的
-    format_mismatch 直接相除，打印 inf 并伴随 RuntimeWarning。输入取循环
-    移位矩阵使对角与非对角同时失配，明细应恰好 32 条且同时含 rdiff 与
-    absdiff。两脚本经 logging 显式输出到 stderr（#662），按合并流断言。
-    """
-    a, output, n, batch = make_inputs(operator)
-    output.fill(0)
-    rows = np.arange(n)
-    output[:, rows, (rows + 1) % n] = 1
-    write_inputs(operator, a, output, tmp_path)
-    run = run_comparison(operator, n, batch, tmp_path)
-    combined = run.stdout + run.stderr
-    assert run.returncode == 1, combined
-    assert "[Failed]" in combined
-    details = [line for line in combined.splitlines() if "data index:" in line]
-    assert len(details) == 32, len(details)
-    assert any("rdiff:" in line for line in details)
-    assert any("absdiff:" in line for line in details)
-    assert "rdiff: inf" not in combined
-    assert "RuntimeWarning" not in combined
-
-
-def test_cgetrf_zero_reference_mismatch_reports_absolute_error(tmp_path):
-    """cgetrf verify 对零参考元素的失配不得打印 inf 并伴随 RuntimeWarning（#703）。
-
-    golden 为输入矩阵 A（按主元重排），单位阵的非对角位置为 0；!508 只给
-    sgetrf 补了分母防护，cgetrf 仍直接相除。注入 U 的一行非对角元素，使
-    乘积在 127 个零参考位置同时失配（超过 error_tol）。
-    """
-    operator = "cgetrf"
-    a, output, n, batch = make_inputs(operator)
-    output[0, 0, 1:] = 0.5
-    write_inputs(operator, a, output, tmp_path)
-    run = run_comparison(operator, n, batch, tmp_path)
-    combined = run.stdout + run.stderr
-    assert run.returncode == 1, combined
-    assert "[Failed]" in combined
-    assert "ratio: inf" not in combined
-    assert "RuntimeWarning" not in combined
-
-
-def run_verifier(operator, arguments, directory):
-    # 按 CLI 直接运行校验脚本：build.sh --run 正是以其退出码判定 PASS
-    script = ROOT / "tests" / operator / "data/verify_result.py"
-    return subprocess.run(
-        [sys.executable, str(script), *(str(value) for value in arguments)],
-        cwd=directory,
-        env=dict(os.environ, OPENBLAS_NUM_THREADS="1"),
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-
-
-@pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
-def test_batched_missing_output_file_exits_nonzero(operator, tmp_path):
-    # 校验脚本抛异常（算子失败后输出缺失）必须以非零退出，否则会被记成"精度校验通过"
-    a, output, n, batch = make_inputs(operator)
-    write_inputs(operator, a, output, tmp_path)
-    (tmp_path / f"tests/{operator}/data/output/Ainv_gm.bin").unlink()
-    run = run_verifier(operator, [n, batch], tmp_path)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Success]" not in run.stdout + run.stderr
+def test_batched_missing_output_file_is_fatal(tmp_path):
+    # 批量声明的 3-D 输出同样直接读失败（声明式 runner 记为用例失败而非跳过），
+    # 截断与多写都按 ValueError 上报，避免整块缺失被占比掩盖。
+    shape = (2, 4, 4)
+    with pytest.raises((FileNotFoundError, ValueError)):
+        smoke_compare.read_matrix(tmp_path / "Ainv_gm.bin", np.complex64, shape)
+    written = tmp_path / "Ainv_gm.bin"
+    np.ones(shape, dtype=np.complex64).tofile(written)
+    written.write_bytes(written.read_bytes()[:-4])
+    with pytest.raises(ValueError):
+        smoke_compare.read_matrix(written, np.complex64, shape)
 
 
 def test_cpotrf_missing_output_file_is_fatal(tmp_path):
@@ -748,73 +863,55 @@ def test_cpotrf_missing_output_file_is_fatal(tmp_path):
         smoke_compare.read_matrix(truncated, np.complex64, shape)
 
 
-def test_cgeqrf_missing_output_file_exits_nonzero(tmp_path):
-    # 只缺 R_gm.bin：异常路径须返回非零
-    n = 16
-    data = tmp_path / "tests/cgeqrf/data"
-    (data / "input").mkdir(parents=True)
-    (data / "output").mkdir()
-    np.eye(n, dtype=np.complex64).T.tofile(data / "input/A_gm.bin")
-    np.zeros(n, dtype=np.complex64).tofile(data / "output/tau.bin")
-    run = run_verifier("cgeqrf", [n, n], tmp_path)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Success]" not in run.stdout + run.stderr
+def test_cgeqrf_missing_output_file_is_fatal(tmp_path):
+    # 声明式 runner 读缺失或截断的 QR 输出必须直接失败（记为用例失败而非跳过）。
+    with pytest.raises((FileNotFoundError, ValueError)):
+        smoke_compare.read_matrix(tmp_path / "R_gm.bin", np.complex64, (16, 16))
+    written = tmp_path / "R_gm.bin"
+    np.eye(16, dtype=np.complex64).tofile(written)
+    written.write_bytes(written.read_bytes()[:-4])
+    with pytest.raises(ValueError):
+        smoke_compare.read_matrix(written, np.complex64, (16, 16))
 
 
-def write_cgeqrf_fixture(directory, a, r, tau):
-    # 三份文件均按列主序落盘（算子按列写出，校验脚本以 fortran_order=True 读回）
-    data = directory / "tests/cgeqrf/data"
-    (data / "input").mkdir(parents=True)
-    (data / "output").mkdir()
-    np.asarray(a, dtype=np.complex64).T.tofile(data / "input/A_gm.bin")
-    np.asarray(r, dtype=np.complex64).T.tofile(data / "output/R_gm.bin")
-    np.asarray(tau, dtype=np.complex64).tofile(data / "output/tau.bin")
-
-
-def test_cgeqrf_upper_triangle_error_fails_dqrt01(tmp_path):
+def test_cgeqrf_upper_triangle_error_fails_dqrt01():
     # A=I、Q=I（tau=0）、R=I 且 R[0,1]=1e-4：|A-QR| 的最大偏差落在重构容差（2^-13）之内、
     # Q 精确正交，只剩 DQRT01（相对 LAPACK 参考的残差比约 105 > 10）判负。
-    # 三判据合取里去掉 DQRT01 后，上三角出错的输出会被判 [Success]
+    # 三判据合取里去掉 DQRT01 后，上三角出错的输出会被判通过。
     n = 16
     a = np.eye(n, dtype=np.complex64)
-    r = a.copy()
-    r[0, 1] = np.float32(1e-4)
-    write_cgeqrf_fixture(tmp_path, a, r, np.zeros(n, dtype=np.complex64))
-    run = run_verifier("cgeqrf", [n, n], tmp_path)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Failed]" in run.stdout + run.stderr
+    factor = a.copy()
+    factor[0, 1] = np.float32(1e-4)
+    passed, detail = qr_verdict(a, factor, np.zeros(n, dtype=np.complex64))
+    assert not passed, detail
+    assert not detail["dqrt01_passed"], detail
+    assert detail["reconstruction_passed"] and detail["orthogonality_passed"], detail
 
 
-@pytest.mark.parametrize(("r_entry", "exit_code"), [(0.0, 0), (1e-4, 1)])
-def test_cgeqrf_zero_input_requires_zero_residual(tmp_path, r_entry, exit_code):
+@pytest.mark.parametrize(("r_entry", "expected"), [(0.0, True), (1e-4, False)])
+def test_cgeqrf_zero_input_requires_zero_residual(r_entry, expected):
     n = 16
     a = np.zeros((n, n), dtype=np.complex64)
-    r = a.copy()
-    r[0, 1] = r_entry
-    write_cgeqrf_fixture(tmp_path, a, r, np.zeros(n, dtype=np.complex64))
-    run = run_verifier("cgeqrf", [n, n], tmp_path)
-    assert run.returncode == exit_code, run.stdout + run.stderr
+    factor = a.copy()
+    factor[0, 1] = r_entry
+    passed, detail = qr_verdict(a, factor, np.zeros(n, dtype=np.complex64))
+    assert passed is expected, detail
 
 
-def test_cgeqrf_accepts_column_major_files_of_nonsymmetric_matrix(tmp_path):
-    # 非对称随机矩阵 + LAPACK cgeqrf 的精确输出（紧凑形式 + tau）：按列主序读回必须判过；
-    # 校验脚本改成按 C 序读回时，精确的 QR 输出被误拒
+def test_cgeqrf_exact_lapack_factorization_passes():
+    # 非对称随机矩阵 + LAPACK cgeqrf 的精确输出（紧凑形式 + tau）：行主序读回后语义
+    # 矩阵不变，精确 QR 必须判过（legacy 用列主序文件表达同一契约）
     n = 8
     rng = np.random.default_rng(3)
-    a = rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))
+    a = (rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))).astype(
+        np.complex64
+    )
     compact, tau, _work, info = scipy.linalg.lapack.cgeqrf(np.asfortranarray(a))
     assert info == 0
-    write_cgeqrf_fixture(tmp_path, a, compact, tau)
-    run = run_verifier("cgeqrf", [n, n], tmp_path)
-    assert run.returncode == 0, run.stdout + run.stderr
-    assert "[Success]" in run.stdout + run.stderr
+    passed, detail = qr_verdict(a, compact, tau)
+    assert passed, detail
 
 
-# ---------------------------------------------------------------------------
-# 精度容差常量的钉住。cpotrf 的 TOLERANCE（相对因子最大模 1e-4）与 ERROR_TOL（错配占比 1e-4）、
-# cgetri_batched / cmatinv_batched 的 relative_tol / absolute_tol（5e-3）与 error_tol（1e-4）都没有被
-# 现有用例触达：既有夹具的失配要么是 10% 量级（finite_outlier），要么整体为零。回退（放宽 10~100 倍）
-# 后，中等偏差的输出被判 [Success]，而 Host 回归 全量不变红。
 # ---------------------------------------------------------------------------
 CPOTRF_MODERATE_ERROR = (
     5e-4  # TOLERANCE×因子最大模 3(3e-4) < 偏差 < 该阈值放宽 10 倍后的 3e-3
@@ -867,25 +964,31 @@ def test_cpotrf_zero_reference_factor_is_rejected():
     assert detail["reference_scale"] == 0.0, detail
 
 
-@pytest.mark.parametrize("operator", ("cgetri_batched", "cmatinv_batched"))
-def test_batched_moderate_error_beyond_mismatch_allowance_is_rejected(
-    operator, tmp_path
-):
-    # 两个 batch 的 64 个对角元各偏 2e-2：超过 rtol + atol = 1e-2，占比 1.2e-4 超过 error_tol = 1e-4；
-    # 容差放宽 10 倍或 error_tol 放宽 100 倍后都会判过
-    a, output, n, batch = make_inputs(operator)
+def test_batched_moderate_error_beyond_mismatch_allowance_is_rejected():
+    # 两个 batch 的 64 个对角元各偏 2e-2：超过 rtol + atol = 1e-2，占比 1.2e-4 超过
+    # mismatch_rate = 1e-4；容差放宽 10 倍或 mismatch_rate 放宽 100 倍后都会判过
+    # （阈值回退即漏判，与迁移前的 BATCHED_MODERATE_ERROR 夹具同尺寸）。
+    n, batch = 32, 512
+    a = np.repeat(np.eye(n, dtype=np.complex64)[np.newaxis], batch, axis=0)
+    output = a.copy()
     diagonal = np.arange(n)
     output[:2, diagonal, diagonal] += BATCHED_MODERATE_ERROR
-    write_inputs(operator, a, output, tmp_path)
-    run = run_comparison(operator, n, batch, tmp_path)
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "[Failed]" in run.stdout + run.stderr
+    passed, detail = inverse_verdict(output, a)
+    assert not passed, detail
+    assert (
+        INVERSE_ACCURACY["mismatch_rate"]
+        < detail["mismatch_rate"]
+        <= (INVERSE_ACCURACY["mismatch_rate"] * 100)
+    ), detail
+    assert inverse_verdict(output, a, rtol=5e-2, atol=5e-2)[0]
+    assert inverse_verdict(output, a, mismatch_rate=1e-2)[0]
 
 
 # ---------------------------------------------------------------------------
-# cgeqrf 校验脚本其余判定阈值的钉住。除 DQRT01（见上）之外的阈值都没有被现有用例触达：重构判据的混合容差
-# （RTOL / ATOL）、逐元素通过率下限（FAIL_RATIO）、ULP 锚定硬限的下限（HARD_LIMIT_FLOOR），以及 Q 的正交性
-# 上限（ORTHO_TOL）。下面每个夹具只让一条判据判负；阈值被放宽后同一份输出被判 [Success]。
+# qr_residual 其余判定阈值的钉住（夹具自 legacy data/verify_result.py 的回归迁移而来）。
+# 除 DQRT01（见上）之外的阈值都没有被现有用例触达：重构判据的混合容差（rtol / atol）、
+# 逐元素通过率下限（mismatch_rate）、ULP 锚定硬限的下限（hard_limit_floor），以及 Q 的正交性
+# 上限（ortho_tol）。下面每个夹具只让一条判据判负；阈值被放宽后同一份输出会判过。
 # ---------------------------------------------------------------------------
 CGEQRF_TINY_ERROR = 3e-4  # 混合容差(2 × 2^-13 ≈ 2.4e-4) < 偏差 < 容差放宽 8 倍后的阈值
 CGEQRF_SPREAD_ERROR = 5e-3  # 硬限之下；错配占比介于 FAIL_RATIO 与其 50 倍之间
@@ -893,70 +996,105 @@ CGEQRF_LARGE_NORM = 1e4  # 让单个元素的中等偏差相对列范数很小�
 CGEQRF_STRAY_TAU = 2e-4  # 平凡反射器被写回的非零 tau：Q 首列模长变成 1 - 2e-4
 
 
-def run_cgeqrf_cli(directory, a, factor, tau):
-    write_cgeqrf_fixture(directory, a, factor, tau)
-    return run_verifier("cgeqrf", [a.shape[0], a.shape[1]], directory)
+def test_declared_qr_accuracy_matches_the_legacy_thresholds():
+    """cases.DEFAULT_ACCURACY 的 qr_residual 缺省须等于 legacy verify 的常量表。"""
+    assert CGEQRF_DEFAULTS == {
+        "rtol": 2.0**-13,
+        "atol": 2.0**-13,
+        "mismatch_rate": 0.01,
+        "dqrt01_factor": 10.0,
+        "dqrt01_floor": 10.0,
+        "dqrt01_cap": 30.0,
+        "ulp_factor": 32.0,
+        "hard_limit_floor": 1e-2,
+        "ortho_tol": 1e-4,
+        "eps": 2.0**-24,
+    }
 
 
 @pytest.mark.parametrize(
     ("error", "rows"), ((CGEQRF_TINY_ERROR, 16), (CGEQRF_SPREAD_ERROR, 9))
 )
-def test_cgeqrf_zero_matrix_with_nonzero_factor_is_rejected(tmp_path, error, rows):
+def test_cgeqrf_zero_matrix_with_nonzero_factor_is_rejected(error, rows):
     # A = 0 时 DQRT01 的分母为 0、直接返回比值 0（#854），Q = I 精确正交，5e-3 的偏差也在硬限之下：
     # 重构判据是唯一能拒掉"把零矩阵分解成非零 R"的判据。3e-4 铺满上三角、5e-3 铺满前 9 行的上三角，
-    # 错配占比分别为 53% 与 42%：容差放宽 8 倍、通过率判据去掉或 FAIL_RATIO 放宽到 0.5 后都会判过
+    # 错配占比分别为 53% 与 42%：容差放宽 8 倍、通过率判据去掉或 mismatch_rate 放宽到 0.5 后都会判过
     n = 16
     zero = np.zeros((n, n), dtype=np.complex64)
     factor = np.triu(np.full((n, n), error, dtype=np.complex64))
     factor[rows:] = 0
-    run = run_cgeqrf_cli(tmp_path, zero, factor, np.zeros(n, dtype=np.complex64))
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "通过率低于" in run.stdout + run.stderr
+    passed, detail = qr_verdict(zero, factor, np.zeros(n, dtype=np.complex64))
+    assert not passed, detail
+    assert not detail["reconstruction_passed"], detail
+    assert (
+        CGEQRF_DEFAULTS["mismatch_rate"]
+        < detail["mismatch_rate"]
+        <= CGEQRF_DEFAULTS["mismatch_rate"] * 100
+    ), detail
 
 
-@pytest.mark.parametrize(("outlier", "passed"), ((5e-3, True), (5e-2, False)))
-def test_cgeqrf_single_outlier_on_large_norm_matrix(tmp_path, outlier, passed):
+@pytest.mark.parametrize(("outlier", "expected"), ((5e-3, True), (5e-2, False)))
+def test_cgeqrf_single_outlier_on_large_norm_matrix(outlier, expected):
     # A = 1e4·I、Q = I、R[0,1] 偏离 outlier：偏差相对列范数只有 1e-7 量级，DQRT01 放行；错配只占 1/256，
-    # 通过率与范数判据也放行——单个元素的绝对误差只由硬限下限（1e-2）把守。放宽到 1.0 后 5e-2 判过，
-    # 收紧到 1e-3 后 5e-3 被误拒
+    # 通过率与范数判据也放行——单个元素的绝对误差只由硬限下限（1e-2）把守。hard_limit_floor 放宽到 1.0 后
+    # 5e-2 判过，收紧到 1e-3 后 5e-3 被误拒
     n = 16
     a = np.eye(n, dtype=np.complex64) * CGEQRF_LARGE_NORM
     factor = a.copy()
     factor[0, 1] = outlier
-    run = run_cgeqrf_cli(tmp_path, a, factor, np.zeros(n, dtype=np.complex64))
-    assert run.returncode == (0 if passed else 1), run.stdout + run.stderr
-    assert ("[Success]" if passed else "[Failed]") in run.stdout + run.stderr
+    passed, detail = qr_verdict(a, factor, np.zeros(n, dtype=np.complex64))
+    assert passed is expected, detail
+    assert detail["reconstruction_hard_limit"] == CGEQRF_DEFAULTS["hard_limit_floor"]
 
 
-def test_cgeqrf_moderate_residual_ratio_exceeds_dqrt01_floor(tmp_path):
+def test_cgeqrf_moderate_residual_ratio_exceeds_dqrt01_floor():
     # A = I、Q = I、R[0,1] = 2e-5：残差比值 e / (m·‖A‖₁·eps32) ≈ 21，高于 DQRT01 的阈值下限 10、低于上限 30；
     # 偏差在混合容差以内、Q 精确正交，只有 DQRT01 判负。既有用例只证明了比值 105 被拒（阈值 ≤ 105）
     n = 16
     a = np.eye(n, dtype=np.complex64)
     factor = a.copy()
     factor[0, 1] = 2e-5
-    run = run_cgeqrf_cli(tmp_path, a, factor, np.zeros(n, dtype=np.complex64))
-    assert run.returncode == 1, run.stdout + run.stderr
-    assert "重构误差在可接受范围内" in run.stdout + run.stderr
+    passed, detail = qr_verdict(a, factor, np.zeros(n, dtype=np.complex64))
+    assert not passed, detail
+    assert not detail["dqrt01_passed"], detail
+    assert detail["reconstruction_passed"] and detail["orthogonality_passed"], detail
+    assert (
+        CGEQRF_DEFAULTS["dqrt01_floor"]
+        < detail["dqrt01_ratio"]
+        <= CGEQRF_DEFAULTS["dqrt01_cap"]
+    ), detail
 
 
-def test_cgeqrf_non_unitary_q_from_stray_tau_is_rejected(tmp_path):
+def test_cgeqrf_non_unitary_q_from_stray_tau_is_rejected():
     # A = blockdiag(0, 随机块)：首列为零，LAPACK 的精确 QR 给出 tau[0] = 0、R 的首行为零。kernel 若给这个
     # 平凡反射器写回非零的 tau[0]，用 cungqr 重建的 Q 首列模长变成 1 - 2e-4（max|Q^H Q - I| ≈ 4e-4），
-    # 而 A = QR 仍然精确成立：只有正交性判据判负，ORTHO_TOL 放宽 10 倍后判过
+    # 而 A = QR 仍然精确成立：只有正交性判据判负，ortho_tol 放宽 10 倍后判过
     n = 16
     rng = np.random.default_rng(11)
     noise = rng.standard_normal
     a = np.zeros((n, n), dtype=np.complex64)
-    a[1:, 1:] = noise((n - 1, n - 1)) + 1j * noise((n - 1, n - 1))
+    a[1:, 1:] = (noise((n - 1, n - 1)) + 1j * noise((n - 1, n - 1))).astype(
+        np.complex64
+    )
     compact, tau, _work, info = scipy.linalg.lapack.cgeqrf(np.asfortranarray(a))
     assert info == 0 and tau[0] == 0
-    exact = run_cgeqrf_cli(tmp_path / "exact", a, compact, tau)
-    assert exact.returncode == 0, exact.stdout + exact.stderr
+    assert qr_verdict(a, compact, tau)[0]
     stray = np.array(tau, dtype=np.complex64, copy=True)
     stray[0] = CGEQRF_STRAY_TAU
-    run = run_cgeqrf_cli(tmp_path / "stray", a, compact, stray)
-    assert run.returncode == 1, run.stdout + run.stderr
+    passed, detail = qr_verdict(a, compact, stray)
+    assert not passed, detail
     # 夹具只让正交性判负：DQRT01 与重构判据都通过
-    assert "Q 非正交" in run.stdout + run.stderr
-    assert "重构误差在可接受范围内" in run.stdout + run.stderr
+    assert not detail["orthogonality_passed"], detail
+    assert detail["dqrt01_passed"] and detail["reconstruction_passed"], detail
+    assert qr_verdict(a, compact, stray, ortho_tol=1e-3)[0]
+
+
+def test_qr_tau_size_mismatch_and_nonfinite_are_hard_failures():
+    """tau 长度不等于 min(m, n)（#464）与非有限因子都必须直接判负，不进占比预算。"""
+    identity = np.eye(8, dtype=np.complex64)
+    passed, detail = qr_verdict(identity, identity, np.zeros(7, dtype=np.complex64))
+    assert not passed and "tau size mismatch" in detail["reason"], detail
+    nan_factor = np.array(identity, dtype=np.complex64)
+    nan_factor[0, 0] = complex(np.nan, 0.0)
+    passed, detail = qr_verdict(identity, nan_factor, np.zeros(8, dtype=np.complex64))
+    assert not passed and not detail["finite"], detail

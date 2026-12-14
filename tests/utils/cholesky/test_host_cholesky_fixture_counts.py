@@ -195,9 +195,21 @@ def test_cpotrf_residual_rejects_nonpositive_diagonal():
 
 @pytest.mark.parametrize("duplicate", (False, True))
 def test_verify_rejects_incomplete_manifest(tmp_path, monkeypatch, duplicate):
-    wrapper = FIXTURES_DIR.parents[1] / "cpotrf_950" / "data" / "verify_result.py"
+    # cpotrf_950 迁入声明式框架后 data/ 薄封装已删除；本用例守护 fixtures.verify 的
+    # require_complete 判定（完整 manifest 通过、残缺/重复 manifest 抛错），入口改为
+    # 就地重建等价薄封装——显式 "cpotrf" 算子名口径不变（现由 st/golden.py 的 OP 声明，
+    # 由 test_host_verify_rejects_zero_output.py 守护）。
     entry = tmp_path / "verify_result.py"
-    shutil.copyfile(wrapper, entry)
+    entry.write_text(
+        "import sys\n"
+        "from pathlib import Path\n"
+        f"sys.path.insert(0, {str(FIXTURES_DIR)!r})\n"
+        "from fixtures import verify\n"
+        "\n"
+        'if __name__ == "__main__":\n'
+        '    verify(Path(__file__).resolve().parent, "cpotrf", require_complete=True)\n',
+        encoding="utf-8",
+    )
     monkeypatch.setattr(sys, "path", sys.path.copy())
     specs = [fixtures.CaseSpec(i, 0, 0, 1, False, 0, 0) for i in range(2)]
     monkeypatch.setattr(fixtures, "case_specs", lambda op: specs)

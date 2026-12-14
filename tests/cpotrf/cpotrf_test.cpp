@@ -121,23 +121,6 @@ static aclError CheckUnboundStreamGuardCapi(void)
 
 namespace
 {
-bool ParseIntArg(const char* value, int& out)
-{
-    if (value == nullptr || *value == '\0')
-    {
-        return false;
-    }
-    errno = 0;
-    char* end = nullptr;
-    const long parsed = std::strtol(value, &end, 10);
-    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX)
-    {
-        return false;
-    }
-    out = static_cast<int>(parsed);
-    return true;
-}
-
 bool ReadExactMatrixFile(const char* path, void* buffer, size_t expectedSize)
 {
     size_t actualSize = 0;

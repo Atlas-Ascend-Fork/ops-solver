@@ -34,7 +34,7 @@ runner / compare 共用，避免各处解析口径漂移。
 
     "accuracy": {"strategy": "relative", "rtol": 1e-4, "mismatch_rate": 1e-4}
 
-三种策略：
+精度策略：
 
 - ``relative``：逐元素 ``|actual - golden| <= rtol * max|golden|``，允许
   ``mismatch_rate`` 比例失配；需要 ``golden`` 参考文件与 ``triangle``。
@@ -42,6 +42,32 @@ runner / compare 共用，避免各处解析口径漂移。
   ``mismatch_rate``/``triangle``）；需要 ``golden`` 参考文件。
 - ``residual``：后向残差判据——用设备因子在声明三角上重建并与原矩阵比较，按
   ``n * ||A|| * eps`` 归一化后须 ``<= residual_limit``；需要 ``input`` 操作数名。
+- ``lu_residual``：LU 后向判据——用设备主元（``pivots`` 引用的 int32 输出）重排
+  ``input`` 矩阵得 ``P·A``，与重建的 ``L@U`` 逐元素 ``|P·A - L@U| <= rtol * |P·A|``
+  比对，超阈值占比须 ``<= mismatch_rate``；需要 ``input`` 与 ``pivots`` 操作数名。
+- ``pivot``：主元范围判据——输出的每个 one-based 主元须落在 ``[i+1, rows]``
+  （rows 取自 ``input`` 矩阵行数）；需要 ``input`` 操作数名。
+- ``inverse_residual``：求逆后向判据——``input`` 与逆输出逐 batch 相乘（加宽累加后
+  回落存储 dtype）与单位阵逐元素 ``isclose(rtol, atol)`` 比对，超差占比须
+  ``<= mismatch_rate``；非有限输入/输出/乘积与整块全零逆输出均直接判负，不计入
+  占比预算；需要 ``input`` 操作数名。shape 支持 3 元 ``[batch, rows, columns]``。
+- ``qr_residual``：QR 后向判据（官方现行口径，对应 cgeqrf 存量
+  ``data/verify_result.py``）——用设备紧凑因子与 ``aux`` 声明的 tau 经 LAPACK
+  cungqr 构造 Q，三条硬判据同时成立才通过：DQRT01 残差
+  ``||R - Q^H A||_1 / (m·‖A‖₁·eps) <= min(cap, max(factor·ratio_cpu, floor))``
+  （ratio_cpu 为同一 A 上 f32 LAPACK cgeqrf+cungqr 的同一比值）、重构
+  ``Q·R ≈ A``（混合容差 ``atol + rtol·|A|`` 通过率 ``>= 1 - mismatch_rate``，或
+  Frobenius 范数判据兜底；ULP 锚定硬限 ``max(floor, ulp_factor·ULP(锚点))``）与
+  正交性 ``max|Q^H Q - I| <= ortho_tol``。复数 Householder 相位不唯一，不做
+  R / Householder / tau 的逐元素比对；需要 ``input`` 操作数名与 ``aux`` 声明。
+- ``eigen_residual``：Hermitian 特征分解判据（对应 cheevj 存量
+  ``data/verify_result.py``）——四条硬判据同时成立才通过：升序
+  ``diff(W) >= -sort_atol``、特征值逐元素 ``|W - golden| <= eigen_atol *
+  min(1, max|golden|) + eigen_rtol * |golden|``（绝对容差随 golden 量级缩放）、
+  特征向量残差 ``‖A·V - V·diag(W)‖_F / max(‖A‖_F, tiny) <= residual_tol``、
+  正交性 ``max|V^H V - I| <= ortho_tol``。后两条仅在声明 ``aux``（特征向量文件，
+  即 jobz=V）时判定，jobz=N 时省略；``input`` 按声明的 ``triangle`` 共轭镜像重建
+  Hermitian 矩阵。非有限的 W 或参考直接判负；需要 ``input`` 与 ``golden``。
 
 可选 ``diagonal_positive: true`` 要求 Cholesky 因子对角元为正实数。
 
@@ -68,12 +94,38 @@ FIXTURE_PROFILE = "cholesky"
 PROFILES = (CLI_PROFILE, FIXTURE_PROFILE)
 DEFAULT_BINARY = "{op}_test"
 DEFAULT_DEADLINE = 180
-# 三种精度策略：相对误差 / 绝对误差 / 残差比对。
-STRATEGIES = ("relative", "absolute", "residual")
-# 需要 CPU 参考文件的策略（residual 只用输入做后向残差，无需 golden）。
-GOLDEN_STRATEGIES = ("relative", "absolute")
-# 必须显式声明三角区域的策略（Cholesky 因子重建只覆盖一半矩阵）。
-TRIANGLE_STRATEGIES = ("residual",)
+# 精度策略：相对误差 / 绝对误差 / Cholesky 残差 / LU 后向 / 主元范围。
+STRATEGIES = (
+    "relative",
+    "absolute",
+    "residual",
+    "lu_residual",
+    "pivot",
+    "inverse_residual",
+    "qr_residual",
+    "eigen_residual",
+)
+# 需要 CPU 参考文件的策略（residual 族只用输入做后向判据，无需 golden；
+# eigen_residual 的特征值判据须比对 CPU eigh 参考谱）。
+GOLDEN_STRATEGIES = ("relative", "absolute", "eigen_residual")
+# 必须显式声明三角区域的策略（因子/Hermitian 重建只覆盖一半矩阵）。
+TRIANGLE_STRATEGIES = ("residual", "eigen_residual")
+# 必须引用输入矩阵（'input'）的策略：后向判据的参照物。
+INPUT_STRATEGIES = (
+    "residual",
+    "lu_residual",
+    "pivot",
+    "inverse_residual",
+    "qr_residual",
+    "eigen_residual",
+)
+# 必须内联声明辅助操作数（'aux'，如 QR 因子输出附带的 tau 向量）的策略。
+AUX_STRATEGIES = ("qr_residual",)
+# 可选内联辅助操作数的策略：eigen_residual 在 jobz=N（只求特征值）时不声明特征向量，
+# jobz=V 时以 'aux' 引用同输出的特征向量文件做残差与正交性判定。
+AUX_OPTIONAL_STRATEGIES = ("eigen_residual",)
+# 必须引用主元输出（'pivots'，int32）的策略。
+PIVOT_STRATEGIES = ("lu_residual",)
 # 架构标签：与根 CMakeLists.txt 的 get_soc_arch_label 保持一致。
 ARCHES = ("arch20", "arch22", "arch35")
 # 按 dtype 的精度默认值：声明了策略但未给阈值时取这里。
@@ -82,20 +134,90 @@ DEFAULT_ACCURACY = {
         "relative": {"rtol": 2.0**-13, "mismatch_rate": 0.0},
         "absolute": {"atol": 2.0**-13, "mismatch_rate": 0.0},
         "residual": {"residual_limit": 16.0},
+        "lu_residual": {"rtol": 2.0**-13, "mismatch_rate": 0.0},
+        "pivot": {},
+        # 存量 verify_utils 的逆校验口径：isclose(5e-3, 5e-3) + 1e-4 失配占比。
+        "inverse_residual": {
+            "rtol": 5e-3,
+            "atol": 5e-3,
+            "mismatch_rate": 1e-4,
+        },
+        # cheevj 存量 data/verify_result.py 的四判据口径（Hermitian 特征分解）。
+        "eigen_residual": {
+            "eigen_atol": 5e-3,
+            "eigen_rtol": 5e-3,
+            "sort_atol": 1e-5,
+            "residual_tol": 1e-2,
+            "ortho_tol": 1e-2,
+        },
     },
     "complex64": {
         "relative": {"rtol": 2.0**-13, "mismatch_rate": 0.0},
         "absolute": {"atol": 2.0**-13, "mismatch_rate": 0.0},
         "residual": {"residual_limit": 16.0},
+        "lu_residual": {"rtol": 2.0**-13, "mismatch_rate": 0.0},
+        "pivot": {},
+        "inverse_residual": {
+            "rtol": 5e-3,
+            "atol": 5e-3,
+            "mismatch_rate": 1e-4,
+        },
+        # cgeqrf 存量 data/verify_result.py 的官方现行三判据口径（复数单精度）。
+        "qr_residual": {
+            "rtol": 2.0**-13,
+            "atol": 2.0**-13,
+            "mismatch_rate": 0.01,
+            "dqrt01_factor": 10.0,
+            "dqrt01_floor": 10.0,
+            "dqrt01_cap": 30.0,
+            "ulp_factor": 32.0,
+            "hard_limit_floor": 1e-2,
+            "ortho_tol": 1e-4,
+            "eps": 2.0**-24,
+        },
+        "eigen_residual": {
+            "eigen_atol": 5e-3,
+            "eigen_rtol": 5e-3,
+            "sort_atol": 1e-5,
+            "residual_tol": 1e-2,
+            "ortho_tol": 1e-2,
+        },
     },
     "float64": {
         "relative": {"rtol": 2.0**-26, "mismatch_rate": 0.0},
         "absolute": {"atol": 2.0**-26, "mismatch_rate": 0.0},
         "residual": {"residual_limit": 16.0},
+        "lu_residual": {"rtol": 2.0**-26, "mismatch_rate": 0.0},
+        "pivot": {},
+        "inverse_residual": {
+            "rtol": 5e-3,
+            "atol": 5e-3,
+            "mismatch_rate": 1e-4,
+        },
+        "qr_residual": {
+            "rtol": 2.0**-26,
+            "atol": 2.0**-26,
+            "mismatch_rate": 0.01,
+            "dqrt01_factor": 10.0,
+            "dqrt01_floor": 10.0,
+            "dqrt01_cap": 30.0,
+            "ulp_factor": 32.0,
+            "hard_limit_floor": 1e-2,
+            "ortho_tol": 1e-4,
+            "eps": 2.0**-52,
+        },
+        "eigen_residual": {
+            "eigen_atol": 5e-3,
+            "eigen_rtol": 5e-3,
+            "sort_atol": 1e-5,
+            "residual_tol": 1e-2,
+            "ortho_tol": 1e-2,
+        },
     },
     "int32": {
         "relative": {"rtol": 0.0, "mismatch_rate": 0.0},
         "absolute": {"atol": 0.0, "mismatch_rate": 0.0},
+        "pivot": {},
     },
 }
 # 用例保留字段：不参与 argv 渲染。
@@ -105,6 +227,21 @@ SUPPORTED_DTYPES = ("complex64", "float32", "float64", "int32")
 _SAFE_TOKEN = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.+-")
 # 声明的文件名直接拼进数据目录，限制为普通文件名字符。
 _FILE_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-")
+# eigen_residual 的结构化乘法白名单（与 cheevj st/golden.py 的构造器同名）：
+# compare.apply_hermitian 逐条核验结构后才走快速路径，白名单只是声明层把关。
+MATRIX_KINDS = frozenset(
+    {
+        "random_hermitian",
+        "diagonal",
+        "identity",
+        "circulant",
+        "sparse_2x2",
+        "repeated",
+        "clustered",
+        "tiny",
+        "cross_scale",
+    }
+)
 
 
 @dataclass
@@ -212,10 +349,34 @@ def _validate_accuracy_block(block, owner):
         pass
     elif not _plain_number(rate) or not 0.0 <= rate <= 1.0:
         raise ValueError(f"{owner}: accuracy.mismatch_rate must be within [0, 1]")
+    for key in (
+        "dqrt01_factor",
+        "dqrt01_floor",
+        "dqrt01_cap",
+        "ulp_factor",
+        "hard_limit_floor",
+        "ortho_tol",
+        "eps",
+        "eigen_atol",
+        "eigen_rtol",
+        "sort_atol",
+        "residual_tol",
+    ):
+        value = block.get(key)
+        if value is None:
+            continue
+        if not _plain_number(value) or value < 0:
+            raise ValueError(f"{owner}: accuracy.{key} must be a non-negative number")
     if "diagonal_positive" in block and not isinstance(
         block["diagonal_positive"], bool
     ):
         raise ValueError(f"{owner}: accuracy.diagonal_positive must be a boolean")
+    kind = block.get("matrix_kind")
+    if kind is not None and not (isinstance(kind, str) and kind in MATRIX_KINDS):
+        raise ValueError(
+            f"{owner}: accuracy.matrix_kind must be one of {sorted(MATRIX_KINDS)}, "
+            f"got {kind!r}"
+        )
     return block
 
 
@@ -264,8 +425,30 @@ def _validate_operands(case, name, source, suite_accuracy):
         )["strategy"]
         if strategy in GOLDEN_STRATEGIES and not spec.get("golden"):
             raise ValueError(f"{owner}: strategy {strategy} needs a golden file")
-        if strategy == "residual" and spec.get("input") not in inputs:
-            raise ValueError(f"{owner}: residual strategy needs an existing input name")
+        if strategy in INPUT_STRATEGIES and spec.get("input") not in inputs:
+            raise ValueError(
+                f"{owner}: {strategy} strategy needs an existing input name"
+            )
+        if strategy in PIVOT_STRATEGIES:
+            pivot_name = spec.get("pivots")
+            pivot_spec = outputs.get(pivot_name) if pivot_name else None
+            if pivot_spec is None or pivot_spec.get("dtype") != "int32":
+                raise ValueError(
+                    f"{owner}: {strategy} strategy needs a 'pivots' output "
+                    "referencing an int32 operand"
+                )
+        if strategy in AUX_STRATEGIES or strategy in AUX_OPTIONAL_STRATEGIES:
+            aux = spec.get("aux")
+            if aux is None:
+                if strategy in AUX_STRATEGIES:
+                    raise ValueError(
+                        f"{owner}: {strategy} strategy needs an inline 'aux' operand "
+                        "(file/dtype/shape) such as the QR tau vector"
+                    )
+                # eigen_residual 在 jobz=N 时不声明 aux：算子不写特征向量，残差与
+                # 正交性判据不适用，只剩升序与特征值两条判据。
+            else:
+                _validate_operand(aux, f"{owner}.aux", "aux")
         if strategy in TRIANGLE_STRATEGIES and spec.get("triangle") not in (
             "lower",
             "upper",
@@ -281,8 +464,13 @@ def _validate_operand(spec, owner, operand_name):
     storage_dtype(spec.get("dtype"), owner)
     operand_file(spec, owner)
     shape = spec.get("shape")
-    if not isinstance(shape, (list, tuple)) or len(shape) != 2:
-        raise ValueError(f"{owner}: shape must be [rows, columns], got {shape!r}")
+    # 1 元 = 向量（如 cheevj 的特征值 W），2 元 = 单矩阵，
+    # 3 元 = 批量 (batch, rows, columns)：求逆族批量算子需要。
+    if not isinstance(shape, (list, tuple)) or len(shape) not in (1, 2, 3):
+        raise ValueError(
+            f"{owner}: shape must be [count], [rows, columns] or "
+            f"[batch, rows, columns], got {shape!r}"
+        )
     if spec.get("golden"):
         check_filename(spec["golden"], f"{owner}.golden")
 

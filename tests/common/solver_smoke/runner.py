@@ -91,21 +91,25 @@ def load_suite(op_dir):
 
 
 def select_cases(suite, only=None):
-    """Smoke-declared cases, optionally narrowed to an explicit name list."""
+    """Smoke-declared cases, or an explicitly named subset of all declared cases.
+
+    ``smoke: false`` 的用例（大批量、长耗时）默认不进 CI 选择集，但可通过 ``--case``
+    显式点名运行：这样声明本身就是可执行入口，而不是只能留在文件里的死配置。
+    """
+    if only:
+        known = {case["name"] for case in suite.cases}
+        unknown = sorted(set(only) - known)
+        if unknown:
+            raise ValueError(f"undeclared smoke case(s): {', '.join(unknown)}")
+        order = {name: position for position, name in enumerate(only)}
+        return sorted(
+            [case for case in suite.cases if case["name"] in order],
+            key=lambda case: order[case["name"]],
+        )
     selected = case_decl.smoke_cases(suite)
     if not selected:
         raise ValueError("cases.json declares no smoke cases")
-    if not only:
-        return selected
-    known = {case["name"] for case in selected}
-    unknown = sorted(set(only) - known)
-    if unknown:
-        raise ValueError(f"undeclared smoke case(s): {', '.join(unknown)}")
-    order = {name: position for position, name in enumerate(only)}
-    return sorted(
-        [case for case in selected if case["name"] in order],
-        key=lambda case: order[case["name"]],
-    )
+    return selected
 
 
 def binary_path(build_dir, op, suite):
@@ -219,18 +223,56 @@ def compare_cli_case(op, case, data_dir, declared, suite=None):
             if spec["input"] not in inputs:
                 raise ValueError(f"{owner}: refers to unknown input {spec['input']!r}")
             input_operand = inputs[spec["input"]]
+            input_owner = f"{owner}.input"
+            # 参照矩阵按输入操作数自身声明的 shape/dtype 读取：后向判据的 `input`
+            # 未必与输出同形状（例如主元输出只有 min(m, n) 项）。
             original = compare.read_matrix(
                 _declared_path(
                     data_dir,
                     "input",
-                    f"{owner}.input",
-                    case_decl.operand_file(input_operand, owner),
+                    input_owner,
+                    case_decl.operand_file(input_operand, input_owner),
                 ),
-                case_decl.storage_dtype(input_operand["dtype"], f"{owner}.input"),
-                shape,
+                case_decl.storage_dtype(input_operand["dtype"], input_owner),
+                operands.operand_shape(input_operand, case),
+            )
+        pivots = None
+        if spec.get("pivots"):
+            pivot_operand = declared.get(spec["pivots"])
+            if pivot_operand is None:
+                raise ValueError(
+                    f"{owner}: refers to unknown output {spec['pivots']!r}"
+                )
+            pivot_owner = f"{op}/{case['name']}.outputs.{spec['pivots']}"
+            pivot_shape = operands.operand_shape(pivot_operand, case)
+            pivots = compare.read_matrix(
+                _declared_path(
+                    data_dir,
+                    "output",
+                    pivot_owner,
+                    case_decl.operand_file(pivot_operand, pivot_owner),
+                ),
+                case_decl.storage_dtype(pivot_operand["dtype"], pivot_owner),
+                pivot_shape,
+            )
+        aux = None
+        if spec.get("aux"):
+            # 'aux' 内联声明辅助操作数（QR 的 tau 向量）：设备写在 output/ 下，
+            # 形状与 dtype 由声明自身给出，不参与独立判定。
+            aux_spec = {**spec["aux"], "name": f"{name}.aux"}
+            aux_owner = f"{op}/{case['name']}.outputs.{aux_spec['name']}"
+            aux = compare.read_matrix(
+                _declared_path(
+                    data_dir,
+                    "output",
+                    aux_owner,
+                    case_decl.operand_file(aux_spec, aux_owner),
+                ),
+                case_decl.storage_dtype(aux_spec["dtype"], aux_owner),
+                operands.operand_shape(aux_spec, case),
             )
         passed, detail = compare.compare_operand(
-            spec, actual, reference, original, accuracy
+            spec, actual, reference, original, accuracy, pivots, aux
         )
         results.append({"passed": passed, **detail})
     return results
@@ -268,7 +310,12 @@ def run_fixture_suite(
         return [{"case": name, "passed": False, "detail": detail} for name in mapping]
     try:
         # manifest 只含声明子集，因此不能用 require_complete（它校验全量 ST spec）。
-        fixtures.verify(Path(data_dir), op=fixtures.normalize_op_name(op))
+        # 判据用的算子名必须与 generate 一致，取 golden.OP（如 cpotrf_950 → "cpotrf"），
+        # 目录名只决定数据路径。
+        fixtures.verify(
+            Path(data_dir),
+            op=fixtures.normalize_op_name(getattr(golden, "OP", op)),
+        )
     except (RuntimeError, ValueError, OSError) as error:
         culprit = _failure_candidates(str(error), mapping)
         return [

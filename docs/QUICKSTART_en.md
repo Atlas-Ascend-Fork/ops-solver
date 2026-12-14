@@ -95,18 +95,21 @@ The expected output includes the data generation prompt of step 1 and the `[Succ
 
 > **Tip**: if compilation is complete and you only need to verify the function again, you can directly run the compiled binary without compiling again. After compilation, the test binary is located at `build/tests/<operator name>/<operator name>_test`.
 >
-> Note: `bash build.sh --run` cleans the generated test data (input/output/golden under `tests/<operator name>/data/`) after the test finishes. Before directly running the binary, you need to regenerate the data as in the following example (the parameters must be consistent with the invocation parameters of the test case; the test data generation and verification scripts depend on numpy/scipy. Before the first execution, complete the Python dependency installation in [Environment Preparation](#environment-preparation)):
+> Note: `bash build.sh --run` cleans the generated test data (input/output/golden under `tests/<operator name>/data/` for legacy suites, under `tests/<operator name>/assets/data/` for declared smoke suites) after the test finishes. Before directly running the binary, you need to regenerate the data as in the following example (the parameters must be consistent with the invocation parameters of the test case; the test data generation and verification scripts depend on numpy/scipy. Before the first execution, complete the Python dependency installation in [Environment Preparation](#environment-preparation)):
 >
 > ```bash
-> python3 tests/cmatinv_batched/data/gen_data.py 3 2
-> LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/cmatinv_batched/cmatinv_batched_test 0 3 2
+> python3 tests/sgetrf/data/gen_data.py 32 32
+> LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/sgetrf/sgetrf_test
 > ```
+>
+> Operators that have moved into the declared smoke framework (`tests/<operator name>/st/cases.json`, e.g. spotrf, the cpotrf/cpotrs/cpotri family, sgetrs/cgetrs, cgetrf, and the inverse family cgetri/cgetri_batched/cmatinv_batched/sgetri) do not need manual data generation: the common runner performs the generation, execution and accuracy verdict. Before running the binary directly, execute `python3 tests/common/solver_smoke/runner.py --op <operator name> --build build --soc <SoC>` (or simply re-run `bash build.sh --run` from the repository root).
 >
 > When running the binary, you need to add the `LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` prefix (consistent with the internals of `bash build.sh --run`): per secure compilation requirements, library artifacts do not carry RPATH/RUNPATH, and the `libops_solver.so` built for ascend950 depends on `libcholesky_simt.so` which exists only in the build tree. Without this prefix, `error while loading shared libraries: libcholesky_simt.so` (exit code 127) is reported.
 >
 > The first parameter of the test binary is the **device ID** (default 0, see the device checklist in "Troubleshooting"):
 > the parameters are `*device ID, matrix order n, batch size batch*` in order, and the last two must be consistent with
-> the `*matrix order, batch size*` of `gen_data.py`. Passing only the shape (for example, `cmatinv_batched_test 4 8`) treats
+> the `*matrix order, batch size*` of the generated input (for declared suites, the case scalars in
+> `st/cases.json`, rendered by the runner through the `argv` template). Passing only the shape (for example, `cmatinv_batched_test 4 8`) treats
 > the order as the device ID, causing device opening failure or running with misaligned parameters on the wrong device.
 
 ## 2. Operator Development
@@ -294,13 +297,15 @@ After invoking the "aclsolverCmatinvBatched" operator, the output "Ainv" is:
 
     ```txt
     cmatinv_batched
-    ├── data
-    |    ├── gen_data.py
-    |    └── verify_result.py
+    ├── st
+    |    ├── cases.json
+    |    └── golden.py
     ├── cmatinv_batched_test.cpp
     ├── CMakeLists.txt
     └── README.md
     ```
+
+    The smoke cases run through the declared framework (see "Operator Test Case Supplement" below): `st/cases.json` declares the cases and accuracy verdicts, `st/golden.py` builds the CPU-side inputs, and the common runner `tests/common/solver_smoke/runner.py` generates, executes and compares; the test data lives under `assets/data/` (untracked).
 
 - Add the operator description document `cmatinv_batched.md` under the `docs/en` directory.
 
@@ -1519,179 +1524,109 @@ __aicore__ inline void CmatinvBatchedAIV<T>::ComplexCombinationAndCopyout(uint32
 
 After the operator is implemented, add the directory `cmatinv_batched` under the `test` directory, supplement the operator test cases, and test the correctness of the operator.
 
-### gen_data.py
-File path: `tests/cmatinv_batched/data/gen_data.py`
-Main functions: generate the input data and expected output data of the test case.
+### st/cases.json
+File path: `tests/cmatinv_batched/st/cases.json`
+Main functions: declare the smoke cases (matrix shapes, input/output files and the accuracy verdict) consumed by the common runner `tests/common/solver_smoke/runner.py`.
 
-```python
-import sys, os
-import numpy as np
+The inverse family has no elementwise CPU golden standard (the Device inverts according to its own LU factors, a different blocking path from NumPy, so an elementwise comparison would flag legitimate rounding differences as failures). The suite therefore declares the backward gate `inverse_residual`: the runner multiplies the original input generated by `st/golden.py` with the Device inverse output and compares element by element against the identity matrix (accumulated in a widened dtype then cast back to the storage dtype so overflow still fails; an all-zero inverse block fails outright).
 
-_D = os.path.join(os.path.dirname(os.path.abspath(__file__)), "")
-
-np.random.seed(42)
-
-# Read the matrix dimension n and batchSize from the command line
-n = int(sys.argv[1]) if len(sys.argv) > 1 else 3
-# Parameter domain check (issue #466): negative values/zeros previously reported 'negative dimensions' deep in numpy
-if n <= 0:
-    raise ValueError(f"*n must be a positive integer*, got {n}")
-batchSize = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-if batchSize <= 0:
-    raise ValueError(f"*batchSize must be a positive integer*, got {batchSize}")
-
-# Generate batched random complex matrices (complex64)
-a_real = np.random.randn(batchSize, n, n).astype(np.float32)
-a_imag = np.random.randn(batchSize, n, n).astype(np.float32)
-a = a_real + 1j * a_imag
-
-# Ensure that each matrix is diagonally dominant (complex case)
-for b in range(batchSize):
-    for i in range(n):
-        # Compute the sum of absolute values of off-diagonal elements (modulus for complex numbers)
-        row_sum = np.sum(np.abs(a[b, i, :])) - np.abs(a[b, i, i])
-        # Adjust the diagonal element so that its modulus is greater than the sum of moduli of other elements in the row
-        a[b, i, i] = (row_sum + np.random.rand() * 10) * (1 + 1j)
-
-# Compute the inverse matrix of each batch
-inv_a = np.zeros((batchSize, n, n), dtype=np.complex64)
-for b in range(batchSize):
-    inv_a[b] = np.linalg.inv(a[b]).astype(np.complex64)
-
-os.makedirs(os.path.dirname(f"{_D}input/A_gm.bin"), exist_ok=True)
-os.makedirs(os.path.dirname(f"{_D}golden/Ainv_gm.bin"), exist_ok=True)
-os.makedirs(os.path.dirname(f"{_D}output/Ainv_gm.bin"), exist_ok=True)
-
-# Write the input data (raw matrix). The path is relative to the directory of __file__, consistent with in-repo scripts
-with open(f"{_D}input/A_gm.bin", "wb") as f:
-    f.write(a.tobytes())
-
-# Write the output data (inverse matrix)
-with open(f"{_D}golden/Ainv_gm.bin", "wb") as f:
-    f.write(inv_a.tobytes())
-
-print(f"Generated batch {batchSize} of {n}x{n} complex matrices and their inverses")
+```json
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "{device}",
+    "{n}",
+    "{batchSize}"
+  ],
+  "cases": [
+    {
+      "name": "cmatinv_batched_3_2",
+      "description": "Two 3x3 complex inverses via CmatinvBatched, legacy default sizes",
+      "n": 3,
+      "batchSize": 2,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["batchSize", "n", "n"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "Ainv_gm.bin",
+          "dtype": "complex64",
+          "shape": ["batchSize", "n", "n"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "inverse_residual"
+  }
+}
 ```
 
-### verify_result.py
-File path: `tests/cmatinv_batched/data/verify_result.py`
-Main functions: verify whether the operator output result is correct.
+- `profile: cli` selects the generic "generate data → run the test binary with arguments → compare outputs" flow; `{device}`, `{n}` and `{batchSize}` in `argv` render from each case's scalar fields (`{device}` defaults to `$DEVICE_ID`/`$NPU_DEVICE_ID` or 0).
+- `accuracy` may be declared suite-wide and overridden per case; the `inverse_residual` default thresholds `rtol=atol=5e-3` and `mismatch_rate=1e-4` are pinned in `tests/common/solver_smoke/cases.py`, matching the legacy `verify_utils` criteria, and can be overridden per case.
+- `requires_arch: ["arch35"]` stays aligned with the CMake SoC gate: the runner reports a skip (not a failure) on mismatched SoCs.
+
+### st/golden.py
+File path: `tests/cmatinv_batched/st/golden.py`
+Main functions: construct the CPU-side input data (the verdict for this operator is a backward self-check, so no golden output is needed).
 
 ```python
-import os
-import sys
-
 import numpy as np
 
-# The utils import path is relative to the directory of __file__ (consistent with in-repo scripts)
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "utils")
-)
-from verify_utils import read_binary_strict  # noqa: E402
-
-# for float32
-relative_tol = 5e-3
-absolute_tol = 5e-3
-error_tol = 1e-4
+STORAGE_DTYPE = "complex64"
+# The fixed seed of the legacy gen_data.py: keep it stable so Device behavior stays comparable.
+LEGACY_SEED = 42
 
 
-def verify_result(A, invA, batchSize, N):
-    # read_binary_strict rejects trailing dirty bytes/truncated files (issue #202/#598):
-    # bare np.fromfile silently drops incomplete elements, and corrupted files are mistakenly
-    # judged as successful by the subsequent reshape
-    A = read_binary_strict(A, np.complex64, batchSize * N * N).reshape(batchSize, N, N)
-    invA = read_binary_strict(invA, np.complex64, batchSize * N * N).reshape(
-        batchSize, N, N
-    )
+def gen_inputs(case, rng):
+    """Reproduce the legacy batched diagonally-dominant complex matrices byte for byte.
 
-    if not np.isfinite(A).all() or not np.isfinite(invA).all():
-        print("Non-finite input or inverse output cannot pass accuracy verification.")
-        return False
-
-    # Compute the error of each batch
-    total_elements = 0
-    total_different = 0
-
-    for b in range(batchSize):
-        output = np.dot(A[b], invA[b]).reshape(-1)
-        if not np.isfinite(output).all():
-            print("Non-finite inverse product cannot pass accuracy verification.")
-            return False
-        golden = np.eye(N).astype(np.complex64).reshape(-1)
-        different_element_results = np.isclose(
-            output, golden, rtol=relative_tol, atol=absolute_tol, equal_nan=True
-        )
-        different_element_indexes = np.flatnonzero(~different_element_results)
-
-        # Print the first 32 mismatched elements totaled across batches (issue #243):
-        # use a local counter for unified rate limiting, so the first bad batch no longer swallows subsequent details
-        printed_this_run = 0
-        for index in range(len(different_element_indexes)):
-            if total_different + printed_this_run >= 32:
-                break
-            real_index = different_element_indexes[index]
-            golden_data = golden[real_index]
-            output_data = output[real_index]
-            # Division-by-zero protection (issue #243): golden is the identity matrix, and off-diagonal positions are 0.
-            # When the relative difference denominator is 0, print the absolute difference instead
-            denom = abs(golden_data)
-            if denom != 0:
-                diff_desc = "rdiff: %.6f" % (abs(output_data - golden_data) / denom)
-            else:
-                diff_desc = "absdiff: %.6f" % abs(output_data - golden_data)
-            print(
-                "batch: %d, data index: %08d, expected: %.9f%+.9fj, actual: %.9f%+.9fj, %s"
-                % (
-                    b,
-                    real_index,
-                    golden_data.real,
-                    golden_data.imag,
-                    output_data.real,
-                    output_data.imag,
-                    diff_desc,
-                )
-            )
-            printed_this_run += 1
-
-        total_elements += golden.size
-        total_different += different_element_indexes.size
-
-    error_ratio = float(total_different) / total_elements
-    print("error ratio: %.4f, tolerance: %.4f" % (error_ratio, error_tol))
-    return error_ratio <= error_tol
+    The framework builds ``rng`` from the case seed; the historical data fixed seed 42,
+    so the argument is ignored, keeping the same "reproduce the legacy construction"
+    convention as the cgetri_batched declared suite.
+    """
+    n = case["n"]
+    batch = case["batchSize"]
+    state = np.random.RandomState(LEGACY_SEED)
+    a_real = state.randn(batch, n, n).astype(np.float32)
+    a_imag = state.randn(batch, n, n).astype(np.float32)
+    a = a_real + 1j * a_imag
+    for b in range(batch):
+        for i in range(n):
+            row_sum = np.sum(np.abs(a[b, i, :])) - np.abs(a[b, i, i])
+            a[b, i, i] = (row_sum + state.rand() * 10) * (1 + 1j)
+    return {"A": np.ascontiguousarray(a.astype(np.complex64))}
 
 
-# Data locating keeps cwd-relative paths (build.sh --run executes this script in the repository root directory;
-# the Host test also constructs data and runs with tmp_path as cwd, per issue #448).
-if __name__ == "__main__":
-    try:
-        # The parameter order is consistent with gen_data.py and cmatinv_batched_test in the same directory: (n, batchSize)
-        n = int(sys.argv[1]) if len(sys.argv) > 1 else 3
-        batchSize = int(sys.argv[2]) if len(sys.argv) > 2 else 2
-
-        res = verify_result(
-            "./tests/cmatinv_batched/data/input/A_gm.bin",
-            "./tests/cmatinv_batched/data/output/Ainv_gm.bin",
-            batchSize,
-            n,
-        )
-
-        if not res:
-            print("[Failed] Case accuracy verification failed.")
-            sys.exit(1)
-        else:
-            print("[Success] Case accuracy verification passed.")
-            sys.exit(0)
-    except Exception as e:
-        print(e)
-        sys.exit(1)
+def golden(case, inputs):
+    """No CPU reference: the direct batched inverse verdict is backward (per-block A@Ainv)."""
+    return {}
 ```
+
+`gen_inputs` returns a "operand name → ndarray" mapping and the framework writes it to
+`tests/cmatinv_batched/assets/data/input/A_gm.bin` according to `inputs.A.file` in `cases.json`;
+the construction reproduces the legacy `gen_data.py` byte for byte (the seed-42 randn draws and
+the per-batch diagonal-dominance loop consume the same RNG stream), so the Device sees identical
+input before and after the migration. A backward verdict needs no `golden/` artifacts, so
+`golden()` simply returns an empty dictionary.
 
 ### cmatinv_batched_test.cpp
 File path: `tests/cmatinv_batched/cmatinv_batched_test.cpp`
 Main functions: run the operator test case.
 
-The real test is a thin wrapper over the shared test header `tests/utils/complex_solver_test.h`: after parameter parsing, `Session` completes ACL initialization, device/stream creation, `aclsolverCreate`/`aclsolverSetStream`, and reverse-order release at destruction. `RunBatched` completes the entire chain of "read `data/input/A_gm.bin` → upload to Device → assemble the pointer array → invoke `aclsolverCmatinvBatched` → synchronize → `CheckInfo` → download and write `data/output/Ainv_gm.bin`".
+The real test is a thin wrapper over the shared test header `tests/utils/complex_solver_test.h`: after parameter parsing, `Session` completes ACL initialization, device/stream creation, `aclsolverCreate`/`aclsolverSetStream`, and reverse-order release at destruction. `RunBatched` resolves the data location through `DataDirectory` and completes the entire chain of "read `tests/cmatinv_batched/assets/data/input/A_gm.bin` → upload to Device → assemble the pointer array → invoke `aclsolverCmatinvBatched` → synchronize → `CheckInfo` → download and write `assets/data/output/Ainv_gm.bin`".
 
 ```c++
 #include <cstdlib>
@@ -1720,7 +1655,7 @@ int main(int argc, char** argv)
 }
 ```
 
-The parameters are `*device ID, matrix order n, batch size batch*` in order (default 0, 3, 2), and the last two must be consistent with the parameters of `gen_data.py`. The test binary itself **does not print matrices**: result verification is completed by `verify_result.py` in the next step.
+The parameters are `*device ID, matrix order n, batch size batch*` in order (default 0, 3, 2); the last two render from the case scalars declared in `cases.json` through the `argv` template. The test binary itself **does not print matrices**: result verification is completed by the common runner through the `inverse_residual` verdict.
 
 ### CMakeLists.txt
 File path: `tests/cmatinv_batched/CMakeLists.txt`
@@ -1751,22 +1686,16 @@ target_link_libraries(cmatinv_batched_test PRIVATE
 
 ### Run Result Example
 
+`bash build.sh --soc=ascend950 --ops=cmatinv_batched --run` hits the declared branch and invokes the common runner directly (one JSONL record per case for generation, execution and comparison, plus a summary line):
+
 ```text
-========== Running cmatinv_batched_test ==========
-step 1: generate test data...
-Generated batch 2 of 3x3 complex matrices and their inverses
-
-step 2: run cmatinv_batched_test...
-*(The test binary runs silently: RunBatched from the shared header complex_solver_test.h completes reading, uploading,
-  invocation, synchronization, info check, and result writing to disk. No matrix is printed.)*
-
-step 3: verify result...
-error ratio: 0.0000, tolerance: 0.0001
-[Success] Case accuracy verification passed.
-[PASS] cmatinv_batched_test
-Test for cmatinv_batched completed.
-
+{{"op": "cmatinv_batched", "case": "cmatinv_batched_3_2", "profile": "cli", "passed": true, "detail": "...", "comparisons": [{{"operand": "Ainv", "passed": true, "mismatch_rate": 0.0}}]}}
+{{"op": "cmatinv_batched", "case": "cmatinv_batched_16_2", "profile": "cli", "passed": true, "detail": "...", "comparisons": [{{"operand": "Ainv", "passed": true, "mismatch_rate": 0.0}}]}}
+{{"op": "cmatinv_batched", "summary": true, "cases": 2, "passed": 2, "failed": 0}}
+[PASS] cmatinv_batched
 ```
+
+The test binary runs silently: RunBatched from the shared header complex_solver_test.h completes reading, uploading, invocation, synchronization, info check, and result writing to disk; no matrix is printed. The verdict details (`mismatch_rate`, `zero_output_batch`, and so on) live in the JSONL records.
 
 ## Compilation Instructions
 

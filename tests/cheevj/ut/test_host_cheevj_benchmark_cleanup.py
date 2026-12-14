@@ -146,7 +146,7 @@ def cheevj_benchmark(tmp_path_factory):
 
 def write_input(cwd, order):
     """按程序读取的相对路径写入 order 阶复数输入（全零即可，算子已打桩）。"""
-    data = cwd / "tests" / "cheevj" / "data" / "input"
+    data = cwd / "tests" / "cheevj" / "assets" / "data" / "input"
     data.mkdir(parents=True)
     # 每个复数元素占 8 字节（实部、虚部各一个 float32），全零即可
     (data / "A_gm.bin").write_bytes(bytes(8 * order * order))

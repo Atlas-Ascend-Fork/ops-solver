@@ -5,13 +5,22 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""Run the actual verifier on known valid/invalid Host fixture files."""
+"""Hermitian 特征分解判据回归：直接跑在公共 solver_smoke.compare.eigen_residual 上。
 
-import importlib.util
-import re
-import os
-import shutil
-import subprocess
+cheevj 已迁入声明式冒烟框架（tests/cheevj/st/cases.json + st/golden.py），旧
+``data/verify_result.py`` 随之删除。下面的防护与迁移前逐条对应：损坏基拒绝、
+非有限值判负、容差随 golden 量级缩放、升序门、uplo 共轭镜像、结构化乘法核验，
+口径见 ``solver_smoke/compare.py`` 的 eigen_residual 段。
+
+迁移中不再保留的旧断言（及其去向）：verify 脚本的 stdout/stderr 路由与异常退出码
+（声明框架的 runner/compare 报告回归见 tests/common/test_host_solver_smoke.py）、
+.uplo sidecar 错配拒绝（triangle 改由 cases.json 声明，golden 与 input 同源自
+st/golden.py 的 keep_requested_triangle，结构上不可能错配）、逐条失配清单打印
+（compare 以 detail 的 max_eigenvalue_abs_error / eigen_atol_effective 汇总，缩放
+容差判负本身由本文件的量级缩放用例守护）。
+"""
+
+import json
 import sys
 from pathlib import Path
 
@@ -19,42 +28,33 @@ import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-VERIFIER = ROOT / "tests/cheevj/data/verify_result.py"
-SPEC = importlib.util.spec_from_file_location("real_cheevj_verifier", VERIFIER)
-MODULE = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(MODULE)
+sys.path.insert(0, str(ROOT / "tests/common"))
+from solver_smoke import cases as smoke_cases  # noqa: E402
+from solver_smoke import compare as smoke_compare  # noqa: E402
+from solver_smoke import generator as smoke_generator  # noqa: E402
+
+# 声明层默认容差（与 README 容差表同源）：本文件全部判据回归直接复用这张表，
+# README 一致性测试据此核对。
+EIGEN_ACCURACY = smoke_cases.DEFAULT_ACCURACY["float32"]["eigen_residual"]
 
 
-def write_fixture(directory, n, basis, eigenvalues=None):
-    """Write a diagonal Host fixture and the candidate eigenbasis."""
-    if eigenvalues is None:
-        eigenvalues = np.ones(n, dtype=np.float32)
-    data = directory / "tests/cheevj/data"
-    for name in ["input", "output", "golden"]:
-        (data / name).mkdir(parents=True, exist_ok=True)
-    np.diag(eigenvalues).astype(np.complex64).ravel(order="F").tofile(
-        data / "input/A_gm.bin"
-    )
-    eigenvalues.tofile(data / "golden/W_golden.bin")
-    eigenvalues.tofile(data / "output/W_gm.bin")
-    basis.astype(np.complex64).ravel(order="F").tofile(data / "output/V_gm.bin")
-
-
-def actual_cli(directory, n, kind="identity", jobz="V", uplo="L"):
-    return subprocess.run(
-        [sys.executable, str(VERIFIER), str(n), jobz, uplo, kind],
-        cwd=directory,
-        env=dict(os.environ),
-        capture_output=True,
-        text=True,
-        check=False,
+def lower_gate(values, reference, matrix, vectors=None, kind=None, **overrides):
+    """eigen_residual on a lower-triangle-stored Hermitian input (declaration shape)."""
+    accuracy = {"matrix_kind": kind, **EIGEN_ACCURACY, **overrides}
+    return smoke_compare.eigen_residual(
+        np.asarray(values),
+        np.asarray(reference),
+        np.asarray(matrix),
+        "lower",
+        None if vectors is None else np.asarray(vectors),
+        accuracy,
     )
 
 
 @pytest.mark.parametrize(
     "n,damage", [(128, "zero"), (256, "scale"), (256, "duplicate")]
 )
-def test_cli_rejects_invalid_basis_even_with_zero_eigen_residual(n, damage, tmp_path):
+def test_rejects_invalid_basis_even_with_zero_eigen_residual(n, damage):
     basis = np.eye(n, dtype=np.complex64)
     if damage == "zero":
         basis[:, 0] = 0.0
@@ -64,94 +64,78 @@ def test_cli_rejects_invalid_basis_even_with_zero_eigen_residual(n, damage, tmp_
         basis[:, 1] = basis[:, 0]
     # A=I and W=1 make the eigen residual exactly zero even for these invalid
     # columns. A unitary eigenspace basis must still be rejected when damaged.
-    write_fixture(tmp_path, n, basis)
-    result = actual_cli(tmp_path, n)
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "[Failed]" in result.stdout + result.stderr
+    passed, detail = lower_gate(
+        np.ones(n, dtype=np.float32),
+        np.ones(n, dtype=np.float32),
+        np.eye(n, dtype=np.complex64),
+        basis,
+        kind="identity",
+    )
+    assert not passed, detail
+    assert "residual" in detail["reason"] or "orthogonality" in detail["reason"]
 
 
 @pytest.mark.parametrize("n", [8, 128])
-def test_cli_accepts_orthonormal_complex_basis(n, tmp_path):
+def test_accepts_orthonormal_complex_basis(n):
     basis = np.eye(n, dtype=np.complex64)
     basis[:2, :2] = np.asarray([[0.6j, 0.8j], [-0.8, 0.6]], dtype=np.complex64)
-    write_fixture(tmp_path, n, basis)
-    result = actual_cli(tmp_path, n)
-    assert result.returncode == 0, result.stdout + result.stderr
-    assert "[Success]" in result.stdout + result.stderr
+    passed, detail = lower_gate(
+        np.ones(n, dtype=np.float32),
+        np.ones(n, dtype=np.float32),
+        np.eye(n, dtype=np.complex64),
+        basis,
+        kind="identity",
+    )
+    assert passed, detail
 
 
 @pytest.mark.parametrize(
-    ("scale", "last_eigenvalue", "diagnostic"),
+    ("last_output", "last_reference", "reason"),
     [
-        (1.0, 2.0, "[Success]"),
-        (2e38, np.inf, "Non-finite output eigenvalues"),
-        (2e38, 2.0, "Non-finite reference eigenvalues"),
+        (2.0, 2.0, None),
+        (float("inf"), 2.0, "non-finite output eigenvalues"),
+        (2.0, float("nan"), "non-finite reference eigenvalues"),
     ],
 )
-def test_values_only_checks_finite_eigenvalues(
-    tmp_path, scale, last_eigenvalue, diagnostic
-):
-    write_fixture(tmp_path, 2, np.eye(2, dtype=np.complex64))
-    data = tmp_path / "tests/cheevj/data"
-    (data / "golden/W_golden.bin").unlink()
-    np.full((2, 2), scale, dtype=np.complex64).ravel(order="F").tofile(
-        data / "input/A_gm.bin"
+def test_values_only_checks_finite_eigenvalues(last_output, last_reference, reason):
+    # jobz=N（不声明 aux）：只剩升序与特征值两条判据，非有限的输出或参考直接判负。
+    # legacy 的 2e38·I 现算 golden 溢出场景在声明框架下等价呈现为参考数组含非有限值。
+    passed, detail = lower_gate(
+        np.asarray([0.0, last_output], dtype=np.float32),
+        np.asarray([0.0, last_reference], dtype=np.float32),
+        np.diag([1.0, 1.0]).astype(np.complex64),
+        None,
     )
-    np.asarray([0, last_eigenvalue], dtype=np.float32).tofile(data / "output/W_gm.bin")
-
-    result = actual_cli(tmp_path, 2, kind="random_hermitian", jobz="N")
-    assert result.returncode == (0 if diagnostic == "[Success]" else 1)
-    assert diagnostic in result.stdout, result.stdout + result.stderr
-
-
-def test_cli_report_routes_to_stdout(tmp_path):
-    # issue #665：#661 修复后 verify 脚本声明 stream=sys.stdout，判定文本须落在
-    # stdout 且 stderr 为空——合并流断言对日志流劫持不敏感，无法防回归。
-    basis = np.eye(8, dtype=np.complex64)
-    write_fixture(tmp_path, 8, basis)
-    accepted = actual_cli(tmp_path, 8)
-    assert accepted.returncode == 0, accepted.stdout + accepted.stderr
-    assert "[Success]" in accepted.stdout
-    assert accepted.stderr == ""
-    write_fixture(tmp_path, 8, np.zeros((8, 8), dtype=np.complex64))
-    rejected = actual_cli(tmp_path, 8)
-    assert rejected.returncode == 1, rejected.stdout + rejected.stderr
-    assert "[Failed]" in rejected.stdout
-    assert rejected.stderr == ""
-
-
-def test_cli_exception_path_exits_nonzero(tmp_path):
-    # 校验脚本抛异常（如算子失败后 V_gm.bin 缺失）必须以非零退出：build.sh --run 以
-    # 退出码判定 PASS，异常路径若退出 0 会被记成"精度校验通过"
-    write_fixture(tmp_path, 8, np.eye(8, dtype=np.complex64))
-    (tmp_path / "tests/cheevj/data/output/V_gm.bin").unlink()
-    result = actual_cli(tmp_path, 8)
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert "[Success]" not in result.stdout + result.stderr
+    if reason is None:
+        assert passed, detail
+        assert detail["eigenvector_gates"] == "skipped (jobz=N)"
+    else:
+        assert not passed
+        assert reason in detail["reason"], detail
 
 
 def test_large_probe_branch_accepts_identity_basis():
     basis = np.eye(1025, dtype=np.complex64)
-    assert MODULE.orthogonality_error(basis) <= MODULE.ORTHOGONAL_TOL
+    assert smoke_compare.orthogonality_error(basis) <= EIGEN_ACCURACY["ortho_tol"]
 
 
 def test_large_probe_branch_rejects_zero_column():
     basis = np.eye(1025, dtype=np.complex64)
     basis[:, 0] = 0.0
-    assert MODULE.orthogonality_error(basis) > MODULE.ORTHOGONAL_TOL
+    assert smoke_compare.orthogonality_error(basis) > EIGEN_ACCURACY["ortho_tol"]
 
 
 def test_large_branch_rejects_single_non_orthogonal_pair():
-    # n>1024 走大阶数分支：仅列 0/1 重叠 0.1（列范数仍为 1），旧的 16 探针估计
+    # n>1024 走列分块精确计算：仅列 0/1 重叠 0.1（列范数仍为 1），旧的 16 探针估计
     # ≈ 0.1·√2/√1025 = 0.0044 < 1e-2 判过；精确 max|VᴴV − I| 口径必须拒绝
     basis = np.eye(1025, dtype=np.complex64)
     basis[:, 1] += 0.1 * basis[:, 0]
     basis[:, 1] /= np.linalg.norm(basis[:, 1])
-    assert MODULE.orthogonality_error(basis) > MODULE.ORTHOGONAL_TOL
+    assert smoke_compare.orthogonality_error(basis) > EIGEN_ACCURACY["ortho_tol"]
 
 
-def test_large_branch_rejects_sparse_pair_end_to_end(tmp_path):
-    # 端到端：A=I、W=1 使残差恒为 0，判定只剩正交性；QR 正交基打坏一对列后必须 rc=1
+def test_large_branch_rejects_sparse_pair_end_to_end():
+    # 端到端：A=I、W=1 使残差恒为 0，判定只剩正交性；QR 正交基打坏一对列后必须判负
     n = 1100
     rng = np.random.default_rng(11)
     random = rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))
@@ -159,65 +143,89 @@ def test_large_branch_rejects_sparse_pair_end_to_end(tmp_path):
     basis = basis.astype(np.complex64)
     basis[:, 1] += 0.1 * basis[:, 0]
     basis[:, 1] /= np.linalg.norm(basis[:, 1])
-    write_fixture(tmp_path, n, basis)
-    result = actual_cli(tmp_path, n)
-    assert result.returncode == 1, result.stdout + result.stderr
+    passed, detail = lower_gate(
+        np.ones(n, dtype=np.float32),
+        np.ones(n, dtype=np.float32),
+        np.eye(n, dtype=np.complex64),
+        basis,
+        kind="identity",
+    )
+    assert not passed, detail
+    assert "orthogonality" in detail["reason"]
 
 
-def test_large_branch_accepts_qr_basis_end_to_end(tmp_path):
+def test_large_branch_accepts_qr_basis_end_to_end():
     n = 1100
     rng = np.random.default_rng(12)
     random = rng.standard_normal((n, n)) + 1j * rng.standard_normal((n, n))
     basis, _ = np.linalg.qr(random)
-    write_fixture(tmp_path, n, basis.astype(np.complex64))
-    result = actual_cli(tmp_path, n)
-    assert result.returncode == 0, result.stdout + result.stderr
+    passed, detail = lower_gate(
+        np.ones(n, dtype=np.float32),
+        np.ones(n, dtype=np.float32),
+        np.eye(n, dtype=np.complex64),
+        basis.astype(np.complex64),
+        kind="identity",
+    )
+    assert passed, detail
 
 
-def test_eigenvalue_diagnostics_report_effective_tolerance(tmp_path):
-    # |out-gold|=0.5 > EIGEN_ATOL 但 <= atol + rtol·|gold|（gold=1000）→ 判 Success；
-    # 日志里的允许值必须是真实上界，旧版固定打印 tolerance 5e-3，与 [Success] 矛盾
-    n = 2
+def test_eigenvalue_diagnostics_report_effective_tolerance():
+    # |out-gold|=0.5 > eigen_atol 但 <= atol + rtol·|gold|（gold=1000）→ 判过；
+    # detail 里的允许上界必须是真实缩放后的值，固定 5e-3 的旧打印与判过矛盾（#852）
     eigenvalues = np.array([1000.0, 2000.0], dtype=np.float32)
-    write_fixture(tmp_path, n, np.eye(n, dtype=np.complex64), eigenvalues)
-    output = tmp_path / "tests/cheevj/data/output/W_gm.bin"
-    shifted = np.fromfile(output, np.float32) + 0.5
-    output.write_bytes(shifted.astype(np.float32).tobytes())
-    result = actual_cli(tmp_path, n, "diagonal")
-    assert result.returncode == 0, result.stdout + result.stderr
-    pattern = r"max eigenvalue abs error: ([-\d.e+]+), allowed: ([-\d.e+]+)"
-    match = re.search(pattern, result.stdout)
-    assert match, result.stdout
-    assert float(match.group(1)) <= float(match.group(2))
+    output = eigenvalues + np.float32(0.5)
+    passed, detail = lower_gate(
+        output,
+        eigenvalues,
+        np.diag(eigenvalues).astype(np.complex64),
+        np.eye(2, dtype=np.complex64),
+        kind="diagonal",
+    )
+    assert passed, detail
+    allowed = detail["eigen_atol_effective"] + detail["eigen_rtol"] * float(
+        np.max(np.abs(eigenvalues))
+    )
+    assert 0.0 < detail["max_eigenvalue_abs_error"] <= allowed, detail
 
 
-def test_small_scale_eigenvalues_are_checked_relative_to_scale(tmp_path):
+def test_small_scale_eigenvalues_are_checked_relative_to_scale():
     # 绝对容差随 golden 量级缩放：特征值整体 1e-6 量级（n=128）、仅最后一个输出特征值
     # 偏大 5%，残差 5e-8/(1e-6·√128) ≈ 4.4e-3 仍在 1e-2 内、基正交、升序不变，判负只能
     # 来自特征值比较。回退成固定 atol=5e-3 后容差比特征值本身大三个数量级，任何输出
-    # 都能通过（打印 [Success] 退出 0）。旧夹具把输出整体放大 100 倍，残差超限而被
-    # 更早的残差判据拒绝，从未触达本分支
+    # 都能通过。旧夹具把输出整体放大 100 倍，残差超限而被更早的残差判据拒绝，从未触达
+    # 本分支
     n = 128
     golden = np.full(n, 1e-6, dtype=np.float32)
     output = golden.copy()
     output[-1] = np.float32(1.05e-6)
-    write_fixture(tmp_path, n, np.eye(n, dtype=np.complex64), golden)
-    (tmp_path / "tests/cheevj/data/output/W_gm.bin").write_bytes(output.tobytes())
-    result = actual_cli(tmp_path, n, "diagonal")
-    assert result.returncode == 1, result.stdout + result.stderr
+    passed, detail = lower_gate(
+        output,
+        golden,
+        np.diag(golden).astype(np.complex64),
+        np.eye(n, dtype=np.complex64),
+        kind="diagonal",
+    )
+    assert not passed, detail
+    assert "eigenvalues" in detail["reason"]
     # 夹具自检：残差判据必须放行，证明判负确实来自特征值比较而不是更早的残差判据
-    residual = float(re.search(r"residual norm: (\S+), tolerance", result.stdout)[1])
-    assert residual <= MODULE.RESIDUAL_TOL, result.stdout
+    assert detail["residual_passed"], detail
+    assert detail["eigenvector_residual"] <= EIGEN_ACCURACY["residual_tol"]
 
 
-def test_nonfinite_basis_is_still_rejected(tmp_path):
+def test_nonfinite_basis_is_still_rejected():
     basis = np.eye(128, dtype=np.complex64)
     basis[0, 0] = np.nan
-    write_fixture(tmp_path, 128, basis)
-    result = actual_cli(tmp_path, 128)
-    assert result.returncode == 1, result.stdout + result.stderr
-    # 正交性判据自身必须判负并如实打印非有限值，不能只靠残差判据兜底（#1023）
-    assert "orthogonality norm: inf" in result.stdout, result.stdout
+    passed, detail = lower_gate(
+        np.ones(128, dtype=np.float32),
+        np.ones(128, dtype=np.float32),
+        np.eye(128, dtype=np.complex64),
+        basis,
+        kind="identity",
+    )
+    assert not passed, detail
+    # 正交性判据自身必须判负并如实报告非有限值，不能只靠残差判据兜底（#1023）
+    assert detail["orthogonality_error"] == float("inf")
+    assert not detail["orthogonality_passed"]
 
 
 @pytest.mark.parametrize(
@@ -233,75 +241,84 @@ def test_orthogonality_error_rejects_non_finite_basis(n, damage):
         basis[0, 0] = np.nan
     else:
         basis[0, n - 1] = np.nan  # 只落在第二个 256 列块
-    assert MODULE.orthogonality_error(basis) == float("inf")
+    assert smoke_compare.orthogonality_error(basis) == float("inf")
 
 
 @pytest.mark.parametrize("scale", [1.0, 1e-6, 1e-20, 1e20])
-@pytest.mark.parametrize("angle,expected", [(0.0, 0), (0.05, 1)])
-def test_residual_verdict_is_scale_independent(tmp_path, scale, angle, expected):
+@pytest.mark.parametrize("angle,expected", [(0.0, True), (0.05, False)])
+def test_residual_verdict_is_scale_independent(scale, angle, expected):
     eigenvalues = np.array([scale, 2 * scale], dtype=np.float32)
     basis = np.array(
         [[np.cos(angle), -np.sin(angle)], [np.sin(angle), np.cos(angle)]],
         dtype=np.complex64,
     )
-    write_fixture(tmp_path, 2, basis, eigenvalues)
-    result = actual_cli(tmp_path, 2, "diagonal")
-    assert result.returncode == expected, result.stdout + result.stderr
-
-
-def test_readme_tolerance_table_lists_every_tolerance_constant():
-    """README 容差表须列出 verify_result.py 定义的全部容差常量（口径调整时同步更新）。"""
-    readme = (ROOT / "tests" / "cheevj" / "README.md").read_text(encoding="utf-8")
-    constants = re.findall(
-        r"^([A-Z_]+_(?:TOL|ATOL|RTOL)) = ", VERIFIER.read_text(encoding="utf-8"), re.M
+    passed, detail = lower_gate(
+        eigenvalues,
+        eigenvalues,
+        np.diag(eigenvalues).astype(np.complex64),
+        basis,
+        kind="diagonal",
     )
-    missing = []
-    for name in constants:
-        if f"`{name}`" not in readme:
-            missing.append(name)
-    assert constants and not missing, f"tests/cheevj/README.md 容差表缺少：{missing}"
+    assert passed is expected, detail
 
 
-def test_eigenvalue_mismatch_alone_fails_the_verdict(tmp_path):
+def test_readme_tolerance_table_lists_every_eigen_tolerance():
+    """README 容差表须列出 eigen_residual 的全部默认容差键（口径调整时同步更新）。"""
+    readme = (ROOT / "tests" / "cheevj" / "README.md").read_text(encoding="utf-8")
+    missing = [name for name in EIGEN_ACCURACY if f"`{name}`" not in readme]
+    assert EIGEN_ACCURACY and not missing, (
+        f"tests/cheevj/README.md 容差表缺少：{missing}"
+    )
+
+
+def test_eigenvalue_mismatch_alone_fails_the_verdict():
     # 判定链末端的 eigen_ok：A=I（n=128）仅最后一个输出特征值偏大 5%，残差 0.05/√128
     # ≈ 4.4e-3 仍在 1e-2 内、基完全正交、升序不变，判负只能来自特征值比较。eigen_ok
-    # 被从合取里去掉后本用例打印 [Success] 并退出 0
+    # 被从合取里去掉后本用例会误判通过
     n = 128
     output = np.ones(n, dtype=np.float32)
     output[-1] = np.float32(1.05)
-    write_fixture(tmp_path, n, np.eye(n, dtype=np.complex64))
-    (tmp_path / "tests/cheevj/data/output/W_gm.bin").write_bytes(output.tobytes())
-    result = actual_cli(tmp_path, n, "identity")
-    assert result.returncode == 1, result.stdout + result.stderr
+    passed, detail = lower_gate(
+        output,
+        np.ones(n, dtype=np.float32),
+        np.eye(n, dtype=np.complex64),
+        np.eye(n, dtype=np.complex64),
+        kind="identity",
+    )
+    assert not passed, detail
+    assert "eigenvalues" in detail["reason"]
 
 
-def test_descending_near_degenerate_pair_fails_the_verdict(tmp_path):
+def test_descending_near_degenerate_pair_fails_the_verdict():
     # 判定链里的 sorted_ok：golden [1.0, 1.0005] 以降序 [1.0005, 1.0] 返回、V 同步交换
     # 两列。A=diag(golden) 下残差恰为 0、两两正交、特征值偏差 5e-4 也在容差内，判负
-    # 只能来自升序检查。sorted_ok 被从合取里去掉后本用例打印 [Success] 并退出 0
+    # 只能来自升序检查。sorted_ok 被从合取里去掉后本用例会误判通过
     eigenvalues = np.array([1.0, 1.0005], dtype=np.float32)
     swap = np.asarray([[0.0, 1.0], [1.0, 0.0]], dtype=np.complex64)
-    write_fixture(tmp_path, 2, swap, eigenvalues)
-    (tmp_path / "tests/cheevj/data/output/W_gm.bin").write_bytes(
-        eigenvalues[::-1].tobytes()
+    passed, detail = lower_gate(
+        eigenvalues[::-1],
+        eigenvalues,
+        np.diag(eigenvalues).astype(np.complex64),
+        swap,
+        kind="diagonal",
     )
-    result = actual_cli(tmp_path, 2, "diagonal")
-    assert result.returncode == 1, result.stdout + result.stderr
+    assert not passed, detail
+    assert "ordering" in detail["reason"]
+    assert not detail["sorted_ascending"]
 
 
-def test_uplo_upper_rebuilds_lower_triangle_by_conjugate_mirror(tmp_path):
-    # uplo=U 的共轭镜像（reconstruct_hermitian_from_uplo）：A=[[0, i], [-i, 0]] 的精确
-    # 特征对（W=-1/+1，V 的列为 [i, -1]/√2 与 [i, 1]/√2）只存上三角。镜像若丢了共轭，
-    # 还原出的 A'=[[0, i], [i, 0]] 对称但非 Hermitian，精确特征基的残差达 √2，
-    # 被判 [Failed] 退出 1
+def test_uplo_upper_rebuilds_lower_triangle_by_conjugate_mirror():
+    # triangle=upper 的共轭镜像（reconstruct_hermitian）：A=[[0, i], [-i, 0]] 的精确
+    # 特征对（W=-1/+1，V 的列为 [-i, 1]/√2 与 [i, 1]/√2）只存上三角。镜像若丢了共轭，
+    # 还原出的 A'=[[0, i], [i, 0]] 对称但非 Hermitian，精确特征基的残差达 √2，判负
+    golden = np.array([-1.0, 1.0], dtype=np.float32)
     basis = np.asarray([[1j, 1j], [-1, 1]], dtype=np.complex64) / np.sqrt(2)
-    write_fixture(tmp_path, 2, basis, np.array([-1.0, 1.0], dtype=np.float32))
-    upper = np.asarray([[0, 1j], [0, 0]], dtype=np.complex64)
-    (tmp_path / "tests/cheevj/data/input/A_gm.bin").write_bytes(
-        upper.ravel(order="F").tobytes()
+    upper = np.asarray([[0.0, 1j], [0.0, 0.0]], dtype=np.complex64)
+    accuracy = {"matrix_kind": "random_hermitian", **EIGEN_ACCURACY}
+    passed, detail = smoke_compare.eigen_residual(
+        golden, golden, upper, "upper", basis, accuracy
     )
-    result = actual_cli(tmp_path, 2, "random_hermitian", uplo="U")
-    assert result.returncode == 0, result.stdout + result.stderr
+    assert passed, detail
 
 
 @pytest.mark.parametrize(
@@ -312,74 +329,64 @@ def test_uplo_upper_rebuilds_lower_triangle_by_conjugate_mirror(tmp_path):
         ("V", "L", "bogus", "matrix kind must be one of"),
     ],
 )
-def test_cli_rejects_unknown_jobz_uplo_and_matrix_kind(
+def test_declarations_reject_unknown_jobz_uplo_and_matrix_kind(
     tmp_path, jobz, uplo, kind, message
 ):
-    # CLI 参数校验：未知 jobz / uplo / matrix kind 必须以非零退出并点名合法取值（#458）。
-    # 校验被回退后，在合法的 identity 夹具上未知 jobz 被当作 N（跳过特征向量检查）、
-    # 未知 uplo 被当作 L、未知 kind 静默回落到 random_hermitian，均打印 [Success] 退出 0
-    write_fixture(tmp_path, 8, np.eye(8, dtype=np.complex64))
-    result = actual_cli(tmp_path, 8, kind, jobz, uplo)
-    assert result.returncode == 1, result.stdout + result.stderr
-    assert message in result.stdout, result.stdout + result.stderr
-    assert "[Success]" not in result.stdout
+    # 参数校验迁移到声明层（#458 防护不丢）：未知 jobz / uplo / matrix kind 必须报错。
+    # st/golden.py 的 _case_geometry 拒绝非法 jobz/uplo，resolve_kind 与 cases 的
+    # accuracy.matrix_kind 白名单双重拒绝未知矩阵类型。
+    golden = smoke_generator.load_golden(ROOT / "tests/cheevj")
+    case = {"n": 8, "jobz": jobz, "uplo": uplo, "matrix_kind": kind}
+    with pytest.raises(ValueError, match=message):
+        golden._case_geometry(case)
+    # 声明层的 accuracy.matrix_kind 白名单同样拒绝未知类型
+    broken = {
+        "profile": "cli",
+        "argv": ["{device}"],
+        "cases": [
+            {
+                "name": "x",
+                "inputs": {
+                    "A": {
+                        "file": "A.bin",
+                        "dtype": "complex64",
+                        "shape": [8, 8],
+                    }
+                },
+                "outputs": {
+                    "W": {
+                        "file": "W.bin",
+                        "dtype": "float32",
+                        "shape": [8],
+                        "input": "A",
+                        "golden": "Wg.bin",
+                        "triangle": "lower",
+                        "accuracy": {
+                            "strategy": "eigen_residual",
+                            "matrix_kind": "bogus",
+                        },
+                    }
+                },
+            }
+        ],
+    }
+    (tmp_path / "st").mkdir()
+    (tmp_path / "st" / "cases.json").write_text(json.dumps(broken), encoding="utf-8")
+    with pytest.raises(ValueError, match="matrix_kind"):
+        smoke_cases.load(tmp_path)
 
 
-@pytest.mark.parametrize(
-    "scale,damaged",
-    [(1.0, [127]), (1e-6, [0]), (1.0, "all")],
-)
-def test_eigenvalue_mismatch_listing_uses_the_verdict_tolerance(
-    tmp_path, scale, damaged
-):
-    # 失配清单 print_eigenvalue_mismatches 必须与判定共用缩放后的 eigen_atol：特征值整体 1e-6 量级时判定
-    # atol = 5e-3·1e-6，唯一一个偏大 5% 的输出判负；清单若仍按固定 EIGEN_ATOL=5e-3 做 isclose，会把它
-    # 当成"在容差内"而不列出——判负报告里一行失配明细都没有。清单须恰好列出越限的下标（最多 32 个）
-    n = 128
-    golden = np.full(n, scale, dtype=np.float32)
-    output = golden.copy()
-    for index in range(n) if damaged == "all" else damaged:
-        output[index] = np.float32(scale * 1.05)
-    write_fixture(tmp_path, n, np.eye(n, dtype=np.complex64), golden)
-    (tmp_path / "tests/cheevj/data/output/W_gm.bin").write_bytes(output.tobytes())
-    result = actual_cli(tmp_path, n, "diagonal")
-    assert result.returncode == 1, result.stdout + result.stderr
-    listed = re.findall(r"eigenvalue index: (\d{8})", result.stdout)
-    expected = range(32) if damaged == "all" else damaged
-    assert listed == [f"{index:08d}" for index in expected], result.stdout
-
-
-@pytest.mark.parametrize("generated_uplo", ["L", "U"])
-def test_cli_rejects_golden_from_the_other_triangle(generated_uplo, tmp_path):
-    data = tmp_path / "tests/cheevj/data"
-    data.mkdir(parents=True)
-    generator = data / "gen_data.py"
-    shutil.copyfile(VERIFIER.with_name("gen_data.py"), generator)
-    subprocess.run(
-        [sys.executable, str(generator), "8", "N", generated_uplo],
-        cwd=tmp_path,
-        check=True,
-        capture_output=True,
-        text=True,
-    )
-    output = data / "output"
-    output.mkdir()
-    shutil.copyfile(data / "golden/W_golden.bin", output / "W_gm.bin")
-    correct = actual_cli(tmp_path, 8, jobz="N", uplo=generated_uplo)
-    assert correct.returncode == 0, correct.stdout + correct.stderr
-
-    other_uplo = "U" if generated_uplo == "L" else "L"
-    wrong = actual_cli(tmp_path, 8, jobz="N", uplo=other_uplo)
-    assert wrong.returncode == 1
-    assert "does not match requested UPLO" in wrong.stdout
-
-
-@pytest.mark.parametrize("angle,expected", [(0.0, 0), (0.4, 1)])
-def test_eigenvector_residual_with_subnormal_scale(tmp_path, angle, expected):
+@pytest.mark.parametrize("angle,expected", [(0.0, True), (0.4, False)])
+def test_eigenvector_residual_with_subnormal_scale(angle, expected):
     eigenvalues = np.array(
         [0, np.finfo(np.float32).smallest_subnormal], dtype=np.float32
     )
     c, s = np.cos(angle), np.sin(angle)
-    write_fixture(tmp_path, 2, np.array([[c, -s], [s, c]]), eigenvalues)
-    result = actual_cli(tmp_path, 2, "diagonal")
-    assert result.returncode == expected, result.stdout + result.stderr
+    passed, detail = lower_gate(
+        eigenvalues,
+        eigenvalues,
+        np.diag(eigenvalues).astype(np.complex64),
+        np.array([[c, -s], [s, c]], dtype=np.complex64),
+        kind="diagonal",
+    )
+    assert passed is expected, detail

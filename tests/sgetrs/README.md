@@ -156,25 +156,21 @@ Solver Sgetrs算子实现。
   bash build.sh --soc=ascend910b --ops=sgetrs --run # 请按实际机型替换 --soc：Atlas A2 用 ascend910b，Atlas A3 用 ascend910_93；--run 可选，用于执行测试样例
   ```
 
-> **运行前提**：测试二进制以 `./tests/<op>/data/...` 相对路径读写数据文件，须在**仓库根目录**下执行（`gen_data.py` 与 `verify_result.py` 已改为按脚本所在目录解析路径，从任意 cwd 均可产出/读取；只有测试二进制仍依赖仓库根目录）。
+> **运行方式**：冒烟用例已迁入声明式框架（`st/cases.json` + `st/golden.py`），`build.sh --run` 会经由 `tests/common/solver_smoke/runner.py` 生成数据（`tests/sgetrs/assets/data/`）、执行并判定。手动运行：
+>
+> ```bash
+> python3 tests/common/solver_smoke/runner.py --op sgetrs --build build --soc ascend910b
+> ```
+>
+> 测试二进制以 `./tests/sgetrs/assets/data/...` 仓库根相对路径读写数据文件，直接运行须在**仓库根目录**下执行。
 
-> **精度判定口径**：`verify_result.py` 以 `error_tol = 1e-4` 为判据（参考解与实际解逐元素比较，绝对误差和相对误差同时超 eps（eps = 1e-3）的元素占比 ≤ 0.01% 判通过，即万分之一）。
+> **精度判定口径**：`st/cases.json` 声明套件级 `accuracy`（`strategy: relative`，`rtol = 1e-3` 相对参考解最大模的误差阈值、`mismatch_rate = 1e-4` 错误元素占比上限），与存量 `verify_result.py` 的 eps 双条件口径（eps = 1e-3、error_tol = 1e-4）对齐，判定实现见 `tests/common/solver_smoke/compare.py`。
 
-> **确定性**：`gen_data.py` 固定 `np.random.seed(149)`。同一环境和参数下可复现本样例数据。脚本先增强对角并打乱行，再用 SciPy 生成对应的 LU 因子和主元，不能把 GETRF 独立样例的分解输出直接当作本样例的输入。
+> **确定性**：`st/golden.py` 固定 `np.random.RandomState(149)`。同一环境和参数下可复现本样例数据。脚本先增强对角并打乱行，再用 SciPy 生成对应的 LU 因子和主元（1-based `W_gm.bin`），不能把 GETRF 独立样例的分解输出直接当作本样例的输入。
 
-> **trans 多档覆盖（issue #637）**：测试二进制按文档承诺的 trans 取值逐档执行（实数 0：AX=B、1：AᵀX=B），每档执行前从备份恢复右端项 B；输出按档落盘 `output/X_gm.bin`（trans=0）与 `output/X_gm_trans1.bin`（trans=1）。`verify_result.py` 逐档读取对应输出并与转置链参考解比对（共享工具 `lu_verify_utils.solve_lu(..., trans=...)`），`gen_data.py` 同样按档生成 `golden.bin` / `golden_trans1.bin`。仅提供 `X_gm.bin` 的历史 fixture（如 Host 单测）自动只回归 trans=0 档。
+> **trans 多档覆盖（issue #637）**：测试二进制按文档承诺的 trans 取值逐档执行（实数 0：AX=B、1：AᵀX=B），每档执行前从备份恢复右端项 B；输出按档落盘 `assets/data/output/X_gm.bin`（trans=0）与 `assets/data/output/X_gm_trans1.bin`（trans=1）。声明式 runner 对 `cases.json` 声明的每个输出逐档比对 CPU 参考解（`scipy.linalg.lu_solve` 按档求解），任一档输出缺失或失配即判失败。
 
 执行结果如下，说明精度对比成功。
   ```bash
   [Success] Case accuracy verification passed.
   ```
-
-`--run` 结束后会清理测试数据。直接运行二进制前需重新生成（参数需一致）：
-
-```bash
-python3 tests/sgetrs/data/gen_data.py 32 32   # 参数：矩阵阶数 n、右端项列数 nrhs
-./build/tests/sgetrs/sgetrs_test 0 32 32        # 参数：设备号、n、nrhs
-python3 tests/sgetrs/data/verify_result.py 32 32 # 参数：n、nrhs
-```
-
-> **路径对称性**：`gen_data.py` 与 `verify_result.py` 已按脚本所在目录解析路径（从任意 cwd 可正确产出/读取）；测试二进制仍以 `./tests/sgetrs/data/...` cwd 相对路径读取——单步运行 binary 须在仓库根目录执行（`build.sh --run` 主流程不受影响）。

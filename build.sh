@@ -278,6 +278,30 @@ if [ "${RUN_TEST}" == "ON" ]; then
         if [ -f "${DECLARED_CASES}" ]; then
             if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" python3 "${BASE_PATH}/tests/common/solver_smoke/runner.py" \
                 --op "${op}" --build "${BUILD_DIR}" --root "${BASE_PATH}" --soc "${SOC_VERSION}"; then
+                # sgetri 的声明用例之外仍保留设备端边界自检（RunBasicCases：奇异/极小
+                # 尺寸/非方阵守卫，#307/#953/#954），无参数再执行一次 basic 模式；
+                # 非 arch35 构建下二进制缺失（CMake 门控跳过），不重复执行。
+                if [ "${op}" = "sgetri" ] && [ -x "${BUILD_DIR}/tests/sgetri/sgetri_test" ]; then
+                    if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${BUILD_DIR}/tests/sgetri/sgetri_test"; then
+                        echo "[PASS] sgetri_test (basic functionality and boundaries)"
+                    else
+                        echo "[FAIL] sgetri_test (basic mode)"
+                        FAILED_OPS+=("${op}")
+                        continue
+                    fi
+                fi
+                # cgeqrf 属 complex_qr 四件套：声明式 qr_residual 套件覆盖文件样例，
+                # 算子自身的包运行器（in-tree 官方套件，或设了 COMPLEX_QR_CASES_ROOT 时
+                # 的官方任务包）仍继续执行，迁移声明不削减这部分既有覆盖。
+                if [ "${op}" = "cgeqrf" ] && [ -f "${BASE_PATH}/tests/${op}/run_tests.sh" ]; then
+                    if bash "${BASE_PATH}/tests/${op}/run_tests.sh" "${BUILD_DIR}"; then
+                        echo "[PASS] cgeqrf (complex_qr package runner)"
+                    else
+                        echo "[FAIL] cgeqrf complex_qr package runner"
+                        FAILED_OPS+=("${op}")
+                        continue
+                    fi
+                fi
                 PASSED_OPS+=("${op}")
             else
                 FAILED_OPS+=("${op}")
@@ -324,7 +348,7 @@ if [ "${RUN_TEST}" == "ON" ]; then
         # the executable. Full official cases are run by the separate selftest
         # project against the supplied package and fixed adapter libraries.
         case "${op}" in
-            sgetrf|sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
+            sgetrf|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
                 if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${TEST_BIN}"; then
                     if [ "${op}" == "sgetrf" ]; then
                         SUBNORMAL_TEST_BIN="${BUILD_DIR}/tests/sgetrf/sgetrf_subnormal_pivot_test"

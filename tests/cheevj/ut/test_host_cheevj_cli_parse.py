@@ -82,7 +82,7 @@ def run(binary, *arguments):
 
 
 def test_runtime_error_is_visible_to_parent_process(cheevj_test, tmp_path):
-    inputs = tmp_path / "tests/cheevj/data/input"
+    inputs = tmp_path / "tests/cheevj/assets/data/input"
     inputs.mkdir(parents=True)
     (inputs / "A_gm.bin").write_bytes(bytes(3 * 3 * 8))
     result = subprocess.run(

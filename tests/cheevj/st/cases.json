@@ -1,0 +1,376 @@
+{
+  "profile": "cli",
+  "deadline": 240,
+  "argv": [
+    "{device}",
+    "{n}",
+    "{jobz}",
+    "{uplo}"
+  ],
+  "requires_arch": [
+    "arch22"
+  ],
+  "accuracy": {
+    "strategy": "eigen_residual"
+  },
+  "cases": [
+    {
+      "name": "cheevj_8_v_l_random_hermitian",
+      "description": "Legacy default file case: 8x8 random Hermitian, jobz=V, lower triangle, four-gate eigen verdict",
+      "n": 8,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "random_hermitian",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "random_hermitian"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_8_n_l_random_hermitian",
+      "description": "jobz=N (eigenvalues only): operator writes no eigenvectors, so only ordering and spectrum gates apply",
+      "n": 8,
+      "jobz": "N",
+      "uplo": "L",
+      "matrix_kind": "random_hermitian",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "accuracy": {
+            "matrix_kind": "random_hermitian"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_8_v_u_random_hermitian",
+      "description": "Upper-triangle storage exercises the conjugate-mirror rebuild of the eigen gate",
+      "n": 8,
+      "jobz": "V",
+      "uplo": "U",
+      "matrix_kind": "random_hermitian",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "upper",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "random_hermitian"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_16_v_l_identity",
+      "description": "16x16 identity: degenerate unit spectrum probes orthonormality on the diagonal fast path",
+      "n": 16,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "identity",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "identity"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_16_v_l_diagonal",
+      "description": "16x16 diagonal spectrum: structured diagonal scaling path of the residual gate",
+      "n": 16,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "diagonal",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "diagonal"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_16_v_l_circulant",
+      "description": "16x16 circulant Hermitian: FFT structured multiply path of the residual gate",
+      "n": 16,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "circulant",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "circulant"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_16_v_l_sparse_2x2",
+      "description": "16x16 sparse 2x2 block-diagonal Hermitian: block structured multiply path",
+      "n": 16,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "sparse_2x2",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "sparse_2x2"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_16_v_l_repeated",
+      "description": "16x16 repeated eigenvalues: degenerate subspace stresses orthonormality tolerance",
+      "n": 16,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "repeated",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "repeated"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_16_v_l_clustered",
+      "description": "16x16 clustered near-degenerate spectrum: ordering gate under tight eigenvalue gaps",
+      "n": 16,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "clustered",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "clustered"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_2_v_l_tiny",
+      "description": "2x2 tiny Hermitian: smallest supported order for the full four-gate verdict",
+      "n": 2,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "tiny",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "tiny"
+          }
+        }
+      }
+    },
+    {
+      "name": "cheevj_16_v_l_cross_scale",
+      "description": "16x16 cross-scale spectrum (1e-8..1e8): eigenvalue gate scales its absolute tolerance to the golden magnitude",
+      "n": 16,
+      "jobz": "V",
+      "uplo": "L",
+      "matrix_kind": "cross_scale",
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "complex64",
+          "shape": ["n", "n"]
+        }
+      },
+      "outputs": {
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "float32",
+          "shape": ["n"],
+          "input": "A",
+          "golden": "W_golden.bin",
+          "triangle": "lower",
+          "aux": {
+            "file": "V_gm.bin",
+            "dtype": "complex64",
+            "shape": ["n", "n"]
+          },
+          "accuracy": {
+            "matrix_kind": "cross_scale"
+          }
+        }
+      }
+    }
+  ]
+}

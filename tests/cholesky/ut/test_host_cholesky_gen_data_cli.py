@@ -21,7 +21,9 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
-OPS = ("cpotrf_950", "cpotrs_batched")
+# cpotrf_950 / cpotrs_batched 已迁入声明式框架（tests/<op>/st/cases.json），其 data/ 薄封装
+# 与 CLI 契约已删除；本回归守护剩余仍保留 data/gen_data.py 的 Cholesky 族目录。
+OPS = ("cholesky",)
 
 
 def _stage_cholesky_sample(tmp_path: Path) -> Path:

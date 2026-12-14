@@ -36,26 +36,6 @@ const int TRANS_LIST[] = {0, 1};
 const int TRANS_COUNT = static_cast<int>(sizeof(TRANS_LIST) / sizeof(TRANS_LIST[0]));
 }  // namespace
 
-namespace
-{
-bool ParseIntArg(const char* value, int& out)
-{
-    if (value == nullptr || *value == '\0')
-    {
-        return false;
-    }
-    errno = 0;
-    char* end = nullptr;
-    const long parsed = std::strtol(value, &end, 10);
-    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX)
-    {
-        return false;
-    }
-    out = static_cast<int>(parsed);
-    return true;
-}
-}  // namespace
-
 int main(int argc, char** argv)
 {
     int deviceId = 0;
@@ -89,7 +69,7 @@ int main(int argc, char** argv)
     float* A = nullptr;
     float* B = nullptr;
     int32_t* ipiv = nullptr;
-    auto loadRet = LoadGetrsInputs<float>("./tests/sgetrs/data", N, NRHS, &A, &B, &ipiv);
+    auto loadRet = LoadGetrsInputs<float>("./tests/sgetrs/assets/data", N, NRHS, &A, &B, &ipiv);
     CHECK_RET(loadRet == ACL_SUCCESS, DestroyGetrsTest(stream, handle, deviceId, A, B, ipiv); return loadRet);
 
     std::cout << "[Input] A:" << std::endl;
@@ -106,7 +86,7 @@ int main(int argc, char** argv)
     auto sweepRet = RunGetrsTransSweep<float>(
         [&](uint64_t trans, int64_t n, int64_t nrhs, float* a, int64_t lda, int32_t* pivots, float* b, int64_t ldb,
             int32_t* info) { return aclsolverSgetrs(handle, trans, n, nrhs, a, lda, pivots, b, ldb, info); },
-        TRANS_LIST, TRANS_COUNT, N, NRHS, A, N, ipiv, bBackup, B, NRHS, "./tests/sgetrs/data/output/X_gm", NRHS);
+        TRANS_LIST, TRANS_COUNT, N, NRHS, A, N, ipiv, bBackup, B, NRHS, "./tests/sgetrs/assets/data/output/X_gm", NRHS);
     CHECK_RET(sweepRet == ACL_SUCCESS, DestroyGetrsTest(stream, handle, deviceId, A, B, ipiv); return sweepRet);
 
     auto cleanupRet = DestroyGetrsTest(stream, handle, deviceId, A, B, ipiv);

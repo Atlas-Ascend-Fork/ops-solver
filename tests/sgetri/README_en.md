@@ -21,9 +21,9 @@ Use the CANN environment matched in the repository README; for the verification 
 │   ├── sgetri_test.cpp              // Basic functionality and boundary tests
 │   ├── sgetri_adapter.cpp           // Adaptation between the fixed protocol and the public Device API
 │   ├── solver_adapter.h            // Official fixed v2 protocol definition
-│   └── data
-│       ├── gen_data.py             // Official sample raw matrix generation
-│       └── verify_result.py        // Official inversion result verification
+│   └── st                          // Declared smoke suite (tests/common/solver_smoke)
+│       ├── cases.json              // Case and accuracy verdict declarations
+│       └── golden.py               // CPU-side data construction (reproduces the legacy gen_data)
 ```
 
 The build artifacts are `sgetri_test` and `libsgetri_adapter.so`.
@@ -135,7 +135,7 @@ The build artifacts are `sgetri_test` and `libsgetri_adapter.so`.
 
     For the complete function prototype, memory capacity, and return codes, see the [Sgetri API description](../../docs/en/sgetri.md).
 
-> **Path resolution asymmetry note**: `gen_data.py` produces data based on the script directory (`__file__` relative), and `verify_result.py` reads based on cwd relative paths — `build.sh --run` executes from the repository root, so both ends locate correctly; when running `verify_result.py` in a single step, the repository root directory must be the cwd (the same prerequisite as the test binary).
+> **Data path note**: the file-mode data lives under `tests/sgetri/assets/data/` (repository-root-relative) and is generated and verified by the common runner of the declared smoke framework; both the test binary and the runner resolve that path from the repository root.
 
 ## Build and Run
 
@@ -185,20 +185,18 @@ Execute the following steps in the repository root directory to compile and exec
 
 ### Official File Sample
 
-Run in the repository root directory; the following commands use a 32×32 input and device 0:
+The file cases have moved into the declared framework (`st/cases.json` + `st/golden.py`, n=32/65); `build.sh --run` and the CI smoke both generate the data (`tests/sgetri/assets/data/`), execute the `--files` mode and verify with the `inverse_residual` gate (`np.isclose(rtol=atol=5e-3)`, mismatch proportion ≤ `1e-4`, an all-zero inverse block fails outright) through the common runner. Manual invocation from the repository root:
 
 ```bash
-python3 tests/sgetri/data/gen_data.py 32
-LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetri/sgetri_test --files 32 0
-python3 tests/sgetri/data/verify_result.py 32
+python3 tests/common/solver_smoke/runner.py --op sgetri --build build --soc ascend950
 ```
 
 The file mode parameters are `--files n [device_id]`. The generation script writes the raw matrix per the original rules, the test program converts it to Device column-major order,
 first performs Sgetrf and checks the actual INFO, and then passes the corresponding LU factors, pivots, and the queried workspace to Sgetri.
 The INFO sentinel is re-set before inversion, and after computation it synchronizes and reads the actual result and INFO, with ordinary samples requiring INFO=0.
-The output inverse matrix and INFO are written to `data/output/A_gm.bin` and `INFO_gm.bin` respectively, and the official script verifies the inversion result.
+The output inverse matrix and INFO are written to `tests/sgetri/assets/data/output/A_gm.bin` and `INFO_gm.bin` respectively; the common runner verifies the inversion with the `inverse_residual` gate (`INFO_gm.bin` is checked inside the test program).
 
-The data generation script retains the original input generation rules, removing the NumPy inversion and `golden.bin` generation that are not read by this verification flow.
+`st/golden.py` keeps the input construction rules of the legacy generator (`np.random.RandomState(42)`, byte-for-byte reproducible); an undeclared `golden.bin` is no longer produced — the verdict only needs the original input and the Device inverse.
 This file sample is used for API regression; the preceding LU preparation of the formal Sgetri performance self-test is completed outside the target collection interval.
 
 

@@ -1,0 +1,44 @@
+{
+  "profile": "cholesky",
+  "deadline": 200,
+  "cases": [
+    {
+      "name": "cpotrf_950_33_upper",
+      "description": "33rd-order panel tail, upper triangle, padded leading dimension",
+      "n": 33,
+      "upper": true,
+      "padding": 3
+    },
+    {
+      "name": "cpotrf_950_65_lower",
+      "description": "65th-order matrix, lower triangle, register/panel boundary order",
+      "n": 65,
+      "upper": false,
+      "padding": 3
+    },
+    {
+      "name": "cpotrf_950_nonpositive",
+      "description": "negative data guard: a non-positive diagonal pivot must report its index",
+      "n": 33,
+      "upper": false,
+      "padding": 3,
+      "kind": "nonpositive"
+    },
+    {
+      "name": "cpotrf_950_bad_lda",
+      "description": "negative guard: lda smaller than the order must report info=-4",
+      "n": 33,
+      "upper": false,
+      "padding": 0,
+      "lda": 32,
+      "expected_status": 3,
+      "expected_info": -4
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "residual"
+  }
+}

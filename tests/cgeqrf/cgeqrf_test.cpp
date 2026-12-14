@@ -50,6 +50,7 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <vector>
 
 #include "../utils/test_utils.h"
 #include "acl/acl.h"
@@ -217,21 +218,18 @@ int RunNegativeCases(int deviceId)
     return negPass ? 0 : 1;
 }
 
-bool ParseIntArg(const char* value, int& out)
+// 声明式冒烟套件（st/cases.json）的输入/输出文件按行主序落盘，而 aclsolverCgeqrf
+// 的 Host 接口按列主序（A[row + column * rows]）消费，故读写两向各做一次转置。
+// 两个方向是同一个索引置换，与 complex_solver_test.h 的 ReadMatrix/WriteMatrix 同构。
+void TransposeBetweenStorageOrders(const complex64* source, complex64* target, int rows, int cols)
 {
-    if (value == nullptr || *value == '\0')
+    for (int row = 0; row < rows; ++row)
     {
-        return false;
+        for (int col = 0; col < cols; ++col)
+        {
+            target[static_cast<size_t>(col) * rows + row] = source[static_cast<size_t>(row) * cols + col];
+        }
     }
-    errno = 0;
-    char* end = nullptr;
-    const long parsed = std::strtol(value, &end, 10);
-    if (errno != 0 || end == value || *end != '\0' || parsed < INT_MIN || parsed > INT_MAX)
-    {
-        return false;
-    }
-    out = static_cast<int>(parsed);
-    return true;
 }
 
 bool ComputeMatrixBytes(int rows, int cols, size_t& outBytes)
@@ -263,11 +261,16 @@ int RunPositiveCase(int deviceId, int M, int N, size_t aMatrixFileSize)
     aclError mallocRet = aclrtMallocHost(reinterpret_cast<void**>(&ctx.aHost), aMatrixFileSize);
     CHECK_RET(mallocRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", mallocRet);
               (void)ctx.Cleanup(); return mallocRet);
+    // 声明式冒烟套件（st/cases.json）把输入按行主序写到 assets/data/input/，而本
+    // 接口按列主序消费，因此先按文件顺序读回再转置到 ctx.aHost。
     size_t actualMatrixFileSize = 0;
-    CHECK_RET(ReadFile("./tests/cgeqrf/data/input/A_gm.bin", actualMatrixFileSize, ctx.aHost, aMatrixFileSize) &&
-                  actualMatrixFileSize == aMatrixFileSize,
-              LOG_PRINT("ReadFile A_gm.bin failed.\n");
-              (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
+    std::vector<complex64> rowMajor(aMatrixFileSize / sizeof(complex64));
+    CHECK_RET(
+        ReadFile("./tests/cgeqrf/assets/data/input/A_gm.bin", actualMatrixFileSize, rowMajor.data(), aMatrixFileSize) &&
+            actualMatrixFileSize == aMatrixFileSize,
+        LOG_PRINT("ReadFile A_gm.bin failed.\n");
+        (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
+    TransposeBetweenStorageOrders(rowMajor.data(), ctx.aHost, M, N);
 
     std::cout << "[Input] A:" << std::endl;
     PrintPartOfComplexMatrix(ctx.aHost, M, N, 8, 8);
@@ -287,10 +290,13 @@ int RunPositiveCase(int deviceId, int M, int N, size_t aMatrixFileSize)
     std::cout << "[Output] tau:" << std::endl;
     PrintPartialVector(ctx.tauHost, minMN);
 
-    CHECK_RET(WriteFile("./tests/cgeqrf/data/output/R_gm.bin", ctx.aHost, aMatrixFileSize),
+    // 输出同样以行主序落盘，供 tests/common/solver_smoke/compare.qr_residual 读回。
+    std::vector<complex64> packed(rowMajor.size());
+    TransposeBetweenStorageOrders(ctx.aHost, packed.data(), M, N);
+    CHECK_RET(WriteFile("./tests/cgeqrf/assets/data/output/R_gm.bin", packed.data(), aMatrixFileSize),
               LOG_PRINT("WriteFile R_gm.bin failed.\n");
               (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
-    CHECK_RET(WriteFile("./tests/cgeqrf/data/output/tau.bin", ctx.tauHost, tauFileSize),
+    CHECK_RET(WriteFile("./tests/cgeqrf/assets/data/output/tau.bin", ctx.tauHost, tauFileSize),
               LOG_PRINT("WriteFile tau.bin failed.\n");
               (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
 

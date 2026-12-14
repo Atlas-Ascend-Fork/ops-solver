@@ -1,0 +1,56 @@
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "{device}",
+    "{n}",
+    "{nrhs}"
+  ],
+  "cases": [
+    {
+      "name": "sgetrs_32_32",
+      "description": "32x32 LU solve with 32 right-hand sides, trans=0/1 sweep",
+      "n": 32,
+      "nrhs": 32,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["n", "n"]
+        },
+        "B": {
+          "file": "B_gm.bin",
+          "dtype": "float32",
+          "shape": ["n", "nrhs"]
+        },
+        "W": {
+          "file": "W_gm.bin",
+          "dtype": "int32",
+          "shape": [1, "n"]
+        }
+      },
+      "outputs": {
+        "X": {
+          "file": "X_gm.bin",
+          "dtype": "float32",
+          "shape": ["n", "nrhs"],
+          "golden": "X_std.bin"
+        },
+        "X_trans1": {
+          "file": "X_gm_trans1.bin",
+          "dtype": "float32",
+          "shape": ["n", "nrhs"],
+          "golden": "X_trans1_std.bin"
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch22"
+  ],
+  "accuracy": {
+    "strategy": "relative",
+    "rtol": 0.001,
+    "mismatch_rate": 0.0001
+  }
+}

@@ -17,9 +17,9 @@ This test drives the new `aclsolverStatus_t` API through `tests/utils/complex_so
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── cmatinv_batched_test.cpp       // Operator invocation sample
-│   └── data                // Test data directory
-│       ├── gen_data.py     // Test data generation script
-│       └── verify_result.py // Result verification script
+│   └── st                  // Declared smoke suite (tests/common/solver_smoke)
+│       ├── cases.json      // Case and accuracy verdict declarations
+│       └── golden.py       // CPU-side data construction (reproduces the legacy gen_data)
 ```
 
 ## Operator Description
@@ -135,22 +135,19 @@ Execute the following steps in the root directory of this sample to compile and 
   ```bash
   bash build.sh --soc=ascend950 --ops=cmatinv_batched --run # --ops=<operator name>, --run is an optional parameter and executes the test sample
   ```
-  > **Determinism**: `gen_data.py` fixes `np.random.seed(42)` — the artifacts are byte-by-byte reproducible.
+  > **How it runs**: the smoke cases have moved into the declared framework (`st/cases.json` + `st/golden.py`); `build.sh --run` now generates the data (`tests/cmatinv_batched/assets/data/`), executes and verifies through `tests/common/solver_smoke/runner.py`. Manual invocation:
+  >
+  > ```bash
+  > python3 tests/common/solver_smoke/runner.py --op cmatinv_batched --build build --soc ascend950
+  > ```
+  >
+  > The test binary reads and writes data through repository-root-relative paths such as `./tests/cmatinv_batched/assets/data/...`, so running it directly must happen in the **repository root directory**.
 
-The execution result is as follows, indicating the accuracy comparison succeeds.
+> **Accuracy verdict convention**: `st/cases.json` declares the backward gate `strategy: inverse_residual` — per batch the Device inverse is multiplied with the original input (accumulated in a widened dtype then cast back to complex64 so overflow still fails), compared elementwise against the identity matrix with `np.isclose(rtol=atol=5e-3)`, and a proportion of out-of-tolerance elements ≤ `mismatch_rate = 1e-4` (0.01%, one in ten thousand) is judged as passing. An all-zero inverse block in any batch, or non-finite inputs, outputs or products, fails outright and never counts against the mismatch budget. The verdict lives in `tests/common/solver_smoke/compare.py` and keeps the same thresholds as the legacy `verify_utils.verify_batched_inverse` — the migration does not change strictness.
+
+> **Determinism**: `st/golden.py` fixes `np.random.RandomState(42)` and reproduces the batched diagonally-dominant construction of the legacy `gen_data.py` byte for byte (the seed-42 randn(batch, n, n) draws and the b/i nested rand() loop consume the stream in the same order); when changing the generation logic keep the seed stable or update the verification baseline together.
+
+The execution result is as follows, indicating the accuracy comparison succeeds (one JSONL record per declared case, `"passed": true`).
   ```bash
-
-
-[Success] Case accuracy verification passed.
+  {"op": "cmatinv_batched", "case": "cmatinv_batched_3_2", "passed": true, ...}
   ```
-
-> **Running prerequisite**: running the test binary directly must be executed in the **repository root directory** (the binary reads data with relative paths such as `./test/<op>/data/...`).
-
-> **Accuracy verdict convention**: `verify_result.py` uses `error_tol = 1e-4` as the criterion (A·A⁻¹ is compared element by element with the identity matrix, and a proportion of erroneous elements ≤ 0.01% is judged as passing (that is, error_tol = 1e-4, one in ten thousand)). It is judged as failed directly when the inverse matrix of any batch is all zero.
-
-Before running directly, the data needs to be regenerated (parameters consistent with the test):
-```bash
-python3 tests/cmatinv_batched/data/gen_data.py 3 2   # Parameters: n, batchSize
-./build/test/cmatinv_batched/cmatinv_batched_test 0 3 2
-python3 tests/cmatinv_batched/data/verify_result.py 3 2
-```

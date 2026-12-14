@@ -17,9 +17,9 @@ This test drives the new `aclsolverStatus_t` API (including the `aclsolverCgetrf
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── cgetrf_test.cpp     // Operator invocation sample
-│   └── data                // Test data directory
-│       ├── gen_data.py     // Test data generation script
-│       └── verify_result.py // Result verification script
+│   └── st                  // Declared smoke suite (tests/common/solver_smoke)
+│       ├── cases.json      // Case and accuracy verdict declarations
+│       └── golden.py       // CPU-side data construction (reproduces the legacy gen_data)
 ```
 
 ## Operator Description
@@ -133,23 +133,20 @@ Execute the following steps in the root directory of this sample to compile and 
   ```bash
   bash build.sh --soc=ascend950 --ops=cgetrf --run # --ops=<operator name>, --run is an optional parameter and executes the test sample
   ```
-  > **Accuracy verdict convention**: `verify_result.py` uses `error_tol = 1e-4` as the criterion (after LU reconstruction, elements are compared element by element with the reference; elements with relative error `ratio = |a−b|/|a| > eps (eps = 1e-3)` are counted as out of tolerance, and a proportion ≤ 0.01% is judged as passing (that is, error_tol = 1e-4, one in ten thousand); non-finite values are rejected directly).
 
-> **Path resolution asymmetry note**: `gen_data.py` produces data based on the script directory (`__file__` relative), and `verify_result.py` reads based on cwd relative paths — `build.sh --run` executes from the repository root, so both ends locate correctly; when running `verify_result.py` in a single step, the repository root directory must be the cwd (the same prerequisite as the test binary).
+  > **Running mode**: the smoke cases have been migrated to the declared framework (`st/cases.json` + `st/golden.py`); `build.sh --run` goes through `tests/common/solver_smoke/runner.py` to generate data (`tests/cgetrf/assets/data/`), execute and judge. Manual run:
+  >
+  > ```bash
+  > python3 tests/common/solver_smoke/runner.py --op cgetrf --build build --soc ascend950
+  > ```
+  >
+  > The test binary reads and writes data files through repository-root relative paths `./tests/cgetrf/assets/data/...`; running it directly must happen in the **repository root directory**.
 
-> **Determinism**: `gen_data.py` fixes `np.random.seed(149)` — the artifacts are byte-by-byte reproducible (a prerequisite for CI stability and troubleshooting comparison); when modifying the generation logic, keep the seed unchanged or update the verification baseline in sync.
+> **Accuracy verdict convention**: `st/cases.json` declares the backward verdict — the LU output uses `strategy: lu_residual` (reorder `P·A` by the device pivots, rebuild `L·U` and compare element by element with `rtol = 1e-3`; the out-of-tolerance element proportion must stay `mismatch_rate ≤ 1e-4`; non-finite inputs/factors/products are rejected outright, and positions with a zero reference degrade to absolute error), while the pivot output uses `strategy: pivot` (every 1-based pivot must fall inside `[i+1, m]`). The implementation lives in `tests/common/solver_smoke/compare.py` and matches the legacy `verify_result.py` (eps = 1e-3, error_tol = 1e-4): the migration does not change the strictness.
 
-The execution result is as follows, indicating the accuracy comparison succeeds.
+> **Determinism**: `st/golden.py` fixes `np.random.RandomState(149)` and reproduces the legacy `gen_data.py` integer-matrix construction byte for byte (a prerequisite for CI stability and troubleshooting comparison); when modifying the generation logic, keep the seed unchanged or update the verification baseline in sync.
+
+The execution result is as follows (one JSONL line per declared case, `"passed": true` indicates the accuracy comparison succeeds):
   ```bash
-  [Success] Case accuracy verification passed.
+  {"op": "cgetrf", "case": "cgetrf_32_32", "passed": true, ...}
   ```
-
-> **Running prerequisite**: running the test binary directly must be executed in the **repository root directory** (the binary reads data with relative paths such as `./test/<op>/data/...`).
-
-Before running directly, the data needs to be regenerated (parameters consistent with the test):
-
-```bash
-python3 tests/cgetrf/data/gen_data.py 32 32
-./build/test/cgetrf/cgetrf_test 0 32 32
-python3 tests/cgetrf/data/verify_result.py 32 32
-```

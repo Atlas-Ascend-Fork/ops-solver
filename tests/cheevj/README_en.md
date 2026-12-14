@@ -11,9 +11,9 @@ The tests should be executed on an Ascend machine with CANN 9.0.0 configured.
 (See the product support of the [API description](../../docs/en/cheevj.md) for details)
 
 
-> **Running prerequisite**: the test binary and gen/verify scripts must be executed in the **repository root directory** (the binary reads and writes data files with relative paths such as `./test/cheevj/data/...`).
+> **Running prerequisite**: the test binary must be executed with the **repository root directory** as the current directory (the binary reads and writes data files with relative paths such as `./tests/cheevj/assets/data/...`, generated and compared by the declared smoke framework `tests/common/solver_smoke/runner.py`).
 
-> **Determinism**: `gen_data.py [n] [jobz] [uplo] [seed] [matrix_kind]`: seed is the 4th parameter after the script name, defaulting to 42; the matrix type is the 5th parameter (random_hermitian/diagonal/clustered, etc.). When specifying only the matrix type, the seed can be omitted — artifacts are byte-by-byte reproducible under the same parameter combination.
+> **Determinism**: `st/cases.json` declares 11 cases (combinations of `n`/`jobz`/`uplo`/`matrix_kind`); `st/golden.py` reproduces the nine Hermitian constructors of the legacy `gen_data.py` byte by byte, with the fixed seed 42 (overridable per case through the `seed` key); inputs and reference spectra are byte-by-byte reproducible under the same parameter combination.
 
 ## Build
 
@@ -49,28 +49,30 @@ consistency, unchanged input in N mode, and the residual and orthogonality in V 
 
 ## Correctness test
 
-The repository-unified build entry generates inputs, runs the invocation sample, and verifies the output:
+The correctness smoke suite has been migrated to the declared framework: `st/cases.json` declares the case matrix, `st/golden.py` generates the inputs and the CPU reference spectra, and `tests/common/solver_smoke/runner.py` generates them, executes `cheevj_test`, and compares the artifacts under `assets/data/output/` with the `eigen_residual` strategy. One repository-unified build entry does it all:
 
 ```bash
 bash build.sh --ops=cheevj --soc=ascend910b --run
 ```
 
-You can also specify the scale, computation mode, triangle area, random seed, and matrix type through the standard data scripts:
+You can also run the declared suite manually from the **repository root directory** (build for A2/A3 first):
 
 ```bash
-python3 tests/cheevj/data/gen_data.py 128 V L 42 random_hermitian
-LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/test/cheevj/cheevj_test 0 128 V L
-python3 tests/cheevj/data/verify_result.py 128 V L random_hermitian
+python3 tests/common/solver_smoke/runner.py --op cheevj --build build --soc ascend910b
 ```
 
-The verdict tolerances of verify_result.py (corresponding one by one to the constants in the script; update this table in sync when adjusting the convention):
+Per case, the runner writes the input to `assets/data/input/` (`A_gm.bin`, row-major, keeping only the declared triangle; `cheevj_test.cpp` applies a storage-order permutation after reading, so the API still consumes the same Hermitian triangle in column-major), invokes the binary as `cheevj_test <device> <n> <jobz> <uplo>`, and then `compare.eigen_residual` reads `output/W_gm.bin` and (for `jobz=V`) `output/V_gm.bin` to reach the verdict. On non A2/A3 SoCs the `requires_arch` gate in `st/cases.json` makes the runner emit `skipped` and exit 0.
 
-| Constant | Value | Verdict Object |
+The verdict tolerances of `eigen_residual` (`DEFAULT_ACCURACY["float32"]["eigen_residual"]` in `tests/common/solver_smoke/cases.py`, corresponding one by one to the implementation in `compare.py`; update this table in sync when adjusting the convention):
+
+| Key | Value | Verdict Object |
 |---|---|---|
-| `EIGEN_RTOL` / `EIGEN_ATOL` | 5e-3 | Eigenvalues vs golden (`np.allclose`, equal_nan=False; the actual atol is `EIGEN_ATOL · min(1, max\|golden\|)`, scaling with the overall magnitude of the eigenvalues, #852) |
-| `SORT_ATOL` | 1e-5 | Output eigenvalues in ascending order (the allowed fallback between adjacent values) |
-| `RESIDUAL_TOL` | 1e-2 | `\|\|A@V − V·diag(W)\|\|_F / \|\|A\|\|_F` (falling back to 1 only for zero matrices, #852) |
-| `ORTHOGONAL_TOL` | 1e-2 | Eigenvector orthogonality error `max\|VᴴV − I\|` (exactly computed for all orders, blocked by column blocks, #780) |
+| `eigen_atol` / `eigen_rtol` | 5e-3 | Eigenvalues vs golden: `\|W − golden\| <= eigen_atol · min(1, max\|golden\|) + eigen_rtol · \|golden\|` (the absolute tolerance scales with the overall magnitude of the eigenvalues, #852) |
+| `sort_atol` | 1e-5 | Output eigenvalues in ascending order (the allowed fallback between adjacent values, `diff(W) >= −sort_atol`) |
+| `residual_tol` | 1e-2 | `\|\|A@V − V·diag(W)\|\|_F / \|\|A\|\|_F` (falling back to 1 only for zero matrices, #852) |
+| `ortho_tol` | 1e-2 | Eigenvector orthogonality error `max\|VᴴV − I\|` (exactly computed for all orders, blocked by column blocks, #780) |
+
+Cases with `jobz=N` do not declare the eigenvector aux and run only the first two gates; cases with `jobz=V` run all four gates. The residual and orthogonality are computed in complex128, and non-finite eigenvalues or a non-finite basis fail directly. Eigenvectors are not compared element-by-element against a golden — complex eigenvectors are not unique in degenerate subspaces, and the backward gates cover them. The declared `matrix_kind` (random_hermitian/diagonal/identity/circulant/sparse_2x2/repeated/clustered/tiny/cross_scale) is verified entry by entry by `compare.apply_hermitian` before the fast path is taken, so a structure declaration cannot hide incorrect bases.
 
 ## Symbol and loader checks
 
@@ -84,10 +86,10 @@ ldd -r build/libops_solver.so
 ## Performance gate
 
 The performance test should use the same build artifact that has passed the correctness test. The following command uses the public API in the same process,
-with 2 warm-ups, 7 recorded runs, and outputs the median:
+with 2 warm-ups, 7 recorded runs, and outputs the median. The declared suite only covers smoke scales (`n <= 16`); inputs for large orders are generated by the manual entry of `st/golden.py` (writing under `assets/data/`, same semantics as the legacy `gen_data.py`):
 
 ```bash
-python3 tests/cheevj/data/gen_data.py 2048 N U 42 random_hermitian
+python3 tests/cheevj/st/golden.py 2048 N U 42 random_hermitian
 LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
   ./build/test/cheevj/cheevj_benchmark 0 2048 N U 2 7
 ```

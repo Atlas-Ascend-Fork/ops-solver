@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""cgeqrf 测试 README 不得把精度比对成功输出承诺给 build.sh --run。"""
+"""cgeqrf README 与实际 --run 路由（声明式套件 + complex_qr 包运行器）保持一致。"""
 
 from pathlib import Path
 
@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[3]
 README = ROOT / "tests" / "cgeqrf" / "README.md"
 RUN_TESTS = ROOT / "tests" / "cgeqrf" / "run_tests.sh"
 BUILD_SCRIPT = ROOT / "build.sh"
-RUN_SKIPS_BINARY = "`--run` 不运行文件样例的 `cgeqrf_test`"
+SMOKE_SCRIPT = ROOT / "scripts" / "ci" / "smoke_suite.sh"
 
 
 def readme_text():
@@ -22,25 +22,34 @@ def readme_text():
     return README.read_text(encoding="utf-8")
 
 
-def test_run_no_longer_promises_accuracy_verification_passed():
-    """--run 不执行 cgeqrf_test，README 不得出现其精度比对成功输出。"""
-    assert "[Success] Case accuracy verification passed." not in readme_text()
+def test_readme_documents_declared_suite():
+    """README 须写明冒烟已迁到声明式套件（st/cases.json + qr_residual 判据）。"""
+    text = readme_text()
+    assert "st/cases.json" in text
+    assert "qr_residual" in text
 
 
-def test_readme_states_run_does_not_execute_cgeqrf_test():
-    """README 须写明 --run 不运行文件样例的 cgeqrf_test。"""
-    assert RUN_SKIPS_BINARY in readme_text()
-
-
-def test_build_script_run_prefers_run_tests():
-    """README 所述 --run 行为的来源：build.sh --run 对提供 run_tests.sh 的算子只执行该脚本。"""
-    script = BUILD_SCRIPT.read_text(encoding="utf-8")
-    assert 'TEST_RUNNER="${BASE_PATH}/tests/${op}/run_tests.sh"' in script
-    assert 'if [ -f "${TEST_RUNNER}" ]; then' in script
-
-
-def test_run_tests_delegates_to_package_runner():
-    """tests/cgeqrf/run_tests.sh 仍转交 complex_qr 的包运行脚本，自身不运行 cgeqrf_test。"""
+def test_readme_keeps_the_complex_qr_package_runner():
+    """README 的包运行器说明仍在：run_tests.sh 转交 complex_qr/run_package.sh。"""
+    assert "complex_qr/run_package.sh" in readme_text()
     script = RUN_TESTS.read_text(encoding="utf-8")
     assert "complex_qr/run_package.sh" in script
     assert "cgeqrf_test" not in script
+
+
+def test_build_script_runs_declared_suite_and_package_runner():
+    """build.sh --run 对 cgeqrf 先跑声明式 runner，再保留 complex_qr 包运行器。"""
+    script = BUILD_SCRIPT.read_text(encoding="utf-8")
+    assert 'DECLARED_CASES="${BASE_PATH}/tests/${op}/st/cases.json"' in script
+    assert (
+        'if [ "${op}" = "cgeqrf" ] && [ -f "${BASE_PATH}/tests/${op}/run_tests.sh" ]; then'
+        in script
+    )
+
+
+def test_smoke_suite_keeps_cgeqrf_package_runner():
+    """smoke_suite.sh 的声明分支对 cgeqrf 仍二次执行 run_tests.sh。"""
+    script = SMOKE_SCRIPT.read_text(encoding="utf-8")
+    assert (
+        'if [ "${op}" = cgeqrf ] && [ -f "tests/${op}/run_tests.sh" ]; then' in script
+    )

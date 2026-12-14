@@ -103,14 +103,14 @@ CASES = {
     "cheevj": (
         "cheevj/cheevj_test.cpp",
         ("0", "8"),
-        "tests/cheevj/data/input/A_gm.bin",
+        "tests/cheevj/assets/data/input/A_gm.bin",
         8 * 8 * 8,
         "Read input matrix failed",
     ),
     "cgeqrf": (
         "cgeqrf/cgeqrf_test.cpp",
         ("0", "8", "4"),
-        "tests/cgeqrf/data/input/A_gm.bin",
+        "tests/cgeqrf/assets/data/input/A_gm.bin",
         8 * 4 * 8,
         "ReadFile A_gm.bin failed",
     ),

@@ -14,7 +14,7 @@ See [revised official package instructions](../complex_qr/REVISED_PACKAGE.md).
 
 ---
 
-以下为七参数 C++ 接口的文件样例测试说明。测试二进制 `cgeqrf_test` 当前仅在 950 上构建（见本目录 `CMakeLists.txt`），`build.sh --run` 的实际行为见下文「编译运行」。
+以下为七参数 C++ 接口的文件样例测试说明。测试二进制 `cgeqrf_test` 当前仅在 950 上构建（见本目录 `CMakeLists.txt`），其冒烟用例已迁入声明式框架（`st/cases.json` + `st/golden.py`，判据 `qr_residual`）。`build.sh --run` 的实际行为见下文「编译运行」。
 
 ## Cgeqrf算子实现
 
@@ -34,9 +34,10 @@ Solver Cgeqrf算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cgeqrf_test.cpp     // 算子调用样例
-│   └── data                // 测试数据目录
-│       ├── gen_data.py     // 生成测试数据脚本
-│       └── verify_result.py // 验证结果脚本
+│   ├── run_tests.sh        // complex_qr 包运行器转交脚本
+│   └── st                  // 声明式冒烟套件（tests/common/solver_smoke）
+│       ├── cases.json      // 用例与 qr_residual 精度判据声明
+│       └── golden.py       // 输入数据构造（复现存量 gen_data，固定 seed=42）
 ```
 
 ## 算子描述
@@ -173,19 +174,23 @@ Solver Cgeqrf算子实现。
   bash build.sh --soc=ascend910b --ops=cgeqrf --run # 请按实际机型替换 --soc：Atlas A2 用 ascend910b，Atlas A3 用 ascend910_93；--run 可选，用于执行测试样例
   ```
 
-  `--run` 不运行文件样例的 `cgeqrf_test`（`gen_data.py` 与 `verify_result.py` 同样不运行）：本目录提供 `run_tests.sh`，`build.sh --run` 经它转入 `tests/complex_qr/run_package.sh`——非 950（如 `ascend910b`、`ascend910_93`）只执行 Host 侧 ABI 桩检查 `cgeqrf_arch_mismatch`，退出码 0 即记为 Passed；950 执行 `test_cgeqrf.py`（见下文 Independent regression）。
+  `--run` 分两段执行。其一，声明式冒烟套件（`st/cases.json` + `st/golden.py`）经 `tests/common/solver_smoke/runner.py` 生成数据、运行 `cgeqrf_test` 并按 `qr_residual` 判据比对，文件样例的 `cgeqrf_test` 由此纳入 `--run` 覆盖（见下文声明式套件）。其二，本目录提供 `run_tests.sh`，`build.sh --run` 经它转入 `tests/complex_qr/run_package.sh`——非 950（如 `ascend910b`、`ascend910_93`）只执行 Host 侧 ABI 桩检查 `cgeqrf_arch_mismatch`，退出码 0 即记为 Passed；950 执行 `test_cgeqrf.py`（见下文 Independent regression）。
 
-- 文件样例手动执行
+- 声明式冒烟套件（手动执行）
 
-  `cgeqrf_test` 仅在 950 上构建（非 950 时 `CMakeLists.txt` 输出 WARNING 并跳过），需在 950 环境先以 950 编译（如 `bash build.sh --soc=ascend950 --ops=cgeqrf`），再在**仓库根目录**下依次执行：
+  `cgeqrf_test` 仅在 950 上构建（非 950 时 `CMakeLists.txt` 输出 WARNING 并跳过），需在 950 环境先以 950 编译（如 `bash build.sh --soc=ascend950 --ops=cgeqrf`），再在**仓库根目录**下执行：
 
   ```bash
-  python3 tests/cgeqrf/data/gen_data.py 1024 256
-  LD_LIBRARY_PATH="build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" build/tests/cgeqrf/cgeqrf_test 0 1024 256
-  python3 tests/cgeqrf/data/verify_result.py 1024 256
+  python3 tests/common/solver_smoke/runner.py --op cgeqrf --build build --soc ascend950
   ```
 
-  > **运行前提**：测试二进制以 `./tests/<op>/data/...` 相对路径读写数据文件，须在**仓库根目录**下执行（`gen_data.py` 与 `verify_result.py` 已改为按脚本所在目录解析路径，从任意 cwd 均可产出/读取；只有测试二进制仍依赖仓库根目录）。
+  runner 会按 `st/golden.py` 生成输入（`tests/cgeqrf/assets/data/input/A_gm.bin`）、逐用例调用 `cgeqrf_test <device> <m> <n>`，并由 `tests/common/solver_smoke/compare.py` 的 `qr_residual` 策略读取 `assets/data/output/`（`R_gm.bin` + `tau.bin`）完成判定。非 950 时 `st/cases.json` 的 `requires_arch` 门控使 runner 输出 `skipped` 并以 0 退出。
+
+  > **运行前提**：测试二进制以 `./tests/cgeqrf/assets/data/...` 仓库根相对路径读写数据文件（行为样例同其余声明算子），直接运行须在**仓库根目录**下执行。
+
+  > **精度判定口径**：`qr_residual` 与存量 `verify_result.py`（已随迁移删除）同源，严格度不变，含三判据：其一 DQRT01 后向比 `ratio = ‖R − Q^H A‖₁ / (m·‖A‖₁·eps)`，阈值 `min(30, max(10·ratio_cpu, 10))`，其中 `ratio_cpu` 为同一 A 上 f32 LAPACK（`cgeqrf`+`cungqr`）的同一比值，LAPACK 不可得时按 1.0；其二重构 `A_recon = Q·R` 与原矩阵按 `atol + rtol·|A|`（`2^-13`）逐元素比对，超差占比须 ≤ 1%，或以 Frobenius 范数判据兜底，且逐元素误差受 ULP 锚定硬限 `max(1e-2, 32·ULP)` 约束；其三正交性 `max|Q^H Q − I| ≤ 1e-4`。复数 Householder 因子相位不唯一，不做逐元素因子比对。
+
+  > **确定性**：`st/golden.py` 固定 `np.random.RandomState(42)`，逐字节复现存量 `gen_data.py` 的 `np.random.seed(42)` 全局流构造（含零列注入 #854 口径）；修改生成逻辑时须保持 seed 不变或同步更新验证基线。
 
 ## Independent regression
 

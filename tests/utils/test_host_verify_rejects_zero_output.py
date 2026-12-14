@@ -6,7 +6,11 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""verify 链对全零输出的拒绝回归（含 golden 正向对照，issue #747）。"""
+"""verify 链对全零输出的拒绝回归（含 golden 正向对照，issue #747）。
+
+getrs 族（sgetrs/cgetrs）已迁入声明式冒烟框架，其"全零输出必判失败"的回归由
+tests/common/test_host_solver_smoke.py 与 tests/utils/test_host_nonfinite_accuracy_verdict.py 覆盖。
+"""
 
 import os
 import re
@@ -14,7 +18,6 @@ import runpy
 import shutil
 import subprocess
 import sys
-import types
 from pathlib import Path
 
 import numpy as np
@@ -28,66 +31,18 @@ ROOT = Path(__file__).resolve().parents[2]
 # （非零退出 + 无 Traceback + 判定失败标记）。
 # 含 "/" 的来源为 input/ 下的同尺寸文件；"<dtype>:<索引表达式>"（如 uint32:min(0,1)、complex64:1）
 # 按 gen_data 的整数参数推导字节数，避免主元/tau 的尺寸硬编码随参数漂移。
-# 已迁入声明式冒烟框架的算子（spotrf/cpotrf/cpotrs/cpotri/cpotrf_batched）不在本表：其判定
-# 逻辑回归见 tests/common/test_host_solver_smoke.py 与 tests/utils/test_host_nonfinite_accuracy_verdict.py。
+# 已迁入声明式冒烟框架的算子（spotrf/cpotrf/cpotrs/cpotri/cpotrf_batched/sgetrs/cgetrs/
+# cgetrf/cgetri/cgetri_batched/cmatinv_batched/sgetri/cgeqrf/cheevj）不在本表：其判定逻辑回归见
+# tests/common/test_host_solver_smoke.py 与 tests/utils/test_host_nonfinite_accuracy_verdict.py
+# （求逆族的整块全零输出硬失败由 solver_smoke.compare.inverse_residual 守护，QR 的全零
+# 因子拒绝由 compare.qr_residual 的 DQRT01 判据守护，cheevj 的全零特征值/特征向量拒绝由
+# compare.eigen_residual 守护，见 tests/cheevj/ut/test_host_cheevj_basis_verdict.py）。
 CASES = {
-    "cgetri": (
-        ["3"],
-        [("output/A_gm.bin", "input/A_gm.bin")],
-        ["3"],
-        [],
-    ),
-    "cgetri_batched": (
-        ["48", "2"],
-        [("output/Ainv_gm.bin", "input/A_gm.bin")],
-        ["48", "2"],
-        [("golden/Ainv_gm.bin", "output/Ainv_gm.bin")],
-    ),
-    "cmatinv_batched": (
-        ["3", "2"],
-        [("output/Ainv_gm.bin", "input/A_gm.bin")],
-        ["3", "2"],
-        [("golden/Ainv_gm.bin", "output/Ainv_gm.bin")],
-    ),
-    "sgetri": (["4"], [("output/A_gm.bin", "input/A_gm.bin")], ["4"], []),
-    "cgetrf": (
-        ["16", "16"],
-        [("output/A_gm.bin", "input/A_gm.bin"), ("output/W_gm.bin", "uint32:min(0,1)")],
-        ["16", "16"],
-        [],
-    ),
     "sgetrf": (
         ["16", "16"],
         [("output/A_gm.bin", "input/A_gm.bin"), ("output/W_gm.bin", "uint32:min(0,1)")],
         ["16", "16"],
         [],
-    ),
-    "cgetrs": (
-        ["16", "4"],
-        [("output/X_gm.bin", "input/B_gm.bin")],
-        ["16", "4"],
-        [],
-    ),
-    "sgetrs": (
-        ["16", "4"],
-        [("output/X_gm.bin", "input/B_gm.bin")],
-        ["16", "4"],
-        [],
-    ),
-    "cgeqrf": (
-        ["16", "8"],
-        [("output/R_gm.bin", "input/A_gm.bin"), ("output/tau.bin", "complex64:1")],
-        ["16", "8"],
-        [],
-    ),
-    "cheevj": (
-        ["8", "V", "L"],
-        [("output/V_gm.bin", "input/A_gm.bin"), ("output/W_gm.bin", "float32:0")],
-        ["8", "V", "L"],
-        [
-            ("golden/V_golden.bin", "output/V_gm.bin"),
-            ("golden/W_golden.bin", "output/W_gm.bin"),
-        ],
     ),
 }
 
@@ -195,15 +150,7 @@ def test_verify_rejects_all_zero_outputs(tmp_path, op):
 # build.sh --run 不带参数依次调用 gen_data / 测试程序 / verify，三者的默认尺寸必须一致。
 # ---------------------------------------------------------------------------
 INVALID_SIZE_ARGS = [
-    ("cgetrf", ["0", "16"]),
-    ("cgetri", ["0"]),
-    ("cgetri_batched", ["0", "2"]),
-    ("cgetrs", ["16", "0"]),
-    ("cmatinv_batched", ["3", "0"]),
     ("sgetrf", ["0", "16"]),
-    ("sgetri", ["0"]),
-    ("sgetrs", ["16", "0"]),
-    ("cheevj", ["0"]),
 ]
 
 # sys.argv[k] if len(sys.argv) > k else <默认值>；默认值是整数字面量或同文件定义的整常量名
@@ -250,14 +197,7 @@ def test_gen_data_rejects_invalid_size_before_writing(tmp_path, op, args):
 @pytest.mark.parametrize(
     "op",
     [
-        "cgetrf",
         "sgetrf",
-        "cgetrs",
-        "sgetrs",
-        "cgetri_batched",
-        "cmatinv_batched",
-        "cheevj",
-        "cgeqrf",
     ],
 )
 def test_gen_data_and_verify_default_sizes_agree(op):
@@ -268,48 +208,36 @@ def test_gen_data_and_verify_default_sizes_agree(op):
 
 
 # ---------------------------------------------------------------------------
-# cholesky 族的数据钩子。剩余的 legacy 薄封装 tests/<op>/data/gen_data.py 只做一件事：调用
-# tests/utils/cholesky/fixtures.py 的 generate()，其中只有 cpotrf_950 显式传算子名 "cpotrf"——按目录名
-# 推导会得到 "cpotrf_950"，case_specs 里两条 nonpositive（负对角元）回归用例被换成 singular；其余的
-# 不传，由 generate 按目录名推导。已迁入声明式框架的算子改由 tests/<op>/st/golden.py 调用同一
-# generate()，其契约由 tests/common/test_host_solver_smoke.py 覆盖。tests/cholesky 的样例
+# cholesky 族交给 fixtures.generate()/verify() 的算子名。按目录名推导对多数目录成立，但
+# cpotrf_950 必须显式用 "cpotrf"——推导会得到 "cpotrf_950"，case_specs 里两条 nonpositive
+# （负对角元）回归用例被换成 singular，判据分支（cpu_reference/lapack_ratio/read_case 的
+# `op == "cpotrf"`）也整体落空；cpotrs_batched 必须归一化成驼峰 "cpotrsBatched"，否则
+# UB launch 边界与 partial warp 的专属分支静默漏 14 条用例（issue #658）。
+# 已迁入声明式框架的算子由 tests/<op>/st/golden.py 的 OP 常量固定该名字，runner 的
+# generate/verify 都以它为准；本用例逐个校验这些声明。tests/cholesky 的样例
 # （n/lda、3I + 0.1J、b = 1、填充值）是 cholesky_test.cpp 的硬编码契约：SampleInput 在 fileIo 模式读入
 # 这两份文件，VerifySolution / VerifyInverse 按 3I + 0.1J 推出的闭式 golden 校验。回退后：950 构建不再
 # 产出负对角元回归数据，样例与测试程序的闭式 golden 漂移，而 Host 回归 全量仍为绿。
 # ---------------------------------------------------------------------------
-# (目录名, generate 最终使用的算子名；未显式传入时按目录名推导)
-CHOLESKY_FAMILY = (
-    ("cpotrf_950", "cpotrf"),
+# (目录名, 声明式套件最终交给 fixtures 的算子名)。只列 fixture profile 的套件：
+# spotrf 走 cli profile，数据与判据都在 cases.json 声明，不经 fixtures.generate。
+CHOLESKY_DECLARED = (
+    ("cpotrs", "cpotrs"),
+    ("cpotri", "cpotri"),
+    ("cpotrf_batched", "cpotrfBatched"),
     ("cpotrs_batched", "cpotrsBatched"),
+    ("cpotrf_950", "cpotrf"),
 )
 SAMPLE_CONSTANT = re.compile(r"constexpr int SAMPLE_N = (\d+), SAMPLE_LD = (\d+);")
 SAMPLE_PADDING = re.compile(r"constexpr float SAMPLE_PADDING = (-?[\d.]+)f;")
 SAMPLE_TEST_SOURCE = ROOT / "tests" / "cholesky" / "cholesky_test.cpp"
 
 
-def test_cholesky_family_gen_data_hooks_pass_the_expected_operator(monkeypatch):
-    """cpotrf_950 必须显式传 "cpotrf"，5 个薄封装最终交给 generate 的算子名逐个固定。"""
-    recorded = []
-
-    def fake_generate(_root, op=None):
-        recorded.append(op)
-
-    stub = types.ModuleType("fixtures")
-    stub.generate = fake_generate
-    # 薄封装会往 sys.path 前插 tests/utils/cholesky：换成副本，用例结束后不留全局状态
-    monkeypatch.setattr(sys, "path", list(sys.path))
-    monkeypatch.setitem(sys.modules, "fixtures", stub)
-    for name, _ in CHOLESKY_FAMILY:
-        gen_data = ROOT / "tests" / name / "data" / "gen_data.py"
-        # runpy.run_path 会把 sys.argv[0] 换成脚本路径但保留 pytest 的其余参数。
-        # 薄封装以 argv[0] == __file__ 判定“作为脚本执行”后调用 argparse，pytest 的
-        # `-q <file>` 会被当成脚本参数而失败；按真实脚本调用方式只保留脚本路径。
-        with monkeypatch.context() as patch:
-            patch.setattr(sys, "argv", [str(gen_data)])
-            runpy.run_path(str(gen_data), run_name="__main__")
-    assert len(recorded) == len(CHOLESKY_FAMILY)
-    for (name, operator), passed in zip(CHOLESKY_FAMILY, recorded):
-        assert (passed or name.replace("_batched", "Batched")) == operator, name
+def test_cholesky_family_gen_data_hooks_pass_the_expected_operator():
+    """声明式套件的 st/golden.py 必须把 fixtures 判据用的算子名逐个固定。"""
+    for name, operator in CHOLESKY_DECLARED:
+        module = runpy.run_path(str(ROOT / "tests" / name / "st" / "golden.py"))
+        assert module["OP"] == operator, name
 
 
 def test_cholesky_sample_fixture_matches_the_test_binary_constants(tmp_path):
@@ -328,28 +256,3 @@ def test_cholesky_sample_fixture_matches_the_test_binary_constants(tmp_path):
     rhs = np.full(ld, padding, dtype=np.float32)
     rhs[:n] = 1
     assert np.array_equal(a, expected.ravel()) and np.array_equal(b, rhs)
-
-
-# ---------------------------------------------------------------------------
-# GETRS 校验脚本的非正尺寸拒绝：nrhs=-1 曾被 numpy 的 reshape(n, -1) 当作"待推断的未知维"，按输入文件的
-# 实际长度补齐后照常求解并打印 [Success] 退出 0；n / nrhs 为 0 与 n=-1 虽因 reshape 报错退出非 0，报的
-# 却是 numpy 的形状错误而不是参数错误。gen_data 侧的同一条契约见上面的 INVALID_SIZE_ARGS。
-# ---------------------------------------------------------------------------
-@pytest.mark.parametrize("op", ["cgetrs", "sgetrs"])
-def test_getrs_verify_rejects_nonpositive_dimensions(tmp_path, op):
-    data = _prepare(tmp_path, op)
-    args = ["16", "4"]  # 与 CASES[op] 的 gen / verify 参数一致（16×4）
-    assert _run(data / "gen_data.py", args, tmp_path).returncode == 0
-    # 夹具自检：数据与 verify 参数一致时，正常调用不以参数错误退出
-    baseline = _run(data / "verify_result.py", args, tmp_path)
-    assert "must be positive" not in baseline.stdout + baseline.stderr
-    for n, nrhs in ((16, 0), (0, 4), (16, -1), (-1, 4)):
-        rejected = _run(data / "verify_result.py", [str(n), str(nrhs)], tmp_path)
-        combined = rejected.stdout + rejected.stderr
-        assert rejected.returncode != 0, f"{op}: n={n} nrhs={nrhs} 判通过\n{combined}"
-        assert "[Success]" not in combined, (
-            f"{op}: n={n} nrhs={nrhs} 出现 [Success]\n{combined}"
-        )
-        assert "must be positive" in combined, (
-            f"{op}: n={n} nrhs={nrhs} 未点名参数错误\n{combined}"
-        )

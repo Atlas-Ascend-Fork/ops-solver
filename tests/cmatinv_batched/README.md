@@ -17,9 +17,9 @@ Solver CmatinvBatched算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cmatinv_batched_test.cpp       // 算子调用样例
-│   └── data                // 测试数据目录
-│       ├── gen_data.py     // 生成测试数据脚本
-│       └── verify_result.py // 验证结果脚本
+│   └── st                  // 声明式冒烟套件（tests/common/solver_smoke）
+│       ├── cases.json      // 用例与精度判据声明
+│       └── golden.py       // CPU 侧数据构造（复现存量 gen_data）
 ```
 
 ## 算子描述
@@ -135,22 +135,19 @@ Solver CmatinvBatched算子实现。
   ```bash
   bash build.sh --soc=ascend950 --ops=cmatinv_batched --run # --ops=<算子名> --run可选参数，执行测试样例
   ```
-  > **确定性**：`gen_data.py` 固定 `np.random.seed(42)`——产物逐字节可复现。
+  > **运行方式**：冒烟用例已迁入声明式框架（`st/cases.json` + `st/golden.py`），`build.sh --run` 会经由 `tests/common/solver_smoke/runner.py` 生成数据（`tests/cmatinv_batched/assets/data/`）、执行并判定。手动运行：
+  >
+  > ```bash
+  > python3 tests/common/solver_smoke/runner.py --op cmatinv_batched --build build --soc ascend950
+  > ```
+  >
+  > 测试二进制以 `./tests/cmatinv_batched/assets/data/...` 仓库根相对路径读写数据文件，直接运行须在**仓库根目录**下执行。
 
-执行结果如下，说明精度对比成功。
+> **精度判定口径**：`st/cases.json` 声明后向判据 `strategy: inverse_residual`——逐批次把设备逆输出与原始输入相乘（加宽累加后回落 complex64，保留溢出判负），与单位阵逐元素 `np.isclose(rtol=atol=5e-3)` 比较，超差占比 ≤ `mismatch_rate = 1e-4`（0.01%，即万分之一）判通过；任一批次的逆输出整块全零、非有限输入/输出/乘积均直接判失败，不计入超差预算。判定实现见 `tests/common/solver_smoke/compare.py`，与存量 `verify_utils.verify_batched_inverse` 口径一致，迁移不改变严格度。
+
+> **确定性**：`st/golden.py` 固定 `np.random.RandomState(42)`，逐字节复现存量 `gen_data.py` 的批量对角占优构造（seed 42 的 randn(batch, n, n) 与 b/i 双层 rand() 消耗次序一致）；修改生成逻辑时须保持 seed 不变或同步更新验证基线。
+
+执行结果如下，说明精度对比成功（每个声明用例一行 JSONL，`"passed": true`）。
   ```bash
-
-
-[Success] Case accuracy verification passed.
+  {"op": "cmatinv_batched", "case": "cmatinv_batched_3_2", "passed": true, ...}
   ```
-
-> **运行前提**：直接运行测试二进制须在**仓库根目录**下执行（二进制以 `./tests/<op>/data/...` 相对路径读取数据）。
-
-> **精度判定口径**：`verify_result.py` 以 `error_tol = 1e-4` 为判据（A·A⁻¹ 与单位阵逐元素比较，错误元素占比 ≤ 0.01% 判通过（即 error_tol = 1e-4，万分之一））。任一批次的逆矩阵全为零时直接判失败。
-
-直接运行前需重新生成数据（参数与测试一致）：
-```bash
-python3 tests/cmatinv_batched/data/gen_data.py 3 2   # 参数：n、batchSize
-./build/tests/cmatinv_batched/cmatinv_batched_test 0 3 2
-python3 tests/cmatinv_batched/data/verify_result.py 3 2
-```
