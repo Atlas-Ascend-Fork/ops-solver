@@ -17,6 +17,7 @@
 #include <fstream>
 #include <functional>
 #include <iomanip>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -143,14 +144,25 @@ struct Observer
     {
         std::array<uint64_t, 9> values{};
         size_t before = 0, after = 0, total = 0;
+        bool active = false;
         if (begin && end)
         {
             Status(aclrtGetMemInfo(ACL_HBM_MEM, &before, &total));
             begin();
+            active = true;
         }
-        int status = action();
-        Status(aclrtSynchronizeStream(stream));
-        if (begin && end)
+        int status = 0;
+        try
+        {
+            status = action();
+            Status(aclrtSynchronizeStream(stream));
+        }
+        catch (...)
+        {
+            if (active) end(values.data());
+            throw;
+        }
+        if (active)
         {
             end(values.data());
             Status(aclrtGetMemInfo(ACL_HBM_MEM, &after, &total));
@@ -195,8 +207,12 @@ BenchmarkConfig ReadConfig(const char *configPath)
                 std::quoted(inputB) >> std::quoted(prefix)),
            "invalid native benchmark configuration");
     Demand(n > 0 && n <= 4096 && nrhs > 0 && nrhs <= 128 && batch > 0 && ld >= n && (upper == 0 || upper == 1) &&
-               warmups >= 0 && iterations > 0,
+               warmups >= 0 && iterations > 0 && warmups <= std::numeric_limits<int>::max() - iterations,
            "invalid benchmark dimensions");
+    const size_t maxDim = static_cast<size_t>(std::max(n, nrhs));
+    Demand(static_cast<size_t>(ld) <= std::numeric_limits<size_t>::max() / sizeof(float) / maxDim /
+                                          static_cast<size_t>(batch),
+           "benchmark buffer size overflow");
     bool factor = op == "spotrf" || op == "spotrfbatched";
     bool solve = op == "spotrs" || op == "spotrsbatched";
     bool batched = op == "spotrfbatched" || op == "spotrsbatched";
