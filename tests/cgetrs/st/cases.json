@@ -26,7 +26,7 @@
         "W": {
           "file": "W_gm.bin",
           "dtype": "int32",
-          "shape": [1, "n"]
+          "shape": ["n"]
         }
       },
       "outputs": {

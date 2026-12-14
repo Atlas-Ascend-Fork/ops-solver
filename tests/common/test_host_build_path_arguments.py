@@ -138,7 +138,11 @@ def test_run_discovers_current_test_tree(driver):
     assert run.returncode == 17, run.stdout + run.stderr
     (configure,) = recorded_calls(env)
     assert "-DBUILD_TEST=ON" in configure
-    assert "-DTEST_NAMES=cgetrf;sgetrf" in configure
+    # driver 建的是 tests/{cgetri,sgetrf}/CMakeLists.txt；自动发现按算子名排序拼串，故期望
+    # cgetri;sgetrf，无构建入口的 tests/common 被排除。!1205 新增本断言时其基线 fixture 仍是
+    # (sgetrf, cgetrf)，而 !1185 已把 cgetrf 换成 cgetri；两处改动文本不冲突，no-merge-commit
+    # 合入后断言与 fixture 脱节导致 master 变红。断言须始终对齐 driver 实际创建的算子。
+    assert "-DTEST_NAMES=cgetri;sgetrf" in configure
 
 
 def test_build_respects_configured_parallel_level(driver):
