@@ -12,17 +12,33 @@
 #pragma once
 #include <algorithm>
 #include <cstdlib>
+#include <map>
 using aclError = int;
 using aclrtStream = void*;
 constexpr int ACL_SUCCESS = 0, ACL_MEM_MALLOC_HUGE_FIRST = 0, ACL_MEMCPY_HOST_TO_DEVICE = 0,
               ACL_MEMCPY_DEVICE_TO_HOST = 1;
+// Device 内存桩：记录尚未释放的分配；g_failMallocAtCall 为非负时，第 g_mallocCalls 达到该值的那次分配失败
+inline std::map<void*, size_t> g_liveAllocations;
+inline int g_mallocCalls = 0;
+inline int g_failMallocAtCall = -1;
 inline int aclrtMalloc(void** p, size_t n, int)
 {
+    if (g_mallocCalls++ == g_failMallocAtCall)
+    {
+        *p = nullptr;
+        return 1;
+    }
     *p = std::malloc(n ? n : 1);
-    return *p ? 0 : 1;
+    if (*p == nullptr)
+    {
+        return 1;
+    }
+    g_liveAllocations[*p] = n;
+    return 0;
 }
 inline int aclrtFree(void* p)
 {
+    g_liveAllocations.erase(p);
     std::free(p);
     return 0;
 }

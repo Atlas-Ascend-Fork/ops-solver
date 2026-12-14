@@ -96,50 +96,73 @@ void CheckScenarioVerdicts(float inf, float nan)
     Check(ScenXlarftSemantics(reinterpret_cast<void *>(1), nullptr, 4, 2, true), false, "nonfinite T backward");
 }
 
+void CheckVerdictsForShape(int m, float inf, float nan)
+{
+    // Exercise the full production flow, including repeat determinism and status checks.
+    for (int mode = 0; mode < 5; ++mode)
+    {
+        fixtureMode = mode;
+        Check(RunShape(reinterpret_cast<void *>(1), nullptr, 0, m, 2, 2, m, m, 3, 2, true, true, nullptr),
+              mode == 0, "RunShape");
+    }
+    const int n = 2, nrhs = 2, ldx = 3;
+    std::vector<float> A(m * n, 0), B(m * nrhs, 0), X(ldx * nrhs, nan);
+    for (int i = 0; i < n; ++i) A[i * m + i] = 1;
+    for (int j = 0; j < nrhs; ++j)
+    {
+        for (int i = 0; i < n; ++i) B[j * m + i] = X[j * ldx + i] = i + j + 1;
+    }
+    // Padding is not part of the logical solution and may be nonfinite.
+    Check(GelsVerifyAcc(m, n, nrhs, m, m, ldx, A, B, X, false), true, "NaN padding");
+    for (int j = 0; j < nrhs; ++j)
+    {
+        for (int i = 0; i < n; ++i)
+        {
+            for (float bad : {inf, -inf, nan})
+            {
+                auto broken = X;
+                broken[j * ldx + i] = bad;
+                Check(GelsVerifyAcc(m, n, nrhs, m, m, ldx, A, B, broken, false), false,
+                      "single nonfinite solution component");
+            }
+        }
+    }
+    // Check reduction helpers themselves: NaN must not disappear through std::max.
+    for (double bad : {static_cast<double>(inf), static_cast<double>(nan)})
+    {
+        std::vector<double> residual(m * nrhs, 0);
+        residual.back() = bad;
+        double ratio = m == n ? Sqrt16(m, n, nrhs, ldx, residual, X, 1) : Sqrt17(m, n, nrhs, m, A, residual, 1, 3);
+        Check(std::isfinite(ratio), false, "nonfinite residual");
+    }
+}
+
+void CheckGelsAllocRelease()
+{
+    // GelsAlloc：五块缓冲任何一块分配失败都要释放此前已分配的缓冲并返回 false，无故障时分配成功
+    Buffers buf;
+    for (int failed = 0; failed < 5; ++failed)
+    {
+        g_mallocCalls = 0;
+        g_failMallocAtCall = failed;
+        Check(GelsAlloc(&buf, 16, 16, 16, 16), false, "GelsAlloc fails on a partial allocation failure");
+        Check(g_liveAllocations.empty(), true, "GelsAlloc releases the buffers allocated before the failure");
+    }
+    g_failMallocAtCall = -1;
+    Check(GelsAlloc(&buf, 16, 16, 16, 16), true, "GelsAlloc succeeds without fault");
+    buf.Free();
+    Check(g_liveAllocations.empty(), true, "Buffers::Free releases every buffer");
+}
+
 int main()
 {
     const float inf = std::numeric_limits<float>::infinity();
     const float nan = std::numeric_limits<float>::quiet_NaN();
     for (int m : {2, 3})
     {
-        // Exercise the full production flow, including repeat determinism and status checks.
-        for (int mode = 0; mode < 5; ++mode)
-        {
-            fixtureMode = mode;
-            Check(RunShape(reinterpret_cast<void *>(1), nullptr, 0, m, 2, 2, m, m, 3, 2, true, true, nullptr),
-                  mode == 0, "RunShape");
-        }
-        const int n = 2, nrhs = 2, ldx = 3;
-        std::vector<float> A(m * n, 0), B(m * nrhs, 0), X(ldx * nrhs, nan);
-        for (int i = 0; i < n; ++i) A[i * m + i] = 1;
-        for (int j = 0; j < nrhs; ++j)
-        {
-            for (int i = 0; i < n; ++i) B[j * m + i] = X[j * ldx + i] = i + j + 1;
-        }
-        // Padding is not part of the logical solution and may be nonfinite.
-        Check(GelsVerifyAcc(m, n, nrhs, m, m, ldx, A, B, X, false), true, "NaN padding");
-        for (int j = 0; j < nrhs; ++j)
-        {
-            for (int i = 0; i < n; ++i)
-            {
-                for (float bad : {inf, -inf, nan})
-                {
-                    auto broken = X;
-                    broken[j * ldx + i] = bad;
-                    Check(GelsVerifyAcc(m, n, nrhs, m, m, ldx, A, B, broken, false), false,
-                          "single nonfinite solution component");
-                }
-            }
-        }
-        // Check reduction helpers themselves: NaN must not disappear through std::max.
-        for (double bad : {static_cast<double>(inf), static_cast<double>(nan)})
-        {
-            std::vector<double> residual(m * nrhs, 0);
-            residual.back() = bad;
-            double ratio = m == n ? Sqrt16(m, n, nrhs, ldx, residual, X, 1) : Sqrt17(m, n, nrhs, m, A, residual, 1, 3);
-            Check(std::isfinite(ratio), false, "nonfinite residual");
-        }
+        CheckVerdictsForShape(m, inf, nan);
     }
+    CheckGelsAllocRelease();
     printf("cases=%d failures=%d; Host verdicts with controlled outputs only\n", cases, failures);
     const int previousCases = cases;
     CheckScenarioVerdicts(inf, nan);
