@@ -5,7 +5,7 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-"""tests/xlarft/xlarft_test.cpp 参数校验段同步目标的守卫。"""
+"""tests/xlarft/xlarft_test.cpp 参数校验段同步目标的守卫，以及 XlarftVerify 对非有限输出的裁决。"""
 
 import re
 import shutil
@@ -157,3 +157,165 @@ def xlarft_entries(tmp_path_factory):
 def test_xlarft_host_entry_guards(xlarft_entries, case):
     """非法形状 / 枚举 / dtype / 工作区被拒绝且不下发 kernel；空问题与合法形状照常返回且至多下发一次。"""
     assert case in xlarft_entries, case
+
+
+# CPU 传输桩：xlarft_test.cpp 及其工具头用到的 ACL 声明。裁决用例不执行任何运行时调用，
+# 未用到的会话类接口只给声明，链接时由 --gc-sections 回收
+NONFINITE_ACL_STUB = r"""#pragma once
+#include <algorithm>
+#include <cstddef>
+#include <cstdlib>
+using aclError = int;
+using aclrtStream = void*;
+constexpr int ACL_SUCCESS = 0, ACL_MEM_MALLOC_HUGE_FIRST = 0;
+constexpr int ACL_MEMCPY_HOST_TO_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1;
+constexpr int ACL_ERROR_INVALID_PARAM = 100000;
+struct aclFloat16 { unsigned short val; };
+inline float aclFloat16ToFloat(aclFloat16) { return 0.0f; }
+inline int aclrtMalloc(void** p, size_t n, int)
+{
+    *p = std::malloc(n ? n : 1);
+    return *p ? 0 : 1;
+}
+inline int aclrtFree(void* p) { std::free(p); return 0; }
+inline int aclrtMemcpy(void* d, size_t capacity, const void* s, size_t n, int)
+{
+    if (!d || !s || n > capacity) return 1;
+    std::copy_n(static_cast<const unsigned char*>(s), n,
+                static_cast<unsigned char*>(d));
+    return 0;
+}
+inline int aclrtMemset(void* d, size_t capacity, int v, size_t n) {
+    if (!d || n > capacity) return 1;
+    std::fill_n(static_cast<unsigned char*>(d), n, static_cast<unsigned char>(v));
+    return 0;
+}
+inline int aclrtSynchronizeStream(aclrtStream) { return 0; }
+inline int aclrtMallocHost(void** p, size_t n)
+{
+    *p = std::malloc(n ? n : 1);
+    return *p ? 0 : 1;
+}
+inline int aclrtFreeHost(void* p) { std::free(p); return 0; }
+inline const char* aclGetRecentErrMsg() { return nullptr; }
+int aclInit(const char*);
+int aclFinalize();
+int aclrtSetDevice(int);
+int aclrtResetDevice(int);
+int aclrtCreateStream(aclrtStream*);
+int aclrtDestroyStream(aclrtStream);
+int aclrtMemsetAsync(void*, size_t, int, size_t, aclrtStream);
+int aclrtMemcpyAsync(void*, size_t, const void*, size_t, int, aclrtStream);
+"""
+# XlarftVerify 在匿名命名空间里，整文件包含后直接调用；main 改名以免重名
+NONFINITE_VERDICT_TEST = r"""#include <limits>
+#include <acl/acl.h>
+#define main original_xlarft_main
+#include "xlarft_test.cpp"
+#undef main
+
+namespace
+{
+int cases = 0;
+int failures = 0;
+
+void Check(bool got, bool expected, const char *label)
+{
+    ++cases;
+    if (got != expected)
+    {
+        ++failures;
+        std::printf("FAILED %s\n", label);
+    }
+}
+
+bool Referenced(const XCase &c, int r, int col)
+{
+    return c.backward ? (r >= col) : (r <= col);
+}
+
+// 被引用三角取参考值（舍入到 float），三角外保留投毒值：与内核正确写回后的 T 一致
+std::vector<float> DeviceLikeT(const XCase &c, const std::vector<double> &Tref)
+{
+    std::vector<float> T(Tref.size());
+    for (int col = 0; col < c.k; ++col)
+    {
+        for (int r = 0; r < c.k; ++r)
+        {
+            const size_t idx = static_cast<size_t>(col) * c.ldt + r;
+            T[idx] = Referenced(c, r, col) ? static_cast<float>(Tref[idx]) : kPoison;
+        }
+    }
+    return T;
+}
+}  // namespace
+
+int main()
+{
+    const float inf = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    for (bool backward : {false, true})
+    {
+        const XCase c{backward, 16, 6, 16, 8};
+        std::vector<float> Vh, tauH;
+        MakeInput(backward, 16, 6, 16, 1, Vh, tauH);
+        std::vector<double> Tref;
+        std::vector<float> Tf32;
+        XlarftReference(c, Vh, tauH, &Tref, &Tf32);
+        const std::vector<float> good = DeviceLikeT(c, Tref);
+        Check(XlarftVerify(c, good, Tref, Tf32, false), true, "reference T passes");
+        for (float bad : {nan, inf, -inf})
+        {
+            // 单个非有限值：其余误差再小也不能把它从 max 归约里丢掉
+            std::vector<float> broken = good;
+            broken[0] = bad;
+            Check(XlarftVerify(c, broken, Tref, Tf32, false), false, "single non-finite T fails");
+            std::vector<float> whole = good;
+            for (int col = 0; col < c.k; ++col)
+            {
+                for (int r = 0; r < c.k; ++r)
+                {
+                    const size_t idx = static_cast<size_t>(col) * c.ldt + r;
+                    if (Referenced(c, r, col)) whole[idx] = bad;
+                }
+            }
+            Check(XlarftVerify(c, whole, Tref, Tf32, false), false, "all non-finite T fails");
+        }
+    }
+    std::printf("cases=%d failures=%d\n", cases, failures);
+    return failures != 0;
+}
+"""
+
+
+def test_nonfinite_device_output_fails_the_verdict(tmp_path):
+    """被测 T 的被引用三角含 NaN / Inf 时 XlarftVerify 须判失败，参考值（舍入到 float）仍判通过。"""
+    compiler = shutil.which("g++") or shutil.which("c++")
+    if not compiler:
+        pytest.skip("Host C++17 compiler required")
+    (tmp_path / "acl").mkdir()
+    (tmp_path / "acl/acl.h").write_text(NONFINITE_ACL_STUB)
+    (tmp_path / "verdict_test.cpp").write_text(NONFINITE_VERDICT_TEST)
+    binary = tmp_path / "verdict"
+    subprocess.run(
+        [
+            compiler,
+            "-std=c++17",
+            "-O0",
+            "-fno-fast-math",
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-I" + str(tmp_path),
+            "-I" + str(SOURCE.parents[2] / "include"),
+            "-I" + str(SOURCE.parents[0]),
+            str(tmp_path / "verdict_test.cpp"),
+            "-Wl,--gc-sections",
+            "-o",
+            str(binary),
+        ],
+        check=True,
+    )
+    run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "FAILED" not in run.stdout, run.stdout
+    assert "cases=14 failures=0" in run.stdout, run.stdout
