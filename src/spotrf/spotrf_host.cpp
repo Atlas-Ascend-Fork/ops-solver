@@ -244,19 +244,19 @@ static aclError AllocAndUploadGather(SpotrfBuffers &buf, aclrtStream stream)
 // GEMM 发单表：host 侧生成三组偏移与索引表后搬到 device
 static aclError AllocAndUploadGemmWork(SpotrfBuffers &buf, int k, size_t offsetSize, int blockNum, aclrtStream stream)
 {
-    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost1), offsetSize), ReleaseSpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost2), offsetSize), ReleaseSpotrfBuffers(buf));
-    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost3), offsetSize), ReleaseSpotrfBuffers(buf));
+    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost1), offsetSize), SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost2), offsetSize), SyncAndReleaseBuffers(buf, stream));
+    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetHost3), offsetSize), SyncAndReleaseBuffers(buf, stream));
     const size_t offsetIdxBytes = static_cast<size_t>(k) * sizeof(int);
-    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetIdxHost), offsetIdxBytes), ReleaseSpotrfBuffers(buf));
+    CHECK_ACLRT(aclrtMallocHost((void **)(&buf.offsetIdxHost), offsetIdxBytes), SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetDevice1, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseSpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetDevice2, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseSpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetDevice3, offsetSize, ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseSpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtMalloc((void **)&buf.offsetIdxDevice, offsetIdxBytes, ACL_MEM_MALLOC_HUGE_FIRST),
-                ReleaseSpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     bool memsetOk = memset_s(buf.offsetHost1, offsetSize, 0, offsetSize) == EOK &&
                     memset_s(buf.offsetHost2, offsetSize, 0, offsetSize) == EOK &&
                     memset_s(buf.offsetHost3, offsetSize, 0, offsetSize) == EOK &&
@@ -264,7 +264,7 @@ static aclError AllocAndUploadGemmWork(SpotrfBuffers &buf, int k, size_t offsetS
     if (!memsetOk)
     {
         std::cerr << "[ERROR] spotrf memset host offset buffers failed." << std::endl;
-        ReleaseSpotrfBuffers(buf);
+        SyncAndReleaseBuffers(buf, stream);
         return ACL_ERROR_INTERNAL_ERROR;
     }
     GenerateGemmWork(k, blockNum, buf.offsetHost1, buf.offsetHost2, buf.offsetHost3, buf.offsetIdxHost);
@@ -292,21 +292,20 @@ static aclError AllocSpotrfBuffers(SpotrfBuffers &buf, int n, int lda, size_t aM
 {
     try
     {
-        CHECK_ACLRT(AllocAndUploadMatrix(buf, n, lda, aMatrixWorkSize), ReleaseSpotrfBuffers(buf));
-        CHECK_ACLRT(AllocAndUploadGather(buf, stream), ReleaseSpotrfBuffers(buf));
-        CHECK_ACLRT(AllocAndUploadGemmWork(buf, k, offsetSize, static_cast<int>(numBlocks), stream),
-                    ReleaseSpotrfBuffers(buf));
+        CHECK_ACLRT(AllocAndUploadMatrix(buf, n, lda, aMatrixWorkSize), ((void)0));
+        CHECK_ACLRT(AllocAndUploadGather(buf, stream), ((void)0));
+        CHECK_ACLRT(AllocAndUploadGemmWork(buf, k, offsetSize, static_cast<int>(numBlocks), stream), ((void)0));
     }
     catch (const std::bad_alloc &)
     {
         std::cerr << "spotrf host allocation failed for n=" << n << std::endl;
-        ReleaseSpotrfBuffers(buf);
+        SyncAndReleaseBuffers(buf, stream);
         return ACL_ERROR_INTERNAL_ERROR;
     }
     catch (const std::exception &e)
     {
         std::cerr << "spotrf unexpected host failure: " << e.what() << std::endl;
-        ReleaseSpotrfBuffers(buf);
+        SyncAndReleaseBuffers(buf, stream);
         return ACL_ERROR_INTERNAL_ERROR;
     }
     return ACL_SUCCESS;
@@ -321,7 +320,7 @@ static aclError AllocSpotrfBuffers(SpotrfBuffers &buf, int n, int lda, size_t aM
 static aclError LaunchSpotrf(SpotrfBuffers &buf, int m, int n, int blockM, int blockN, int lda, bool isTranse,
                              int blockNum, aclrtStream stream)
 {
-    CHECK_ACLRT(aclrtGetHardwareSyncAddr((void **)&buf.sync), ReleaseSpotrfBuffers(buf));
+    CHECK_ACLRT(aclrtGetHardwareSyncAddr((void **)&buf.sync), SyncAndReleaseBuffers(buf, stream));
     spotrf_kernel_do(buf.sync, m, n, blockM, blockN, lda, isTranse, buf.aDevice, buf.aDeviceWork, buf.gatherbufDevice,
                      buf.offsetDevice1, buf.offsetDevice2, buf.offsetDevice3, buf.offsetIdxDevice, blockNum, stream);
     // Kernel launches are asynchronous; do not report success when enqueueing failed.
@@ -387,9 +386,9 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
 
     SpotrfBuffers buf;
     buf.aHost = reinterpret_cast<uint8_t *>(A);
-    // 分配阶段异常防护见 AllocSpotrfBuffers（issue #927）。
+    // 分配阶段异常防护与异步拷贝失败的同步/滞留口径见 AllocSpotrfBuffers（issue #927）。
     CHECK_ACLRT(AllocSpotrfBuffers(buf, N, static_cast<int>(lda), aMatrixWorkSize, offsetSize, k, numBlocks, stream),
-                ReleaseSpotrfBuffers(buf));
+                ((void)0));
     // LaunchSpotrf 自管失败路径的释放（含同步失败故意滞留的口径），
     // 此处不再兜底释放，避免同步失败分支的滞留语义被调用方推翻（issue #350）。
     CHECK_ACLRT(LaunchSpotrf(buf, static_cast<int>(m), N, blockM, blockN, static_cast<int>(lda), isTranse,
