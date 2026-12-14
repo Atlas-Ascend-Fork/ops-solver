@@ -418,10 +418,12 @@ bool OrgqrTimeOne(aclsolverHandle_t handle, aclrtStream stream, int m, int n, in
         printf("  m=%-5d n=%-5d k=%-5d  显存分配失败\n", m, n, k);
         return false;
     }
-    if (k > 0)
+    if (k > 0 && aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
+                             ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
     {
-        (void)aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
-                          ACL_MEMCPY_HOST_TO_DEVICE);
+        buf.Free();
+        printf("  m=%-5d n=%-5d k=%-5d  tau H2D 拷贝失败\n", m, n, k);
+        return false;
     }
     auto once = [&]()
     {
@@ -429,15 +431,24 @@ bool OrgqrTimeOne(aclsolverHandle_t handle, aclrtStream stream, int m, int n, in
                                reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.ws), lwork,
                                reinterpret_cast<int *>(buf.info));
     };
+    bool copyOk = true;
     auto reload = [&]()
     {
-        (void)aclrtMemcpy(buf.A, fac.size() * sizeof(float), fac.data(), fac.size() * sizeof(float),
-                          ACL_MEMCPY_HOST_TO_DEVICE);
+        if (aclrtMemcpy(buf.A, fac.size() * sizeof(float), fac.data(), fac.size() * sizeof(float),
+                        ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+        {
+            copyOk = false;
+        }
     };
     const double work = static_cast<double>(m) * n;
     const int iters = (work < 1.0e4) ? 30 : ((work < 1.0e6) ? 10 : 3);
     *best = TimeSteadyMin(stream, iters, 3, reload, once);
     buf.Free();
+    if (!copyOk)
+    {
+        printf("  m=%-5d n=%-5d k=%-5d  A H2D 拷贝失败\n", m, n, k);
+        return false;
+    }
     return true;
 }
 
