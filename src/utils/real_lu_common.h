@@ -104,13 +104,19 @@ inline aclsolverStatus_t CheckSingle(aclsolverHandle_t handle, int m, int n, flo
 // 标记值。失败时已释放缓冲（或未分配），status 返回对应错误码并返回 nullptr。
 inline void *AllocZeroedFlags(int blocks, aclrtStream stream, aclsolverStatus_t &status)
 {
+    if (blocks <= 0)
+    {
+        status = ACLSOLVER_STATUS_EXECUTION_FAILED;
+        return nullptr;
+    }
+    const size_t flagBytes = static_cast<size_t>(blocks) * sizeof(int);
     void *flags = nullptr;
-    if (aclrtMalloc(&flags, blocks * sizeof(int), ACL_MEM_MALLOC_NORMAL_ONLY) != ACL_SUCCESS)
+    if (aclrtMalloc(&flags, flagBytes, ACL_MEM_MALLOC_NORMAL_ONLY) != ACL_SUCCESS)
     {
         status = ACLSOLVER_STATUS_ALLOC_FAILED;
         return nullptr;
     }
-    if (aclrtMemsetAsync(flags, blocks * sizeof(int), 0, blocks * sizeof(int), stream) != ACL_SUCCESS)
+    if (aclrtMemsetAsync(flags, flagBytes, 0, flagBytes, stream) != ACL_SUCCESS)
     {
         aclrtFree(flags);
         status = ACLSOLVER_STATUS_EXECUTION_FAILED;
