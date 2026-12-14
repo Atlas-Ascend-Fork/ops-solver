@@ -61,6 +61,7 @@
 #include "../utils/aicore_num.h"
 #include "../utils/assert.h"
 #include "../utils/gm_addr.h"
+#include "../utils/pivot_check.h"
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
 #include "cgeqrf_launchers.hpp"
@@ -106,11 +107,14 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
     SOLVER_ECHECK(m > 0 && n > 0 && lda >= m && A != nullptr && tau != nullptr && info != nullptr,
                   "aclsolverCgeqrf invalid param: m, n <= 0, or lda < m, or A, tau, info is nullptr.",
                   ACL_ERROR_INVALID_PARAM);
+    // A/tau/info 按契约均为 Host 缓冲，入口在 Host 侧读写（ValidatePivots 读 ipiv、成功路径写 info）；
+    // 误传 Device 指针时由 aclrtPointerGetAttributes 识别并按参数错误拒绝（口径同 getrs 家族 #1019）。
+    SOLVER_ECHECK(!HasDeviceBuffer(A, tau, info, nullptr),
+                  "aclsolverCgeqrf invalid param: A, tau, and info must be host pointers.", ACL_ERROR_INVALID_PARAM);
     SOLVER_ECHECK(m <= INT32_MAX && n <= INT32_MAX, "aclsolverCgeqrf invalid param: m or n exceeds int32 range.",
                   ACL_ERROR_INVALID_PARAM);
     SOLVER_ECHECK(lda <= INT64_MAX / static_cast<int64_t>(sizeof(complex64)) / n,
-                  "aclsolverCgeqrf invalid param: n * lda * sizeof(complex64) overflows.",
-                  ACL_ERROR_INVALID_PARAM);
+                  "aclsolverCgeqrf invalid param: n * lda * sizeof(complex64) overflows.", ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
     // GetStream 失败被吞时 stream 落 nullptr，随后被误报为 invalid param 而非透传底层错误码；
     // 这里校验返回值并透传，对齐 getrs/spotrf 家族的修复口径（issue #311/#326，本修复见 #345）。
@@ -192,7 +196,7 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
     CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&aDevice), aSize, ACL_MEM_MALLOC_HUGE_FIRST), cleanup());
     CHECK_ACLRT(aclrtMemcpy2dAsync(aDevice, aColBytes, aHost, aLdaBytes, aColBytes, static_cast<size_t>(N),
                                    ACL_MEMCPY_HOST_TO_DEVICE, stream),
-                cleanup());
+                syncAndCleanup());
 
     CHECK_ACLRT(aclrtMalloc(reinterpret_cast<void**>(&aPadDevice), aPadSize, ACL_MEM_MALLOC_HUGE_FIRST),
                 syncAndCleanup());
@@ -238,7 +242,7 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
 
     CHECK_ACLRT(aclrtMemcpy2dAsync(aHost, aLdaBytes, aDevice, aColBytes, aColBytes, static_cast<size_t>(N),
                                    ACL_MEMCPY_DEVICE_TO_HOST, stream),
-                cleanup());
+                syncAndCleanup());
     // 上方 aclrtMemcpy2dAsync 在 stream 上异步在飞，tauHost 回拷失败时须先同步确认落定再释放，防 UAF（对齐 issue
     // #443）。
     CHECK_ACLRT(

@@ -615,6 +615,15 @@ repos:
         pass_filenames: false
         files: ^src/cgetrs/kernel/trsm_column_ops\.hpp$|^tests/cgetrs/ut/test_host_cgetrs_diag_reciprocal_range\.py$
 
+      - id: cgeqrf-host-guards-tests
+        name: cgeqrf Host pointer guard and async cleanup tests
+        # A/tau/info 误传 Device 指针在 Host 侧解引用前拒绝；2D 异步拷贝失败先同步流（#1153）
+        entry: python -m pytest -q tests/cgeqrf/ut/test_host_cgeqrf_host_guards.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/cgeqrf/cgeqrf_host\.cpp$|^tests/cgeqrf/ut/test_host_cgeqrf_host_guards\.py$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6
