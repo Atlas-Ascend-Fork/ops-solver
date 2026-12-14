@@ -100,6 +100,7 @@ tests/<op>/
 | tests/complex_qr/ut/test_host_complex_qr_query_nullptr.py | 复数 QR 四接口 _bufferSize 查询入口（真实 TU：cgeqrf/cungqr/ccgels）数据缓冲传 nullptr 返回 SUCCESS 且与非空查询同值、标量校验保持；执行入口 nullptr/别名维持拒绝（#1301） | complex-qr-query-nullptr-tests | src/cgeqrf/arch35/cgeqrf_host.cpp、src/cungqr/arch35/cungqr_host.cpp、src/cunmqr/arch35/cunmqr_host.cpp、src/ccgels/arch35/ccgels_host.cpp、src/utils/complex_qr/complex_qr_host.h、共享 ACL 桩（complex_qr_stubs.py）、测试自身 |
 
 | tests/cpotrs/ut/test_host_cpotrs_null_handle_order.py | aclsolverCpotrs / aclsolverCpotrsBatched 先校验 handle 非空并返回 NOT_INITIALIZED，避免误先触发 Host info 的 DeviceSpan 报错 | cpotrs-null-handle-order-tests | src/cpotrs/arch35/cpotrs.cpp、src/cpotrs_batched/arch35/cpotrs_batched.cpp、测试自身 |
+| tests/cgetrs/ut/test_host_cgetrs_diag_reciprocal_range.py | ComputeNegatedReciprocal / TrsmScaleDiagRow 极大/极小/零/NaN/Inf 对角元素复数倒数缩放精度与边界传播 Host 回归 | cgetrs-diag-reciprocal-tests | src/cgetrs/kernel/trsm_column_ops.hpp、测试自身 |
 
 ## 运行方式
 

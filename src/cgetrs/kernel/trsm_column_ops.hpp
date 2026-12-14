@@ -18,6 +18,8 @@
 #ifndef CGETRS_TRSM_COLUMN_OPS_H
 #define CGETRS_TRSM_COLUMN_OPS_H
 
+#include <limits>
+
 #include "../../utils/getrs_defs.h"
 #include "kernel_operator.h"
 
@@ -25,6 +27,49 @@
 // (tempScalarReal, tempScalarImag) 缩放实虚行，结果回写 matA 对角行。
 // 缩放体本身与 trans 无关，但调用位置与 trans 有关：trans != 0 时在列消元（ApplyColumnUpdates）之前调用，
 // trans == 0 时必须在列消元之后调用，否则会破坏 MulAddDst 只加不减所依赖的取负存储约定。
+template <typename T>
+__aicore__ inline void ComputeNegatedReciprocal(T sReal, T sImag, T &outReal, T &outImag)
+{
+    const T zero = static_cast<T>(0);
+    const T nanVal = std::numeric_limits<T>::quiet_NaN();
+    // 优先透传 NaN，避免在归一化路径掩盖上游异常状态
+    if (!(sReal == sReal) || !(sImag == sImag))
+    {
+        outReal = nanVal;
+        outImag = nanVal;
+        return;
+    }
+    const T absReal = sReal < zero ? -sReal : sReal;
+    const T absImag = sImag < zero ? -sImag : sImag;
+    const T maxComp = absReal >= absImag ? absReal : absImag;
+    // 无穷分母时：(Inf, Inf) 得 NaN，仅单侧无穷得 0
+    if (!(maxComp - maxComp == zero))
+    {
+        const bool bothInf = !(absReal - absReal == zero) && !(absImag - absImag == zero);
+        outReal = bothInf ? nanVal : zero;
+        outImag = bothInf ? nanVal : zero;
+        return;
+    }
+    // 零主元与 0/0 同口径显式返回 NaN，既保留奇异语义又避免除零告警
+    if (!(maxComp > zero))
+    {
+        outReal = nanVal;
+        outImag = nanVal;
+        return;
+    }
+    const T scaledReal = sReal / maxComp;
+    const T scaledImag = sImag / maxComp;
+    const T scaledNorm2 = scaledReal * scaledReal + scaledImag * scaledImag;
+    if (!(scaledNorm2 > zero))
+    {
+        outReal = nanVal;
+        outImag = nanVal;
+        return;
+    }
+    outReal = (-scaledReal / scaledNorm2) / maxComp;
+    outImag = (scaledImag / scaledNorm2) / maxComp;
+}
+
 template <typename T>
 __aicore__ inline void TrsmScaleDiagRow(int rowIdx, int blockN, int blockM, int unit,
                                         AscendC::LocalTensor<T> &triangularLocalReal,
@@ -41,8 +86,9 @@ __aicore__ inline void TrsmScaleDiagRow(int rowIdx, int blockN, int blockM, int 
     {
         T sReal = triangularLocalReal.GetValue(rowIdx * blockM + rowIdx);
         T sImag = triangularLocalImag.GetValue(rowIdx * blockM + rowIdx);
-        T tempScalarReal = -sReal / (sReal * sReal + sImag * sImag);
-        T tempScalarImag = sImag / (sReal * sReal + sImag * sImag);
+        T tempScalarReal = static_cast<T>(0);
+        T tempScalarImag = static_cast<T>(0);
+        ComputeNegatedReciprocal(sReal, sImag, tempScalarReal, tempScalarImag);
 
         Muls(matALocalImagNeg[blockN * rowIdx], matALocalReal[blockN * rowIdx], tempScalarImag, blockN);
         Axpy(matALocalImagNeg[blockN * rowIdx], matALocalImag[blockN * rowIdx], tempScalarReal, blockN);

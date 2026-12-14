@@ -607,6 +607,14 @@ repos:
         pass_filenames: false
         files: ^(src/cpotrs/arch35/cpotrs\.cpp|src/cpotrs_batched/arch35/cpotrs_batched\.cpp|tests/cpotrs/ut/test_host_cpotrs_null_handle_order\.py)$
 
+      - id: cgetrs-diag-reciprocal-tests
+        name: cgetrs diagonal reciprocal scale Host tests
+        entry: python -m pytest -q tests/cgetrs/ut/test_host_cgetrs_diag_reciprocal_range.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/cgetrs/kernel/trsm_column_ops\.hpp$|^tests/cgetrs/ut/test_host_cgetrs_diag_reciprocal_range\.py$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6
