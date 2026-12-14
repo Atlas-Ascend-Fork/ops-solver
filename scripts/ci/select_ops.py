@@ -87,6 +87,11 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
         selected.update(COMPLEX_QR_CONSUMERS[header] & available)
     if REAL_QR_MIX_HEADERS.intersection(paths):
         selected.update(REAL_QR_MIX_OPS & available)
+    # The dedicated 950 fixture suite also exercises the arch35 Cpotrf implementation.
+    if "cpotrf_950" in available and any(
+        path.startswith("src/cpotrf/arch35/") for path in paths
+    ):
+        selected.add("cpotrf_950")
     ignored = {"utils", "common"}
     unknown = sorted(_mapping_ops(paths) - available - ignored)
     if unknown:

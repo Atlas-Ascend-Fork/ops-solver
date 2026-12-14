@@ -146,6 +146,20 @@ def test_private_sgeqrf_kernel_keeps_its_own_smoke_test():
     assert reason == "selected"
 
 
+def test_cpotrf_arch35_selects_the_dedicated_fixture_suite():
+    available = select_module.discover_ops(ROOT)
+    source = "src/cpotrf/arch35/cpotrf.cpp"
+    assert select_module.select_ops([source], available) == (
+        ["cpotrf", "cpotrf_950"],
+        "selected",
+    )
+    assert select_module.select_ops([source], {"cpotrf"}) == (["cpotrf"], "selected")
+    assert select_module.select_ops(["src/cpotrf/kernel/gemm.hpp"], available) == (
+        ["cpotrf"],
+        "selected",
+    )
+
+
 def test_selector_rejects_unknown_operator():
     with pytest.raises(ValueError, match="no test CMakeLists"):
         select_module.select_ops(["src/not_an_operator/kernel.cpp"], AVAILABLE)
