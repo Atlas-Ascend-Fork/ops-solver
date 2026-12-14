@@ -48,6 +48,7 @@
 #include <cstdint>
 
 #include "kernel_operator.h"
+#include "pad_trans.hpp"
 
 using namespace AscendC;
 using namespace matmul;
@@ -104,15 +105,16 @@ class SplitRealImag
     __aicore__ inline void SplitRealImagWork(int M, int p, int id)
     {
         int k = M / p, r = M % p;
-        Process((k * id + min(id, r)) * srcN * 2, (k * id + min(id, r)) * dstN, k + (id < r));
+        const int64_t firstColumn = static_cast<int64_t>(k) * id + min(id, r);
+        Process(firstColumn * srcN * 2, firstColumn * dstN, k + (id < r));
     }
-    __aicore__ inline void CopyOneTile(int srcOffset, int dstOffset, int lines)
+    __aicore__ inline void CopyOneTile(int64_t srcOffset, int64_t dstOffset, int lines)
     {
         if (N << 1 <= TILE_LENGTH)
         {
             CopyIn(srcOffset, lines / 2);
             Compute(0, 0, lines / 2 * alignedN * 2);
-            CopyIn(srcOffset + lines / 2 * srcN * 2, (lines + 1) / 2);
+            CopyIn(srcOffset + static_cast<int64_t>(lines / 2) * srcN * 2, (lines + 1) / 2);
             Compute(1, lines / 2 * alignedN, (lines + 1) / 2 * alignedN * 2);
         }
         else
@@ -124,36 +126,53 @@ class SplitRealImag
         }
         CopyOut(dstOffset, lines);
     }
-    __aicore__ inline void Process(int srcOffset, int dstOffset, int lines)
+    __aicore__ inline void Process(int64_t srcOffset, int64_t dstOffset, int lines)
     {
         int loopCount = lines / linesPerIter;
-        srcOffset += loopCount * linesPerIter * srcN * 2;
-        dstOffset += loopCount * linesPerIter * dstN;
+        const int64_t srcTileStep = static_cast<int64_t>(linesPerIter) * srcN * 2;
+        const int64_t dstTileStep = static_cast<int64_t>(linesPerIter) * dstN;
+        srcOffset += loopCount * srcTileStep;
+        dstOffset += loopCount * dstTileStep;
         int tailLines = lines - linesPerIter * loopCount;
         if (tailLines)
         {
             CopyOneTile(srcOffset, dstOffset, tailLines);
         }
-        srcOffset -= linesPerIter * srcN * 2;
-        dstOffset -= linesPerIter * dstN;
+        srcOffset -= srcTileStep;
+        dstOffset -= dstTileStep;
         for (int i = 0; i < loopCount; ++i)
         {
             CopyOneTile(srcOffset, dstOffset, linesPerIter);
-            srcOffset -= linesPerIter * srcN * 2;
-            dstOffset -= linesPerIter * dstN;
+            srcOffset -= srcTileStep;
+            dstOffset -= dstTileStep;
         }
     }
-    __aicore__ inline void CopyIn(int offset, int lines)
+    __aicore__ inline void CopyIn(int64_t offset, int lines)
     {
         LocalTensor<T> srcLocal = inQueue.AllocTensor<T>();
         if (N << 1 <= TILE_LENGTH)
         {
-            DataCopyExtParams intriParams{
-                static_cast<uint16_t>(lines), static_cast<uint16_t>(N * 2 * sizeof(T)),
-                static_cast<uint16_t>((srcN * 2 - N * 2) * sizeof(T)),
-                static_cast<uint16_t>(N % elementsPerBlock && N % elementsPerBlock <= elementsPerBlock / 2), 0};
+            const uint64_t srcStrideBytes = static_cast<uint64_t>(srcN - N) * 2ULL * sizeof(T);
+            const uint32_t dstStrideBlocks =
+                static_cast<uint32_t>(N % elementsPerBlock && N % elementsPerBlock <= elementsPerBlock / 2);
             DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(padN), 0};
-            DataCopyPad(srcLocal, srcGlobal[offset], intriParams, padParams);
+            if (lines > 1 && srcStrideBytes > 0xffffULL)
+            {
+                // DataCopyExtParams::srcStride 是 uint32_t，MTE2 的 GM 字节步长只保留低 16 位（#1060）。
+                DataCopyExtParams lineParams{1, static_cast<uint32_t>(N * 2 * sizeof(T)), 0, 0, 0};
+                for (int line = 0; line < lines; ++line)
+                {
+                    const int64_t lineOffset = offset + static_cast<int64_t>(line) * srcN * 2;
+                    DataCopyPad(srcLocal[line * alignedN * 2], srcGlobal[lineOffset], lineParams, padParams);
+                }
+            }
+            else
+            {
+                DataCopyExtParams intriParams{static_cast<uint16_t>(lines), static_cast<uint32_t>(N * 2 * sizeof(T)),
+                                              static_cast<uint32_t>(lines > 1 ? srcStrideBytes : 0), dstStrideBlocks,
+                                              0};
+                DataCopyPad(srcLocal, srcGlobal[offset], intriParams, padParams);
+            }
         }
         else
         {
@@ -189,20 +208,37 @@ class SplitRealImag
         }
         if (progress) EnQueOut();
     }
-    __aicore__ inline void CopyOut(int offset, int lines)
+    __aicore__ inline void CopyOutPlane(GlobalTensor<T> dstGlobal, LocalTensor<T> srcLocal, int64_t offset, int lines,
+                                        uint64_t dstStrideBytes)
+    {
+        if (lines > 1 && dstStrideBytes > 0xffffULL)
+        {
+            // DataCopyExtParams::dstStride 是 uint32_t，MTE3 的 GM 字节步长只保留低 16 位（#1064）。
+            DataCopyExtParams lineParams{1, static_cast<uint32_t>(N * sizeof(T)), 0, 0, 0};
+            for (int line = 0; line < lines; ++line)
+            {
+                DataCopyPad(dstGlobal[offset + static_cast<int64_t>(line) * dstN], srcLocal[line * alignedN],
+                            lineParams);
+            }
+            return;
+        }
+        DataCopyExtParams intriParams{static_cast<uint16_t>(lines), static_cast<uint32_t>(N * sizeof(T)), 0,
+                                      static_cast<uint32_t>(lines > 1 ? dstStrideBytes : 0), 0};
+        DataCopyPad(dstGlobal[offset], srcLocal, intriParams);
+    }
+    __aicore__ inline void CopyOut(int64_t offset, int lines)
     {
         LocalTensor<T> realLocal = outQueueReal.DeQue<T>();
         LocalTensor<T> imagLocal = outQueueImag.DeQue<T>();
-        DataCopyExtParams intriParams{static_cast<uint16_t>(lines), static_cast<uint16_t>(N * sizeof(T)), 0,
-                                      static_cast<uint16_t>((dstN - N) * sizeof(T)), 0};
-        DataCopyPad(dstGlobalImag[offset], imagLocal, intriParams);
-        DataCopyPad(dstGlobalReal[offset], realLocal, intriParams);
+        const uint64_t dstStrideBytes = static_cast<uint64_t>(dstN - N) * sizeof(T);
+        CopyOutPlane(dstGlobalImag, imagLocal, offset, lines, dstStrideBytes);
+        CopyOutPlane(dstGlobalReal, realLocal, offset, lines, dstStrideBytes);
         outQueueImag.FreeTensor(imagLocal);
         outQueueReal.FreeTensor(realLocal);
         if constexpr (neg == NegateImag::NEED)
         {
             LocalTensor<T> negimagLocal = outQueueImag.DeQue<T>();
-            DataCopyPad(dstGlobalImagNeg[offset], negimagLocal, intriParams);
+            CopyOutPlane(dstGlobalImagNeg, negimagLocal, offset, lines, dstStrideBytes);
             outQueueImag.FreeTensor(negimagLocal);
         }
     }
@@ -253,9 +289,10 @@ class MergeRealImag
     __aicore__ inline void MergeRealImagWork(int M, int p, int id)
     {
         int k = M / p, r = M % p;
-        Process((k * id + min(id, r)) * srcN, (k * id + min(id, r)) * dstN * 2, k + (id < r));
+        const int64_t firstColumn = static_cast<int64_t>(k) * id + min(id, r);
+        Process(firstColumn * srcN, firstColumn * dstN * 2, k + (id < r));
     }
-    __aicore__ inline void Process(int srcOffset, int dstOffset, int lines)
+    __aicore__ inline void Process(int64_t srcOffset, int64_t dstOffset, int lines)
     {
         LoadGather();
         int loopCount = lines / linesPerIter;
@@ -264,8 +301,8 @@ class MergeRealImag
             CopyIn(srcOffset, linesPerIter, alignedN);
             Compute(linesPerIter * alignedN * 2);
             CopyOut(dstOffset, linesPerIter, N);
-            srcOffset += linesPerIter * srcN;
-            dstOffset += linesPerIter * dstN * 2;
+            srcOffset += static_cast<int64_t>(linesPerIter) * srcN;
+            dstOffset += static_cast<int64_t>(linesPerIter) * dstN * 2;
         }
         lines %= linesPerIter;
         if (!lines)
@@ -285,143 +322,28 @@ class MergeRealImag
         gatherQueue.EnQue(gatherLocal);
         gatherLocal = gatherQueue.DeQue<uint32_t>();
     }
-    __aicore__ inline void CopyIn(int offset, int blockM, int blockN)
+    __aicore__ inline void CopyIn(int64_t offset, int blockM, int blockN)
     {
         LocalTensor<T> srcLocal = inQueue.AllocTensor<T>();
-
-        DataCopyParams copyInParams{static_cast<uint16_t>(blockM), static_cast<uint16_t>(blockN / elementsPerBlock),
-                                    static_cast<uint16_t>((srcN - blockN) / elementsPerBlock), 0};
-        DataCopy(srcLocal, aGlobalReal[offset], copyInParams);
-        DataCopy(srcLocal[TILE_LENGTH / 2], aGlobalImag[offset], copyInParams);
-
-        inQueue.EnQue(srcLocal);
-    }
-    __aicore__ inline void Compute(int length)
-    {
-        LocalTensor<T> srcLocal = inQueue.DeQue<T>();
-        LocalTensor<T> dstLocal = outQueue.AllocTensor<T>();
-        Gather(dstLocal, srcLocal, gatherLocal, 0, length);
-        inQueue.FreeTensor(srcLocal);
-        outQueue.EnQue(dstLocal);
-    }
-    __aicore__ inline void CopyOut(int offset, int blockM, int blockN)
-    {
-        LocalTensor<T> dstLocal = outQueue.DeQue<T>();
-
-        DataCopyExtParams copyOutParams{static_cast<uint16_t>(blockM), static_cast<uint16_t>(blockN * 2 * sizeof(T)),
-                                        static_cast<uint16_t>((alignedN * 2 - blockN * 2) / elementsPerBlock),
-                                        static_cast<uint16_t>((dstN * 2 - blockN * 2) * sizeof(T)), 0};
-        DataCopyPad(aOrgGlobal[offset], dstLocal, copyOutParams);
-
-        outQueue.FreeTensor(dstLocal);
-    }
-};
-
-template <typename T>
-class MergeRealImagWithTrans
-{
-    static const int TILE_LENGTH = 8192;
-    GlobalTensor<T> aOrgGlobal;
-    GlobalTensor<T> aGlobalReal, aGlobalImag;
-    GlobalTensor<uint32_t> aGather;
-    int orgM, orgN, M, strideN, tileN;
-    int strideBatchSrc, strideBatchDst;
-    int elementsPerBlock;
-    int baseN, aligned_n_cache, nFullBlocks, nTailBlocks;
-    TQue<QuePosition::VECIN, 2> inQueue;
-    TQue<QuePosition::VECOUT, 2> outQueue;
-    TQue<QuePosition::VECIN, 1> gatherQueue;
-    LocalTensor<T> realLocal, imagLocal;
-    LocalTensor<uint32_t> gatherLocal;
-
-   public:
-    __aicore__ inline MergeRealImagWithTrans() {}
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe, GlobalTensor<uint32_t> aGather)
-    {
-        pipe->InitBuffer(inQueue, 2, TILE_LENGTH * sizeof(T));
-        pipe->InitBuffer(outQueue, 2, TILE_LENGTH * sizeof(T));
-        pipe->InitBuffer(gatherQueue, 1, TILE_LENGTH * sizeof(uint32_t));
-        elementsPerBlock = 32 / sizeof(T);
-        this->aGather = aGather;
-    }
-    __aicore__ inline void SetMatrix(GlobalTensor<T> aOrgGlobal, GlobalTensor<T> aGlobalReal,
-                                     GlobalTensor<T> aGlobalImag, int orgM, int orgN, int strideN,
-                                     int strideBatchSrc = 0, int strideBatchDst = 0)
-    {
-        this->aOrgGlobal = aOrgGlobal;
-        this->aGlobalReal = aGlobalReal;
-        this->aGlobalImag = aGlobalImag;
-        this->orgM = orgM;
-        this->orgN = orgN;
-        this->M = (orgM + 15) / 16 * 16;
-        this->strideN = strideN;
-        this->tileN = min(strideN, TILE_LENGTH / 2 / M / 8 * 8);
-        this->strideBatchSrc = strideBatchSrc;
-        this->strideBatchDst = strideBatchDst;
-    }
-    __aicore__ inline void ProcessTiles(int startIdx, int tileNum, int batch)
-    {
-        for (int i = 0; i < batch; ++i) Process(startIdx * tileN, tileNum, i);
-    }
-    __aicore__ inline void ProcessLastTiles(int startIdx, int tileNum, int totalNum, int batch)
-    {
-        for (int i = 0; i < batch; ++i)
+        const uint64_t srcStrideBlocks = static_cast<uint64_t>(srcN - blockN) / elementsPerBlock;
+        if (blockM > 1 && srcStrideBlocks > 0xffffULL)
         {
-            Process(startIdx * tileN, tileNum - 1, i);
-            PipeBarrier<PIPE_MTE3>();
-            ProcessTail((totalNum - 1) * tileN, orgN - (totalNum - 1) * tileN, i);
-        }
-    }
-    __aicore__ inline void MergeRealImagWork(int p, int id, int batch)
-    {
-        LoadGather();
-        int totalNum = (orgN + tileN - 1) / tileN;
-        int k = totalNum / p, r = totalNum % p;
-        int startIdx = k * id + min(id, r);
-        int tileNum = (k + (id < r));
-        if (tileNum && startIdx + tileNum == totalNum)
-        {
-            ProcessLastTiles(startIdx, tileNum, totalNum, batch);
+            // DataCopyParams::srcStride 为 uint16_t 块间距，超大 M 时退化为逐行搬运防截断。
+            DataCopyParams lineParams{1, static_cast<uint16_t>(blockN / elementsPerBlock), 0, 0};
+            for (int line = 0; line < blockM; ++line)
+            {
+                const int64_t lineOffset = offset + static_cast<int64_t>(line) * srcN;
+                DataCopy(srcLocal[line * blockN], aGlobalReal[lineOffset], lineParams);
+                DataCopy(srcLocal[TILE_LENGTH / 2 + line * blockN], aGlobalImag[lineOffset], lineParams);
+            }
         }
         else
         {
-            ProcessTiles(startIdx, tileNum, batch);
+            DataCopyParams copyInParams{static_cast<uint16_t>(blockM), static_cast<uint16_t>(blockN / elementsPerBlock),
+                                        static_cast<uint16_t>(blockM > 1 ? srcStrideBlocks : 0), 0};
+            DataCopy(srcLocal, aGlobalReal[offset], copyInParams);
+            DataCopy(srcLocal[TILE_LENGTH / 2], aGlobalImag[offset], copyInParams);
         }
-        gatherQueue.FreeTensor(gatherLocal);
-    }
-    __aicore__ inline void Process(int startN, int tileNum, int batch_idx)
-    {
-        for (int i = 0; i < tileNum; ++i)
-        {
-            CopyIn(batch_idx * strideBatchSrc + startN, tileN);
-            Compute(2 * tileN * M);
-            CopyOut(batch_idx * strideBatchDst + startN * orgM * 2, tileN);
-            startN += tileN;
-        }
-    }
-    __aicore__ inline void ProcessTail(int startN, int length, int batch_idx)
-    {
-        CopyIn(batch_idx * strideBatchSrc + startN,
-               (length + elementsPerBlock - 1) / elementsPerBlock * elementsPerBlock);
-        Compute(2 * tileN * M);
-        CopyOut(batch_idx * strideBatchDst + startN * orgM * 2, length);
-    }
-    __aicore__ inline void LoadGather()
-    {
-        gatherLocal = gatherQueue.AllocTensor<uint32_t>();
-        DataCopy(gatherLocal, aGather, 2 * tileN * M);
-        gatherQueue.EnQue(gatherLocal);
-        gatherLocal = gatherQueue.DeQue<uint32_t>();
-    }
-    __aicore__ inline void CopyIn(int offset, int length)
-    {
-        LocalTensor<T> srcLocal = inQueue.AllocTensor<T>();
-        int copyDB = (length + elementsPerBlock - 1) / elementsPerBlock;
-        DataCopyParams copyInParams{static_cast<uint16_t>(orgM), static_cast<uint16_t>(copyDB),
-                                    static_cast<uint16_t>(strideN / elementsPerBlock - copyDB),
-                                    static_cast<uint16_t>(tileN / elementsPerBlock - copyDB)};
-        DataCopy(srcLocal, aGlobalReal[offset], copyInParams);
-        DataCopy(srcLocal[TILE_LENGTH / 2], aGlobalImag[offset], copyInParams);
 
         inQueue.EnQue(srcLocal);
     }
@@ -433,13 +355,29 @@ class MergeRealImagWithTrans
         inQueue.FreeTensor(srcLocal);
         outQueue.EnQue(dstLocal);
     }
-    __aicore__ inline void CopyOut(int offset, int length)
+    __aicore__ inline void CopyOut(int64_t offset, int blockM, int blockN)
     {
         LocalTensor<T> dstLocal = outQueue.DeQue<T>();
+        const uint64_t dstStrideBytes = static_cast<uint64_t>(dstN - blockN) * 2ULL * sizeof(T);
+        if (blockM > 1 && dstStrideBytes > 0xffffULL)
+        {
+            // DataCopyExtParams::dstStride 是 uint32_t，MTE3 的 GM 字节步长只保留低 16 位（#1064）。
+            DataCopyExtParams lineParams{1, static_cast<uint32_t>(blockN * 2 * sizeof(T)), 0, 0, 0};
+            for (int line = 0; line < blockM; ++line)
+            {
+                const int64_t lineOffset = offset + static_cast<int64_t>(line) * dstN * 2;
+                DataCopyPad(aOrgGlobal[lineOffset], dstLocal[line * alignedN * 2], lineParams);
+            }
+        }
+        else
+        {
+            DataCopyExtParams copyOutParams{static_cast<uint16_t>(blockM),
+                                            static_cast<uint32_t>(blockN * 2 * sizeof(T)),
+                                            static_cast<uint32_t>((alignedN * 2 - blockN * 2) / elementsPerBlock),
+                                            static_cast<uint32_t>(blockM > 1 ? dstStrideBytes : 0), 0};
+            DataCopyPad(aOrgGlobal[offset], dstLocal, copyOutParams);
+        }
 
-        DataCopyExtParams copyOutParams{static_cast<uint16_t>(length), static_cast<uint16_t>(orgM * 2 * sizeof(T)),
-                                        static_cast<uint16_t>((M * 2 - orgM * 2) / elementsPerBlock), 0, 0};
-        DataCopyPad(aOrgGlobal[offset], dstLocal, copyOutParams);
         outQueue.FreeTensor(dstLocal);
     }
 };

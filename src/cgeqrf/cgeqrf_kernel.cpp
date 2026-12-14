@@ -113,9 +113,18 @@ __aicore__ inline bool IsSmallShape(const QrEnv& env)
 __aicore__ inline void RunSplitComplex(QrEnv& env, TBufPool<TPosition::VECCALC, 16>& tbufPool)
 {
     SplitRealImag<float> opsp;
+    // SplitRealImag 内部 UB 缓冲区按 8192 float（即 4096 复数行）分配；按 4096 行分条切分，
+    // 防止 M > 8192 时单行分片超出 UB 队列容量并越界写。
+    // Host 限制 align128(M) * align128(N) <= INT32_MAX，交错复数的 GM 偏移按 64 位计算。
+    static constexpr int TILE_LENGTH = 4096;
     opsp.Init(&tbufPool);
-    opsp.SetMatrix(env.aOrgGlobal, env.aRealGlobal, env.aImagGlobal, env.M, env.M, env.padM);
-    opsp.SplitRealImagWork(env.N, env.blockDim << 1, env.blockIdx);
+    for (int rowOffset = 0; rowOffset < env.M; rowOffset += TILE_LENGTH)
+    {
+        const int tileRows = min(TILE_LENGTH, env.M - rowOffset);
+        opsp.SetMatrix(env.aOrgGlobal[static_cast<int64_t>(rowOffset) * 2], env.aRealGlobal[rowOffset],
+                       env.aImagGlobal[rowOffset], tileRows, env.M, env.padM);
+        opsp.SplitRealImagWork(env.N, env.blockDim << 1, env.blockIdx);
+    }
     tbufPool.Reset();
     CrossCoreSetFlag<0x0, PIPE_MTE3>(0x0);
     CrossCoreWaitFlag(0x0);
@@ -194,12 +203,11 @@ __aicore__ inline void RunMergeRealImag(QrEnv& env, TBufPool<TPosition::VECCALC,
     MergeRealImag<float> opmg;
     static constexpr int TILE_LENGTH = 4096;
     opmg.Init(&tbufPool, env.gatherBuf);
-    opmg.SetMatrix(env.aOrgGlobal, env.aRealGlobal, env.aImagGlobal, min(env.M, TILE_LENGTH), env.padM, env.M);
-    opmg.MergeRealImagWork(env.N, env.blockDim << 1, env.blockIdx);
-    if (env.M > TILE_LENGTH)
+    for (int rowOffset = 0; rowOffset < env.M; rowOffset += TILE_LENGTH)
     {
-        opmg.SetMatrix(env.aOrgGlobal[TILE_LENGTH * 2], env.aRealGlobal[TILE_LENGTH], env.aImagGlobal[TILE_LENGTH],
-                       env.M - TILE_LENGTH, env.padM, env.M);
+        const int tileRows = min(TILE_LENGTH, env.M - rowOffset);
+        opmg.SetMatrix(env.aOrgGlobal[static_cast<int64_t>(rowOffset) * 2], env.aRealGlobal[rowOffset],
+                       env.aImagGlobal[rowOffset], tileRows, env.padM, env.M);
         opmg.MergeRealImagWork(env.N, env.blockDim << 1, env.blockIdx);
     }
     tbufPool.Reset();

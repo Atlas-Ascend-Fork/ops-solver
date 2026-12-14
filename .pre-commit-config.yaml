@@ -624,6 +624,15 @@ repos:
         pass_filenames: false
         files: ^src/cgeqrf/cgeqrf_host\.cpp$|^tests/cgeqrf/ut/test_host_cgeqrf_host_guards\.py$
 
+      - id: cgeqrf-split-merge-large-m-tests
+        name: cgeqrf split/merge large-M strip and stride guard Host tests
+        # RunSplitComplex/RunMergeRealImag 按 4096 行分条；DataCopy 步长超 16 位时逐行回退（#1172）
+        entry: python -m pytest -q tests/cgeqrf/ut/test_host_cgeqrf_split_merge_large_m.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/cgeqrf/cgeqrf_kernel\.cpp$|^src/cgeqrf/kernel/pad\.hpp$|^tests/cgeqrf/ut/test_host_cgeqrf_split_merge_large_m\.py$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6
