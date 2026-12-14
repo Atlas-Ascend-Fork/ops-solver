@@ -530,6 +530,17 @@ STUB_COPY_INPUT = (
 )
 
 
+@pytest.mark.parametrize("group", ["inputs", "outputs"])
+def test_runner_rejects_wrong_generated_shape(tmp_path, group):
+    document = cli_document()
+    document["cases"][0][group]["A"]["shape"] = [2, 8]
+    repo = _fake_repository(tmp_path, document, STUB_COPY_GOLDEN)
+    with pytest.raises(ValueError, match=rf"fakeop/tiny\.{group}\.A: generated shape"):
+        runner.run_suite(repo, "fakeop", repo / "build", skip_run=True)
+    path = "input/A_gm.bin" if group == "inputs" else "golden/A_std.bin"
+    assert not (repo / DATA / path).exists()
+
+
 def _run_fake_suite(repo, tmp_path, stub_body):
     simulate = tmp_path / "simulate"
     simulate.mkdir(exist_ok=True)

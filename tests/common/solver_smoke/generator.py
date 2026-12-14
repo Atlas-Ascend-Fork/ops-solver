@@ -29,6 +29,7 @@ from pathlib import Path
 import numpy as np
 
 from solver_smoke import cases as case_decl
+from solver_smoke import operands
 
 # 声明的 dtype 名到 numpy 类型的映射（顺序与 cases.SUPPORTED_DTYPES 一致）。
 DTYPE_BY_NAME = {
@@ -73,6 +74,13 @@ def write_matrix(path, array, dtype_name, owner="operand"):
     return path
 
 
+def _check_shape(array, spec, case, owner):
+    expected = operands.operand_shape({**spec, "name": owner}, case)
+    actual = np.shape(array)
+    if actual != expected:
+        raise ValueError(f"{owner}: generated shape {actual}, expected {expected}")
+
+
 def generate_cli_case(op, golden, case, data_dir):
     """Write the declared inputs and golden references for one CLI-profile case."""
     owner = f"{op}/{case['name']}"
@@ -82,6 +90,7 @@ def generate_cli_case(op, golden, case, data_dir):
         if name not in arrays:
             raise ValueError(f"{owner}: golden.gen_inputs omitted input {name!r}")
         file = case_decl.operand_file(operand, f"{owner}.inputs.{name}")
+        _check_shape(arrays[name], operand, case, f"{owner}.inputs.{name}")
         write_matrix(
             Path(data_dir) / "input" / file,
             arrays[name],
@@ -95,6 +104,7 @@ def generate_cli_case(op, golden, case, data_dir):
             continue
         if declared not in references:
             raise ValueError(f"{owner}: golden.golden omitted reference {declared!r}")
+        _check_shape(references[declared], operand, case, f"{owner}.outputs.{name}")
         write_matrix(
             Path(data_dir)
             / "golden"
