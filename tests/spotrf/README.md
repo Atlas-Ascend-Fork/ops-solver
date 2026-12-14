@@ -16,9 +16,9 @@ Solver Spotrf算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── spotrf_test.cpp     // 算子调用样例
-│   └── data                // 测试数据目录
-│       ├── gen_data.py     // 生成测试数据脚本
-│       └── verify_result.py // 验证结果脚本
+│   └── st
+│       ├── cases.json
+│       └── golden.py
 ```
 
 ## 算子描述
@@ -119,21 +119,15 @@ Solver Spotrf算子实现。
   ```bash
   bash build.sh --soc=ascend910b --ops=spotrf --run # 请按实际机型替换 --soc：Atlas A2 用 ascend910b，Atlas A3 用 ascend910_93；--run 可选，用于执行测试样例
   ```
-  冒烟用例已迁入声明式框架（`tests/spotrf/st/cases.json` + `st/golden.py`），生成、执行与
-  精度判定统一由 runner 驱动。如需手动测试其他方阵大小或上三角模式，在 `st/cases.json` 中
-  增补用例（或 `--case` 选择已有用例）后执行：
+  如需单独运行上三角用例，可从 `st/cases.json` 中选择用例名：
   ```bash
-  python3 tests/common/solver_smoke/runner.py --op spotrf --build build --soc ascend910b3
+  python3 tests/common/solver_smoke/runner.py --op spotrf --build build --soc ascend910b3 --case spotrf_16_upper
   ```
-  > **运行前提**：runner 在仓库根目录的暂存布局下生成数据并执行测试二进制；测试二进制以
-  > `./tests/<op>/assets/data/...` 相对路径读写数据文件。
 
-> **精度判定口径**：`st/cases.json` 中各输出声明 `strategy: residual`，以按 `n·‖A‖₁·eps32`
-> 归一化的重构残差 1-范数为判据（`‖L·Lᵀ − A‖₁ / (n·‖A‖₁·eps32) ≤ 16`，LAPACK potrf 的后向误差界；附加对角正值与有限值三重检查）。判定实现见 `tests/common/solver_smoke/compare.py`。
+runner 根据声明的种子和 `st/golden.py` 生成输入，执行
+`build/tests/spotrf/spotrf_test`，并由 `tests/common/solver_smoke/compare.py`
+校验重构矩阵。重构残差的 1-范数除以 `n · ‖A‖₁ · eps32` 后不得超过 16，
+所选三角区域须为有限值且对角线为正。测试程序相对于 runner 的工作目录读写
+`tests/spotrf/assets/data/` 下的文件。
 
-> **确定性**：`st/golden.py` 固定 `np.random.RandomState(42)`——产物逐字节可复现。
-
-执行结果如下，说明精度对比成功。
-  ```bash
-  [Success] Cholesky reconstruction matches the input
-  ```
+单独执行上述用例时，末行 JSON 中的 `"passed": 1` 和 `"failed": 0` 表示校验通过。
