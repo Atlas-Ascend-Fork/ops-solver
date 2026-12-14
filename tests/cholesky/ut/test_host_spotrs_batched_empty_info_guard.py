@@ -6,7 +6,12 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Host 单测：aclsolverSpotrsBatched 空问题路径写 info[0] 前校验设备范围与 count > 0。"""
+"""Host 单测：aclsolverSpotrfBatched/aclsolverSpotrsBatched 的 info 设备范围守卫。
+
+覆盖两条回写前置校验口径：空问题路径写 info[0] 前校验设备范围与 count > 0（既有）；
+非法参数错误路径按 BatchedErrorCount(count) 校验回写条数——count<0 只写 info[0] 亦按
+单槽校验，Host info 被拒且不下发设备写（issue #1333），count==0 无回写不校验。
+"""
 
 import shutil
 import subprocess
@@ -94,22 +99,76 @@ extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t handle, aclrtS
     return ACLSOLVER_STATUS_SUCCESS;
 }
 int main() {
-    for (int mode = 0; mode < 4; ++mode) {
+    for (int mode = 0; mode < 10; ++mode) {
         g_fills = g_kernels = 0;
         g_info[0] = -99;
         g_attr = {{ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
         g_attr_status = ACL_SUCCESS;
         g_span = 1 << 20;
         int n = 0, nrhs = 1, count = 2;
-        if (mode == 0) g_attr = {{1, 0}};
-        if (mode == 1) g_span = 2;
-        if (mode == 2) {
+        aclsolverStatus_t status;
+        switch (mode) {
+        case 0:  // count>0 空问题 + Host info：空路径守卫拒绝
+            g_attr = {{1, 0}};
+            status = aclsolverSpotrsBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, nrhs, g_list, 1,
+                                            g_blist, 1, g_info, count);
+            break;
+        case 1:  // count>0 空问题 + 容量不足 info：空路径守卫拒绝
+            g_span = 2;
+            status = aclsolverSpotrsBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, nrhs, g_list, 1,
+                                            g_blist, 1, g_info, count);
+            break;
+        case 2:  // count==0 空问题：无回写不校验，Host info 维持放行
             count = 0;
             g_attr = {{1, 0}};
             g_span = 0;
+            status = aclsolverSpotrsBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, nrhs, g_list, 1,
+                                            g_blist, 1, g_info, count);
+            break;
+        case 3:  // count>0 空问题 + 合法设备 info：写 info[0]=0
+            status = aclsolverSpotrsBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, nrhs, g_list, 1,
+                                            g_blist, 1, g_info, count);
+            break;
+        // issue #1333：count<0 错误路径按 BatchedErrorCount 单槽校验，与 Error() 的
+        // 实际回写条数严格一致。
+        case 4:  // SpotrfBatched count<0 + Host info：span 拒绝，不下发设备写
+            n = 4;
+            count = -1;
+            g_attr = {{1, 0}};
+            status = aclsolverSpotrfBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, g_list, n, g_info, count);
+            break;
+        case 5:  // SpotrfBatched count<0 + 合法设备 info：行为与现状一致，写 info[0]=-6
+            n = 4;
+            count = -1;
+            status = aclsolverSpotrfBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, g_list, n, g_info, count);
+            break;
+        case 6:  // SpotrsBatched count<0 + Host info：span 拒绝，不下发设备写
+            n = 4;
+            count = -1;
+            g_attr = {{1, 0}};
+            status = aclsolverSpotrsBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, nrhs, g_list, n,
+                                            g_blist, n, g_info, count);
+            break;
+        case 7:  // SpotrsBatched count<0 + 合法设备 info：行为与现状一致，写 info[0]=-9
+            n = 4;
+            count = -1;
+            status = aclsolverSpotrsBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, nrhs, g_list, n,
+                                            g_blist, n, g_info, count);
+            break;
+        case 8:  // SpotrfBatched count==0：无回写不校验，Host info 维持放行（现状不变）
+            n = 4;
+            count = 0;
+            g_attr = {{1, 0}};
+            status = aclsolverSpotrfBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, g_list, n, g_info, count);
+            break;
+        default:  // SpotrsBatched count==0：无回写不校验，Host info 维持放行（现状不变）
+            n = 4;
+            count = 0;
+            g_attr = {{1, 0}};
+            status = aclsolverSpotrsBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, nrhs, g_list, n,
+                                            g_blist, n, g_info, count);
+            break;
         }
-        const auto status = aclsolverSpotrsBatched(&g_handle, ACLSOLVER_FILL_MODE_UPPER, n, nrhs, g_list, 1,
-                                                   g_blist, 1, g_info, count);
         std::printf("RESULT %d %d %d %d %d\n", mode, int(status), g_info[0], g_fills, g_kernels);
     }
     return 0;
@@ -118,8 +177,8 @@ int main() {
 
 
 @pytest.fixture(scope="module")
-def spotrs_empty_binary(tmp_path_factory):
-    """Compile cholesky_host.cpp onto minimal ACL stubs and collect empty-path RESULT rows."""
+def batched_info_guard_binary(tmp_path_factory):
+    """Compile cholesky_host.cpp onto minimal ACL stubs and collect info-guard RESULT rows."""
     compiler = shutil.which("g++")
     if compiler is None:
         pytest.skip("g++ required for SpotrsBatched empty info guard")
@@ -137,7 +196,7 @@ def spotrs_empty_binary(tmp_path_factory):
     subprocess.run(cmd, input=DRIVER, text=True, check=True)
     run = subprocess.run([out], capture_output=True, text=True, check=True)
     rows = [line.split() for line in run.stdout.splitlines()]
-    assert len(rows) == 4, run.stdout + run.stderr
+    assert len(rows) == 10, run.stdout + run.stderr
     return {int(row[1]): " ".join(row[2:]) for row in rows}
 
 
@@ -150,6 +209,22 @@ def spotrs_empty_binary(tmp_path_factory):
         (3, "0 0 1 0"),
     ],
 )
-def test_spotrs_batched_empty_info_guard(spotrs_empty_binary, mode, expected):
+def test_spotrs_batched_empty_info_guard(batched_info_guard_binary, mode, expected):
     """空问题路径：Host/越界 info 被拒，count==0 不写 info，合法设备 info 写 0。"""
-    assert spotrs_empty_binary.get(mode) == expected
+    assert batched_info_guard_binary.get(mode) == expected
+
+
+@pytest.mark.parametrize(
+    ("mode", "expected"),
+    [
+        (4, "3 -99 0 0"),
+        (5, "3 -6 1 0"),
+        (6, "3 -99 0 0"),
+        (7, "3 -9 1 0"),
+        (8, "0 -99 0 0"),
+        (9, "0 -99 0 0"),
+    ],
+)
+def test_batched_negative_count_info_guard(batched_info_guard_binary, mode, expected):
+    """issue #1333：count<0 + Host info 拒绝且不下发设备写；设备 info 写 info[0] 与现状一致；count==0 无回写不校验。"""
+    assert batched_info_guard_binary.get(mode) == expected

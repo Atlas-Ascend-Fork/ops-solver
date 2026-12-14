@@ -472,11 +472,14 @@ extern "C"
         int error = BatchedError(u, n, a, ld, info, count);
         // infoArray 设备范围校验前置到任何 info 回写之前（issue #493）：非法参数错误路径
         // 经 Error()/BatchedErrorCount 同样按 count 全量回写 info，若 info 分配小于
-        // count*sizeof(int) 会造成设备越界写；info 为空时 Error() 本身不写，无需校验，
-        // count<=0 不按数组写（count<0 只写 info[0]），维持 CheckInfoSpan 的放行口径。
-        if (info && count > 0)
+        // count*sizeof(int) 会造成设备越界写；info 为空时 Error() 本身不写，无需校验。
+        // 校验条数取 BatchedErrorCount(count)，与 Error() 的实际回写条数严格一致：
+        // count>0 按批量全量校验；count<0 只写 info[0] 也按单槽校验（issue #1333，对齐
+        // CheckInfoTableSpan 的 max(count,1) 家族口径与单矩阵入口的无条件 GuardInfoSpan，
+        // 消除校验放行而 Error() 仍设备写 info[0] 的脱节）；count==0 无回写不校验。
+        if (info)
         {
-            auto span = CheckInfoSpan(info, count, "aclsolverSpotrfBatched", 5);
+            auto span = CheckInfoSpan(info, BatchedErrorCount(count), "aclsolverSpotrfBatched", 5);
             if (span != ACLSOLVER_STATUS_SUCCESS) return span;
         }
         if (error) return Error(h, info, error, BatchedErrorCount(count));
@@ -516,6 +519,63 @@ extern "C"
         return Finish(h, buffer);
     }
 
+    // 单矩阵与 batched 共用的参数 1~2 首段校验：uplo 合法性、n 范围；错误码语义一致。
+    static int SpotrsHeadArgError(aclsolverFillMode_t u, int n)
+    {
+        if (!Cholesky::ValidUplo(u))
+        {
+            return 1;
+        }
+        if (n < 0 || n > 4096)
+        {
+            return 2;
+        }
+        return 0;
+    }
+
+    // 单矩阵与 batched 共用的参数 6~8 尾段校验：requireB 时拒绝空 B、ldb 下界、空 info；
+    // 两入口该段校验次序与错误码语义逐项一致，收敛为单一实现。
+    static int SpotrsTailArgError(bool requireB, const void *b, int n, int ldb, const int *info)
+    {
+        if (requireB && !b)
+        {
+            return 6;
+        }
+        if (ldb < std::max(1, n))
+        {
+            return 7;
+        }
+        if (!info)
+        {
+            return 8;
+        }
+        return 0;
+    }
+
+    // 单矩阵 spotrs 参数大校验：校验次序与错误码 1~8 逐项对应原 ternary 链语义。
+    static int SpotrsArgError(aclsolverFillMode_t u, int n, int nrhs, const float *a, int lda, const float *b, int ldb,
+                              const int *info)
+    {
+        int head = SpotrsHeadArgError(u, n);
+        if (head)
+        {
+            return head;
+        }
+        if (nrhs < 0 || nrhs > 128)
+        {
+            return 3;
+        }
+        if (n && nrhs && !a)
+        {
+            return 4;
+        }
+        if (lda < std::max(1, n))
+        {
+            return 5;
+        }
+        return SpotrsTailArgError(n && nrhs, b, n, ldb, info);
+    }
+
     aclsolverStatus_t aclsolverSpotrs(aclsolverHandle_t handle, aclsolverFillMode_t u, int n, int nrhs, const float *a,
                                       int lda, float *b, int ldb, int *info)
     {
@@ -525,15 +585,7 @@ extern "C"
         const aclsolverStatus_t guard = GuardStream(handle, stream);
         if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
         auto *h = static_cast<_aclsolver_handle *>(handle);
-        int error = !ValidUplo(u)            ? 1
-                    : n < 0 || n > 4096      ? 2
-                    : nrhs < 0 || nrhs > 128 ? 3
-                    : n && nrhs && !a        ? 4
-                    : lda < std::max(1, n)   ? 5
-                    : n && nrhs && !b        ? 6
-                    : ldb < std::max(1, n)   ? 7
-                    : !info                  ? 8
-                                             : 0;
+        int error = SpotrsArgError(u, n, nrhs, a, lda, b, ldb, info);
         // info 回写前校验设备范围（issue #690，对齐 batched 入口 CheckInfoSpan 口径）：
         // Error()/SetInfo 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会
         // 产生设备侧越界写；校验失败直接返回，不下发设备写。
@@ -559,13 +611,10 @@ extern "C"
     static int SpotrsBatchedArgError(aclsolverFillMode_t u, int n, int nrhs, float *a[], int lda, float *b[], int ldb,
                                      const int *info, int count, bool used)
     {
-        if (!Cholesky::ValidUplo(u))
+        int head = SpotrsHeadArgError(u, n);
+        if (head)
         {
-            return 1;
-        }
-        if (n < 0 || n > 4096)
-        {
-            return 2;
+            return head;
         }
         if (nrhs < 0 || (used && nrhs != 1))
         {
@@ -579,17 +628,10 @@ extern "C"
         {
             return 5;
         }
-        if (used && !b)
+        int tail = SpotrsTailArgError(used, b, n, ldb, info);
+        if (tail)
         {
-            return 6;
-        }
-        if (ldb < std::max(1, n))
-        {
-            return 7;
-        }
-        if (!info)
-        {
-            return 8;
+            return tail;
         }
         if (count < 0)
         {
@@ -628,11 +670,14 @@ extern "C"
         {
             // 非法参数错误路径同样按 count 全量回写 info[0..count)（issue #681，对齐
             // aclsolverSpotrfBatched 的 Error()/BatchedErrorCount 口径），回写前先做设备
-            // 范围校验防止越界写。info 为空时 Error() 本身不写，无需校验；count<=0 不按
-            // 数组写（count<0 只写 info[0]），维持 CheckInfoSpan 的放行口径。
-            if (info && count > 0)
+            // 范围校验防止越界写。info 为空时 Error() 本身不写，无需校验；校验条数取
+            // BatchedErrorCount(count)，与 Error() 的实际回写条数严格一致：count<0 只写
+            // info[0] 也按单槽校验（issue #1333，对齐 CheckInfoTableSpan 的 max(count,1)
+            // 家族口径，消除校验放行而 Error() 仍设备写 info[0] 的脱节）；count==0
+            // 无回写不校验。
+            if (info)
             {
-                auto span = CheckInfoSpan(info, count, "aclsolverSpotrsBatched", 8);
+                auto span = CheckInfoSpan(info, BatchedErrorCount(count), "aclsolverSpotrsBatched", 8);
                 if (span != ACLSOLVER_STATUS_SUCCESS) return span;
             }
             return Error(h, info, error, BatchedErrorCount(count));
