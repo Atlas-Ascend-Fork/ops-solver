@@ -403,6 +403,23 @@ def test_compare_relative_mismatch_rate_budget():
     assert lenient[0], "one bad element among 55 triangle entries is within 2%"
 
 
+@pytest.mark.parametrize(
+    ("triangle", "outside"), [("lower", (0, 1)), ("upper", (1, 0))]
+)
+def test_nonfinite_values_outside_compared_triangle(triangle, outside):
+    reference = np.eye(2, dtype=np.float32)
+    factor = reference.copy()
+    factor[outside] = np.nan
+    assert compare.cholesky_residual(reference, factor, triangle)[0]
+    assert compare.cholesky_residual(factor, reference, triangle)[0]
+    assert compare.absolute_compare(factor, reference, triangle, 0.0)[0]
+    assert compare.absolute_compare(reference, factor, triangle, 0.0)[0]
+
+    factor[0, 0] = np.nan
+    assert not compare.cholesky_residual(reference, factor, triangle)[0]
+    assert not compare.absolute_compare(factor, reference, triangle, 0.0)[0]
+
+
 def test_compare_absolute_requires_finite():
     reference = np.eye(3, dtype=np.float32)
     nan_output = reference.copy()

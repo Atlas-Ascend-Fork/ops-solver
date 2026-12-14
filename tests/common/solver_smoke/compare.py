@@ -135,9 +135,9 @@ def cholesky_residual(original, factor, triangle, limit=16.0):
         raise ValueError(f"unsupported comparison dtype {np.asarray(factor).dtype}")
     work = np.complex128 if np.iscomplexobj(factor) else np.float64
     mask = triangle_mask(triangle, factor.shape)
-    selected = np.asarray(original, dtype=work) * mask
+    selected = np.where(mask, np.asarray(original, dtype=work), 0)
     selected = selected + (_adjoint(selected) - np.diag(np.diagonal(selected)))
-    kept = np.asarray(factor, dtype=work) * mask
+    kept = np.where(mask, np.asarray(factor, dtype=work), 0)
     reconstructed = (
         _adjoint(kept) @ kept if triangle == "upper" else kept @ _adjoint(kept)
     )
@@ -877,8 +877,8 @@ def absolute_compare(
     mask = region_mask(triangle, np.shape(actual))
     reference_view = _comparison_array(reference)
     actual_view = _comparison_array(actual)
-    finite_ok = bool(np.isfinite(reference_view).all()) and bool(
-        np.isfinite(actual_view).all()
+    finite_ok = bool(np.isfinite(reference_view[mask]).all()) and bool(
+        np.isfinite(actual_view[mask]).all()
     )
     diagonal_ok, _scale = _diagonal_positive(actual_view, mask)
     rate, ratio = _threshold_compare(
