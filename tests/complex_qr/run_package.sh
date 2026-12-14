@@ -34,9 +34,11 @@ fi
 if [ -z "$cases_root" ]; then
     exec "$python_bin" "$test_dir/../$op/test_${op}.py" --library "$build_dir/libops_solver.so" --device "${NPU_DEVICE_ID:-0}"
 fi
+report="$results/$package_op/accuracy.json"
+rm -f -- "$report"
 "$python_bin" "$test_dir/package_accuracy.py" --package "$cases_root/$package_op/package" \
     --library "$build_dir/libops_solver.so" --device "${NPU_DEVICE_ID:-0}" \
     --out "$results/$package_op/dut" --perf-inputs "$results/inputs" --adapters "$adapter_dir"
 "$python_bin" "$cases_root/$package_op/package/verify_accuracy.py" \
     --package "$cases_root/$package_op/package" --dut-out "$results/$package_op/dut" \
-    --report "$results/$package_op/accuracy.json"
+    --report "$report"
