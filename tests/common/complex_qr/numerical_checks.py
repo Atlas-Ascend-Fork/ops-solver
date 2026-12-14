@@ -11,7 +11,7 @@ import ctypes as ct
 from collections import namedtuple
 
 import numpy as np
-from scipy.linalg.lapack import cgels, cgeqrf, cungqr, cunmqr, zungqr
+from scipy.linalg.lapack import cgels, cgeqrf, cungqr, cunmqr, zungqr, zunmqr
 from runtime import check
 from test_support import require
 
@@ -112,11 +112,22 @@ def orthogonality(q):
 
 
 def qr_ratio(a, qr, tau):
-    q = cpu_q(qr, tau, a.shape[0], True)
-    r = np.triu(qr.astype(np.complex128))
-    return ratio(
-        norm1(r - q.conj().T @ a.astype(np.complex128)), a.shape[0] * norm1(a) * EPS
-    )
+    factors = qr.astype(np.complex128)
+    transformed = a.astype(np.complex128)
+    if tau.size:
+        # Apply the full Q^H without forming the square Q for a tall factorization.
+        args = (
+            "L",
+            "C",
+            factors[:, : tau.size],
+            tau.astype(np.complex128),
+            transformed,
+        )
+        _, work, info = zunmqr(*args, -1)
+        require(info == 0, "qr_ratio workspace query failed")
+        transformed, _, info = zunmqr(*args, int(work[0].real))
+        require(info == 0, "qr_ratio apply Q^H failed")
+    return ratio(norm1(np.triu(factors) - transformed), a.shape[0] * norm1(a) * EPS)
 
 
 def gels_ratio(a, b, x):
