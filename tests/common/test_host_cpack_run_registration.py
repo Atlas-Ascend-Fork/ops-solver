@@ -401,3 +401,86 @@ def test_version_info_rule_keeps_argument_boundaries(cmake_binaries, tmp_path):
         tmp_path,
     )
     assert (build / "version.info").read_text(encoding="utf-8") == "Version=9.9.9\n"
+
+
+# ---- makeself-fetch.cmake 的离线源码目录（#858）：探针工程 include 仓库的 fetch 脚本，
+# 默认依赖目录预置两个脚本保证不联网；覆盖 FETCHCONTENT_SOURCE_DIR_MAKESELF 生效与不完整报错 ----
+FETCH_SCRIPT = ROOT / "cmake" / "third_party" / "makeself-fetch.cmake"
+MAKESELF_SCRIPTS = ("makeself.sh", "makeself-header.sh")
+FETCH_PROBE = """cmake_minimum_required(VERSION 3.16)
+project(makeself_probe LANGUAGES NONE)
+set(CANN_3RD_LIB_PATH "{default_root}")
+include("{fetch}")
+file(WRITE "{out}" "${{MAKESELF_PATH}}")
+"""
+
+
+def _write_makeself_scripts(directory):
+    """放下 makeself-fetch.cmake 要找的两个脚本，保证任何实现都不会联网下载。"""
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in MAKESELF_SCRIPTS:
+        (directory / name).write_text("#!/bin/sh\n", encoding="utf-8")
+
+
+def _makeself_fetch_probe(cmake_binaries, tmp_path, explicit=None):
+    """配置 makeself 探针，返回运行结果与选中的 MAKESELF_PATH（未写出时为 None）。"""
+    default_root = tmp_path / "default"
+    _write_makeself_scripts(default_root / "makeself")
+    probe = tmp_path / "probe"
+    probe.mkdir()
+    out = tmp_path / "makeself-path.txt"
+    (probe / "CMakeLists.txt").write_text(
+        FETCH_PROBE.format(
+            default_root=default_root.as_posix(),
+            fetch=FETCH_SCRIPT.as_posix(),
+            out=out.as_posix(),
+        ),
+        encoding="utf-8",
+    )
+    command = [
+        str(cmake_binaries / "cmake"),
+        "-S",
+        str(probe),
+        "-B",
+        str(probe / "build"),
+    ]
+    if explicit is not None:
+        command.append("-DFETCHCONTENT_SOURCE_DIR_MAKESELF=" + str(explicit))
+    run = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
+    return run, out.read_text(encoding="utf-8") if out.exists() else None
+
+
+def test_offline_source_dir_is_honored(cmake_binaries, tmp_path):
+    """#858：显式指定离线 makeself 源码目录时，打包脚本路径须取该目录而不是 CANN 依赖目录。"""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    explicit = tmp_path / "offline-makeself"
+    _write_makeself_scripts(explicit)
+
+    run, path = _makeself_fetch_probe(cmake_binaries, tmp_path, explicit)
+
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert path == str(explicit)
+
+
+def test_default_falls_back_to_cann_third_party_dir(cmake_binaries, tmp_path):
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    run, path = _makeself_fetch_probe(cmake_binaries, tmp_path)
+
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert path == str(tmp_path / "default" / "makeself")
+
+
+def test_incomplete_offline_source_dir_fails_at_configure(cmake_binaries, tmp_path):
+    """#858：指定的离线目录缺少脚本时须在 configure 阶段报错，不能回落到其他目录或静默下载。"""
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    incomplete = tmp_path / "incomplete-makeself"
+    incomplete.mkdir()
+    (incomplete / "makeself.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+
+    run, _ = _makeself_fetch_probe(cmake_binaries, tmp_path, incomplete)
+
+    assert run.returncode != 0
+    assert "Provided makeself source directory must contain" in run.stdout + run.stderr
