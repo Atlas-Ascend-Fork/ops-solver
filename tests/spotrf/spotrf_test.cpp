@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <vector>
 
+#include "../utils/acl_runtime_guard.h"
 #include "../utils/test_utils.h"
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
@@ -50,14 +51,6 @@ bool ParseOptions(int argc, char** argv, int& deviceId, int& M, int& N, char& up
         return false;
     }
     return true;
-}
-
-void CleanupResources(aclrtStream stream, aclsolverHandle_t handle, int deviceId)
-{
-    (void)aclrtDestroyStream(stream);
-    (void)aclsolverDestroy(handle);
-    (void)aclrtResetDevice(deviceId);
-    (void)aclFinalize();
 }
 
 // 负向用例（issue #810/#811）：nullptr handle 与未绑定流的 handle 必须在 host 入口
@@ -97,25 +90,23 @@ aclError CheckUnboundStreamGuardCapi(void)
 
 // 负向守卫用例执行（!750 nbnc 整改）：两类空流/句柄守卫断言统一在此执行，失败时
 // 清理资源并透传首个错误码，成功返回 ACL_SUCCESS。
-aclError RunGuardNegCases(aclrtStream stream, aclsolverHandle_t handle, int deviceId)
+aclError RunGuardNegCases(void)
 {
     auto negGuardRet = CheckHandleStreamGuards();
-    CHECK_RET(negGuardRet == ACL_SUCCESS, CleanupResources(stream, handle, deviceId); return negGuardRet);
+    CHECK_RET(negGuardRet == ACL_SUCCESS, return negGuardRet);
     auto negUnboundCapiRet = CheckUnboundStreamGuardCapi();
-    CHECK_RET(negUnboundCapiRet == ACL_SUCCESS, CleanupResources(stream, handle, deviceId); return negUnboundCapiRet);
+    CHECK_RET(negUnboundCapiRet == ACL_SUCCESS, return negUnboundCapiRet);
     return ACL_SUCCESS;
 }
 
 // 主流程输入装载（!750 nbnc 整改）：Host 缓冲分配、输入读取与完整规模校验收敛至此；
-// 失败路径统一释放并清理，返回非零错误码交由 main 直接退出。
-aclError LoadSpotrfInput(float** a, size_t* aMatrixFileSize, size_t expectedMatrixFileSize, aclrtStream stream,
-                         aclsolverHandle_t handle, int deviceId)
+// 失败路径统一释放，返回非零错误码交由 main 直接退出。
+aclError LoadSpotrfInput(float** a, size_t* aMatrixFileSize, size_t expectedMatrixFileSize)
 {
     const aclError allocRet = aclrtMallocHost(reinterpret_cast<void**>(a), *aMatrixFileSize);
     if (allocRet != ACL_SUCCESS)
     {
         LOG_PRINT("Failed to allocate host memory for spotrf input (err=%d).\n", static_cast<int>(allocRet));
-        CleanupResources(stream, handle, deviceId);
         return allocRet;
     }
     if (!ReadFile("./tests/spotrf/assets/data/input/A_gm.bin", *aMatrixFileSize, *a, *aMatrixFileSize) ||
@@ -124,7 +115,6 @@ aclError LoadSpotrfInput(float** a, size_t* aMatrixFileSize, size_t expectedMatr
         LOG_PRINT("Failed to read complete spotrf input.\n");
         (void)aclrtFreeHost(*a);
         *a = nullptr;
-        CleanupResources(stream, handle, deviceId);
         return 1;
     }
     return ACL_SUCCESS;
@@ -139,23 +129,23 @@ int main(int argc, char** argv)
         return 1;
     }
 
+    AclRuntimeGuard guard{deviceId};
     CHECK_ACL(aclInit(nullptr));
+    guard.initialized = true;
     CHECK_ACL(aclrtSetDevice(deviceId));
-    aclrtStream stream = nullptr;
-    CHECK_ACL(aclrtCreateStream(&stream));
+    guard.deviceSet = true;
+    CHECK_ACL(aclrtCreateStream(&guard.stream));
+    CHECK_ACL(aclsolverCreate(&guard.handle));
+    CHECK_ACL(aclsolverSetStream(guard.handle, guard.stream));
 
-    aclsolverHandle_t handle = nullptr;
-    CHECK_ACL(aclsolverCreate(&handle));
-    CHECK_ACL(aclsolverSetStream(handle, stream));
-
-    const aclError negRet = RunGuardNegCases(stream, handle, deviceId);
+    const aclError negRet = RunGuardNegCases();
     CHECK_RET(negRet == ACL_SUCCESS, return negRet);
 
     const size_t expectedMatrixFileSize = static_cast<size_t>(M) * static_cast<size_t>(N) * sizeof(float);
     size_t aMatrixFileSize = expectedMatrixFileSize;
 
     float* A = nullptr;
-    const aclError loadRet = LoadSpotrfInput(&A, &aMatrixFileSize, expectedMatrixFileSize, stream, handle, deviceId);
+    const aclError loadRet = LoadSpotrfInput(&A, &aMatrixFileSize, expectedMatrixFileSize);
     CHECK_RET(loadRet == ACL_SUCCESS, return loadRet);
 
     std::cout << "[Input] A:" << std::endl;
@@ -164,9 +154,9 @@ int main(int argc, char** argv)
     int32_t infoVal = 0;
     int32_t* info = &infoVal;
 
-    auto ret = aclsolverSpotrf(handle, uplo, M, N, A, N, info);
+    auto ret = aclsolverSpotrf(guard.handle, uplo, M, N, A, N, info);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverSpotrf failed. ERROR: %d\n", ret); (void)aclrtFreeHost(A);
-              CleanupResources(stream, handle, deviceId); return ret);
+              return ret);
 
     PrintPartOfMatrix<float>((uint8_t*)A, M, N, 8, 8);
 
@@ -174,16 +164,10 @@ int main(int argc, char** argv)
     {
         LOG_PRINT("Failed to write spotrf output.\n");
         (void)aclrtFreeHost(A);
-        CleanupResources(stream, handle, deviceId);
         return 1;
     }
 
     CHECK_ACL(aclrtFreeHost(A));
-
-    CHECK_ACL(aclrtDestroyStream(stream));
-    CHECK_ACL(aclsolverDestroy(handle));
-    CHECK_ACL(aclrtResetDevice(deviceId));
-    CHECK_ACL(aclFinalize());
 
     return 0;
 }
