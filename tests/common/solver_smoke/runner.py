@@ -368,9 +368,13 @@ def run_cli_suite(
         spent += elapsed
         record = {**record, "passed": passed, "detail": detail}
         if passed:
-            comparisons = compare_cli_case(
-                op, case, data_dir, case.get("outputs", {}), suite
-            )
+            try:
+                comparisons = compare_cli_case(
+                    op, case, data_dir, case.get("outputs", {}), suite
+                )
+            except (OSError, ValueError) as error:
+                results.append({**record, "passed": False, "detail": str(error)})
+                continue
             record["comparisons"] = comparisons
             record["passed"] = all(item["passed"] for item in comparisons)
             if not record["passed"]:

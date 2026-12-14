@@ -556,6 +556,20 @@ def test_runner_end_to_end_fails_on_wrong_output(tmp_path):
     assert "relative" in results[0]["detail"]
 
 
+def test_runner_keeps_results_when_case_output_is_missing(tmp_path):
+    cases = [{"name": f"n{n}", "n": n, **_case_io(n)} for n in (4, 5, 6)]
+    document = cli_document(cases=cases, argv=["{n}"])
+    stub = STUB_COPY_GOLDEN.replace("mkdir", 'if [ "$1" = 5 ]; then exit 0; fi\nmkdir')
+    repo = _fake_repository(tmp_path, document, stub)
+    rows = runner.run_suite(repo, "fakeop", repo / "build")
+    assert [(row["case"], row["passed"]) for row in rows] == [
+        ("n4", True),
+        ("n5", False),
+        ("n6", True),
+    ]
+    assert "A_gm.bin" in rows[1]["detail"]
+
+
 def test_runner_reports_missing_binary_as_failure(tmp_path):
     repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
     (repo / "build/tests/fakeop/fakeop_test").unlink()
