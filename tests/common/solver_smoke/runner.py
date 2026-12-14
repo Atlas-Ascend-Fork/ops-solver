@@ -120,7 +120,11 @@ def binary_path(build_dir, op, suite):
 def deadline_seconds(suite, override=None):
     """Per-operator budget: CLI flag > SMOKE_TEST_TIMEOUT_SECONDS > cases.json."""
     env = os.environ.get("SMOKE_TEST_TIMEOUT_SECONDS", "")
-    value = override or env or suite.deadline or DEFAULT_DEADLINE_SECONDS
+    value = (
+        override
+        if override is not None
+        else env or suite.deadline or DEFAULT_DEADLINE_SECONDS
+    )
     try:
         budget = int(value)
     except ValueError as error:

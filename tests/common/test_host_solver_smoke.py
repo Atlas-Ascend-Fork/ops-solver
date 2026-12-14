@@ -296,6 +296,17 @@ def test_undeclared_case_selection_fails(tmp_path):
         runner.select_cases(suite, only=["ghost"])
 
 
+def test_explicit_zero_timeout_does_not_fall_back_to_environment(monkeypatch):
+    suite = case_decl.Suite(profile="cli", deadline=17)
+    monkeypatch.setenv("SMOKE_TEST_TIMEOUT_SECONDS", "23")
+    with pytest.raises(ValueError, match="timeout must be positive"):
+        runner.deadline_seconds(suite, 0)
+    assert runner.deadline_seconds(suite, 5) == 5
+    assert runner.deadline_seconds(suite) == 23
+    monkeypatch.delenv("SMOKE_TEST_TIMEOUT_SECONDS")
+    assert runner.deadline_seconds(suite) == 17
+
+
 def test_suites_declared_under_st_directory(tmp_path):
     """cases.json 只认 st/ 子目录：根目录残留旧布局不会被误加载。"""
     write_suite(tmp_path, cli_document(), GOLDEN_STUB)
