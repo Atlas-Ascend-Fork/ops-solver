@@ -616,6 +616,30 @@ def test_runner_reports_missing_binary_as_failure(tmp_path):
         )
 
 
+def test_runner_filters_cases_by_arch(tmp_path):
+    document = cli_document(requires_arch=["arch22", "arch35"])
+    document["cases"].append(
+        {"name": "special", "n": 8, "requires_arch": ["arch35"], **_case_io(8)}
+    )
+    repo = _fake_repository(tmp_path, document, STUB_COPY_GOLDEN)
+
+    args = (repo, "fakeop", repo / "build")
+    common = runner.run_suite(*args, arch="arch22", skip_run=True)
+    both = runner.run_suite(*args, arch="arch35", skip_run=True)
+    assert [row["case"] for row in common] == ["tiny"]
+    assert [row["case"] for row in both] == ["tiny", "special"]
+    with pytest.raises(runner.SkippedSuite):
+        runner.run_suite(*args, arch="arch22", only=["special"], skip_run=True)
+
+
+@pytest.mark.parametrize("restriction", ["arch35", ["arch20"], ["arch22", "arch20"]])
+def test_case_arch_validation(tmp_path, restriction):
+    document = cli_document(requires_arch=["arch22", "arch35"])
+    document["cases"][0]["requires_arch"] = restriction
+    with pytest.raises(ValueError, match="tiny.*requires_arch"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_runner_arch_skip_is_not_a_failure(tmp_path):
     repo = _fake_repository(
         tmp_path, cli_document(requires_arch=["arch35"]), STUB_COPY_GOLDEN

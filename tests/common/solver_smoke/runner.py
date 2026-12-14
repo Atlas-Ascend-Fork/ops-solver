@@ -409,6 +409,23 @@ def _stage_data(op, data_dir, assets_dir):
     return staging
 
 
+def _select_for_arch(suite, only, arch, gate_name):
+    """Apply the suite gate before restricting explicitly selected cases."""
+    if not suite.supports_arch(arch):
+        raise SkippedSuite(
+            f"declared unsupported on {gate_name} (requires_arch={list(suite.requires_arch)})"
+        )
+    selected = select_cases(suite, only)
+    selected = [
+        case
+        for case in selected
+        if not case.get("requires_arch") or arch in case["requires_arch"]
+    ]
+    if not selected:
+        raise SkippedSuite(f"no selected cases support {gate_name}")
+    return selected
+
+
 def run_suite(
     repo_root,
     op,
@@ -431,11 +448,7 @@ def run_suite(
         gate_name = soc or "unknown SoC"
     else:
         gate_name = arch
-    if not suite.supports_arch(arch):
-        raise SkippedSuite(
-            f"declared unsupported on {gate_name} (requires_arch={list(suite.requires_arch)})"
-        )
-    selected = select_cases(suite, only)
+    selected = _select_for_arch(suite, only, arch, gate_name)
     budget = deadline_seconds(suite, timeout)
     assets_dir = op_dir / "assets"
     data_dir = assets_dir / "data"

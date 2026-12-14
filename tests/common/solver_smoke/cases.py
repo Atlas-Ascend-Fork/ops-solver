@@ -312,6 +312,16 @@ def smoke_cases_of(cases):
     return [case for case in cases if case.get("smoke", True)]
 
 
+def _validate_arches(document, source, allowed=ARCHES):
+    """Case restrictions may narrow the architectures supported by the suite."""
+    requires = document.get("requires_arch", [])
+    if not isinstance(requires, list) or not all(
+        isinstance(token, str) and token in allowed for token in requires
+    ):
+        raise ValueError(f"{source}: requires_arch must be a list of {allowed}")
+    return requires
+
+
 def _validate_case(case, position, profile, source, suite_accuracy):
     if not isinstance(case, dict):
         raise ValueError(f"{source}: case {position} must be an object")
@@ -515,14 +525,12 @@ def load(op_dir):
     cases = document.get("cases")
     if not isinstance(cases, list) or not cases:
         raise ValueError(f"{source}: cases must be a non-empty list")
+    requires = _validate_arches(document, source)
     for position, case in enumerate(cases):
         _validate_case(case, position, profile, source, accuracy)
+        owner = f"{source}: case {case['name']!r}"
+        _validate_arches(case, owner, requires or ARCHES)
     _validate_unique(cases, source)
-    requires = document.get("requires_arch", [])
-    if not isinstance(requires, list) or not all(
-        isinstance(token, str) and token in ARCHES for token in requires
-    ):
-        raise ValueError(f"{source}: requires_arch must be a list of {ARCHES}")
     return Suite(
         profile=profile,
         cases=cases,
