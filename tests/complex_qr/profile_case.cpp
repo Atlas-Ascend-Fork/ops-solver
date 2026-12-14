@@ -57,18 +57,29 @@ int Integer(const std::string& value)
 struct DeviceBuffers
 {
     std::vector<void*> allocations;
+    DeviceBuffers() = default;
+    DeviceBuffers(const DeviceBuffers&) = delete;
+    DeviceBuffers& operator=(const DeviceBuffers&) = delete;
     ~DeviceBuffers()
     {
         for (void* p : allocations)
         {
-            aclrtFree(p);
+            (void)aclrtFree(p);
         }
     }
     void* Allocate(size_t bytes)
     {
         void* ptr = nullptr;
         Check(aclrtMalloc(&ptr, std::max(bytes, size_t(32)), ACL_MEM_MALLOC_HUGE_FIRST));
-        allocations.push_back(ptr);
+        try
+        {
+            allocations.push_back(ptr);
+        }
+        catch (...)
+        {
+            (void)aclrtFree(ptr);
+            throw;
+        }
         return ptr;
     }
 };
@@ -137,6 +148,10 @@ void FactorCpu(std::vector<aclsolverFloatComplex>& a, std::vector<aclsolverFloat
     aclsolverFloatComplex query{};
     cgeqrf_(&rows, &k, a.data(), &ld, tau.data(), &query, &lwork, &info);
     Check(info);
+    if (!(query.real >= 1.0f) || query.real > static_cast<float>(INT_MAX))
+    {
+        throw std::runtime_error("Invalid CPU workspace size");
+    }
     lwork = static_cast<int>(query.real);
     std::vector<aclsolverFloatComplex> work(lwork);
     cgeqrf_(&rows, &k, a.data(), &ld, tau.data(), work.data(), &lwork, &info);
@@ -268,6 +283,10 @@ class ProfileCase
         }
         else
         {
+            if (lwork < 0)
+            {
+                throw std::runtime_error("Invalid device workspace size");
+            }
             bytes = size_t(lwork) * sizeof(aclsolverFloatComplex);
         }
         workspace = static_cast<aclsolverFloatComplex*>(buffers.Allocate(bytes));
