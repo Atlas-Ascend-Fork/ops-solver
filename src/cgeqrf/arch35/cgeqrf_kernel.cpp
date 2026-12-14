@@ -81,11 +81,11 @@ __global__ __aicore__ void CachedApplyKernel(__gm__ const float* a, __gm__ const
     tauGm.SetGlobalBuffer(const_cast<__gm__ float*>(tau));
     cGm.SetGlobalBuffer(c);
     ComplexQrTransfer::Read(vectors, aGm, 2 * (first + uint64_t(first) * lda), panel, 2 * rows, 2 * lda, 2 * stride);
-    ComplexQrTransfer::Read(localTau, tauGm, 2 * first, 1, 2 * panel, 2 * panel, 32);
+    ComplexQrTransfer::Read(localTau, tauGm, 2 * uint64_t(first), 1, 2 * panel, 2 * panel, 32);
     for (uint32_t start = GetBlockIdx() * tileColumns; start < cols; start += GetBlockNum() * tileColumns)
     {
         uint32_t width = cols - start < tileColumns ? cols - start : tileColumns;
-        uint64_t offset = 2 * (first + uint64_t(columnStart + start) * ldc);
+        uint64_t offset = 2 * (first + (uint64_t(columnStart) + start) * ldc);
         ComplexQrTransfer::Sync<HardEvent::V_MTE2>();
         ComplexQrTransfer::Read(target, cGm, offset, width, 2 * rows, 2 * ldc, 2 * stride);
         ComplexQrTransfer::Sync<HardEvent::MTE2_V>();
@@ -103,7 +103,7 @@ void LaunchCachedApplyKernel(uint32_t blocks, void* stream, const float* a, cons
                              uint32_t columnStart)
 {
     const uint64_t stride = (uint64_t(rows) + 3) / 4 * 4;
-    const uint64_t bufferBytes = (2 * stride * (uint64_t(panel) + 1) + 2 * panel + 64) * sizeof(float);
+    const uint64_t bufferBytes = (2 * stride * (uint64_t(panel) + 1) + 2 * uint64_t(panel) + 64) * sizeof(float);
     if (bufferBytes <= 196864)
     {
         LaunchCachedApplySimdKernel(blocks, stream, a, tau, c, lda, ldc, rows, cols, first, panel, columnStart);
