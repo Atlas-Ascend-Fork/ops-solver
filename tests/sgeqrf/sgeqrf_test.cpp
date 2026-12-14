@@ -683,9 +683,9 @@ bool GeqrfTimeOne(aclsolverHandle_t handle, aclrtStream stream, int m, int n, in
     const int iters = (work < 1.0e4) ? 30 : ((work < 1.0e6) ? 10 : 3);
     *best = TimeSteadyMin(stream, iters, 0, reload, once);
     buf.Free();
-    if (!reloadOk || !runOk)
+    if (!reloadOk || !runOk || !std::isfinite(*best) || *best >= 1.0e29)
     {
-        printf("  m=%-5d n=%-5d  **性能计时阶段 H2D 或 kernel 失败**\n", m, n);
+        printf("  m=%-5d n=%-5d  **性能计时阶段 H2D、同步或 kernel 失败**\n", m, n);
         return false;
     }
     return true;
@@ -699,12 +699,9 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
         printf("打不开用例清单 %s\n", path);
         return 1;
     }
-    int pass = 0;
-    int total = 0;
-    int noBase = 0;
+    int pass = 0, total = 0, noBase = 0, failed = 0;
     double worstRatio = 1e30;
-    int worstM = 0;
-    int worstN = 0;
+    int worstM = 0, worstN = 0;
     for (const auto &row : rows)
     {
         if (row.size() < 3)
@@ -719,6 +716,7 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
         double best = 1.0e30;
         if (!GeqrfTimeOne(handle, stream, m, n, lda, &best))
         {
+            ++failed;
             continue;
         }
 
@@ -739,9 +737,9 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
             worstN = n;
         }
     }
-    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d；%d 例无基线\n", pass, total,
-           worstRatio, worstM, worstN, noBase);
-    return (pass == total) ? 0 : 1;
+    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d；%d 例无基线；%d 例执行失败\n",
+           pass, total, worstRatio, worstM, worstN, noBase, failed);
+    return (failed == 0 && pass == total) ? 0 : 1;
 }
 
 /// 连跑两次，两次的 (A, tau) 都带回来用于比 bit-wise。
