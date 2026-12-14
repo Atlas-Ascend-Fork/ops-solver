@@ -31,7 +31,7 @@
     },
     {
       "name": "cpotrs_bad_lda",
-      "description": "negative guard: lda smaller than the order must report info=-4",
+      "description": "negative guard: lda smaller than the order must report info=-5",
       "n": 33,
       "nrhs": 1,
       "batch": 1,
