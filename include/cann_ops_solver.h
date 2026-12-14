@@ -1119,9 +1119,9 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
  * @param handle aclsolver handle created by aclsolverCreate
  * @param m rows of matrix A, must be positive
  * @param n columns of matrix A, must be positive
- * @param A input/output matrix, complex float (std::complex<float>), contiguous m * n layout;
- *          on return, contains the upper triangular matrix R and the elementary reflectors
- *          used to construct Q (see tau)
+ * @param A input/output matrix, complex float (std::complex<float>), m * n layout with
+ *          column stride lda; on return, contains the upper triangular matrix R and the
+ *          elementary reflectors used to construct Q (see tau)
  * @param lda leading dimension; must be at least max(1, m).
  * @param tau output scalar factors of the elementary reflectors (length min(m, n))
  * @param info result info; not written in current version
