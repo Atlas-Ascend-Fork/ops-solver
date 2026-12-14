@@ -114,7 +114,8 @@ inline bool ValidateDimensions(const SolverAdapterCaseV2& c, State& s)
     s.lda = static_cast<int>(c.base.lda);
     if (FACTOR)
     {
-        if (!FitsInt(c.m) || c.m > 8192)
+        // 与 bufferSize/FactorArgument 同款（issue #685）：m > 8192 仅放行 n >= 64 的分块路径。
+        if (!FitsInt(c.m) || c.m > 16384 || (c.m > 8192 && c.base.n < 64))
         {
             return false;
         }

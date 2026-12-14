@@ -418,6 +418,10 @@ inline void RunBasicCases(Runtime& runtime)
         // lda-m == 16383（间隙 65532 字节）恰好允许，须全量跑通；lda-m == 16384 必须拒绝。
         RunCase(runtime, MODE, 16, 160, 1, true, false, 16 + 16383);
         CheckThinGapLimit(runtime);
+        // m > 8192 仅放行分块路径（issue #685）：n >= 64 的形状首次可达
+        // real_lu_blocked_factor_do，用真实数值用例覆盖分块打包、主元交换、
+        // 三角回写与重构残差，避免新放开的路径只有分发断言而没有数值覆盖。
+        RunCase(runtime, MODE, 8193, 64, 1, true, false);
     }
     if (MODE.inputLu)
     {
@@ -451,7 +455,9 @@ inline Arguments ParseArguments(int argc, char** argv)
     Require(args.files ? (argc == required || argc == required + 1) : argc <= 2, usage);
     args.m = args.files ? ParseInt(argv[2]) : 0;
     args.n = args.files ? (MODE.factor ? ParseInt(argv[3]) : args.m) : 0;
-    Require(!args.files || (args.m > 0 && args.m <= (MODE.factor ? 8192 : 4096) && args.n > 0),
+    // m > 8192 仅放行分块路径（n >= 64，issue #685），与 bufferSize/FactorArgument 口径一致。
+    Require(!args.files || (args.m > 0 && args.n > 0 && args.m <= (MODE.factor ? 16384 : 4096) &&
+                            (args.m <= 8192 || args.n >= 64)),
             "file-mode dimensions are invalid");
     args.device =
         args.files ? (argc == required + 1 ? ParseInt(argv[required]) : 0) : (argc == 2 ? ParseInt(argv[1]) : 0);

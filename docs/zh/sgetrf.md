@@ -89,7 +89,7 @@
     <tr>
         <td align="center">m</td>
         <td align="center">输入</td>
-        <td align="left">矩阵A的行数，0≤m≤8192（m 超限时两个入口均返回 ACLSOLVER_STATUS_INVALID_VALUE）；本任务数值验收覆盖m≤4096</td>
+        <td align="left">矩阵A的行数，m≥0；m≤8192 直接支持，m>8192 仅在 n≥64（进入分块 LU 路径）且 workspace 元素数可用 int 表示时放行，其余形状两个入口均返回 ACLSOLVER_STATUS_INVALID_VALUE（issue #685）；本任务数值验收覆盖m≤4096</td>
     </tr>
     <tr>
         <td align="center">n</td>
@@ -119,7 +119,7 @@
     <tr>
         <td align="center">devInfo</td>
         <td align="center">输出</td>
-        <td align="left">Device INT32，长度为1；成功为0，正值k表示首个U(k,k)=0；参数错误在可安全写回时填-i，编号不计handle。不可为 nullptr（为空返回 ACLSOLVER_STATUS_INVALID_VALUE：FactorArgument 的参数校验因 devInfo 不是 Device 指针而返回参数序号 7，sgetrf_host.cpp:76；CheckSingle 仅在 devInfo 非空时才执行）</td>
+        <td align="left">Device INT32，长度为1；成功为0，正值k表示首个U(k,k)=0；参数错误在可安全写回时填-i，编号不计handle。不可为 nullptr（为空返回 ACLSOLVER_STATUS_INVALID_VALUE：FactorArgument 的参数校验因 devInfo 不是 Device 指针而返回参数序号 7，sgetrf_host.cpp:81；CheckSingle 仅在 devInfo 非空时才执行）</td>
     </tr>
     <tr>
         <td align="center">Lwork</td>

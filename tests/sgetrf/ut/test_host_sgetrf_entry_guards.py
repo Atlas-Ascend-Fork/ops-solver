@@ -15,9 +15,12 @@ import pytest
 ROOT = Path(__file__).resolve().parents[3]
 
 # ---------------------------------------------------------------------------
-# aclsolverSgetrf 执行入口的形状 / Device / 工作区守卫（src/sgetrf/sgetrf_host.cpp）
-# 被测源码自匿名命名空间起的入口文本（FactorArgument / LaunchFactor / aclsolverSgetrf）原样拼到精简桩上编译：
-# real_lu 校验器与 kernel 换成计数桩，每场景一行 RESULT <场景> <status> <info> <回写> <校验> <kernel 路径>。
+# aclsolverSgetrf 两个入口（bufferSize 与 exec）的形状 / Device / 工作区守卫
+# （src/sgetrf/sgetrf_host.cpp）。被测源码自 aclsolverSgetrf_bufferSize 起的入口文本
+# 原样拼到精简桩上编译（覆盖两个入口的成对契约，检视意见：此前仅拼接匿名命名空间段
+# 导致 bufferSize 侧无断言）；real_lu 校验器与 kernel 换成计数桩，exec 场景每行
+# RESULT <场景> <status> <info> <回写> <校验> <kernel 路径>，bufferSize 场景每行
+# BS <场景> <status> <lwork>。
 SGETRF_SOURCE = ROOT / "src" / "sgetrf" / "sgetrf_host.cpp"
 SGETRF_STUB = r"""#include <algorithm>
 #include <cstdio>
@@ -64,7 +67,24 @@ OK(EmptyInfo, (aclsolverHandle_t handle, int *info, int count), real_lu_fill_inf
 #include "sgetrf_entry.inc"
 int main()
 {
-    for (int mode = 0; mode < 18; ++mode)
+    // bufferSize 与 exec 是成对契约（检视意见）：m > 8192 仅在 BlockedFactor 命中时放行，
+    // 两个入口的放行/拒绝口径必须一致且都有断言。
+    for (int mode = 0; mode < 4; ++mode)
+    {
+        int m = 8, n = 8, lda = 8;
+        switch (mode)
+        {
+            case 0: m = lda = 8193; n = 64; break;   // 分块路径：放行且 Lwork > 0
+            case 1: m = lda = 8193; n = 32; break;   // 瘦形状：拒绝，不写 Lwork
+            case 2: m = -1; break;                   // 负 m：拒绝
+            case 3: m = lda = 8192; n = 262144; break;  // workspace 溢出：拒绝
+        }
+        int lwork = -7;
+        auto status = aclsolverSgetrf_bufferSize(&g_h, m, n, nullptr, lda, &lwork);
+        // 场景号取 100+ 与 exec 场景错开：fixture 按空格分词去掉行首标记后做集合断言
+        std::printf("BS %d %d %d\n", 100 + mode, int(status), lwork);
+    }
+    for (int mode = 0; mode < 20; ++mode)
     {
         g_fills = g_checks = g_kernels = g_fail = 0;
         aclsolverHandle_t handle = &g_h; int m = 8, n = 8, lda = 8; auto *a = g_a, *work = g_ws;
@@ -77,6 +97,9 @@ int main()
             case 9: info = g_host_info; break; case 11: n = 0; break; case 10: m = 0; break;
             case 13: m = 16; n = 256; lda = 16; break; case 14: m = n = lda = 256; break; case 15: handle = nullptr; break;
             case 16: m = n = lda = 256; g_fail = 1; break; case 17: m = 16; n = 256; lda = 16 + 16383; break;
+            // issue #685：m > 8192 仅放行分块路径——n >= 64 命中 BlockedFactor 进入分块核，
+            // n < 64 的瘦形状仍在参数 1 处拒绝（不落入 8192 缓冲的向量核）。
+            case 18: m = lda = 8193; n = 64; break; case 19: m = lda = 8193; n = 32; break;
         }
         g_info[0] = g_host_info[0] = -99; auto status = aclsolverSgetrf(handle, m, n, a, lda, work, piv, info);  // 哨兵
         std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), *info, g_fills, g_checks, g_kernels);
@@ -84,9 +107,10 @@ int main()
 }
 """
 SGETRF_CASES = (
+    "100 0 524800|101 3 -7|102 3 -7|103 3 -7|"
     "0 3 -1 1 0 0|1 3 -1 1 0 0|2 3 -2 1 0 0|3 3 -2 1 0 0|4 3 -3 1 0 0|5 3 -4 1 0 0|6 3 -4 1 0 0|"
     "7 3 -5 1 0 0|8 3 -6 1 0 0|9 3 -99 0 0 0|10 0 0 1 0 0|11 0 0 1 0 0|12 0 -99 0 2 1|13 0 -99 0 2 2|"
-    "14 0 -99 0 2 4|15 9 -99 0 0 0|16 5 -99 0 2 4|17 0 -99 0 2 2"
+    "14 0 -99 0 2 4|15 9 -99 0 0 0|16 5 -99 0 2 4|17 0 -99 0 2 2|18 0 -99 0 2 4|19 3 -1 1 0 0"
 )
 
 
@@ -97,7 +121,10 @@ def sgetrf_entry(tmp_path_factory):
     if compiler is None:
         pytest.skip("Host g++ is required to run the extracted sgetrf entry")
     text = SGETRF_SOURCE.read_text(encoding="utf-8")
-    start = text.index("namespace\n{")
+    # 自 bufferSize 起抽取（bufferSize 在匿名命名空间之前）：两个入口的契约同文件同测
+    # （检视意见：此前仅拼接匿名命名空间段导致 bufferSize 侧无断言）；前置的
+    # real_lu_vector_cores/real_lu_cube_cores 依赖平台头，不在拼接范围。
+    start = text.index("aclsolverStatus_t aclsolverSgetrf_bufferSize(")
     tmp = tmp_path_factory.mktemp("sgetrf_entry")
     (tmp / "sgetrf_entry.inc").write_text(text[start:], encoding="utf-8")
     (tmp / "sgetrf_driver.cpp").write_text(SGETRF_STUB, encoding="utf-8")
