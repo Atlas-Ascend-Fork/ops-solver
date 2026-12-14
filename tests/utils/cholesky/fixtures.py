@@ -103,6 +103,7 @@ class CaseSpec:
     expected_status: int = STATUS_SUCCESS
     kind: str = "positive"
     expected_info: int = 0
+    seed_index: int | None = None
 
 
 def cpu_reference(op, a, b, upper, kind):
@@ -421,7 +422,8 @@ def generate(root, op=None, subset=None):
         if spec.expected_status != STATUS_SUCCESS:
             generate_invalid(root, op, spec)
             continue
-        rng = np.random.default_rng(RANDOM_SEED + index)
+        seed_index = index if spec.seed_index is None else spec.seed_index
+        rng = np.random.default_rng(RANDOM_SEED + seed_index)
         data = generate_matrices(base, spec, rng)
         a_packed = pack(np.stack(data.inputs), lda)
         b_packed = pack(np.stack(data.right_hand_sides), ldb)

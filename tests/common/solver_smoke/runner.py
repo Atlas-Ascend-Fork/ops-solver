@@ -459,6 +459,11 @@ def run_suite(
         generator.clear_output(data_dir)
     try:
         if suite.profile == case_decl.FIXTURE_PROFILE:
+            # File indices are local to this run. Seeds follow the declaration order.
+            positions = {case["name"]: i for i, case in enumerate(suite.cases)}
+            selected = [
+                {**case, "_seed_index": positions[case["name"]]} for case in selected
+            ]
             return run_fixture_suite(
                 op, golden, selected, data_dir, binary, budget, skip_run, cwd, device
             )

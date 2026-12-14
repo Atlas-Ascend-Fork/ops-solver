@@ -772,6 +772,30 @@ def test_real_declared_suites_declare_accuracy(op):
             assert resolved["strategy"] in case_decl.STRATEGIES
 
 
+def test_fixture_subset_reproduces_declared_inputs(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "tests/utils/cholesky"))
+    op_dir = tmp_path / "tests/cpotrs"
+    shutil.copytree(ROOT / "tests/cpotrs/st", op_dir / "st")
+    target = "cpotrs_65_upper_2rhs"
+
+    def generate(names):
+        runner.run_suite(
+            tmp_path,
+            "cpotrs",
+            tmp_path / "build",
+            only=names,
+            arch="arch35",
+            skip_run=True,
+        )
+        inputs = op_dir / "assets/data/input"
+        index = names.index(target)
+        return [(inputs / f"{index}-{key}.bin").read_bytes() for key in ("A", "B")]
+
+    pair = generate(["cpotrs_33_lower_1rhs", target])
+    assert generate([target]) == pair
+    assert generate([target, "cpotrs_33_lower_1rhs"]) == pair
+
+
 def test_smoke_suite_prefers_declared_runner(tmp_path):
     """scripts/ci/smoke_suite.sh routes operators with st/cases.json through the shared runner."""
     scripts = tmp_path / "scripts/ci"

@@ -120,7 +120,7 @@ def generate_cli_case(op, golden, case, data_dir):
 def fixture_specs(golden, selected):
     """Map declared cases onto public CaseSpec values with stable zero-based indices."""
     return [
-        replace(golden.case_spec(case), index=index)
+        replace(golden.case_spec(case), index=index, seed_index=case.get("_seed_index"))
         for index, case in enumerate(selected)
     ]
 
