@@ -185,6 +185,31 @@ set_source_files_properties(
     src/cholesky/cholesky_unsupported.cpp
     PROPERTIES LANGUAGE CXX)
 
+# CANN's public Ascend C layout moved the former Matmul headers under adv_api.
+# Keep the existing include spellings local to this build so older SDKs still use
+# their original headers and the compatibility files are never installed.
+set(solver_asc_root "${ASCEND_CANN_PACKAGE_PATH}/asc")
+set(solver_sdk_compat "${CMAKE_CURRENT_BINARY_DIR}/ascendc_compat")
+set(solver_matmul_compat_enabled OFF)
+if(EXISTS "${solver_asc_root}/include/adv_api/matmul/matmul.h")
+    set(solver_matmul_compat_enabled ON)
+    file(MAKE_DIRECTORY "${solver_sdk_compat}/lib/matrix/matmul" "${solver_sdk_compat}/lib/matmul")
+    foreach(header IN ITEMS lib/matrix/matmul/matmul.h lib/matmul/matmul.h)
+        file(GENERATE OUTPUT "${solver_sdk_compat}/${header}"
+            CONTENT "#include <adv_api/matmul/matmul.h>\n")
+    endforeach()
+endif()
+if(EXISTS "${solver_asc_root}/include/adv_api/matmul_intf.h")
+    set(solver_matmul_compat_enabled ON)
+    file(MAKE_DIRECTORY "${solver_sdk_compat}/lib")
+    file(GENERATE OUTPUT "${solver_sdk_compat}/lib/matmul_intf.h"
+        CONTENT "#include <adv_api/matmul_intf.h>\n")
+endif()
+if(solver_matmul_compat_enabled)
+    target_include_directories(${OPS_SOLVER} PRIVATE
+        "${solver_sdk_compat}" "${solver_asc_root}" "${solver_asc_root}/include")
+endif()
+
 target_include_directories(${OPS_SOLVER} BEFORE PRIVATE
     ${CMAKE_CURRENT_LIST_DIR}/include
     ${ASCEND_CANN_PACKAGE_PATH}/include
