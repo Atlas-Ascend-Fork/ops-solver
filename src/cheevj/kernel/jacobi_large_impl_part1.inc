@@ -359,6 +359,22 @@
         return GetBlockIdx() == 0 ? info : 0;
     }
 
+    __aicore__ inline float ComputeComplexMagnitude(float real, float imag)
+    {
+        if (!(real == real) || !(imag == imag))
+        {
+            return real + imag;
+        }
+        const float maxComp = MaxFloat(AbsFloat(real), AbsFloat(imag));
+        if (!(maxComp > 0.0f) || !(maxComp - maxComp == 0.0f))
+        {
+            return maxComp;
+        }
+        const float sr = real / maxComp;
+        const float si = imag / maxComp;
+        return maxComp * SqrtApprox(sr * sr + si * si);
+    }
+
     __aicore__ inline float ComputeLargeOffdiagMaxScalar(CheevjPlanarWorkspace &planar, int n)
     {
         float maxOffdiag = 0.0f;
@@ -369,7 +385,7 @@
                 const int pq = PlanarLargeOffset(planar, p, q);
                 const float real = planar.aReal.GetValue(pq);
                 const float imag = planar.aImag.GetValue(pq);
-                maxOffdiag = MaxFloat(maxOffdiag, SqrtApprox(real * real + imag * imag));
+                maxOffdiag = MaxFloat(maxOffdiag, ComputeComplexMagnitude(real, imag));
             }
         }
         return maxOffdiag;

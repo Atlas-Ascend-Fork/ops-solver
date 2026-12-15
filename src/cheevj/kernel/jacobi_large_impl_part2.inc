@@ -92,6 +92,53 @@
         return reducer.Process();
     }
 
+    __aicore__ inline bool ComputeLargeJacobiRotation(float app, float aqq, float apqReal, float apqImag, float &absPq,
+                                                    float &t, float &c, float &sReal, float &sImag)
+    {
+        absPq = ComputeComplexMagnitude(apqReal, apqImag);
+        if (!(app == app) || !(aqq == aqq) || !(absPq > CHEEVJ_LARGE_CONV_TOL) || !(absPq > CHEEVJ_MIN_PIVOT))
+        {
+            return false;
+        }
+        const float maxComp = MaxFloat(AbsFloat(apqReal), AbsFloat(apqImag));
+        if (!(maxComp > 0.0f) || !(maxComp - maxComp == 0.0f))
+        {
+            return false;
+        }
+        const float sr = apqReal / maxComp;
+        const float si = apqImag / maxComp;
+        const float unitNorm = SqrtApprox(sr * sr + si * si);
+        const float dirR = sr / unitNorm;
+        const float dirI = si / unitNorm;
+        const float halfDiff = 0.5f * aqq - 0.5f * app;
+        const float tau = (absPq - absPq == 0.0f)
+                              ? (halfDiff / absPq)
+                              : ((0.5f * (aqq / maxComp) - 0.5f * (app / maxComp)) / unitNorm);
+        if (!(tau == tau))
+        {
+            return false;
+        }
+        const float signTau = tau >= 0.0f ? 1.0f : -1.0f;
+        const float absTau = AbsFloat(tau);
+        if (!(absTau - absTau == 0.0f))
+        {
+            t = 0.0f;
+        }
+        else if (absTau >= 1.0e19f)
+        {
+            t = (0.5f * signTau) / absTau;
+        }
+        else
+        {
+            t = signTau / (absTau + SqrtApprox(1.0f + tau * tau));
+        }
+        c = 1.0f / SqrtApprox(1.0f + t * t);
+        const float sinMag = t * c;
+        sReal = dirR * sinMag;
+        sImag = dirI * sinMag;
+        return true;
+    }
+
     __aicore__ inline bool PrepareLargePairLocal(CheevjPlanarWorkspace &planar, int p, int q, float &app, float &aqq,
                                                  float &absPq, float &t, float &c, float &sReal, float &sImag)
     {
@@ -102,21 +149,7 @@
         aqq = planar.aReal.GetValue(qq);
         const float apqReal = planar.aReal.GetValue(pq);
         const float apqImag = planar.aImag.GetValue(pq);
-        absPq = SqrtApprox(apqReal * apqReal + apqImag * apqImag);
-        if (absPq <= CHEEVJ_LARGE_CONV_TOL || absPq <= CHEEVJ_MIN_PIVOT)
-        {
-            return false;
-        }
-
-        const float tau = (aqq - app) / (2.0f * absPq);
-        const float signTau = tau >= 0.0f ? 1.0f : -1.0f;
-        const float absTau = AbsFloat(tau);
-        t = signTau / (absTau + SqrtApprox(1.0f + tau * tau));
-        c = 1.0f / SqrtApprox(1.0f + t * t);
-        const float scale = absPq > 0.0f ? t * c / absPq : 0.0f;
-        sReal = apqReal * scale;
-        sImag = apqImag * scale;
-        return true;
+        return ComputeLargeJacobiRotation(app, aqq, apqReal, apqImag, absPq, t, c, sReal, sImag);
     }
 
     __aicore__ inline void ApplyLargePairScalar(CheevjPlanarWorkspace &planar, int p, int q, int n, float c,
@@ -216,8 +249,8 @@
                 const int pq = PlanarLargeOffset(planar, p, q);
                 const float apqReal = planar.aReal.GetValue(pq);
                 const float apqImag = planar.aImag.GetValue(pq);
-                const float absPq2 = apqReal * apqReal + apqImag * apqImag;
-                if (absPq2 > CHEEVJ_LARGE_CONV_TOL * CHEEVJ_LARGE_CONV_TOL && activeCount < pairCapacity)
+                const float absPq = ComputeComplexMagnitude(apqReal, apqImag);
+                if (absPq > CHEEVJ_LARGE_CONV_TOL && activeCount < pairCapacity)
                 {
                     const int pairBase = 1 + activeCount * 2;
                     planar.scratch0.SetValue(pairBase, static_cast<float>(p));
@@ -239,23 +272,14 @@
         const float aqq = planar.aReal.GetValue(qq);
         const float apqReal = planar.aReal.GetValue(pq);
         const float apqImag = planar.aImag.GetValue(pq);
-        const float absPq = SqrtApprox(apqReal * apqReal + apqImag * apqImag);
-
+        float absPq = 0.0f;
         float doRotate = 0.0f;
         float t = 0.0f;
         float c = 1.0f;
         float sReal = 0.0f;
         float sImag = 0.0f;
-        if (absPq > CHEEVJ_LARGE_CONV_TOL && absPq > CHEEVJ_MIN_PIVOT)
+        if (ComputeLargeJacobiRotation(app, aqq, apqReal, apqImag, absPq, t, c, sReal, sImag))
         {
-            const float tau = (aqq - app) / (2.0f * absPq);
-            const float signTau = tau >= 0.0f ? 1.0f : -1.0f;
-            const float absTau = AbsFloat(tau);
-            t = signTau / (absTau + SqrtApprox(1.0f + tau * tau));
-            c = 1.0f / SqrtApprox(1.0f + t * t);
-            const float scale = absPq > 0.0f ? t * c / absPq : 0.0f;
-            sReal = apqReal * scale;
-            sImag = apqImag * scale;
             doRotate = 1.0f;
         }
 
