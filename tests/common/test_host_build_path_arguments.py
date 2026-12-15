@@ -29,14 +29,14 @@ def bash_executable():
 
 @pytest.fixture
 def driver(tmp_path):
-    def prepare(kind, failure=""):
+    def prepare(kind, failure="", operators=("sgetrf", "cgetri")):
         repo = tmp_path / ("source with spaces" if kind == "source" else "source")
         repo.mkdir()
         original = Path(__file__).resolve().parents[2]
         for filename in ["build.sh", "CMakeLists.txt"]:
             shutil.copyfile(original / filename, repo / filename)
         # cgetrf 已迁声明式框架（tests/cgetrf/st/），data 三步流水线的代表改用同族 cgetri
-        for operator in ("sgetrf", "cgetri"):
+        for operator in operators:
             test_dir = repo / "tests" / operator
             test_dir.mkdir(parents=True)
             (test_dir / "CMakeLists.txt").touch()
@@ -130,19 +130,19 @@ def test_complete_driver_preserves_paths_and_cmake_list(driver, kind, pack):
         assert "-DCANN_3RD_LIB_PATH=" + str(repo / "build/third_party") in configure
 
 
-def test_run_discovers_current_test_tree(driver):
-    repo, _, _, env = driver("plain", "-S")
+@pytest.mark.parametrize(
+    "operators", [("sgetrf", "cgetri"), ("spotrf", "dgetrf", "cgetrf")]
+)
+def test_run_discovers_current_test_tree(driver, operators):
+    repo, _, _, env = driver("plain", "-S", operators=operators)
     (repo / "tests/common").mkdir()
     run = _run_driver(repo, env, "--run")
     # Stop at configure so the probe never needs a device or a test binary.
     assert run.returncode == 17, run.stdout + run.stderr
     (configure,) = recorded_calls(env)
     assert "-DBUILD_TEST=ON" in configure
-    # driver 建的是 tests/{cgetri,sgetrf}/CMakeLists.txt；自动发现按算子名排序拼串，故期望
-    # cgetri;sgetrf，无构建入口的 tests/common 被排除。!1205 新增本断言时其基线 fixture 仍是
-    # (sgetrf, cgetrf)，而 !1185 已把 cgetrf 换成 cgetri；两处改动文本不冲突，no-merge-commit
-    # 合入后断言与 fixture 脱节导致 master 变红。断言须始终对齐 driver 实际创建的算子。
-    assert "-DTEST_NAMES=cgetri;sgetrf" in configure
+    expected_names = ";".join(sorted(operators))
+    assert f"-DTEST_NAMES={expected_names}" in configure
 
 
 def test_build_respects_configured_parallel_level(driver):
