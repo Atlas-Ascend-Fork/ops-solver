@@ -169,6 +169,27 @@ def test_large_branch_accepts_qr_basis_end_to_end():
     assert passed, detail
 
 
+def test_large_finite_eigenvalue_mismatch_has_finite_diagnostics():
+    golden = np.array([-3e38], dtype=np.float32)
+    passed, detail = lower_gate(-golden, golden, np.diag(golden).astype(np.complex64))
+    assert not passed, detail
+    assert detail["finite"] and not detail["eigenvalues_passed"], detail
+    assert detail["max_eigenvalue_abs_error"] == pytest.approx(
+        2 * abs(float(golden[0]))
+    )
+    assert detail["max_eigenvalue_rel_error"] == pytest.approx(2.0)
+
+
+def test_widely_separated_sorted_eigenvalues_do_not_overflow():
+    eigenvalues = np.array([-3e38, 3e38], dtype=np.float32)
+    matrix = np.diag(eigenvalues).astype(np.complex64)
+    # The adjacent difference exceeds float32 even though both entries are finite.
+    with np.errstate(over="raise"):
+        passed, detail = lower_gate(eigenvalues, eigenvalues, matrix)
+    assert passed and detail["sorted_ascending"], detail
+    assert detail["max_eigenvalue_abs_error"] == 0.0
+
+
 def test_eigenvalue_diagnostics_report_effective_tolerance():
     # |out-gold|=0.5 > eigen_atol 但 <= atol + rtol·|gold|（gold=1000）→ 判过；
     # detail 里的允许上界必须是真实缩放后的值，固定 5e-3 的旧打印与判过矛盾（#852）
