@@ -176,6 +176,13 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^tests/common/complex_qr/.*\.py$|^tests/common/complex_qr/test_host_require_diagnostic_location\.py$
+      - id: complex-qr-runtime-drain-tests
+        name: Complex QR shared runtime allocation drain Host tests
+        entry: python -m pytest -q tests/common/complex_qr/test_host_complex_qr_runtime_drain.py
+        language: python
+        additional_dependencies: [numpy, pytest]
+        pass_filenames: false
+        files: ^tests/common/complex_qr/(runtime|test_host_complex_qr_runtime_drain)\.py$
       - id: install-deps-cmake-repository-tests
         name: install_deps.sh CMake repository setup tests
         entry: python -m pytest -q tests/common/test_host_cmake_repository_setup.py
