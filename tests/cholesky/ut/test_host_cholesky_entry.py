@@ -37,6 +37,8 @@ inline int aclrtFreeHost(void* p) {
     return ACL_SUCCESS;
 }
 constexpr int ACL_MEM_LOCATION_TYPE_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1; static aclrtPtrAttributes g_attr{{0, 0}};
+constexpr int ACL_MEMCPY_HOST_TO_DEVICE = 0;
+OK(aclrtMemcpy, (void* d, size_t, const void* s, size_t n, int), std::memcpy(d, s, n))
 // 指针归属/区间查询按 g_*_target 定向注入非法值（issue #1181 负向场景），其余指针沿用 g_*。
 static const void *g_attr_target = nullptr; static aclrtPtrAttributes g_attr_alt{{1, 0}};
 static void *g_span_target = nullptr; static size_t g_span_alt = 4;
@@ -81,7 +83,7 @@ STUB(Solve, (const MatrixBatch&, const MatrixBatch&, int, int*, aclrtStream, flo
 }  // namespace Cholesky
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t handle, aclrtStream* stream) {
     *stream = handle; return ACLSOLVER_STATUS_SUCCESS; }
-int main() { for (int mode = 0; mode < 26; ++mode) {
+int main() { for (int mode = 0; mode < 28; ++mode) {
         g_fills = g_kernels = 0; g_info[0] = g_info[1] = -99; aclsolverHandle_t handle = &g_handle;
         g_attr = {{0, 0}}; g_span = 1 << 20; g_attr_target = g_span_target = nullptr;
         g_list[0] = g_a; g_list[1] = g_a + 1024; g_blist[0] = g_b; g_blist[1] = g_b + 512;
@@ -98,12 +100,15 @@ int main() { for (int mode = 0; mode < 26; ++mode) {
         if (mode == 20) { g_list[1] = g_a + 2; g_blist[0] = g_a + 4; g_blist[1] = g_b; }  // 20: Barray 与 Aarray 矩阵重叠
         if (mode == 21) g_list[1] = nullptr;  // 21: 空槽维持现状放行（回归）
         if (mode == 22) { g_list[1] = g_a + 4; g_blist[0] = g_b; g_blist[1] = g_b + 4; }
+        if (mode < 4 || mode == 23 || mode == 24) g_attr_target = lw;
         // 22: a 只读同向重叠放行 + B 按列数×行距紧排（b[k]=b[0]+k*n）不放行误判回归
         if (mode == 2) status = aclsolverSpotri_bufferSize(handle, uplo, n, g_a, n, lw);
         else if (mode < 4) status = aclsolverSpotrf_bufferSize(handle, uplo, n, g_a, n, lw);
         else if (mode == 23) status = aclsolverSpotrf_bufferSize(handle, uplo, n, nullptr, n, lw);
         else if (mode == 24) status = aclsolverSpotri_bufferSize(handle, uplo, n, nullptr, n, lw);
         else if (mode == 25) status = aclsolverSpotrf(handle, uplo, n, nullptr, n, w, lwork, info);
+        else if (mode == 26) status = aclsolverSpotrf_bufferSize(handle, uplo, n, g_a, n, lw);
+        else if (mode == 27) status = aclsolverSpotri_bufferSize(handle, uplo, n, g_a, n, lw);
         else if (mode == 6) status = aclsolverSpotri(handle, uplo, n, g_a, n, w, lwork, info);
         else if (mode < 8) status = aclsolverSpotrf(handle, uplo, n, g_a, n, w, lwork, info);
         else if (mode < 10 || mode == 17 || mode == 18 || mode == 19 || mode == 21)
@@ -170,7 +175,7 @@ def cholesky_output(tmp_path_factory):
     dma_rows = [
         line.split() for line in run.stdout.splitlines() if line.startswith("DMA ")
     ]
-    assert len(result_rows) == 26, run.stdout + run.stderr
+    assert len(result_rows) == 28, run.stdout + run.stderr
     assert len(dma_rows) == 5, run.stdout + run.stderr
     return {
         "RESULT": {int(row[1]): " ".join(row[2:]) for row in result_rows},
@@ -193,11 +198,12 @@ def cholesky_binary(cholesky_output):
 # 22：a 只读同向重叠放行 + B 按列数×行距紧排（b[k]=b[0]+k*n）不被足迹误判，照常下发。
 # 23~25（issue #1248）：bufferSize 查询 A=nullptr（n>0）返回 SUCCESS 且查询值与非空调用一致（Spotrf 86655 /
 # Spotri 129919，与模式 2 对照）；执行入口 Spotrf A=nullptr 维持拒绝（info=-3，不下发）。
+# 26~27：设备 Lwork 返回 INVALID_VALUE，查询哨兵值保持不变。
 CHOLESKY_EXPECTED = (
     "3 -99 -7 0 0|3 -99 -7 0 0|0 -99 129919 0 0|3 -99 -7 0 0|3 -6 -7 1 0|3 -5 -7 1 0|3 -6 -7 1 0|0 -99 -7 0 1|"
     "3 -99 -7 0 0|0 -99 -7 0 1|3 -3 -7 1 0|3 -5 -7 1 0|3 -6 -7 1 0|3 -99 -7 0 0|3 -3 -7 1 0|0 0 -7 1 1|3 -99 -7 0 0|"
     "3 -3 -7 1 0|3 -3 -7 1 0|3 -3 -7 1 0|3 -6 -7 1 0|0 -99 -7 0 1|0 0 -7 1 1|"
-    "0 -99 86655 0 0|0 -99 129919 0 0|3 -3 -7 1 0"
+    "0 -99 86655 0 0|0 -99 129919 0 0|3 -3 -7 1 0|3 -99 -7 0 0|3 -99 -7 0 0"
 )
 
 # CheckBatchedArrays D2H DMA 故障注入期望：<status> <fills> <kernels> <sync_calls> <free_host_calls> <unsafe_free_host>
@@ -210,7 +216,7 @@ DMA_EXPECTED = {
 }
 
 
-@pytest.mark.parametrize("mode", range(26))
+@pytest.mark.parametrize("mode", range(28))
 def test_cholesky_host_entry_guards(cholesky_binary, mode):
     expected = dict(enumerate(CHOLESKY_EXPECTED.split("|")))
     assert cholesky_binary.get(mode) == expected.get(mode)

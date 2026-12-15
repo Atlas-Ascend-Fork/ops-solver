@@ -14,6 +14,7 @@
 
 #include "../../utils/aclsolver_handle_internal.h"
 #include "../../utils/complex_solver_host.h"
+#include "../../utils/host_common.h"
 #include "cann_ops_solver.h"
 #include "cholesky_internal.h"
 #include "tiling/platform/platform_ascendc.h"
@@ -226,7 +227,7 @@ aclsolverStatus_t Query(aclsolverHandle_t handle, int u, int n, float *a, int ld
     if (!handle) return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
     // 查询不读 A（Required 只依赖 n，与 cgetri #671 及 sgeqrf 等 bufferSize 入口口径一致），允许传 nullptr：
     // 调用方常在分配 A 之前先查 workspace 尺寸，强制非空会让两段式用法失败（issue #1248）。
-    if (MatrixError(u, n, a, ld, false) || !lw) return ACLSOLVER_STATUS_INVALID_VALUE;
+    if (MatrixError(u, n, a, ld, false) || !QRHostOutput(lw)) return ACLSOLVER_STATUS_INVALID_VALUE;
     *lw = Required(n, inverse);
     return ACLSOLVER_STATUS_SUCCESS;
 }

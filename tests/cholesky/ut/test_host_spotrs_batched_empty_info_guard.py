@@ -25,6 +25,7 @@ SOURCE = ROOT / "src" / "cholesky" / "arch35" / "cholesky_host.cpp"
 CHOLESKY_ACL_STUB = r"""#pragma once
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 using aclError = int;
 using aclrtStream = void*;
 using aclrtEvent = void*;
@@ -39,6 +40,8 @@ struct aclrtPtrAttributes {
     } location;
 };
 constexpr int ACL_MEM_LOCATION_TYPE_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1;
+constexpr int ACL_MEMCPY_HOST_TO_DEVICE = 0;
+OK(aclrtMemcpy, (void* d, size_t, const void* s, size_t n, int), std::memcpy(d, s, n))
 static aclrtPtrAttributes g_attr{{0, 0}};
 static int g_attr_status = ACL_SUCCESS;
 OK(aclrtFreeHost, (void* p), std::free(p))
