@@ -181,6 +181,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/(cgetrf|cgetri|cgetri_batched|cmatinv_batched)/\w+_host\.cpp$|^src/utils/(complex_solver_host|host_common)\.h$|^tests/utils/lu_acl_stub\.h$|^tests/(complex_solver/ut/test_host_complex_lu_entry_guards|cgetri/ut/test_host_cgetri_entry_guards)\.py$|^tests/cgetrf/ut/test_host_cgetrf_entry_guards\.py$
+      - id: complex-lu-dma-stride-tests
+        name: Complex LU 16-bit DMA stride fallback Host tests
+        entry: python -m pytest -q tests/complex_solver/ut/test_host_complex_lu_dma_stride.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/utils/complex_solver_dma\.hpp$|^src/utils/complex_solver_(cube\.cpp|(diagonal_vector|lu_triangle|lu_vector)\.hpp)$|^src/cgetri/cgetri_blocked_kernel\.cpp$|^tests/complex_solver/ut/test_host_complex_lu_dma_stride\.py$
+
       - id: complex-solver-release-safety-tests
         name: Complex solver pinned staging release safety Host tests
         entry: python -m pytest -q tests/complex_solver/ut/test_host_complex_solver_release_safety.py

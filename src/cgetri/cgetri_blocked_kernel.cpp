@@ -12,6 +12,7 @@
 
 // Device API declarations precede the implementation fragments below.
 #include "../utils/complex_solver_diagonal_vector.hpp"
+#include "../utils/complex_solver_dma.hpp"
 #include "../utils/complex_solver_small.hpp"
 #include "../utils/complex_solver_update.hpp"
 
@@ -108,7 +109,8 @@ __aicore__ inline void CachedPermuteMatrix(ComplexSolverShape shape, __gm__ cons
                                            __gm__ const int* info, bool batched, int batch, __ubuf__ float* memory)
 {
     if (info[batch] != 0) return;
-    int pitch = (shape.n + 3) / 4 * 4;
+    // CachedPermuteVf 按 col * pitch 索引 UB；pitch == round_up(shape.n, 4) 与原 dstStride=0 紧致布局等价。
+    const int pitch = ComplexSolverKernel::AlignedComplexRows(shape.n);
     AscendC::LocalTensor<float> stage(AscendC::TPosition::VECCALC,
                                       static_cast<uint32_t>(reinterpret_cast<uintptr_t>(memory)),
                                       COMPLEX_SOLVER_LU_VECTOR_BYTES / sizeof(float));
@@ -118,12 +120,9 @@ __aicore__ inline void CachedPermuteMatrix(ComplexSolverShape shape, __gm__ cons
                            : reinterpret_cast<__gm__ aclFloatComplex*>(c);
     AscendC::GlobalTensor<float> global;
     global.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(output));
-    AscendC::DataCopyExtParams cp{static_cast<uint16_t>(shape.n), static_cast<uint32_t>(shape.n * 8),
-                                  static_cast<uint32_t>((shape.ldc - shape.n) * 8), 0, 0};
-    AscendC::DataCopyPadExtParams<float> pad{false, 0, 0, 0.0f};
     AscendC::SetFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::V_MTE2>(EVENT_ID0);
-    AscendC::DataCopyPad(stage, global, cp, pad);
+    ComplexSolverKernel::LoadComplexColumns(stage, global, shape.n, shape.n, shape.ldc, pitch);
     AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
     asc_vf_call<CachedPermuteVf>(dim3{256, 1, 1}, shape, memory,

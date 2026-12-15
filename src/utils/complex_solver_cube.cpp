@@ -13,6 +13,7 @@
 #include "kernel_operator.h"
 
 // Device API declarations precede the implementation fragments below.
+#include "complex_solver_dma.hpp"
 #include "complex_solver_kernel.hpp"
 #include "complex_solver_launch.h"
 
@@ -79,11 +80,7 @@ struct CubePipeline
         AscendC::GlobalTensor<float> gm;
         gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(source) +
                            (static_cast<uint64_t>(firstColumn) * leading + firstRow) * 2);
-        AscendC::DataCopyExtParams cp{static_cast<uint16_t>(columns), static_cast<uint32_t>(rows * 8),
-                                      static_cast<uint32_t>((leading - rows) * 8),
-                                      static_cast<uint32_t>((capacity - (rows + 3) / 4 * 4) / 4), 0};
-        AscendC::DataCopyPadExtParams<float> pad{false, 0, 0, 0};
-        AscendC::DataCopyPad(stage, gm, cp, pad);
+        LoadComplexColumns(stage, gm, columns, rows, leading, capacity);
     }
 
     static __aicore__ inline void PrepareCubeInput(ComplexSolverShape shape, ComplexSolverUpdateGeometry geometry,
@@ -168,12 +165,9 @@ struct CubePipeline
             AscendC::GlobalTensor<float> gm;
             gm.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(output) +
                                (static_cast<uint64_t>(column + part) * shape.ldc + firstRow) * 2);
-            AscendC::DataCopyExtParams cp{static_cast<uint16_t>(columns), static_cast<uint32_t>(rows * 8),
-                                          static_cast<uint32_t>((CM - (rows + 3) / 4 * 4) / 4),
-                                          static_cast<uint32_t>((shape.ldc - rows) * 8), 0};
             AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
             AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(EVENT_ID1);
-            AscendC::DataCopyPad(gm, stage, cp);
+            StoreComplexColumns(gm, stage, columns, rows, shape.ldc, CM);
             AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID1);
             AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(EVENT_ID1);
         }

@@ -9,6 +9,7 @@
  */
 
 #pragma once
+#include "complex_solver_dma.hpp"
 #include "complex_solver_lu_vector.hpp"
 
 #if __NPU_ARCH__ == 3510
@@ -83,13 +84,10 @@ class Inverse
         for (int column = 0; column < shape.n; column += 32)
         {
             int columns = shape.n - column < 32 ? shape.n - column : 32;
-            A::DataCopyExtParams cp{static_cast<uint16_t>(columns), static_cast<uint32_t>(shape.n * 8),
-                                    static_cast<uint32_t>((shape.lda - shape.n) * 8),
-                                    static_cast<uint32_t>((pitch - (shape.n + 3) / 4 * 4) / 4), 0};
-            A::DataCopyPadExtParams<float> pad{false, 0, 0, 0.0f};
             A::SetFlag<A::HardEvent::V_MTE2>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::V_MTE2>(EVENT_ID0);
-            A::DataCopyPad(stage, input[static_cast<uint64_t>(column) * shape.lda * 2], cp, pad);
+            ComplexSolverKernel::LoadComplexColumns(
+                stage, input[static_cast<uint64_t>(column) * shape.lda * 2], columns, shape.n, shape.lda, pitch);
             A::SetFlag<A::HardEvent::MTE2_V>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::MTE2_V>(EVENT_ID0);
             asc_vf_call<Unpack<Upper>>(dim3{256, 1, 1}, Ptr(stage), Ptr(ar), Ptr(ai), shape.n, pitch, column, columns);

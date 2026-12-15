@@ -9,6 +9,7 @@
  */
 
 #pragma once
+#include "complex_solver_dma.hpp"
 #include "complex_solver_kernel.hpp"
 #include "complex_solver_launch.h"
 #include "complex_solver_small.hpp"
@@ -198,12 +199,9 @@ __aicore__ inline void StoreInverseTile(ComplexSolverShape shape, __gm__ uint8_t
     A::GlobalTensor<float> output;
     output.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(ComplexSolverKernel::MatrixPointer(c, batch)));
     int live = shape.n - first < Rows ? shape.n - first : Rows;
-    A::DataCopyExtParams cp{static_cast<uint16_t>(shape.n), static_cast<uint32_t>(live * 8),
-                            static_cast<uint32_t>((Rows - (live + 3) / 4 * 4) / 4),
-                            static_cast<uint32_t>((shape.ldc - live) * 8), 0};
     A::SetFlag<A::HardEvent::V_MTE3>(EVENT_ID0);
     A::WaitFlag<A::HardEvent::V_MTE3>(EVENT_ID0);
-    A::DataCopyPad(output[first * 2], ar, cp);
+    ComplexSolverKernel::StoreComplexColumns(output[first * 2], ar, shape.n, live, shape.ldc, Rows);
     A::SetFlag<A::HardEvent::MTE3_V>(EVENT_ID0);
     A::WaitFlag<A::HardEvent::MTE3_V>(EVENT_ID0);
 }
@@ -219,13 +217,9 @@ class Inverse
         for (int row = 0; row < shape.n; row += Rows)
         {
             int live = shape.n - row < Rows ? shape.n - row : Rows;
-            A::DataCopyExtParams cp{static_cast<uint16_t>(shape.n), static_cast<uint32_t>(live * 8),
-                                    static_cast<uint32_t>((shape.lda - live) * 8),
-                                    static_cast<uint32_t>((Rows - (live + 3) / 4 * 4) / 4), 0};
-            A::DataCopyPadExtParams<float> pad{false, 0, 0, 0.0f};
             A::SetFlag<A::HardEvent::V_MTE2>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::V_MTE2>(EVENT_ID0);
-            A::DataCopyPad(stage, input[row * 2], cp, pad);
+            ComplexSolverKernel::LoadComplexColumns(stage, input[row * 2], shape.n, live, shape.lda, Rows);
             A::SetFlag<A::HardEvent::MTE2_V>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::MTE2_V>(EVENT_ID0);
             asc_vf_call<Unpack>(dim3{256, 1, 1}, Ptr(stage), Ptr(ar), Ptr(ai), shape.n, pitch, Rows, row, live);

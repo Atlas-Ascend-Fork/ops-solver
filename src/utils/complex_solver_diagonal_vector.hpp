@@ -9,6 +9,7 @@
  */
 
 #pragma once
+#include "complex_solver_dma.hpp"
 #include "complex_solver_kernel.hpp"
 #include "complex_solver_launch.h"
 #include "complex_solver_small.hpp"
@@ -121,25 +122,19 @@ class Inverse
     __aicore__ inline void Transfer(A::LocalTensor<float> stage, A::GlobalTensor<float> gm, int count, int live,
                                     int ldc, bool load)
     {
-        int gap = (MAX_COLUMNS - (live + 3) / 4 * 4) / 4;
         if (load)
         {
-            A::DataCopyExtParams cp{static_cast<uint16_t>(count), static_cast<uint32_t>(live * 8),
-                                    static_cast<uint32_t>((ldc - live) * 8), static_cast<uint32_t>(gap), 0};
-            A::DataCopyPadExtParams<float> pad{false, 0, 0, 0};
             A::SetFlag<A::HardEvent::V_MTE2>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::V_MTE2>(EVENT_ID0);
-            A::DataCopyPad(stage, gm, cp, pad);
+            ComplexSolverKernel::LoadComplexColumns(stage, gm, count, live, ldc, MAX_COLUMNS);
             A::SetFlag<A::HardEvent::MTE2_V>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::MTE2_V>(EVENT_ID0);
         }
         else
         {
-            A::DataCopyExtParams cp{static_cast<uint16_t>(count), static_cast<uint32_t>(live * 8),
-                                    static_cast<uint32_t>(gap), static_cast<uint32_t>((ldc - live) * 8), 0};
             A::SetFlag<A::HardEvent::V_MTE3>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::V_MTE3>(EVENT_ID0);
-            A::DataCopyPad(gm, stage, cp);
+            ComplexSolverKernel::StoreComplexColumns(gm, stage, count, live, ldc, MAX_COLUMNS);
             A::SetFlag<A::HardEvent::MTE3_V>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::MTE3_V>(EVENT_ID0);
         }
