@@ -56,29 +56,42 @@ inline void LarfgScaled(int n, T& alpha, T* x2, T& tau, bool anyBelow)
         tau = T(0);
         return;
     }
+    bool hasNan = !(alpha == alpha);
     T cmax = (alpha < T(0)) ? -alpha : alpha;
     for (int i = 0; i < n - 1; ++i) {
+        hasNan = hasNan || !(x2[i] == x2[i]);
         const T v = (x2[i] < T(0)) ? -x2[i] : x2[i];
         if (v > cmax) {
             cmax = v;
         }
     }
-    const T invMax = T(1) / cmax;
-    const T d = alpha * invMax;
+    if (hasNan) {
+        const T qnan = std::numeric_limits<T>::quiet_NaN();
+        alpha = qnan;
+        tau = qnan;
+        for (int i = 0; i < n - 1; ++i) {
+            x2[i] = qnan;
+        }
+        return;
+    }
+    if (!(cmax > T(0))) {
+        tau = T(0);
+        return;
+    }
+    const T d = alpha / cmax;
     T s2 = d * d;
     for (int i = 0; i < n - 1; ++i) {
-        const T e = x2[i] * invMax;
+        const T e = x2[i] / cmax;
         s2 += e * e;
     }
     const T sq = std::sqrt(s2);
-    const T betaS = cmax * ((d >= T(0)) ? -sq : sq);
-    tau = (betaS - alpha) / betaS;
-    const T denS = alpha - betaS;
-    const T scaleS = (denS != T(0)) ? (T(1) / denS) : T(0);
+    const T betaUnit = (d >= T(0)) ? -sq : sq;
+    tau = (betaUnit != T(0)) ? ((betaUnit - d) / betaUnit) : T(0);
+    const T denUnit = d - betaUnit;
     for (int i = 0; i < n - 1; ++i) {
-        x2[i] *= scaleS;
+        x2[i] = (denUnit != T(0)) ? ((x2[i] / cmax) / denUnit) : T(0);
     }
-    alpha = betaS;
+    alpha = cmax * betaUnit;
 }
 
 /**

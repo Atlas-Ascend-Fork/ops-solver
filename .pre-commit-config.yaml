@@ -308,6 +308,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^tests/sgeqrf/ut/test_host_sgeqrf_failure_verdicts\.py$|^tests/(sgeqrf/sgeqrf_test\.cpp|utils/qr_test_utils\.h)$|^tests/common/qr_verdict\.py$|^tests/common/qr_verdict_checks\.h$|^tests/conftest\.py$|^tests/common/acl_transport\.py$
+      - id: sgeqrf-larfg-scaled-tests
+        name: sgeqrf LarfgScaled range guard Host tests
+        entry: python -m pytest -q tests/sgeqrf/ut/test_host_sgeqrf_larfg_scaled.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/sgeqrf/kernel/householder\.hpp|tests/sgeqrf/ut/test_host_sgeqrf_larfg_scaled\.py)$
+
       - id: read-binary-strict-tests
         name: read_binary_strict Host tests
         # verify_inverse / run_verification 的存量防护随求逆族迁移并入
