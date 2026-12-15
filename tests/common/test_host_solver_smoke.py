@@ -768,6 +768,21 @@ def test_runner_shares_one_deadline_across_ordered_cases(
         assert "deadline 1s exhausted" in results[1]["detail"], results[1]["detail"]
 
 
+@pytest.mark.parametrize("op", ["sgetrs", "cgetrs"])
+def test_getrs_generates_declared_pivot_vector(tmp_path, op):
+    """Exercise the shipped declarations and the real LU pivot generator together."""
+    directory = ROOT / "tests" / op
+    case = case_decl.load(directory).cases[0]
+    golden = runner.generator.load_golden(directory)
+    runner.generator.generate_cli_case(op, golden, case, tmp_path)
+    pivot_file = tmp_path / "input" / case["inputs"]["W"]["file"]
+    pivots = np.fromfile(pivot_file, dtype=np.int32)
+    assert pivots.size == case["n"]
+    # LAPACK records row swaps, so the same pivot can appear in multiple steps.
+    first_allowed = np.arange(1, case["n"] + 1)
+    assert np.all((first_allowed <= pivots) & (pivots <= case["n"]))
+
+
 @pytest.mark.parametrize("op", DECLARED_OPS)
 def test_real_declared_suites_validate(op):
     """Every shipped cases.json parses under the shared contract and matches its CMake gate."""
