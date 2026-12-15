@@ -47,6 +47,68 @@
 
 namespace AscendC
 {
+__aicore__ inline bool HouseholderQR_VEC::TryMakeNonFiniteHouseholder(Householder& h, float x0Real, float x0Imag,
+                                                                      float norm2k)
+{
+    if (!(x0Real == x0Real) || !(x0Imag == x0Imag) || !(norm2k == norm2k))
+    {
+        const float propagatedNan = x0Real + x0Imag + norm2k;
+        h = {propagatedNan, propagatedNan, propagatedNan, propagatedNan, propagatedNan};
+        return true;
+    }
+    const float absReal = x0Real < 0.0f ? -x0Real : x0Real;
+    const float absImag = x0Imag < 0.0f ? -x0Imag : x0Imag;
+    const bool infX0 = !(absReal - absReal == 0.0f) || !(absImag - absImag == 0.0f);
+    const bool infNorm2 = norm2k > 0.0f && !(norm2k - norm2k == 0.0f);
+    if (infX0 || infNorm2)
+    {
+        const float infX0Mag = absReal >= absImag ? absReal : absImag;
+        const float infMag = infNorm2 && !(infX0Mag > norm2k) ? norm2k : infX0Mag;
+        h = {x0Real >= 0.0f ? -infMag : infMag, 1.0f, 0.0f, 0.0f, 0.0f};
+        return true;
+    }
+    return false;
+}
+
+__aicore__ inline void HouseholderQR_VEC::MakeHouseholder(Householder& h, float x0Real, float x0Imag, float norm2k)
+{
+    if (TryMakeNonFiniteHouseholder(h, x0Real, x0Imag, norm2k))
+    {
+        return;
+    }
+    const float absReal = x0Real < 0.0f ? -x0Real : x0Real;
+    const float absImag = x0Imag < 0.0f ? -x0Imag : x0Imag;
+    const float maxX0 = absReal >= absImag ? absReal : absImag;
+    float x0ScaledNorm = 0.0f;
+    if (maxX0 > 0.0f)
+    {
+        const float sxr = x0Real / maxX0;
+        const float sxi = x0Imag / maxX0;
+        x0ScaledNorm = sqrt(sxr * sxr + sxi * sxi);
+    }
+    const float normFromNorm2k = norm2k > 0.0f ? sqrt(norm2k) : 0.0f;
+    const bool useNorm2k = normFromNorm2k > 0.0f && (maxX0 <= 0.0f || (normFromNorm2k / maxX0) > x0ScaledNorm);
+    const float scale = useNorm2k ? normFromNorm2k : maxX0;
+    const float scaledNorm = useNorm2k ? 1.0f : x0ScaledNorm;
+    if (!(scale > 0.0f) || !(scaledNorm > 0.0f))
+    {
+        h = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        return;
+    }
+    const float betaSign = x0Real >= 0.0f ? -1.0f : 1.0f;
+    const float betaUnit = scaledNorm * betaSign;
+    const float xr = x0Real / scale;
+    const float xi = x0Imag / scale;
+    const float vr = xr - betaUnit;
+    const float vi = xi;
+    const float vNorm2 = vr * vr + vi * vi;
+    h.beta = scale * betaUnit;
+    h.tauReal = -vr / betaUnit;
+    h.tauImag = -vi / betaUnit;
+    h.invReal = (vr / vNorm2) / scale;
+    h.invImag = (-vi / vNorm2) / scale;
+}
+
 __aicore__ inline void HouseholderQR_VEC::FactorColumnHead(const RowCtx& ctx, int k, float x0Real, float x0Imag,
                                                            float norm2k, LocalTensor<float>& aLocalReal,
                                                            LocalTensor<float>& aLocalImag, LocalTensor<float>& tauLocal,
@@ -54,7 +116,7 @@ __aicore__ inline void HouseholderQR_VEC::FactorColumnHead(const RowCtx& ctx, in
                                                            LocalTensor<float>& wLocalImag)
 {
     Householder h;
-    MakeHouseholder(h, x0Real, x0Imag, max(x0Real * x0Real + x0Imag * x0Imag, norm2k));
+    MakeHouseholder(h, x0Real, x0Imag, norm2k);
     tauLocal.SetValue(2 * k, h.tauReal);
     tauLocal.SetValue(2 * k + 1, h.tauImag);
     if (k + 1 >= ctx.columns)
@@ -266,7 +328,7 @@ __aicore__ inline void HouseholderQR_VEC::FactorColumnPeer(const RowCtx& ctx, in
                                                            LocalTensor<float>& wLocalImag)
 {
     Householder h;
-    MakeHouseholder(h, x0Real, x0Imag, max(x0Real * x0Real + x0Imag * x0Imag, norm2k));
+    MakeHouseholder(h, x0Real, x0Imag, norm2k);
     tauLocal.SetValue(k * 2, h.tauReal);
     tauLocal.SetValue(k * 2 + 1, h.tauImag);
 

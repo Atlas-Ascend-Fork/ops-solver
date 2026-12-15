@@ -378,14 +378,9 @@ class HouseholderQR_VEC : public HouseholderQRCommon
         float beta, tauReal, tauImag, invReal, invImag;
     };
 
-    __aicore__ inline void MakeHouseholder(Householder& h, float x0Real, float x0Imag, float norm2k)
-    {
-        h.beta = sqrt(norm2k) * (x0Real >= 0 ? -1 : 1);
-        float v0Real = x0Real - h.beta, v0Imag = x0Imag;
-        float v02 = v0Real * v0Real + v0Imag * v0Imag;
-        h.invReal = v0Real / v02, h.invImag = -v0Imag / v02;
-        h.tauReal = -v0Real / h.beta, h.tauImag = -v0Imag / h.beta;
-    }
+    __aicore__ inline bool TryMakeNonFiniteHouseholder(Householder& h, float x0Real, float x0Imag, float norm2k);
+
+    __aicore__ inline void MakeHouseholder(Householder& h, float x0Real, float x0Imag, float norm2k);
 
     // 零列判定：一律用增量范数，保证与其它核的分支/flags 数量一致（两条分支的 flag 对数不同）
     __aicore__ inline bool IsZeroColumn(float x0Real, float incNorm)

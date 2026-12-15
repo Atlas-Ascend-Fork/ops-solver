@@ -113,6 +113,14 @@ repos:
         additional_dependencies: [numpy, pytest]
         pass_filenames: false
         files: ^tests/cgeqrf/st/golden\.py$|^tests/cgeqrf/ut/test_host_cgeqrf_gen_data\.py$
+      - id: cgeqrf-make-householder-tests
+        name: cgeqrf MakeHouseholder range guard Host tests
+        entry: python -m pytest -q tests/cgeqrf/ut/test_host_cgeqrf_make_householder.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/cgeqrf/kernel/householder_vec(_impl)?\.hpp|tests/cgeqrf/ut/test_host_cgeqrf_make_householder\.py)$
+
       - id: nonfinite-verdict-tests
         name: Nonfinite accuracy verdict Host tests
         entry: python -m pytest -q tests/utils/test_host_nonfinite_accuracy_verdict.py
