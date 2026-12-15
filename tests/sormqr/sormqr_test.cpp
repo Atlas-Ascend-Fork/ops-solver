@@ -961,21 +961,29 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path)
 /// 跑 fn 共 iters 次（外加一次预热），打 min/avg 并返回 min。
 /// 取 min 当稳态：首趟芯片未提频，实测 avg 能明显高于 min。
 template <class Fn>
-double TimeRepeat(const char *name, int iters, Fn &&fn)
+bool TimeRepeat(const char *name, int iters, Fn &&fn, double *bestOut)
 {
-    fn();  // 预热
+    if (!fn())  // 预热
+    {
+        return false;
+    }
     double best = 1e30, sum = 0.0;
     for (int i = 0; i < iters; ++i)
     {
         const auto t0 = std::chrono::steady_clock::now();
-        fn();
+        const bool ok = fn();
         const auto t1 = std::chrono::steady_clock::now();
+        if (!ok)
+        {
+            return false;
+        }
         const double us = std::chrono::duration<double, std::micro>(t1 - t0).count();
         best = std::min(best, us);
         sum += us;
     }
     printf("  %-40s min=%8.3f us  avg=%8.3f us  (n=%d)\n", name, best, SafeDiv(sum, iters), iters);
-    return best;
+    *bestOut = best;
+    return true;
 }
 
 /// 启动地板的两个组成：空同步，以及 4 字节 memsetAsync + 同步。
@@ -987,15 +995,26 @@ int MeasureLaunchFloor(aclrtStream stream)
     {
         return 1;
     }
-    const double tSync = TimeRepeat("空同步", 200, [&]() { (void)aclrtSynchronizeStream(stream); });
-    const double tMemset = TimeRepeat("aclrtMemsetAsync(4B) + 同步", 200,
-                                      [&]()
-                                      {
-                                          (void)aclrtMemsetAsync(info, sizeof(int32_t), 0, sizeof(int32_t), stream);
-                                          (void)aclrtSynchronizeStream(stream);
-                                      });
-    printf("  => memsetAsync 这一条流上任务约 %.3f us\n", tMemset - tSync);
+    double tSync = 0.0;
+    double tMemset = 0.0;
+    const bool syncOk =
+        TimeRepeat("空同步", 200, [&]() { return aclrtSynchronizeStream(stream) == ACL_SUCCESS; }, &tSync);
+    const bool memsetOk =
+        syncOk && TimeRepeat(
+                      "aclrtMemsetAsync(4B) + 同步", 200,
+                      [&]()
+                      {
+                          return aclrtMemsetAsync(info, sizeof(int32_t), 0, sizeof(int32_t), stream) == ACL_SUCCESS &&
+                                 aclrtSynchronizeStream(stream) == ACL_SUCCESS;
+                      },
+                      &tMemset);
     aclrtFree(info);
+    if (!memsetOk)
+    {
+        printf("  启动地板测量 ACL 调用失败\n");
+        return 1;
+    }
+    printf("  => memsetAsync 这一条流上任务约 %.3f us\n", tMemset - tSync);
     return 0;
 }
 
@@ -1043,18 +1062,21 @@ int MeasureSingleTinyCase(aclsolverHandle_t handle, aclrtStream stream, const Ti
     const std::string name = "sormqr m=" + std::to_string(t.m) + " n=" + std::to_string(t.n) +
                              " k=" + std::to_string(t.k) + " " + (isLeft ? "L" : "R") + "/" +
                              ((t.trans == 0) ? "N" : "T");
-    const double best = TimeRepeat(
+    double best = 0.0;
+    const bool ok = TimeRepeat(
         name.c_str(), 30,
-        [&]()
-        {
-            (void)aclsolverSormqr(handle, side, trans, t.m, t.n, t.k, reinterpret_cast<const float *>(buf.A), nq,
-                                  reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), t.m,
-                                  reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
-            (void)aclrtSynchronizeStream(stream);
-        });
+        [&]() {
+            return aclsolverSormqr(handle, side, trans, t.m, t.n, t.k, reinterpret_cast<const float *>(buf.A), nq,
+                                   reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), t.m,
+                                   reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info)) ==
+                       ACLSOLVER_STATUS_SUCCESS &&
+                   aclrtSynchronizeStream(stream) == ACL_SUCCESS;
+        },
+        &best);
+    buf.Free();
+    if (!ok) { printf("  %s 执行或同步失败\n", name.c_str()); return 1; }
     printf("      预算=%.2f us（GPU %.1f / 0.35）=> %s\n", t.gpuUs / 0.35, t.gpuUs,
            (best <= t.gpuUs / 0.35) ? "过" : "不过");
-    buf.Free();
     return 0;
 }
 
@@ -1171,9 +1193,13 @@ int RunChain(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int nrh
     FillMatrix(A0, 0xA11CEu, 0);
     FillMatrix(B0, 0xB22DFu, 1);
     int lwG = 0, lwM = 0;
-    (void)aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &lwG);
-    (void)aclsolverSormqr_bufferSize(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n, nullptr, lda, nullptr,
-                                     nullptr, ldb, &lwM);
+    if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &lwG) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSormqr_bufferSize(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n, nullptr, lda, nullptr,
+                                   nullptr, ldb, &lwM) != ACLSOLVER_STATUS_SUCCESS)
+    {
+        printf("  chain bufferSize 查询失败\n");
+        return 1;
+    }
     ChainBufs d;
     if (!ChainAlloc(&d, A0.size() * sizeof(float), B0.size() * sizeof(float), n, std::max(lwG, lwM)))
     {
