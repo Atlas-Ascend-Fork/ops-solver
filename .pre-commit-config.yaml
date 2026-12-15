@@ -607,6 +607,14 @@ repos:
         pass_filenames: false
         files: ^(src/cpotrf/arch35/cpotrf\.cpp|src/cpotrf_batched/arch35/cpotrf_batched\.cpp|tests/cpotrf/ut/test_host_cpotrf_null_handle_order\.py)$
 
+      - id: cpotrf-nan-pivot-guard-tests
+        name: cpotrf NaN pivot guard Host tests
+        entry: python -m pytest -q tests/cpotrf/ut/test_host_cpotrf_nan_pivot_guard.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/cpotrf/arch35/cholesky_factor\.cpp|tests/cpotrf/ut/test_host_cpotrf_nan_pivot_guard\.py)$
+
       - id: spotrs-batched-empty-info-guard-tests
         name: spotrs batched empty info guard tests
         entry: python -m pytest -q tests/cholesky/ut/test_host_spotrs_batched_empty_info_guard.py

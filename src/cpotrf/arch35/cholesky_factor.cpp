@@ -132,7 +132,7 @@ __simt_callee__ inline int FactorSmallPivot(
     float original = asc_shfl(re[k], shuffleBase + c);
     float corrected = asc_shfl(diagonalState.high + diagonalState.low, shuffleBase + c);
     float p = fabsf(original) < FINITE_ROOT_BOUND ? corrected : original;
-    if (p <= 0) {
+    if (!(p > 0.0f)) {
         return c + 1;
     }
     float inverse = 0;
@@ -377,8 +377,8 @@ __simd_callee__ inline void WholeNormalizeColumn(
         AscendC::Reg::Duplicate(index, column);
         SelectFactorPivot(pivot, real, diagonalHigh, diagonalLow, index, components);
         AscendC::Reg::MaskReg positive, bad, next;
-        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(bad, pivot, 0.0f, components);
-        AscendC::Reg::Not(positive, bad, components);
+        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(positive, pivot, 0.0f, components);
+        AscendC::Reg::Not(bad, positive, components);
         AscendC::Reg::And(bad, bad, active, components);
         AscendC::Reg::Duplicate(failureIndex, offset + column + 1);
         AscendC::Reg::Select(failure, failureIndex, failure, bad);
@@ -828,8 +828,8 @@ __simd_vf__ inline void FactorLowerVF(__ubuf__ float* matrix, __ubuf__ uint32_t*
         AscendC::Reg::Duplicate(index, static_cast<uint32_t>(k));
         SelectFactorPivot(pivot, real, diagonalHigh, diagonalLow, index, components);
         AscendC::Reg::MaskReg positive, bad, next;
-        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LE>(bad, pivot, 0.0f, components);
-        AscendC::Reg::Not(positive, bad, components);
+        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(positive, pivot, 0.0f, components);
+        AscendC::Reg::Not(bad, positive, components);
         AscendC::Reg::And(bad, bad, active, components);
         AscendC::Reg::Duplicate(failureIndex, offset + k + 1);
         AscendC::Reg::Select(failure, failureIndex, failure, bad);
@@ -986,7 +986,7 @@ __simt_vf__ __aicore__ __launch_bounds__(VF_THREADS) void FactorDiagonalVF(
                 float original = asc_shfl(re[k], shuffleBase + k);
                 float corrected = asc_shfl(diagonalState.high + diagonalState.low, shuffleBase + k);
                 float pivot = fabsf(original) < FINITE_ROOT_BOUND ? corrected : original;
-                if (pivot <= 0) {
+                if (!(pivot > 0.0f)) {
                     failure = k + 1;
                     continue;
                 }
