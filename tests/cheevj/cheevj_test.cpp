@@ -258,15 +258,15 @@ static void CleanupRuntime(CheevjRuntime& rt)
         (void)aclrtFreeHost(rt.A);
         rt.A = nullptr;
     }
-    if (rt.stream != nullptr)
-    {
-        (void)aclrtDestroyStream(rt.stream);
-        rt.stream = nullptr;
-    }
     if (rt.handle != nullptr)
     {
         (void)aclsolverDestroy(rt.handle);
         rt.handle = nullptr;
+    }
+    if (rt.stream != nullptr)
+    {
+        (void)aclrtDestroyStream(rt.stream);
+        rt.stream = nullptr;
     }
     if (rt.deviceSet)
     {
