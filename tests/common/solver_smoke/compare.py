@@ -181,14 +181,18 @@ def lu_product(factors):
     return lower @ np.triu(matrix[:order, :])
 
 
-def _pivot_permutation(pivots, rows):
+def _pivot_permutation(pivots, rows, columns):
     """Row permutation applied by LAPACK one-based ipiv; invalid entry is fatal.
 
     旧 verify 对越界主元抛 ValueError（issue #459/#601 口径）：框架把异常转成
     判定失败并附原因，避免单个脏主元把整轮冒烟变成堆栈。
     """
+    values = np.asarray(pivots).reshape(-1)
+    order = min(rows, columns)
+    if values.size != order:
+        raise ValueError(f"invalid pivot count: {values.size}, expected {order}")
     permutation = np.arange(rows)
-    for index, value in enumerate(np.asarray(pivots).reshape(-1)):
+    for index, value in enumerate(values):
         pivot = int(value)
         if not index + 1 <= pivot <= rows:
             raise ValueError(
@@ -223,7 +227,7 @@ def lu_residual(factors, pivots, original, rtol, mismatch_rate=0.0):
         detail.update({"reason": "empty LU matrix", "mismatch_rate": 1.0})
         return False, detail
     try:
-        permutation = _pivot_permutation(pivots, rows)
+        permutation = _pivot_permutation(pivots, rows, columns)
     except ValueError as error:
         detail.update(
             {"pivots_valid": False, "reason": str(error), "mismatch_rate": 1.0}
@@ -791,6 +795,15 @@ def pivot_range(pivots, original):
     detail = {"pivot_count": int(values.size), "pivot_rows": rows}
     if values.size == 0:
         detail.update({"reason": "no pivots declared", "pivots_valid": False})
+        return False, detail
+    order = min(np.shape(original))
+    if values.size != order:
+        detail.update(
+            {
+                "pivots_valid": False,
+                "reason": f"invalid pivot count: {values.size}, expected {order}",
+            }
+        )
         return False, detail
     expected = np.arange(1, values.size + 1)
     inside = (values >= expected) & (values <= rows)

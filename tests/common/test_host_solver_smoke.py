@@ -531,6 +531,21 @@ def test_compare_lu_residual_accepts_and_rejects():
     assert "invalid pivot at index 2" in detail["reason"]
 
 
+@pytest.mark.parametrize("shape", [(3, 2), (2, 3), (2, 2)])
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_pivot_count_matches_lu_order(shape, count):
+    matrix = np.eye(*shape, dtype=np.complex64)
+    pivots = np.arange(1, count + 1, dtype=np.int32).reshape(1, -1)
+    for passed, detail in (
+        compare.pivot_range(pivots, matrix),
+        compare.lu_residual(matrix, pivots, matrix, 1e-3),
+    ):
+        assert passed == (count == min(shape)), detail
+        assert detail["pivots_valid"] == passed
+        if not passed:
+            assert "pivot count" in detail["reason"]
+
+
 def test_compare_pivot_range_accepts_and_rejects():
     """one-based 主元逐位置必须落在 [i+1, rows]；越界 0/rows+1 均判败。"""
     original = np.ones((4, 4), dtype=np.float32)
