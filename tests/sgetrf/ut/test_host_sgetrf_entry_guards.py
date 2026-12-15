@@ -41,12 +41,18 @@ namespace real_lu
 inline aclrtStream Stream(aclsolverHandle_t handle) { return handle; }
 inline bool Device(const void *pointer) { return std::find(g_device, g_device + 4, pointer) != g_device + 4; }
 inline bool ThinFactor(int m, int n) { return m <= 32 && n > 128 && n > m; }  // ThinFactor / BlockedFactor 照抄
-inline bool BlockedFactor(int m, int n) { long long p = (m + 7) / 8 * 8; return m >= 64 && n >= 64 && p * n > 32768; }
-inline int FactorWorkspace(int m, int n)  // 只保留溢出判定（blocked 分支的公式与本用例无关）
+inline bool BlockedFactorLegacy(int m, int n) { long long p = (m + 7) / 8 * 8; return m >= 64 && n >= 64 && p * n > 32768; }
+inline bool BlockedFactor(int m, int n) { return BlockedFactorLegacy(m, n); }  // 非 950 构建无 tall 分支（real_lu_runtime.h）
+inline int FactorWorkspace(int m, int n)  // 与 real_lu_runtime.h 同款（含 blocked 分支公式，issue #1469）
 {
     long long size = static_cast<long long>((m + 7) / 8 * 8) * n;
-    if (size > 2147483647) return -1;
-    return static_cast<int>(size);
+    if (BlockedFactor(m, n))
+    {
+        long long pitch = (static_cast<long long>(m) + 127) / 128 * 128 + 128;
+        long long columns = (static_cast<long long>(n) + 127) / 128 * 128 + 128;
+        size = 2 * pitch * columns + (static_cast<long long>(std::min(m, n)) + 7) / 8 * 8;
+    }
+    return size > 2147483647 ? -1 : static_cast<int>(size);
 }
 #define OK(name, args, ...) inline aclsolverStatus_t name args{__VA_ARGS__; return ACLSOLVER_STATUS_SUCCESS; }
 OK(Launched, (), )
@@ -67,14 +73,14 @@ OK(EmptyInfo, (aclsolverHandle_t handle, int *info, int count), real_lu_fill_inf
 #include "sgetrf_entry.inc"
 int main()
 {
-    // bufferSize 与 exec 是成对契约（检视意见）：m > 8192 仅在 BlockedFactor 命中时放行，
+    // bufferSize 与 exec 是成对契约（检视意见）：m > 8192 仅在 BlockedFactorLegacy 命中时放行，
     // 两个入口的放行/拒绝口径必须一致且都有断言。
     for (int mode = 0; mode < 4; ++mode)
     {
         int m = 8, n = 8, lda = 8;
         switch (mode)
         {
-            case 0: m = lda = 8193; n = 64; break;   // 分块路径：放行且 Lwork > 0
+            case 0: m = lda = 8193; n = 64; break;   // 分块路径：放行且 Lwork=4325440（与生产 FactorWorkspace 一致）
             case 1: m = lda = 8193; n = 32; break;   // 瘦形状：拒绝，不写 Lwork
             case 2: m = -1; break;                   // 负 m：拒绝
             case 3: m = lda = 8192; n = 262144; break;  // workspace 溢出：拒绝
@@ -97,7 +103,7 @@ int main()
             case 9: info = g_host_info; break; case 11: n = 0; break; case 10: m = 0; break;
             case 13: m = 16; n = 256; lda = 16; break; case 14: m = n = lda = 256; break; case 15: handle = nullptr; break;
             case 16: m = n = lda = 256; g_fail = 1; break; case 17: m = 16; n = 256; lda = 16 + 16383; break;
-            // issue #685：m > 8192 仅放行分块路径——n >= 64 命中 BlockedFactor 进入分块核，
+            // issue #685：m > 8192 仅放行分块路径——n >= 64 命中 BlockedFactorLegacy 进入分块核，
             // n < 64 的瘦形状仍在参数 1 处拒绝（不落入 8192 缓冲的向量核）。
             case 18: m = lda = 8193; n = 64; break; case 19: m = lda = 8193; n = 32; break;
         }
@@ -107,7 +113,7 @@ int main()
 }
 """
 SGETRF_CASES = (
-    "100 0 524800|101 3 -7|102 3 -7|103 3 -7|"
+    "100 0 4325440|101 3 -7|102 3 -7|103 3 -7|"
     "0 3 -1 1 0 0|1 3 -1 1 0 0|2 3 -2 1 0 0|3 3 -2 1 0 0|4 3 -3 1 0 0|5 3 -4 1 0 0|6 3 -4 1 0 0|"
     "7 3 -5 1 0 0|8 3 -6 1 0 0|9 3 -99 0 0 0|10 0 0 1 0 0|11 0 0 1 0 0|12 0 -99 0 2 1|13 0 -99 0 2 2|"
     "14 0 -99 0 2 4|15 9 -99 0 0 0|16 5 -99 0 2 4|17 0 -99 0 2 2|18 0 -99 0 2 4|19 3 -1 1 0 0"

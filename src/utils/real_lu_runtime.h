@@ -195,15 +195,22 @@ inline bool FullLocalFits950(int m, int n)
     return bytes <= 237568;
 }
 #endif
+// legacy 分块谓词：m > 8192 的入口放行口径（issue #1467）。中英文档/Host UT 桩/
+// 设备 adapter 守卫三方均按本谓词描述（n >= 64）；950 tall 分支（n∈[8,64)）仅参与
+// m <= 8192 的内部分发（LaunchFactor / FactorWorkspace），入口放行不含该分支——
+// tall 形状尚无设备级数值覆盖，按文档契约在入口拒绝。
+inline bool BlockedFactorLegacy(int m, int n)
+{
+    return m >= 64 && n >= 64 && static_cast<int64_t>((m + 7) / 8 * 8) * n > 32768;
+}
 inline bool BlockedFactor(int m, int n)
 {
-    bool legacy = m >= 64 && n >= 64 && static_cast<int64_t>((m + 7) / 8 * 8) * n > 32768;
 #if defined(REAL_LU_REGISTER_LAYOUT_950)
     bool tall =
         m >= 64 && n >= 8 && n < 64 && static_cast<int64_t>((m + 7) / 8 * 8) * n > 32768 && !FullLocalFits950(m, n);
-    return legacy || tall;
+    return BlockedFactorLegacy(m, n) || tall;
 #else
-    return legacy;
+    return BlockedFactorLegacy(m, n);
 #endif
 }
 inline bool ThinFactor(int m, int n) { return m <= 32 && n > 128 && n > m; }

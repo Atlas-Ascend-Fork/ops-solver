@@ -278,7 +278,8 @@ constexpr int ACLSOLVER_STATUS_HANDLE_IS_NULLPTR = 7;
 namespace real_lu {
 // 谓词与 real_lu_runtime.h 逐字一致；工作区大小与本用例无关
 inline bool ThinFactor(int m, int n) { return m <= 32 && n > 128 && n > m; }
-inline bool BlockedFactor(int m, int n) { return m >= 64 && n >= 64 && static_cast<long long>((m + 7) / 8 * 8) * n > 32768; }
+inline bool BlockedFactorLegacy(int m, int n) { return m >= 64 && n >= 64 && static_cast<long long>((m + 7) / 8 * 8) * n > 32768; }
+inline bool BlockedFactor(int m, int n) { return BlockedFactorLegacy(m, n); }
 inline bool BlockedInverse(int n) { return n > 32; }
 inline bool Device(const void*) { return false; }
 inline int FactorWorkspace(int, int) { return 1024; }
