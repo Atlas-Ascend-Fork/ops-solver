@@ -130,7 +130,7 @@
         }
         else
         {
-            ScaleReflector(alphaReal, alphaImag, alphaNorm2, tailNorm2, vectorReal, vectorImag, tmp0, tmp1, result,
+            ScaleReflector(alphaReal, alphaImag, tailNorm2, vectorReal, vectorImag, tmp0, tmp1, result,
                            beta, tauR, tauI);
         }
     }
@@ -361,23 +361,110 @@
         if (block != 0)
         {
 #elif defined(CHEEVJ_HOUSEHOLDER_COMMON_SECTION) && CHEEVJ_HOUSEHOLDER_COMMON_SECTION == 13
-    __aicore__ inline void ComputeReflectorScalars(float alphaReal, float alphaImag, float alphaNorm2,
-                                                   float tailNorm2,
+    __aicore__ inline void ComputeSafeConjugateReciprocal(float real, float imag, float maxScale,
+                                                          float &outReal, float &outImag)
+    {
+        const float absReal = real < 0.0f ? -real : real;
+        const float absImag = imag < 0.0f ? -imag : imag;
+        const float maxComp = absReal >= absImag ? absReal : absImag;
+        if (!(maxComp > 0.0f) || !(maxComp - maxComp == 0.0f) || !(maxScale > 0.0f))
+        {
+            outReal = 0.0f;
+            outImag = 0.0f;
+            return;
+        }
+        const float scaledReal = real / maxComp;
+        const float scaledImag = imag / maxComp;
+        const float scaledNorm2 = scaledReal * scaledReal + scaledImag * scaledImag;
+        if (!(scaledNorm2 > 0.0f))
+        {
+            outReal = 0.0f;
+            outImag = 0.0f;
+            return;
+        }
+        outReal = ((scaledReal / scaledNorm2) / maxComp) / maxScale;
+        outImag = ((scaledImag / scaledNorm2) / maxComp) / maxScale;
+    }
+
+    __aicore__ inline void AssignReflectorOutputs(float bVal, float tR, float tI, float sR, float sI,
+                                                  float &beta, float &tauR, float &tauI,
+                                                  float &scaleReal, float &scaleImag)
+    {
+        beta = bVal;
+        tauR = tR;
+        tauI = tI;
+        scaleReal = sR;
+        scaleImag = sI;
+    }
+
+    __aicore__ inline bool TryComputeNonFiniteReflectorScalars(float alphaReal, float alphaImag, float tailNorm2,
+                                                               float &beta, float &tauR, float &tauI,
+                                                               float &scaleReal, float &scaleImag)
+    {
+        // NaN 按 IEEE 语义透传；tailNorm2 或 alpha 为无穷时按主导反射器极限（tau=1, scale=0）处理
+        if (!(alphaReal == alphaReal) || !(alphaImag == alphaImag) || !(tailNorm2 == tailNorm2))
+        {
+            const float propagatedNan = alphaReal + alphaImag + tailNorm2;
+            AssignReflectorOutputs(propagatedNan, propagatedNan, propagatedNan, propagatedNan, propagatedNan,
+                                   beta, tauR, tauI, scaleReal, scaleImag);
+            return true;
+        }
+        if (tailNorm2 > 0.0f && !(tailNorm2 - tailNorm2 == 0.0f))
+        {
+            AssignReflectorOutputs(alphaReal >= 0.0f ? -tailNorm2 : tailNorm2, 1.0f, 0.0f, 0.0f, 0.0f,
+                                   beta, tauR, tauI, scaleReal, scaleImag);
+            return true;
+        }
+        const float absReal = alphaReal < 0.0f ? -alphaReal : alphaReal;
+        const float absImag = alphaImag < 0.0f ? -alphaImag : alphaImag;
+        if (!(absReal - absReal == 0.0f) || !(absImag - absImag == 0.0f))
+        {
+            const float infMag = absReal >= absImag ? absReal : absImag;
+            AssignReflectorOutputs(alphaReal >= 0.0f ? -infMag : infMag, 1.0f, 0.0f, 0.0f, 0.0f,
+                                   beta, tauR, tauI, scaleReal, scaleImag);
+            return true;
+        }
+        return false;
+    }
+
+    __aicore__ inline void ComputeReflectorScalars(float alphaReal, float alphaImag, float tailNorm2,
                                                    const AscendC::LocalTensor<float> &result, float &beta,
                                                    float &tauR, float &tauI, float &scaleReal, float &scaleImag)
     {
-        const float norm = CheevjHouseholderSqrt(alphaNorm2 + tailNorm2, result);
-        beta = alphaReal >= 0.0f ? -norm : norm;
-        tauR = (beta - alphaReal) / beta;
-        tauI = -alphaImag / beta;
-        const float denominatorReal = alphaReal - beta;
-        const float denominatorImag = alphaImag;
-        const float denominatorNorm = denominatorReal * denominatorReal + denominatorImag * denominatorImag;
-        scaleReal = denominatorReal / denominatorNorm;
-        scaleImag = denominatorImag / denominatorNorm;
+        if (TryComputeNonFiniteReflectorScalars(alphaReal, alphaImag, tailNorm2,
+                                                beta, tauR, tauI, scaleReal, scaleImag))
+        {
+            return;
+        }
+        const float absReal = alphaReal < 0.0f ? -alphaReal : alphaReal;
+        const float absImag = alphaImag < 0.0f ? -alphaImag : alphaImag;
+        const float tailNorm = CheevjHouseholderSqrt(tailNorm2, result);
+        float maxComp = absReal >= absImag ? absReal : absImag;
+        maxComp = maxComp >= tailNorm ? maxComp : tailNorm;
+        // 零列反射器安全置 0；对 alpha 与 tailNorm 按 maxComp 归一化避免平方上/下溢
+        if (!(maxComp > 0.0f))
+        {
+            AssignReflectorOutputs(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, beta, tauR, tauI, scaleReal, scaleImag);
+            return;
+        }
+        const float scaledReal = alphaReal / maxComp;
+        const float scaledImag = alphaImag / maxComp;
+        const float scaledTail = tailNorm / maxComp;
+        const float unitNorm = CheevjHouseholderSqrt(
+            scaledReal * scaledReal + scaledImag * scaledImag + scaledTail * scaledTail, result);
+        const float betaScaled = alphaReal >= 0.0f ? -unitNorm : unitNorm;
+        if (!(unitNorm > 0.0f) || betaScaled == 0.0f)
+        {
+            AssignReflectorOutputs(0.0f, 0.0f, 0.0f, 0.0f, 0.0f, beta, tauR, tauI, scaleReal, scaleImag);
+            return;
+        }
+        beta = maxComp * betaScaled;
+        tauR = (betaScaled - scaledReal) / betaScaled;
+        tauI = -scaledImag / betaScaled;
+        ComputeSafeConjugateReciprocal(scaledReal - betaScaled, scaledImag, maxComp, scaleReal, scaleImag);
     }
 #elif defined(CHEEVJ_HOUSEHOLDER_COMMON_SECTION) && CHEEVJ_HOUSEHOLDER_COMMON_SECTION == 19
-    __aicore__ inline void ScaleReflector(float alphaReal, float alphaImag, float alphaNorm2, float tailNorm2,
+    __aicore__ inline void ScaleReflector(float alphaReal, float alphaImag, float tailNorm2,
                                           const AscendC::LocalTensor<float> &vectorReal,
                                           const AscendC::LocalTensor<float> &vectorImag,
                                           const AscendC::LocalTensor<float> &tmp0,
@@ -387,8 +474,7 @@
     {
         float scaleReal = 0.0f;
         float scaleImag = 0.0f;
-        ComputeReflectorScalars(alphaReal, alphaImag, alphaNorm2, tailNorm2, result, beta, tauR, tauI, scaleReal,
-                                scaleImag);
+        ComputeReflectorScalars(alphaReal, alphaImag, tailNorm2, result, beta, tauR, tauI, scaleReal, scaleImag);
         AscendC::Muls(tmp0, vectorReal, scaleReal, CHEEVJ_HH_VARIANT_N);
         AscendC::Muls(tmp1, vectorImag, scaleImag, CHEEVJ_HH_VARIANT_N);
         AscendC::PipeBarrier<PIPE_V>();

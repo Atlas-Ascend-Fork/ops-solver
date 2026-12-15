@@ -122,7 +122,7 @@
         }
         else
         {
-            ScaleReflector(alphaReal, alphaImag, alphaNorm2, tailNorm2, vectorReal, vectorImag, tmp0, tmp1, result,
+            ScaleReflector(alphaReal, alphaImag, tailNorm2, vectorReal, vectorImag, tmp0, tmp1, result,
                            beta, tauR, tauI);
         }
     }

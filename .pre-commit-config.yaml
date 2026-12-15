@@ -137,6 +137,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/cheevj/cheevj_host\.cpp$|^tests/cheevj/ut/test_host_cheevj_2x2_vector_host\.py$|^tests/cheevj/ut/cheevj_host_source\.py$
+      - id: cheevj-householder-scalar-tests
+        name: cheevj Householder reflector scalar scaling Host tests
+        entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_householder_scalars.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/cheevj/kernel/cheevj_householder_(common\.inc|n1024_impl_part2\.inc)$|^tests/cheevj/ut/test_host_cheevj_householder_scalars\.py$
+
       - id: cheevj-host-buffer-guard-tests
         name: Cheevj Host buffer guard tests
         # aclsolverCheevj 的 A / W / info 是 Host 缓冲：指向 Device 内存时须按参数错误拒绝，不在 Host 侧解引用
