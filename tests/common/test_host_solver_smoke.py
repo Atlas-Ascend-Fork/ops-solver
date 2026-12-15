@@ -395,6 +395,35 @@ def test_int32_min_difference_fails_exact_comparison(strategy):
     assert compare.compare_operand({}, minimum, minimum, accuracy=accuracy)[0]
 
 
+@pytest.mark.parametrize("strategy", ["relative", "absolute"])
+def test_vector_comparison_does_not_require_a_diagonal(strategy):
+    accuracy = case_decl.resolve_accuracy(
+        {"strategy": strategy}, {}, {}, "float32", "W"
+    )
+    values = np.array([-2, 0, 3], dtype=np.float32)
+    assert compare.compare_operand({}, values, values, accuracy=accuracy)[0]
+    assert not compare.compare_operand({}, values + 1, values, accuracy=accuracy)[0]
+
+
+@pytest.mark.parametrize("strategy", ["relative", "absolute"])
+@pytest.mark.parametrize("triangle", ["lower", "upper"])
+def test_batched_diagonal_uses_matrix_axes(strategy, triangle):
+    accuracy = case_decl.resolve_accuracy(
+        {"strategy": strategy}, {}, {}, "complex64", "A"
+    )
+    operand = {"triangle": triangle}
+    factors = np.stack([np.eye(3, dtype=np.complex64)] * 2)
+    assert compare.compare_operand(operand, factors, factors, accuracy=accuracy)[0]
+
+    # Keep the difference zero so only the diagonal gate can reject the last batch.
+    factors[1, 2, 2] = -1
+    passed, detail = compare.compare_operand(
+        operand, factors, factors, accuracy=accuracy
+    )
+    assert detail["mismatch_rate"] == 0.0
+    assert not passed
+
+
 def test_relative_complex64_magnitude_stays_finite():
     reference = np.array([[3e38 + 3e38j]], dtype=np.complex64)
     accuracy = case_decl.resolve_accuracy(

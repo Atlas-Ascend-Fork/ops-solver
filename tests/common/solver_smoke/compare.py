@@ -813,7 +813,9 @@ def pivot_range(pivots, original):
 
 def _diagonal_positive(kept, mask):
     """Cholesky factors need a strictly positive real diagonal on the kept triangle."""
-    diagonal = np.diagonal(kept)
+    if kept.ndim < 2:
+        return False, 0.0
+    diagonal = np.diagonal(kept, axis1=-2, axis2=-1)
     if diagonal.size == 0:
         return False, 0.0
     scale = float(np.max(np.abs(kept[mask]))) if np.any(mask) else 0.0
