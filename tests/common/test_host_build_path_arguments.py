@@ -27,6 +27,33 @@ def bash_executable():
     return executable
 
 
+def _write_spotrf_runner(tools):
+    recorder = tools / "python3"
+    recorder.write_text(
+        "#!" + str(Path(sys.executable).resolve()) + "\nimport os,sys\n"
+        "if '--soc' not in sys.argv: sys.exit(0)\n"
+        "binary = sys.argv[sys.argv.index('--build') + 1] + '/tests/spotrf/spotrf_test'\n"
+        "soc = sys.argv[sys.argv.index('--soc') + 1].lower()\n"
+        "if not soc.startswith('ascend910'):\n"
+        "    print('[INFO] spotrf: declared unsupported, skip.')\n"
+        "    sys.exit(0)\n"
+        "sys.exit(0 if os.path.isfile(binary) else 1)\n"
+    )
+    recorder.chmod(0o700)
+
+
+def _write_cmake_recorder(tools):
+    recorder = tools / "cmake"
+    recorder.write_text(
+        "#!" + str(Path(sys.executable).resolve()) + "\nimport json,os,sys\n"
+        'with open(os.environ["ARGV_LOG"], "a") as handle: '
+        'handle.write(json.dumps(sys.argv[1:])+"\\n")\n'
+        'sys.exit(int(os.environ.get("BOUNDARY_FAILURE", "0")) '
+        'if os.environ.get("FAIL_STAGE") in sys.argv else 0)\n'
+    )
+    recorder.chmod(0o700)
+
+
 @pytest.fixture
 def driver(tmp_path):
     def prepare(kind, failure="", operators=("sgetrf", "cgetri")):
@@ -56,15 +83,7 @@ def driver(tmp_path):
             )
         tools = tmp_path / "tools"
         tools.mkdir()
-        recorder = tools / "cmake"
-        recorder.write_text(
-            "#!" + str(Path(sys.executable).resolve()) + "\nimport json,os,sys\n"
-            'with open(os.environ["ARGV_LOG"], "a") as handle: '
-            'handle.write(json.dumps(sys.argv[1:])+"\\n")\n'
-            'sys.exit(int(os.environ.get("BOUNDARY_FAILURE", "0")) '
-            'if os.environ.get("FAIL_STAGE") in sys.argv else 0)\n'
-        )
-        recorder.chmod(0o755)
+        _write_cmake_recorder(tools)
         env = dict(
             os.environ,
             PATH=str(tools) + os.pathsep + os.environ.get("PATH", ""),
@@ -237,18 +256,7 @@ def test_spotrf_runner_obeys_declared_cases_gate(driver, soc, skipped, has_binar
         REPO_ROOT / "tests/spotrf/st/cases.json", operator / "st" / "cases.json"
     )
     tools = Path(env["PATH"].split(os.pathsep, 1)[0])
-    recorder = tools / "python3"
-    recorder.write_text(
-        "#!" + str(Path(sys.executable).resolve()) + "\nimport os,sys\n"
-        "if '--soc' not in sys.argv: sys.exit(0)\n"
-        "binary = sys.argv[sys.argv.index('--build') + 1] + '/tests/spotrf/spotrf_test'\n"
-        "soc = sys.argv[sys.argv.index('--soc') + 1].lower()\n"
-        "if not soc.startswith('ascend910'):\n"
-        "    print('[INFO] spotrf: declared unsupported, skip.')\n"
-        "    sys.exit(0)\n"
-        "sys.exit(0 if os.path.isfile(binary) else 1)\n"
-    )
-    recorder.chmod(0o755)
+    _write_spotrf_runner(tools)
     cmake = tools / "cmake"
     commands = ["#!/bin/bash"]
     if has_binary:
@@ -483,7 +491,7 @@ def library_path_recorder(path):
     """写出把自身 $LD_LIBRARY_PATH 记到 <path>.ldpath 的 bash 脚本并赋执行权限。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(RECORDER_BINARY)
-    path.chmod(0o755)
+    path.chmod(0o700)
     return Path(str(path) + ".ldpath")
 
 
@@ -500,11 +508,11 @@ def cmake_recorder_creating_binary(tools, repo, operator):
         "    os.makedirs(os.path.dirname(binary), exist_ok=True)",
         "    with open(binary, 'w') as handle:",
         "        handle.write(" + repr(RECORDER_BINARY) + ")",
-        "    os.chmod(binary, 0o755)",
+        "    os.chmod(binary, 0o700)",
     ]
     recorder = tools / "cmake"
     recorder.write_text("\n".join(lines) + "\n")
-    recorder.chmod(0o755)
+    recorder.chmod(0o700)
     return Path(str(binary) + ".ldpath")
 
 
@@ -580,7 +588,7 @@ def test_complex_qr_run_package_exports_library_path_without_empty_entry(
         + str(tmp_path / "ldpath.txt")
         + '"\n'
     )
-    python_stub.chmod(0o755)
+    python_stub.chmod(0o700)
     script = REPO_ROOT / "tests" / "complex_qr" / "run_package.sh"
     env = preset_library_path(dict(os.environ, PYTHON=str(python_stub)), preset)
     run = subprocess.run(
@@ -623,7 +631,7 @@ def test_complex_qr_operator_runner_uses_shared_host_abi(tmp_path, op):
     host_abi = build / "tests/complex_qr/complex_qr_arch_mismatch"
     host_abi.parent.mkdir(parents=True)
     host_abi.write_text("#!/bin/bash\necho shared-host-abi\n")
-    host_abi.chmod(0o755)
+    host_abi.chmod(0o700)
     script = REPO_ROOT / "tests" / op / "run_tests.sh"
     env = dict(os.environ, PYTHON="/bin/false")
     env.pop("COMPLEX_QR_CASES_ROOT", None)
@@ -654,10 +662,10 @@ def test_relative_complex_qr_runner_ignores_cdpath(tmp_path, script, extra):
     abi = build / "tests/complex_qr/complex_qr_public_abi"
     abi.parent.mkdir(parents=True)
     abi.write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
-    abi.chmod(0o755)
+    abi.chmod(0o700)
     python_stub = tmp_path / "python-stub"
     python_stub.write_text('#!/bin/bash\ntest -f "$1"\n', encoding="utf-8")
-    python_stub.chmod(0o755)
+    python_stub.chmod(0o700)
     env = dict(os.environ, CDPATH=".", PYTHON=str(python_stub))
     env.pop("COMPLEX_QR_CASES_ROOT", None)
     run = subprocess.run(
@@ -669,3 +677,17 @@ def test_relative_complex_qr_runner_ignores_cdpath(tmp_path, script, extra):
         check=False,
     )
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+@pytest.mark.parametrize("ops", [".", "./sgetrf", "sgetrf,sgetrf/"])
+def test_rejects_directory_aliases_before_build_cleanup(driver, ops):
+    repo, _, _, env = driver("plain")
+    (repo / "tests/CMakeLists.txt").touch()
+    marker = repo / "build/existing-artifact"
+    marker.parent.mkdir()
+    marker.touch()
+    result = _run_driver(repo, env, f"--ops={ops}")
+    assert marker.is_file()
+    assert result.returncode == 1
+    assert "Invalid operator name" in result.stdout
+    assert recorded_calls(env) == []

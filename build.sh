@@ -136,6 +136,10 @@ if [ "${OPS_EXPLICIT}" == "TRUE" ]; then
         exit 1
     fi
     for _op in "${_UNIQUE_OPS[@]}"; do
+        if [[ "${_op}" == "." || "${_op}" == ".." || "${_op}" == */* ]]; then
+            print_error "Invalid operator name: ${_op}"
+            exit 1
+        fi
         if [ ! -f "${BASE_PATH}/tests/${_op}/CMakeLists.txt" ]; then
             print_error "TEST directory not found: ${_op}"
             exit 1
