@@ -220,11 +220,15 @@ def make_smoke_repository(
                 else 'printf "16 16\\\\n" > tests/spotrf/data/output/result.txt\\n'
                 + f"sleep {sleep_seconds}\\n"
             )
-            + "' > build/tests/spotrf/spotrf_test\nchmod +x build/tests/spotrf/spotrf_test\n"
+            + "' > build/tests/spotrf/spotrf_test\nchmod 700 build/tests/spotrf/spotrf_test\n"
         ),
         encoding="utf-8",
     )
-    (directory / "build.sh").chmod(0o755)
+    (directory / "build.sh").chmod(0o700)
+
+
+def _bash():
+    return shutil.which("bash") or pytest.skip("bash is required")
 
 
 def run_smoke(directory, *args, timeout=20, soc="ascend910b"):
@@ -236,7 +240,7 @@ def run_smoke(directory, *args, timeout=20, soc="ascend910b"):
         SOC_VERSION=soc,
     )
     return subprocess.run(
-        [str(directory / "scripts/ci/run_smoke.sh"), *args],
+        [_bash(), str(directory / "scripts/ci/run_smoke.sh"), *args],
         cwd=directory,
         env=env,
         capture_output=True,
@@ -338,7 +342,7 @@ def test_relative_filelist_from_caller_directory(tmp_path):
     filelist = tmp_path / "changes.txt"
     filelist.write_text("docs/QUICKSTART.md\n", encoding="utf-8")
     result = subprocess.run(
-        [ROOT / "scripts/ci/run_smoke.sh", filelist.name],
+        [_bash(), ROOT / "scripts/ci/run_smoke.sh", filelist.name],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -373,7 +377,7 @@ def add_operator(directory, op, data_scripts=False, subnormal=False):
     for name in binaries:
         binary = binary_dir / name
         binary.write_text(recorder, encoding="utf-8")
-        binary.chmod(0o755)
+        binary.chmod(0o700)
     if data_scripts:
         for name in ("gen_data.py", "verify_result.py"):
             (test_dir / "data" / name).write_text(
@@ -521,4 +525,21 @@ def test_runner_respects_unsupported_soc(tmp_path, op, soc, required):
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"declared unsupported on {soc}" in result.stdout
 
+
 # smoke timeout argument range is covered by the CI smoke entry tests.
+
+
+@pytest.mark.parametrize("op", ["sgeqrf", "sormqr"])
+def test_sgels_smoke_for_qr_implementations(op):
+    available = {op, "sgels", "spotrf"}
+    source = f"src/{op}/arch35/{op}_host.cpp"
+    assert (ROOT / source).is_file()
+    assert select_module.select_ops([source], available) == (
+        sorted([op, "sgels"]),
+        "selected",
+    )
+    assert select_module.select_ops([source], {op}) == ([op], "selected")
+    assert select_module.select_ops([f"tests/{op}/CMakeLists.txt"], available) == (
+        [op],
+        "selected",
+    )

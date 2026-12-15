@@ -73,6 +73,25 @@ def _is_harmless(path: str) -> bool:
     return path.startswith(HARMLESS_PREFIXES) or path.endswith(HARMLESS_SUFFIXES)
 
 
+def _add_source_consumers(
+    paths: List[str], available: Set[str], selected: Set[str]
+) -> None:
+    for header in COMPLEX_QR_CONSUMERS.keys() & set(paths):
+        selected.update(COMPLEX_QR_CONSUMERS[header] & available)
+    # Sgels queries and executes both QR stages in its solve path.
+    if "sgels" in available and any(
+        path.startswith(("src/sgeqrf/", "src/sormqr/")) for path in paths
+    ):
+        selected.add("sgels")
+    if REAL_QR_MIX_HEADERS.intersection(paths):
+        selected.update(REAL_QR_MIX_OPS & available)
+    # The dedicated 950 fixture suite also exercises the arch35 Cpotrf implementation.
+    if "cpotrf_950" in available and any(
+        path.startswith("src/cpotrf/arch35/") for path in paths
+    ):
+        selected.add("cpotrf_950")
+
+
 def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
     """Return sorted tests and a stable reason: selected, all or none."""
     normalized = {_normalize_path(path) for path in paths}
@@ -83,15 +102,7 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
     if any(path.startswith(("src/utils/",) + COMMON_TEST_PREFIXES) for path in paths):
         return sorted(available), "all"
     selected = _mapping_ops(paths) & available
-    for header in COMPLEX_QR_CONSUMERS.keys() & normalized:
-        selected.update(COMPLEX_QR_CONSUMERS[header] & available)
-    if REAL_QR_MIX_HEADERS.intersection(paths):
-        selected.update(REAL_QR_MIX_OPS & available)
-    # The dedicated 950 fixture suite also exercises the arch35 Cpotrf implementation.
-    if "cpotrf_950" in available and any(
-        path.startswith("src/cpotrf/arch35/") for path in paths
-    ):
-        selected.add("cpotrf_950")
+    _add_source_consumers(paths, available, selected)
     ignored = {"utils", "common"}
     unknown = sorted(_mapping_ops(paths) - available - ignored)
     if unknown:
