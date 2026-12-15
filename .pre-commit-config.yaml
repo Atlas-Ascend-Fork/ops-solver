@@ -462,6 +462,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^tests/(cheevj/cheevj_benchmark\.cpp|utils/test_utils\.h)$|^tests/cheevj/ut/test_host_cheevj_benchmark_cleanup\.py
+      - id: spotrf-test-info-and-cli-tests
+        name: spotrf_test INFO status and uplo CLI Host tests
+        entry: python -m pytest -q tests/spotrf/ut/test_host_spotrf_test_info_and_cli.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/spotrf/spotrf_test\.cpp$|^tests/spotrf/ut/test_host_spotrf_test_info_and_cli\.py$|^tests/utils/(test_utils|acl_runtime_guard)\.h$|^include/cann_ops_solver(_common)?\.h$
+
       - id: cholesky-host-entry-tests
         name: cholesky host entry tests
         entry: python -m pytest -q tests/cholesky/ut/test_host_cholesky_entry.py tests/cholesky/ut/test_host_complex_cholesky_batched_entry.py tests/cholesky/ut/test_host_complex_cholesky_entry.py tests/cpotrs/ut/test_host_cpotrs_entry_guards.py

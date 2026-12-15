@@ -66,6 +66,7 @@ tests/<op>/
 | tests/cholesky/ut/test_host_complex_cholesky_batched_entry.py | 复数批量 Cholesky 入口的指针数组和 info | cholesky-host-entry-tests | 对应 Host 实现、测试自身 |
 | tests/cholesky/ut/test_host_cholesky_scratch_stream_guard.py | Cholesky::AcquireScratch 的空流守卫先于零工作区早退：未绑定流的 handle 在零工作区形状下同样返回 INVALID_VALUE，已绑定流时零工作区不分配、非零工作区分配并可复用（逐字抽取生产函数在 Host 编译执行，需 Host g++，环境缺失自动 skip） | cholesky-scratch-guard-tests | src/utils/aclsolver_scratch.cpp、测试自身 |
 | tests/cholesky/ut/test_host_cholesky_gen_data_cli.py | tests/cholesky 样例 data/gen_data.py 的 `--help` / 非法参数零副作用退出与 `output/` 非测试文件保护守卫（#959；Cholesky 族其余目录已迁入声明式框架，由 test_host_solver_smoke.py 覆盖） | cholesky-gen-data-cli-tests | tests/utils/cholesky/fixtures.py、tests/cholesky/data/gen_data.py、测试自身 |
+| tests/spotrf/ut/test_host_spotrf_test_info_and_cli.py | spotrf_test 对非零 info 拒写输出并非零退出、保留 A2/A3 *info=0 语义，以及单字符 uplo 与多余命令行参数校验 | spotrf-test-info-and-cli-tests | tests/spotrf/spotrf_test.cpp、tests/utils/test_utils.h、tests/utils/acl_runtime_guard.h、include/cann_ops_solver*.h、测试自身 |
 | tests/common/test_host_getrs_entry_guards.py | Sgetrs 和 Cgetrs 的入参、流和主元 | getrs-cleanup-host-tests | 对应 Host 实现、测试自身 |
 | tests/utils/test_host_load_pivots.py | load_pivots 的 1-based 主元校验 | lu-verify-utils-tests | tests/utils/lu_verify_utils.py、测试自身 |
 | tests/sgetri/ut/test_host_sgetri_entry_guards.py | Sgetri 的形状、设备指针和工作区 | real-lu-entry-guard-tests | 对应 Host 实现、测试自身 |

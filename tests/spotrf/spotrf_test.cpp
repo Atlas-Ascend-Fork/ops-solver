@@ -42,6 +42,16 @@ bool ParseOptions(int argc, char** argv, int& deviceId, int& M, int& N, char& up
         std::cerr << "Error: Invalid integer argument." << std::endl;
         return false;
     }
+    if (argc > 5)
+    {
+        std::cerr << "Error: Too many arguments. Usage: " << argv[0] << " [device_id] [M] [N] [L|U]" << std::endl;
+        return false;
+    }
+    if (argc > 4 && std::strlen(argv[4]) != 1)
+    {
+        std::cerr << "Error: Invalid argument. uplo must be a single character ('L' or 'U')." << std::endl;
+        return false;
+    }
     uplo = (argc > 4) ? argv[4][0] : 'L';
     // 输入合法性检查
     if (deviceId < 0 || deviceId > 8192 || M < 1 || M > 8192 || N < 1 || N > 8192 || M != N ||
@@ -157,6 +167,8 @@ int main(int argc, char** argv)
     auto ret = aclsolverSpotrf(guard.handle, uplo, M, N, A, N, info);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverSpotrf failed. ERROR: %d\n", ret); (void)aclrtFreeHost(A);
               return ret);
+    CHECK_RET(infoVal == 0, LOG_PRINT("aclsolverSpotrf returned non-zero info: %d\n", infoVal); (void)aclrtFreeHost(A);
+              return 1);
 
     PrintPartOfMatrix<float>((uint8_t*)A, M, N, 8, 8);
 
