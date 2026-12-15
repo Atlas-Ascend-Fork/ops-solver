@@ -48,7 +48,6 @@
 #include <cstdint>
 
 #include "kernel_operator.h"
-#include "pad_trans.hpp"
 
 using namespace AscendC;
 using namespace matmul;
@@ -381,64 +380,3 @@ class MergeRealImag
         outQueue.FreeTensor(dstLocal);
     }
 };
-
-template <NegateImag neg = NegateImag::NOTNEED>
-__aicore__ inline void pad(TBufPool<TPosition::VECCALC, 16>& tbufPool, int orgM, int orgN, GM_ADDR A_org,
-                           GM_ADDR A_work, int batch)
-{
-#ifdef __DAV_C220_VEC__
-    int blockNum = GetBlockNum();
-    int blockIdx = GetBlockIdx();
-    int strideM = (orgM + 127) / 128 * 128;
-    int strideN = (orgN + 127) / 128 * 128;
-
-    GlobalTensor<float> aGlobalOrg;
-    GlobalTensor<float> aGlobalReal;
-    GlobalTensor<float> aGlobalImag;
-    GlobalTensor<float> aGlobalImagNeg;
-
-    aGlobalOrg.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(A_org));
-    aGlobalReal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(A_work));
-    aGlobalImag = aGlobalReal[batch * strideN * strideM];
-
-    SplitRealImag<float, neg> opsp;
-    opsp.Init(&tbufPool);
-    opsp.SetMatrix(aGlobalOrg, aGlobalReal, aGlobalImag, orgN, orgN, strideN);
-    if constexpr (neg == NegateImag::NEED)
-    {
-        aGlobalImagNeg = aGlobalImag[batch * strideN * strideM];
-        opsp.SetNegMatrix(aGlobalImagNeg);
-    }
-    opsp.SplitRealImagWork(orgM, blockNum << 1, blockIdx);
-
-    tbufPool.Reset();
-    CrossCoreSetFlag<0x0, PIPE_MTE3>(0x0);
-    CrossCoreWaitFlag(0x0);
-#endif
-}
-
-__aicore__ inline void restore(TBufPool<TPosition::VECCALC, 16>& tbufPool, int orgM, int orgN, int strideN,
-                               GlobalTensor<float> aGlobalOrg, GlobalTensor<float> aGlobalReal,
-                               GlobalTensor<float> aGlobalImag, GlobalTensor<uint32_t> gather3)
-{
-#ifdef __DAV_C220_VEC__
-    CrossCoreSetFlag<0x0, PIPE_MTE3>(0x0);
-    CrossCoreWaitFlag(0x0);
-
-    int blockNum = GetBlockNum();
-    int blockIdx = GetBlockIdx();
-
-    MergeRealImag<float> opmg;
-    static constexpr int TILE_LENGTH = 4096;
-    opmg.Init(&tbufPool, gather3);
-    opmg.SetMatrix(aGlobalOrg, aGlobalReal, aGlobalImag, min(orgN, TILE_LENGTH), strideN, orgN);
-    opmg.MergeRealImagWork(orgM, blockNum << 1, blockIdx);
-    if (orgN > TILE_LENGTH)
-    {
-        opmg.SetMatrix(aGlobalOrg[TILE_LENGTH * 2], aGlobalReal[TILE_LENGTH], aGlobalImag[TILE_LENGTH],
-                       orgN - TILE_LENGTH, strideN, orgN);
-        opmg.MergeRealImagWork(orgM, blockNum << 1, blockIdx);
-    }
-    tbufPool.Reset();
-#endif
-}
