@@ -21,16 +21,12 @@
 
 #include <cstdint>
 
+// 访存与核间同步常量统一取自 getrs_defs.h 单一来源（issue #327 禁止本地重复
+// 定义，避免改一处漏其余；本头原样复制的六个常量即该次治理的遗漏点）。
+#include "../getrs_defs.h"
 #include "kernel_operator.h"
 
 using namespace AscendC;
 using namespace matmul;
-
-#define VEC_CUBE_FLAGID 0x0
-#define CUBE_VEC_FLAGID 0x1
-#define ALL_VEC_FLAGID 0x2
-#define ALL_CUBE_FLAGID 0x3
-#define CACHE_LINE_SIZE_FP32 128  // 128 floats per cache line
-#define ADDITIONAL_PAD_SIZE 4096  // 当一行数据为4096的整数倍时，额外 pad 1个 cache line，提高访存效率
 
 #endif  // ACLSOLVER_UTILS_KERNEL_LASWP_PRELUDE_H
