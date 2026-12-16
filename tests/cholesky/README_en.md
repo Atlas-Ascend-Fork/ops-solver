@@ -165,7 +165,7 @@ The CTest of the 950 build automatically runs the following seven groups of test
 |---|---|:---:|
 | `cholesky_c_api_smoke` | All five computation APIs, two query APIs, and LOWER/UPPER; eight real/complex regressions sharing the handle, same-stream/dual-stream, and unsynchronized destruction | Yes |
 | `cholesky_destroy_ownership` | Twenty-three Host destruction regressions: synchronization downgrade, first error, failure retry, LU context restoration, real pool callbacks coexisting with complex buffers, and real LU validation staging reclamation | No |
-| `cholesky_lapack_residual` | Eight residual computation regressions | No |
+| `cholesky_lapack_residual` | Nine residual computation regressions | No |
 | `cholesky_numerical_boundaries` | Orders 1, 8, 9, 17, 32, 33, 64, 65, 128, 129, 141, 201, 257, 509, 513, 1025, 2048; five APIs, LOWER/UPPER, batch=7, nrhs=17, padding=3, 170 cases in total | Yes |
 | `cholesky_numerical_large` | Order 4096; five APIs, LOWER/UPPER, batch=1, nrhs=128, padding=8, 10 cases in total | Yes |
 | `cholesky_runtime_failures` | Real NPU invocations combined with four allocation/event/launch status fault injections; the test library is enabled only through LD_PRELOAD in a separate process | Yes |

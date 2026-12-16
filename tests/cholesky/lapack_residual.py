@@ -58,9 +58,10 @@ def residual(op, a32, output, upper=False, b32=None):
         ratios[(numerator == 0) & (denominator == 0)] = 0
         return float(np.max(ratios))
     c = symmetric(out, upper)
-    return float(
-        np.linalg.norm(np.eye(n) - a @ c, 1) / (n * anorm * np.linalg.norm(c, 1) * EPS)
-    )
+    cnorm = np.linalg.norm(c, 1)
+    if cnorm <= 0:
+        return float("inf")
+    return float(np.linalg.norm(np.eye(n) - a @ c, 1) / (n * anorm * cnorm * EPS))
 
 
 def paired(op, a32, output, upper=False, b32=None):

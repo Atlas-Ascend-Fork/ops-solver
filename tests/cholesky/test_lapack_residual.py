@@ -99,6 +99,19 @@ class ResidualTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             residual("spotrf", np.eye(2), np.full((2, 2), np.nan))
 
+    def test_spotri_zero_output_returns_inf_without_divide_warning(self):
+        a = np.array([[4, 2], [2, 10]], dtype=np.float32)
+        zero = np.zeros((2, 2), dtype=np.float32)
+        for upper in (False, True):
+            with self.subTest(upper=upper):
+                with np.errstate(divide="raise", invalid="raise"):
+                    ratio = residual("spotri", a, zero, upper)
+                self.assertEqual(ratio, float("inf"))
+                check = paired("spotri", a, zero, upper)
+                rows = [{"purpose": "accuracy", "lapack_residual": [check]}]
+                finalize(rows, "spotri", True)
+                self.assertFalse(rows[0]["final_precision_pass"])
+
 
 if __name__ == "__main__":
     unittest.main()
