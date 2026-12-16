@@ -36,6 +36,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from hashlib import sha256
 from pathlib import Path
 
 _SMOKE_DIR = Path(__file__).resolve().parent
@@ -199,6 +200,21 @@ def _declared_path(data_dir, folder, owner, file_name):
     return Path(data_dir) / folder / case_decl.check_filename(file_name, owner)
 
 
+def _check_eigen_binding(path, original, reference, owner):
+    """Legacy spectra may lack a binding. Check both arrays when present."""
+    if path is None:
+        raise ValueError(f"{owner}: strategy eigen_residual needs a golden file")
+    identity = path.with_suffix(".sha256")
+    if not identity.is_file():
+        return
+    expected = identity.read_text(encoding="ascii").split()
+    actual = [sha256(original).hexdigest(), sha256(reference).hexdigest()]
+    if expected != actual:
+        raise ValueError(
+            f"{owner}: eigenvalue reference mismatch; regenerate input and golden files"
+        )
+
+
 def _read_input(case, data_dir, owner, input_name):
     """Read one declared input operand of a CLI case for backward comparison."""
     inputs = case.get("inputs", {})
@@ -231,12 +247,13 @@ def compare_cli_case(op, case, data_dir, declared, suite=None):
             _declared_path(data_dir, "output", owner, spec["file"]), dtype, shape
         )
         reference = None
-        if spec.get("golden"):
-            reference = compare.read_matrix(
-                _declared_path(data_dir, "golden", f"{owner}.golden", spec["golden"]),
-                dtype,
-                shape,
+        golden_path = None
+        golden_file = spec.get("golden")
+        if golden_file:
+            golden_path = _declared_path(
+                data_dir, "golden", f"{owner}.golden", golden_file
             )
+            reference = compare.read_matrix(golden_path, dtype, shape)
         original = None
         if spec.get("input"):
             original = _read_input(case, data_dir, owner, spec["input"])
@@ -261,6 +278,8 @@ def compare_cli_case(op, case, data_dir, declared, suite=None):
                 case_decl.storage_dtype(q_spec["dtype"], q_owner),
                 operands.operand_shape(q_spec, case),
             )
+        if accuracy.get("strategy") == "eigen_residual":
+            _check_eigen_binding(golden_path, original, reference, owner)
         pivots = None
         if spec.get("pivots"):
             pivot_operand = declared.get(spec["pivots"])

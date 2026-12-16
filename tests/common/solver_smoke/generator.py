@@ -113,6 +113,9 @@ def generate_cli_case(op, golden, case, data_dir):
             operand["dtype"],
             f"{owner}.{name}",
         )
+    write_binding = getattr(golden, "write_golden_binding", None)
+    if write_binding is not None:
+        write_binding(Path(data_dir), arrays, references)
     logging.info("%s: generated declared case", owner)
     return {"name": case["name"], "profile": case_decl.CLI_PROFILE}
 

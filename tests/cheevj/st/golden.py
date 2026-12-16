@@ -22,6 +22,7 @@ clustered / tiny / cross_scale）原样移植，固定种子 ``42`` 与 ``np.ran
 """
 
 import sys
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
@@ -298,6 +299,16 @@ def golden(case, inputs):
     return {GOLDEN_W_FILE: np.asarray(eigenvalues, dtype=np.float32)}
 
 
+def write_golden_binding(data_dir, inputs, references):
+    """Bind the reference spectrum to the stored triangle, including jobz=N."""
+    matrix = np.ascontiguousarray(inputs["A"], dtype=np.complex64)
+    spectrum = np.ascontiguousarray(references[GOLDEN_W_FILE], dtype=np.float32)
+    (data_dir / "golden" / GOLDEN_W_FILE).with_suffix(".sha256").write_text(
+        f"{sha256(matrix).hexdigest()} {sha256(spectrum).hexdigest()}\n",
+        encoding="ascii",
+    )
+
+
 def _manual_main(argv):
     """手动准备单组输入/参考（性能门等任意规模场景），复现旧 gen_data.py 的命令行。
 
@@ -341,6 +352,7 @@ def _manual_main(argv):
         data_dir / "input" / "A_gm.bin"
     )
     references[GOLDEN_W_FILE].tofile(data_dir / "golden" / GOLDEN_W_FILE)
+    write_golden_binding(data_dir, inputs, references)
     print(
         f"Generated cheevj data: n={n}, jobz={jobz}, uplo={uplo}, seed={seed}, kind={kind}"
     )

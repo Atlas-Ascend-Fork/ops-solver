@@ -1111,6 +1111,24 @@ def test_smoke_suite_keeps_cgeqrf_package_runner(tmp_path):
     assert (repo / "package.log").read_text().splitlines() == ["package"]
 
 
+def test_cheevj_values_only_rejects_stale_reference(tmp_path):
+    suite, golden = runner.load_suite(ROOT / "tests/cheevj")
+    case = runner.select_cases(suite, ["cheevj_8_n_l_random_hermitian"])[0]
+    runner.generator.generate_cli_case("cheevj", golden, case, tmp_path)
+    reference = tmp_path / "golden/W_golden.bin"
+    (tmp_path / "output").mkdir()
+    shutil.copyfile(reference, tmp_path / "output/W_gm.bin")
+
+    def compare_values():
+        return runner.compare_cli_case("cheevj", case, tmp_path, case["outputs"], suite)
+
+    assert compare_values()[0]["passed"]
+    other = golden.gen_inputs(dict(case, seed=7), None)
+    other["A"].tofile(tmp_path / "input/A_gm.bin")
+    with pytest.raises(ValueError, match="eigenvalue reference mismatch"):
+        compare_values()
+
+
 def test_spotrf_preserves_manual_data_on_failure(tmp_path, monkeypatch):
     op_dir = tmp_path / "tests/spotrf"
     shutil.copytree(ROOT / "tests/spotrf/st", op_dir / "st")
