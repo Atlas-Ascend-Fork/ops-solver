@@ -156,6 +156,22 @@ def test_readme_count_hook_anchors_every_script_it_counts():
         )
 
 
+def test_readme_count_anchor_guard_runs_when_cholesky_cmake_changes():
+    # 上一条用例读取 tests/cholesky/CMakeLists.txt：只改这个文件时，必须有运行本文件的
+    # hook 被触发，否则往 add_test 里追加一个未锚定的脚本时，提交门禁不会运行这条守卫
+    path = "tests/cholesky/CMakeLists.txt"
+    runners = []
+    for hook in _hooks():
+        if "test_host_pre_commit_hooks.py" in hook.get("entry", ""):
+            runners.append(hook)
+    assert runners, "没有 hook 运行 tests/common/test_host_pre_commit_hooks.py"
+    triggering = []
+    for hook in runners:
+        if hook.get("files") and re.search(hook["files"], path):
+            triggering.append(hook["id"])
+    assert triggering, f"改动 {path} 不会触发任何运行 test_host_pre_commit_hooks.py 的 hook"
+
+
 # 运行测试的 hook → 该测试以字符串字面量引用的 src/ 源文件所在测试
 HOOKS_GUARDING_QUOTED_SOURCES = (
     ("doc-line-references-tests", "tests/common/test_host_doc_line_references.py"),

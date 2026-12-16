@@ -409,6 +409,14 @@ repos:
         pass_filenames: false
         # 守卫用例还会读取 README 与其他目录中的 Host 测试：tests/README.md、共享 fixture 与任一 test_host_*.py 变更都要触发
         files: ^\.pre-commit-config\.yaml$|^cmake/third_party/makeself-fetch\.cmake$|^tests/(README\.md|conftest\.py|(.+/)?test_host_\w+\.py)$
+      - id: precommit-config-cholesky-anchor-tests
+        name: pre-commit config tests (cholesky CMakeLists anchor guard)
+        # 锚点守卫会读取 tests/cholesky/CMakeLists.txt：只改它时也要运行该守卫
+        entry: python -m pytest -q tests/common/test_host_pre_commit_hooks.py
+        language: python
+        additional_dependencies: [pyyaml, pytest]
+        pass_filenames: false
+        files: ^tests/cholesky/CMakeLists\.txt$
       - id: build-run-cleanup-tests
         name: build.sh --run fixture cleanup Host tests
         # 守卫 #945：gen_data.py 中途失败后清理半成品数据（最小仓库 + cmake 桩，不做真实构建）
