@@ -30,8 +30,6 @@
 #include "sgetrs_launchers.hpp"
 #include "tiling/platform/platform_ascendc.h"
 
-#define BLOCK_M 16  // base case M大小
-
 #define GM_ADDR uint8_t *
 
 // sgetrs 全部 host/device 缓冲；未申请的指针为空，ReleaseSgetrsBuffers 可安全跳过

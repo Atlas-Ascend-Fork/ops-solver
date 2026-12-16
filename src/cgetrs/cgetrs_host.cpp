@@ -30,7 +30,6 @@
 #include "cgetrs_launchers.hpp"
 #include "tiling/platform/platform_ascendc.h"
 
-#define BLOCK_M 16           // base case M大小
 #define GATHER_SEG_LEN 4096  // gather 段宽（区别于 kernel 侧 laswp.hpp 的 TILE_LENGTH=8192，issue #328）
 
 // 公共 ABI 契约（issue #354）：aclsolverCgetrs 形参已改为 C 兼容的 aclFloatComplex，

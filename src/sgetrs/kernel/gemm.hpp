@@ -20,9 +20,6 @@ using namespace matmul;
 #ifndef CANN_OPS_SOLVER_GEMM
 #define CANN_OPS_SOLVER_GEMM
 
-#define OFFSET_LIST_SIZE 128
-#define MMAD_BARRIER_SIZE 2560
-
 template <typename T>
 class MatmulCustom
 {
