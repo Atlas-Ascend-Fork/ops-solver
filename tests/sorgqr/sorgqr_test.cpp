@@ -535,6 +535,12 @@ bool OrgqrTimeOne(aclsolverHandle_t handle, aclrtStream stream, int m, int n, in
         printf("  m=%-5d n=%-5d k=%-5d  A H2D 拷贝失败\n", m, n, k);
         return false;
     }
+    // 计时阶段同步失败时 TimeSteadyMin 返回哨兵值 1e30，不能当成功案例放行（与 sgeqrf !1272 口径一致）
+    if (!std::isfinite(*best) || *best >= 1.0e29)
+    {
+        printf("  m=%-5d n=%-5d k=%-5d  性能计时阶段同步失败\n", m, n, k);
+        return false;
+    }
     return true;
 }
 
@@ -562,13 +568,19 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
         printf("打不开用例清单 %s\n", path);
         return 1;
     }
-    int pass = 0, total = 0;
+    int pass = 0, total = 0, failed = 0;
     double worst = 1e30;
     int worstM = 0, worstN = 0, worstK = 0;
     for (const auto &row : rows)
     {
+        if (row.size() < 5)
+        {
+            printf("  用例清单行不足 5 列（m n k lda gpu_us），无法判定，按执行失败计\n");
+            ++failed;
+            continue;
+        }
         const double gpuUs = RowDouble(row, 4, -1.0);
-        if (row.size() < 4 || gpuUs <= 0.0)
+        if (gpuUs <= 0.0)
         {
             continue;
         }
@@ -579,6 +591,7 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
         double best = 1e30;
         if (!OrgqrTimeRow(handle, stream, m, n, k, lda, &best))
         {
+            ++failed;
             continue;
         }
         ++total;
@@ -593,9 +606,11 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
             worstK = k;
         }
     }
-    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d k=%d\n", pass, total, worst, worstM,
-           worstN, worstK);
-    return (pass == total) ? 0 : 1;
+    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d k=%d；%d 例执行失败\n", pass, total,
+           worst, worstM, worstN, worstK, failed);
+    // 与 sweep 模式（ForEachCaseRow 对没有可用行的清单判失败）及 sgels/sormqr 的
+    // perfsweep 口径对齐：有跑不动的行、或一行都没判成，都不得返回 0
+    return (failed == 0 && total > 0 && pass == total) ? 0 : 1;
 }
 
 /// 全量清单模式：sweep 跑精度、perfsweep 跑性能，两者共用同一份用例清单
