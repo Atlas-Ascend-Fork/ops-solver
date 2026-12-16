@@ -382,31 +382,21 @@ def run_cli_suite(
     results = []
     spent = 0.0
     for case in selected:
+        record = {"case": case["name"], "profile": suite.profile}
+        remaining = budget - spent
+        if not skip_run and remaining <= 0:
+            detail = f"deadline {budget}s exhausted before this case"
+            results.append({**record, "passed": False, "detail": detail})
+            continue
         generator.generate_cli_case(op, golden, case, data_dir)
         generator.clear_output(data_dir)
-        record = {"case": case["name"], "profile": suite.profile}
         if skip_run:
             results.append({**record, "passed": True, "detail": "generated"})
             continue
         if not Path(binary).is_file():
-            results.append(
-                {
-                    **record,
-                    "passed": False,
-                    "detail": f"missing test executable: {binary}",
-                }
-            )
+            detail = f"missing test executable: {binary}"
+            results.append({**record, "passed": False, "detail": detail})
             continue
-        remaining = budget - spent
-        if remaining <= 0:
-            results.append(
-                {
-                    **record,
-                    "passed": False,
-                    "detail": f"deadline {budget}s exhausted before this case",
-                }
-            )
-            break
         argv = build_argv(suite, case, _device(device))
         passed, detail, elapsed = run_binary(binary, argv, cwd, remaining)
         spent += elapsed

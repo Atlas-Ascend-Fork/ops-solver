@@ -587,6 +587,10 @@ def test_compare_operand_without_declared_accuracy_fails():
         compare.compare_operand({"name": "A"}, reference.copy(), reference)
 
 
+def _bash():
+    return shutil.which("bash") or pytest.skip("bash is required")
+
+
 def _stage_fake_repository(repo, document, stub_body):
     """Materialise the framework copy plus one fake declared operator in ``repo``.
 
@@ -606,7 +610,7 @@ def _stage_fake_repository(repo, document, stub_body):
     binary.mkdir(parents=True)
     script = binary / "fakeop_test"
     script.write_text(stub_body, encoding="utf-8")
-    script.chmod(0o755)
+    script.chmod(0o700)
     return repo
 
 
@@ -949,7 +953,7 @@ def test_smoke_suite_prefers_declared_runner(tmp_path):
         "PATH": "/usr/bin:/bin",
     }
     completed = subprocess.run(
-        ["bash", "scripts/ci/smoke_suite.sh", "fakeop"],
+        [_bash(), "scripts/ci/smoke_suite.sh", "fakeop"],
         cwd=repo,
         env=env,
         capture_output=True,
@@ -960,6 +964,25 @@ def test_smoke_suite_prefers_declared_runner(tmp_path):
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert "[PASS] fakeop" in completed.stdout
     assert '"summary": true' in completed.stdout
+
+
+def _run_declared_smoke(repo, op):
+    env = {
+        "SOC_VERSION": "ascend950pr",
+        "DEVICE_ID": "0",
+        "PYTHON_BIN": sys.executable,
+        "SMOKE_TEST_TIMEOUT_SECONDS": "20",
+        "PATH": "/usr/bin:/bin",
+    }
+    return subprocess.run(
+        [_bash(), "scripts/ci/smoke_suite.sh", op],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
 
 
 def test_smoke_suite_keeps_sgetri_basic_mode(tmp_path):
@@ -990,25 +1013,10 @@ def test_smoke_suite_keeps_sgetri_basic_mode(tmp_path):
     binary = repo / "build/tests/sgetri"
     binary.mkdir(parents=True)
     (binary / "sgetri_test").write_text(stub, encoding="utf-8")
-    (binary / "sgetri_test").chmod(0o755)
+    (binary / "sgetri_test").chmod(0o700)
     (repo / "build.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
     (scripts / "run_smoke.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
-    env = {
-        "SOC_VERSION": "ascend950pr",
-        "DEVICE_ID": "0",
-        "PYTHON_BIN": sys.executable,
-        "SMOKE_TEST_TIMEOUT_SECONDS": "20",
-        "PATH": "/usr/bin:/bin",
-    }
-    completed = subprocess.run(
-        ["bash", "scripts/ci/smoke_suite.sh", "sgetri"],
-        cwd=repo,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    completed = _run_declared_smoke(repo, "sgetri")
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert "[PASS] sgetri" in completed.stdout
     assert "[PASS] sgetri (basic functionality and boundaries)" in completed.stdout
@@ -1092,28 +1100,13 @@ def test_smoke_suite_keeps_cgeqrf_package_runner(tmp_path):
     binary = repo / "build/tests/cgeqrf"
     binary.mkdir(parents=True)
     (binary / "cgeqrf_test").write_text(stub, encoding="utf-8")
-    (binary / "cgeqrf_test").chmod(0o755)
+    (binary / "cgeqrf_test").chmod(0o700)
     (repo / "tests/cgeqrf/run_tests.sh").write_text(
         "#!/bin/sh\nprintf 'package\\n' >> package.log\n", encoding="utf-8"
     )
     (repo / "build.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
     (scripts / "run_smoke.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
-    env = {
-        "SOC_VERSION": "ascend950pr",
-        "DEVICE_ID": "0",
-        "PYTHON_BIN": sys.executable,
-        "SMOKE_TEST_TIMEOUT_SECONDS": "20",
-        "PATH": "/usr/bin:/bin",
-    }
-    completed = subprocess.run(
-        ["bash", "scripts/ci/smoke_suite.sh", "cgeqrf"],
-        cwd=repo,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    completed = _run_declared_smoke(repo, "cgeqrf")
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert "[PASS] cgeqrf" in completed.stdout
     assert "[PASS] cgeqrf (complex_qr package runner)" in completed.stdout
@@ -1166,3 +1159,20 @@ def test_spotrf_preserves_manual_data_on_failure(tmp_path, monkeypatch):
     for folder in ("input", "output"):
         assert (data / folder / "A_gm.bin").read_bytes() == b"manual"
     assert len(roots) == 1 and not roots[0].exists()
+
+
+def test_exhausted_deadline_records_all_cases(tmp_path, monkeypatch):
+    cases = [{"name": f"n{n}", "n": n, **_case_io(n)} for n in (4, 5, 6)]
+    repo = _fake_repository(tmp_path, cli_document(cases=cases), STUB_COPY_GOLDEN)
+    generated = []
+
+    def track_generation(op, golden, case, data_dir):
+        generated.append(case["name"])
+
+    monkeypatch.setattr(runner.generator, "generate_cli_case", track_generation)
+    monkeypatch.setattr(runner, "run_binary", lambda *args: (False, "timeout", 1.0))
+    rows = runner.run_suite(repo, "fakeop", repo / "build", timeout=1)
+    assert [row["case"] for row in rows] == ["n4", "n5", "n6"]
+    assert not any(row["passed"] for row in rows)
+    assert all("deadline 1s exhausted" in row["detail"] for row in rows[1:])
+    assert generated == ["n4"]
