@@ -103,3 +103,15 @@ def test_quickstart_run_package_examples_embed_current_version():
     assert not stale, (
         f"QUICKSTART 包名示例未跟随 OPS_SOLVER_RUN_VERSION={version.group(1)}：{stale}"
     )
+
+
+def test_rejects_invalid_package_version_line(tmp_path):
+    out = tmp_path / "out"
+    out.mkdir()
+    version = out / "version.info"
+    version.write_text("Version=9.1.0\n", encoding="utf-8")
+    for value in (" \t ", "9.2.0\nextra=1", "9.2.0\r"):
+        result = _run(["sdk", str(out), value], tmp_path)
+        assert result.returncode != 0, repr(value)
+        assert "run_pkg_version" in result.stderr
+        assert version.read_text(encoding="utf-8") == "Version=9.1.0\n"

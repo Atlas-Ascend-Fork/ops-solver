@@ -23,6 +23,10 @@ fi
 ascend_install_dir=$1
 gen_file_dir=$2
 run_pkg_version=$3
+if [[ ! "$run_pkg_version" =~ [^[:space:]] || "$run_pkg_version" == *$'\n'* || "$run_pkg_version" == *$'\r'* ]]; then
+    echo "Expected a non-blank, single-line run_pkg_version" >&2
+    exit 1
+fi
 
 # Validate compiler metadata before touching the generated file.
 compiler_info="${ascend_install_dir}/compiler/version.info"
