@@ -251,6 +251,21 @@ def test_load_rejects_broken_declarations(tmp_path, mutate, message):
         case_decl.load(directory)
 
 
+def test_load_rejects_duplicate_operand_files(tmp_path):
+    # 同组重名：生成器对 inputs 后写覆盖前写；判据对 outputs 把同一次设备写入
+    # 当两个操作数各自的输出。两者都应在加载期被拒绝。
+    document = cli_document()
+    document["cases"][0]["outputs"]["B"] = dict(document["cases"][0]["outputs"]["A"])
+    directory = write_suite(tmp_path, document, GOLDEN_STUB)
+    with pytest.raises(ValueError, match="share the file"):
+        case_decl.load(directory)
+    document = cli_document()
+    document["cases"][0]["inputs"]["B"] = dict(document["cases"][0]["inputs"]["A"])
+    directory = write_suite(tmp_path, document, GOLDEN_STUB)
+    with pytest.raises(ValueError, match="share the file"):
+        case_decl.load(directory)
+
+
 def test_load_accepts_lu_strategy_declaration(tmp_path):
     """lu_residual（带 pivots 引用）与 pivot 策略是合法声明。"""
     suite = case_decl.load(write_suite(tmp_path, lu_document(), GOLDEN_STUB))

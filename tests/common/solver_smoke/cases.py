@@ -363,6 +363,21 @@ def _validate_arches(document, source, allowed=ARCHES):
     return requires
 
 
+def _check_operand_files_unique(case, name, source):
+    """同组操作数不得复用同一文件；须在 _validate_operands 之后调用。"""
+    for group in ("inputs", "outputs"):
+        seen_files = {}
+        for operand_name, spec in case[group].items():
+            file_name = spec["file"]
+            if file_name in seen_files:
+                raise ValueError(
+                    f"{source}: case {name!r} {group} operands {seen_files[file_name]!r} "
+                    f"and {operand_name!r} share the file {file_name!r}; "
+                    "each operand needs a distinct file"
+                )
+            seen_files[file_name] = operand_name
+
+
 def _validate_case(case, position, profile, source, suite_accuracy):
     if not isinstance(case, dict):
         raise ValueError(f"{source}: case {position} must be an object")
@@ -378,6 +393,9 @@ def _validate_case(case, position, profile, source, suite_accuracy):
         raise ValueError(f"{source}: case {name!r} argv must be a list of strings")
     if profile == CLI_PROFILE:
         _validate_operands(case, name, source, suite_accuracy)
+        # 同组重名：inputs 会被生成器后写覆盖、outputs 会让判据把同一次设备写入
+        # 当两个操作数各自的输出，都是加载期可静态发现的声明错误。
+        _check_operand_files_unique(case, name, source)
 
 
 def _plain_number(value):
