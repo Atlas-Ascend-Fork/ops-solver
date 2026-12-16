@@ -225,7 +225,7 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^tests/(complex_solver/(complex_solver_test\.cpp|ut/)|common/(lu_cli_program|acl_transport)\.py)$
+        files: ^tests/(complex_solver/(complex_solver_test\.cpp|ut/\w+\.py)|common/(lu_cli_program|acl_transport)\.py)$
       - id: cholesky-scratch-guard-tests
         name: Cholesky AcquireScratch stream guard Host tests
         # 未绑定流的 handle 在零工作区形状下也必须被拒绝：逐字抽取 AcquireScratch 在 Host 编译执行
@@ -306,6 +306,15 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^tests/sgels/(sgels_accuracy/.*|test_host_sgels_accuracy_verdict\.py)$|^tests/conftest\.py$|^tests/sgels/(sgels_test\.cpp|scenario_chain\.inc)$|^tests/utils/test_utils\.h$|^tests/utils/(qr_test_utils\.h|test_host_qr_sweep\.py)$
+      - id: sgels-verdict-fixture-anchor-tests
+        name: SSgels verdict fixture anchor Host tests
+        # 判定 TU 按夹具目录下的传输桩 acl/acl.h 编译：只改桩时须运行判定测试。
+        # 原 hook 的 files 行已 242 列无法就地修（新增行须 ≤120 列，!882），单设窄锚点 hook。
+        entry: python -m pytest -q tests/sgels/ut/test_host_sgels_accuracy_verdict.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/sgels/ut/sgels_accuracy/acl/acl\.h$
       - id: sormqr-accuracy-verdict-host-tests
         name: sormqr accuracy verdict Host tests
         # 编译整个 sormqr_test 翻译单元并直接调用判据函数：SQRT03 判据对非有限输出必须判失败
@@ -515,6 +524,23 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/utils/complex_solver_(kernel|register|row_register)\.hpp$|^src/cgetrf/cgetrf_kernel\.cpp$|^tests/complex_solver/(test_host_complex_(divide|pivot)_range\.py|complex_(divide|pivot)_range\.cpp)$|^tests/conftest\.py$
+      - id: complex-solver-divide-range-anchor-tests
+        name: Complex solver divide range test/fixture anchor Host tests
+        # 复数除法值域测试与其夹具 TU 都在 ut/ 下：原 hook 的 files 第三分支是迁移前
+        # 死分支，该行已 232 列无法就地修（新增行须 ≤120 列，!882），单设窄锚点 hook。
+        entry: python -m pytest -q tests/complex_solver/ut/test_host_complex_divide_range.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/complex_solver/ut/(test_host_complex_divide_range\.py|complex_divide_range\.cpp)$
+      - id: complex-solver-pivot-range-anchor-tests
+        name: Complex solver pivot range test/fixture anchor Host tests
+        # 复数主元值域测试与其夹具 TU 都在 ut/ 下：同上，原 hook 死分支无法就地修，单设窄锚点 hook。
+        entry: python -m pytest -q tests/complex_solver/ut/test_host_complex_pivot_range.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/complex_solver/ut/(test_host_complex_pivot_range\.py|complex_pivot_range\.cpp)$
       - id: cheevj-benchmark-cleanup-host-tests
         name: cheevj_benchmark early-exit cleanup Host tests
         # cheevj_benchmark 在 Host 编译（算子与运行时打桩）：提前退出路径须释放已申请的运行时资源

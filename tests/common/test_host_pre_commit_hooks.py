@@ -379,3 +379,63 @@ def test_readme_guard_hooks_anchor_the_documents_they_guard():
             if not re.search(patterns[0], path):
                 missed.append(f"改动 {path} 不会触发 {hook_id}")
     assert not missed, missed
+
+
+# 1efa9bd4 把 Host 测试与夹具挪进 ut/ 后，两个 hook 的 files 仍留着迁移前的死分支
+# （sgels-accuracy-verdict-host-tests 与 complex-solver-range-host-tests 各一处；
+# 那两行已 242/232 列，就地修改会形成超 120 列的新增行而被 CodeCheck 拦截，!882 教训），
+# 于是只改这些测试或其夹具时，运行对应测试的 hook 都不会被触发。窄锚点 hook 补齐锚点，
+# 本用例固化该行为：每个被迁移的输入都必须被某个运行其测试的 hook 锚定。
+UT_MIGRATION_ANCHOR_CASES = (
+    ("tests/sgels/ut/test_host_sgels_accuracy_verdict.py",
+     "tests/sgels/ut/sgels_accuracy/acl/acl.h"),
+    ("tests/complex_solver/ut/test_host_complex_divide_range.py",
+     "tests/complex_solver/ut/test_host_complex_divide_range.py"),
+    ("tests/complex_solver/ut/test_host_complex_divide_range.py",
+     "tests/complex_solver/ut/complex_divide_range.cpp"),
+    ("tests/complex_solver/ut/test_host_complex_pivot_range.py",
+     "tests/complex_solver/ut/test_host_complex_pivot_range.py"),
+    ("tests/complex_solver/ut/test_host_complex_pivot_range.py",
+     "tests/complex_solver/ut/complex_pivot_range.cpp"),
+)
+
+
+def test_ut_migration_inputs_are_anchored_by_a_hook_running_their_test():
+    missed = []
+    for test, path in UT_MIGRATION_ANCHOR_CASES:
+        runners = []
+        for hook in _hooks():
+            if test in hook.get("entry", ""):
+                runners.append(hook)
+        assert runners, f"没有 hook 运行 {test}"
+        anchored = False
+        for hook in runners:
+            if hook.get("files") and re.search(hook["files"], path):
+                anchored = True
+        if not anchored:
+            missed.append(f"改动 {path} 不会触发任何运行 {test} 的 hook")
+    assert not missed, missed
+
+
+def test_every_host_test_is_anchored_by_a_hook_running_it():
+    # 约定：运行某测试的 hook 必须在 files 里锚定该测试自身路径，否则只改这个测试时
+    # 没有 hook 会复跑它（pre-commit-config-tests 虽锚定全部 test_host_*.py，但它运行
+    # 的是守卫套件本身）。ut/ 迁移留下的两处死分支与 complex-solver-verdict-finiteness-tests
+    # 从未生效的 ut/ 分支（$ 锚下匹配不到任何文件）都曾造成这类缺口，本用例固化约定。
+    unanchored = []
+    for name in _host_tests():
+        runners = []
+        for hook in _hooks():
+            if name in hook.get("entry", ""):
+                runners.append(hook)
+        if not runners:
+            continue
+        anchored = False
+        for hook in runners:
+            if hook.get("files") and re.search(hook["files"], name):
+                anchored = True
+        if not anchored:
+            unanchored.append(name)
+    assert not unanchored, (
+        f"以下测试未被任何运行它的 hook 锚定（只改测试自身不会复跑）：{unanchored}"
+    )
