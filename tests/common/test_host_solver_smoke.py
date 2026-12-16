@@ -475,6 +475,23 @@ def test_compare_relative_scale_is_reference_based():
     assert not compare.relative_compare(zero.copy(), zero, "lower", 1e-4)[0]
 
 
+@pytest.mark.parametrize("errors", [0, 1, 2])
+def test_qr_mismatch_budget_counts_exact_boundary(errors):
+    original = np.eye(10, dtype=np.complex64)
+    factors = original.copy()
+    stop = 1 + errors
+    factors[0, 1:stop] = 2e-6
+    tau = np.zeros(10, dtype=np.complex64)
+    passed, detail = compare.qr_residual(
+        factors, tau, original, {"rtol": 0.0, "atol": 1e-7, "mismatch_rate": 0.01}
+    )
+    assert detail["dqrt01_passed"] and detail["orthogonality_passed"]
+    if errors:
+        assert not detail["norm_gate_passed"]
+    assert passed == (errors <= 1), detail
+    assert detail["mismatch_rate"] == errors / 100
+
+
 def test_compare_relative_mismatch_rate_budget():
     reference = np.ones((10, 10), dtype=np.float32)
     np.fill_diagonal(reference, 2.0)

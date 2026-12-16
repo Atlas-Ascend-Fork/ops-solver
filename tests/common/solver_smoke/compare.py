@@ -513,6 +513,57 @@ def cpu_dqrt01_ratio(original, eps):
     return dqrt01_ratio(source, q_cpu, np.triu(qr[:order, :]), eps)
 
 
+def _qr_reconstruction_metrics(source, q_matrix, upper, real_dtype, accuracy):
+    reconstruction = q_matrix @ upper
+    diff = source - reconstruction
+    abs_err = np.abs(diff)
+    max_abs_err = float(np.max(abs_err)) if abs_err.size else 0.0
+    max_index = int(np.argmax(abs_err)) if abs_err.size else 0
+    limit = _qr_hard_limit(
+        float(np.abs(source).reshape(-1)[max_index]),
+        float(accuracy.get("ulp_factor", 32.0)),
+        float(accuracy.get("hard_limit_floor", 1e-2)),
+        real_dtype,
+    )
+    tolerance = np.float64(accuracy.get("atol", 2.0**-13)) + np.float64(
+        accuracy.get("rtol", 2.0**-13)
+    ) * np.abs(source)
+    passed_elements = abs_err <= tolerance
+    mismatches = passed_elements.size - np.count_nonzero(passed_elements)
+    rate = mismatches / passed_elements.size if passed_elements.size else 1.0
+    norm_ok = bool(
+        np.linalg.norm(diff, ord="fro")
+        <= float(np.sqrt(np.sum(np.square(tolerance.astype(np.float64)))))
+    )
+    reconstruction_ok = bool(
+        max_abs_err <= float(limit)
+        and (rate <= float(accuracy.get("mismatch_rate", 0.01)) or norm_ok)
+    )
+    return {
+        "max_abs_reconstruction_error": max_abs_err,
+        "reconstruction_hard_limit": float(limit),
+        "mismatch_rate": rate,
+        "mismatch_limit": float(accuracy.get("mismatch_rate", 0.01)),
+        "norm_gate_passed": norm_ok,
+        "reconstruction_passed": reconstruction_ok,
+    }
+
+
+def _qr_orthogonality_metrics(q_matrix, order, accuracy):
+    ortho_tol = float(accuracy.get("ortho_tol", 1e-4))
+    if order == 0:
+        ortho_error, ortho_ok = 0.0, True
+    else:
+        gram = q_matrix.conj().T @ q_matrix
+        ortho_error = float(np.max(np.abs(gram - np.eye(order, dtype=gram.dtype))))
+        ortho_ok = bool(ortho_error <= ortho_tol)
+    return {
+        "orthogonality_error": ortho_error,
+        "orthogonality_limit": ortho_tol,
+        "orthogonality_passed": ortho_ok,
+    }
+
+
 def qr_residual(factors, tau, original, accuracy=None):
     """QR backward gate: DQRT01 residual, ``Q @ R = A`` reconstruction and unitarity.
 
@@ -540,7 +591,6 @@ def qr_residual(factors, tau, original, accuracy=None):
         raise ValueError(
             f"qr_residual needs matching 2-D matrices, got {actual.shape} vs {source.shape}"
         )
-    real_dtype = _ULP_REAL[storage]
     rows, columns = actual.shape
     order = min(rows, columns)
     real_mode = storage in ("float32", "float64")
@@ -559,11 +609,9 @@ def qr_residual(factors, tau, original, accuracy=None):
     )
     detail["finite"] = finite_ok
     if not finite_ok:
-        detail.update(
-            {
-                "reason": "non-finite factor, tau size mismatch (expected "
-                f"{order}, got {tau_values.size}) or non-finite input"
-            }
+        detail["reason"] = (
+            "non-finite factor, tau size mismatch (expected "
+            f"{order}, got {tau_values.size}) or non-finite input"
         )
         return False, detail
 
@@ -578,6 +626,10 @@ def qr_residual(factors, tau, original, accuracy=None):
         )
         return False, detail
 
+    return _qr_verdict(source, q_matrix, upper, eps, accuracy, detail, real_mode)
+
+
+def _qr_verdict(source, q_matrix, upper, eps, accuracy, detail, real_mode):
     ratio = dqrt01_ratio(source, q_matrix, upper, eps)
     ratio_cpu = cpu_dqrt01_ratio(source, eps)
     if real_mode:
@@ -608,74 +660,20 @@ def qr_residual(factors, tau, original, accuracy=None):
             detail["reason"] = "qr_residual gate(s) exceeded: dqrt01"
         return passed, detail
 
-    reconstruction = q_matrix @ upper
-    diff = source - reconstruction
-    abs_err = np.abs(diff)
-    max_abs_err = float(np.max(abs_err)) if abs_err.size else 0.0
-    max_index = int(np.argmax(abs_err)) if abs_err.size else 0
-    limit = _qr_hard_limit(
-        float(np.abs(source).reshape(-1)[max_index]),
-        float(accuracy.get("ulp_factor", 32.0)),
-        float(accuracy.get("hard_limit_floor", 1e-2)),
-        real_dtype,
-    )
-    tolerance = np.float64(accuracy.get("atol", 2.0**-13)) + np.float64(
-        accuracy.get("rtol", 2.0**-13)
-    ) * np.abs(source)
-    passed_elements = abs_err <= tolerance
-    pass_ratio = (
-        float(np.count_nonzero(passed_elements)) / passed_elements.size
-        if passed_elements.size
-        else 0.0
-    )
-    norm_ok = bool(
-        np.linalg.norm(diff, ord="fro")
-        <= float(np.sqrt(np.sum(np.square(tolerance.astype(np.float64)))))
-    )
-    rate = 1.0 - pass_ratio
-    reconstruction_ok = bool(
-        max_abs_err <= float(limit)
-        and (rate <= float(accuracy.get("mismatch_rate", 0.01)) or norm_ok)
-    )
+    real_dtype = _ULP_REAL[upper.dtype.name]
+    order = upper.shape[0]
     detail.update(
-        {
-            "max_abs_reconstruction_error": max_abs_err,
-            "reconstruction_hard_limit": float(limit),
-            "mismatch_rate": rate,
-            "mismatch_limit": float(accuracy.get("mismatch_rate", 0.01)),
-            "norm_gate_passed": norm_ok,
-            "reconstruction_passed": reconstruction_ok,
-        }
+        _qr_reconstruction_metrics(source, q_matrix, upper, real_dtype, accuracy)
     )
-
-    ortho_tol = float(accuracy.get("ortho_tol", 1e-4))
-    if order == 0:
-        ortho_error, ortho_ok = 0.0, True
-    else:
-        gram = q_matrix.conj().T @ q_matrix
-        ortho_error = float(np.max(np.abs(gram - np.eye(order, dtype=gram.dtype))))
-        ortho_ok = bool(ortho_error <= ortho_tol)
-    detail.update(
-        {
-            "orthogonality_error": ortho_error,
-            "orthogonality_limit": ortho_tol,
-            "orthogonality_passed": ortho_ok,
-        }
-    )
-
-    passed = bool(dqrt01_ok and reconstruction_ok and ortho_ok)
-    if not passed:
-        failing = [
-            name
-            for name, gate in (
-                ("dqrt01", dqrt01_ok),
-                ("reconstruction", reconstruction_ok),
-                ("orthogonality", ortho_ok),
-            )
-            if not gate
-        ]
+    detail.update(_qr_orthogonality_metrics(q_matrix, order, accuracy))
+    failing = [
+        name
+        for name in ("dqrt01", "reconstruction", "orthogonality")
+        if not detail.get(f"{name}_passed", False)
+    ]
+    if failing:
         detail["reason"] = "qr_residual gate(s) exceeded: " + ", ".join(failing)
-    return passed, detail
+    return not failing, detail
 
 
 def _qrt02_ratio(q_matrix, eps, max_cols=0):
