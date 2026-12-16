@@ -888,13 +888,18 @@ void RunShapeCases(aclsolverHandle_t handle, aclrtStream stream, int *pass, int 
 int main(int argc, char **argv)
 {
     const std::string mode = (argc >= 2) ? argv[1] : "";
-    if (mode == "mem" || mode == "scenario")
+    if (argc == 2 && (mode == "mem" || mode == "scenario"))
     {
         return RunSingleMode(mode);
     }
-    if (argc >= 3 && (mode == "sweep" || mode == "perfsweep"))
+    if ((mode == "sweep" && (argc == 3 || argc == 4)) || (mode == "perfsweep" && argc == 3))
     {
         return RunSweepMode(mode, argc, argv);
+    }
+    if (argc != 1)
+    {
+        fprintf(stderr, "Usage: sgels_test [mem | scenario | sweep <manifest> [ldExtra] | perfsweep <manifest>]\n");
+        return 2;
     }
 
     aclrtStream stream = nullptr;

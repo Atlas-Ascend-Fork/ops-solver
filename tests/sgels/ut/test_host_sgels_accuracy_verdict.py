@@ -266,3 +266,53 @@ def test_chain_and_stream_reject_failed_copies(
     _compile_ubsan(compiler, optimization, cpp, binary)
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_sgels_cli_checks_mode_and_arity_before_work(tmp_path, ubsan_toolchain):
+    source = (ROOT / "tests/sgels/sgels_test.cpp").read_text(encoding="utf-8")
+    start = source.index("int main(int argc, char **argv)")
+    main = source[start:]
+    stubs = """
+#include <cstdio>
+#include <string>
+#include <vector>
+using aclrtStream = void *;
+using aclsolverHandle_t = void *;
+int RunBadParams = 0;
+int RunSingleMode(const std::string &) { std::puts("single"); return 0; }
+int RunSweepMode(const std::string &, int, char **) { std::puts("sweep"); return 0; }
+bool BeginTests(aclrtStream *, aclsolverHandle_t *, int *, int *, int) {
+    std::puts("basic");
+    return true;
+}
+bool RunEmpty(aclsolverHandle_t, int, int, int) { return true; }
+bool RunFiniteQuotient(aclsolverHandle_t, aclrtStream) { return true; }
+void RunShapeCases(aclsolverHandle_t, aclrtStream, int *, int *) {}
+void TeardownAcl(aclsolverHandle_t, aclrtStream) {}
+void Tally(bool, int *, int *) {}
+"""
+    cpp = tmp_path / "cli.cpp"
+    cpp.write_text(stubs + main, encoding="utf-8")
+    binary = tmp_path / "cli"
+    _compile_ubsan(ubsan_toolchain, "-O0", cpp, binary)
+
+    for args in (["sweep"], ["perfsweep"], ["unknown"], ["mem", "extra"]):
+        run = subprocess.run(
+            [binary, *args], capture_output=True, text=True, timeout=30
+        )
+        assert run.returncode == 2, (args, run.stdout, run.stderr)
+        assert "Usage:" in run.stderr
+        assert not run.stdout
+    for args, mode in (
+        ([], "basic"),
+        (["mem"], "single"),
+        (["scenario"], "single"),
+        (["sweep", "cases.txt"], "sweep"),
+        (["sweep", "cases.txt", "8"], "sweep"),
+        (["perfsweep", "cases.txt"], "sweep"),
+    ):
+        run = subprocess.run(
+            [binary, *args], capture_output=True, text=True, timeout=30
+        )
+        assert run.returncode == 0, (args, run.stdout, run.stderr)
+        assert run.stdout.splitlines()[0] == mode
