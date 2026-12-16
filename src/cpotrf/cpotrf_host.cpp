@@ -17,8 +17,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <exception>
 #include <iostream>
 #include <iterator>
+#include <new>
 #include <queue>
 #include <vector>
 
@@ -313,6 +315,34 @@ aclError AllocAndUploadGather(CpotrfBuffers& buf, size_t gatherSize, bool lower,
     return ACL_SUCCESS;
 }
 
+// 依序分配并上传全部 host/device 缓冲。GenerateGemmWork 的 vector/priority_queue
+// 分配可抛 std::bad_alloc：在此捕获并转错误码，保证 C ABI 入口 aclsolverCpotrf
+// 无异常穿透（对齐 spotrf_host.cpp 与 cheevj 口径）；失败路径经 SyncAndReleaseBuffers
+// 等待在途异步 DMA 落定后幂等释放。
+aclError AllocCpotrfBuffers(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t aMatrixWorkSize, int k,
+                            size_t offsetSize, size_t gatherSize, bool lower, uint32_t numBlocks, aclrtStream stream)
+{
+    try
+    {
+        CHECK_ACLRT(AllocAndUploadMatrix(buf, N, lda, aMatrixWorkSize, stream), ((void)0));
+        CHECK_ACLRT(AllocAndUploadGemmWork(buf, k, offsetSize, numBlocks, stream), ((void)0));
+        CHECK_ACLRT(AllocAndUploadGather(buf, gatherSize, lower, N, stream), ((void)0));
+    }
+    catch (const std::bad_alloc&)
+    {
+        std::cerr << "cpotrf host allocation failed for n=" << N << std::endl;
+        SyncAndReleaseBuffers(buf, stream);
+        return ACL_ERROR_INTERNAL_ERROR;
+    }
+    catch (const std::exception& e)
+    {
+        std::cerr << "cpotrf unexpected host failure: " << e.what() << std::endl;
+        SyncAndReleaseBuffers(buf, stream);
+        return ACL_ERROR_INTERNAL_ERROR;
+    }
+    return ACL_SUCCESS;
+}
+
 // 下发 kernel，等待完成后把结果按 lda 行宽搬回 host。
 // 失败路径的释放语义（issue #350，对齐 cholesky_host 的 issue #325 口径）：
 //   - kernel 下发失败：先等已入队任务落定，落定后释放；
@@ -391,9 +421,9 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
 
     // 各阶段子函数自管失败路径释放（含在途异步 DMA 同步失败时故意滞留防 UAF），
     // 此处不再兜底释放，避免同步失败分支的滞留语义被调用方推翻（issue #350）。
-    CHECK_ACLRT(AllocAndUploadMatrix(buf, N, lda, aMatrixWorkSize, stream), ((void)0));
-    CHECK_ACLRT(AllocAndUploadGemmWork(buf, k, offsetSize, numBlocks, stream), ((void)0));
-    CHECK_ACLRT(AllocAndUploadGather(buf, gatherSize, uplo == 'L', N, stream), ((void)0));
+    CHECK_ACLRT(
+        AllocCpotrfBuffers(buf, N, lda, aMatrixWorkSize, k, offsetSize, gatherSize, uplo == 'L', numBlocks, stream),
+        ((void)0));
     CHECK_ACLRT(LaunchCpotrf(buf, uplo == 'L', N, lda, numBlocks, stream), ((void)0));
 
     ReleaseCpotrfBuffers(buf);
