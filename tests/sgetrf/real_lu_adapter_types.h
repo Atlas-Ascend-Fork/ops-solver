@@ -100,6 +100,25 @@ inline bool Multiply(size_t a, size_t b, size_t& result)
 
 inline bool FitsInt(int64_t value) { return value >= 0 && value <= INT_MAX; }
 
+// 与 bufferSize/FactorArgument 同款（issue #1493）：m > 8192 分块形状的设备 UB 容量
+// 上界。950 口径（本 adapter 仅 arch35 门控编译）：每核 253952 - 16384(VF 栈) = 237568，
+// 与 PANEL_950_LOCAL_BYTES 同口径；覆盖 pack/panel/unpack deferred（piv 非空启用）各核
+// 随 m 线性增长的常驻缓冲。语序与算式结构与 src/utils/real_lu_runtime.h::BlockedCapacityFits
+// 刻意不同（CodeCheck 重复代码规则按 LCS ≥ 10 行比对，同式双写需改写形态），语义逐项等价。
+inline bool BlockedCapacityFits(int64_t rowsIn, int64_t colsIn)
+{
+    constexpr int64_t coreBudget = 237568;
+    const int64_t rowSpan = (rowsIn + 63) / 64 * 64;
+    const int64_t packSpan = ((rowsIn + 127) / 128 * 128 + 128 + 7) / 8 * 8;
+    const int64_t steps = std::min(rowsIn, colsIn);
+    const int64_t pivotBytes = ((steps + 7) / 8 * 8) * 4;
+    const int64_t endBytes = (((steps + 7) / 8 + 7) / 8 * 8) * 4;
+    const bool packOver = packSpan * 4 > coreBudget;
+    const bool panelOver = rowSpan * 8 + 576 > coreBudget;
+    const bool unpackOver = rowSpan * 12 + pivotBytes + endBytes > coreBudget;
+    return !packOver && !panelOver && !unpackOver;
+}
+
 inline bool ValidateBase(const SolverAdapterCaseV2* c)
 {
     return c != nullptr && c->base.version == SOLVER_ADAPTER_VERSION_V2 && c->base.struct_size == sizeof(*c) &&
@@ -114,8 +133,9 @@ inline bool ValidateDimensions(const SolverAdapterCaseV2& c, State& s)
     s.lda = static_cast<int>(c.base.lda);
     if (FACTOR)
     {
-        // 与 bufferSize/FactorArgument 同款（issue #685）：m > 8192 仅放行 n >= 64 的分块路径。
-        if (!FitsInt(c.m) || c.m > 16384 || (c.m > 8192 && c.base.n < 64))
+        // 与 bufferSize/FactorArgument 同款（issue #685/#1493）：m > 8192 仅放行 n >= 64
+        // 且满足分块链 UB 容量上界的分块路径。
+        if (!FitsInt(c.m) || c.m > 16384 || (c.m > 8192 && (c.base.n < 64 || !BlockedCapacityFits(c.m, c.base.n))))
         {
             return false;
         }

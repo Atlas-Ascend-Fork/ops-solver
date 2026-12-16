@@ -31,11 +31,15 @@ aclsolverStatus_t aclsolverSgetrf_bufferSize(aclsolverHandle_t handle, int m, in
     // DataCopyExtParams 间隙字段，硬件描述符按 16 位截断（对齐 sgetrs_host.cpp 的先例
     // 口径，issue #953）：lda - m > 16383 时间隙回绕静默算错，bufferSize 与 exec 同步拒绝。
     // m > 8192 仅在命中 legacy 分块谓词（real_lu::BlockedFactorLegacy，n >= 64）时放行
-    // （issue #685）：向量核缓冲写死 8192 行（sgetrf_kernel.cpp），瘦板/向量形状继续拒绝；
-    // 与文档/UT 桩/adapter 守卫三方同口径（issue #1467），950 tall 分支不参与大 m 入口放行。
-    if (m < 0 || (m > 8192 && !real_lu::BlockedFactorLegacy(m, n)) || n < 0 || lda < std::max(1, m) ||
-        (real_lu::ThinFactor(m, n) && lda - m > 16383) || Lwork == nullptr || real_lu::Device(Lwork) ||
-        (A != nullptr && !real_lu::Device(A)))
+    // （issue #685）：向量核缓冲写入上限 8192 行（sgetrf_kernel.cpp），瘦板/向量形状继续拒绝。
+    // 与文档 / UT / adapter 守卫三方同口径（issue #1467），950 tall 分支不参与大 m 入口放行。
+    // 放行的分块形状还需满足分块链各 kernel 的 m 线性常驻 UB 容量上界
+    // （real_lu::BlockedCapacityFits，issue #1493）：kernel 侧 pack/panel/unpack 缓冲
+    // 随 m 线性增长，超限时设备侧 InitBuffer 失败而 host 异步返回 SUCCESS——
+    // bufferSize/exec 两入口同步拒绝，避免异步失败无指向。
+    if (m < 0 || (m > 8192 && (!real_lu::BlockedFactorLegacy(m, n) || !real_lu::BlockedCapacityFits(m, n))) || n < 0 ||
+        lda < std::max(1, m) || (real_lu::ThinFactor(m, n) && lda - m > 16383) || Lwork == nullptr ||
+        real_lu::Device(Lwork) || (A != nullptr && !real_lu::Device(A)))
     {
         return ACLSOLVER_STATUS_INVALID_VALUE;
     }
@@ -52,8 +56,9 @@ namespace
 {
 int FactorArgument(int m, int n, float *a, int lda, float *workspace, int *piv, int *info)
 {
-    // 与 bufferSize 同款：m > 8192 仅放行 BlockedFactorLegacy 分块路径（issue #685/#1467）。
-    if (m < 0 || (m > 8192 && !real_lu::BlockedFactorLegacy(m, n)))
+    // 与 bufferSize 同款：m > 8192 仅放行 BlockedFactorLegacy 分块路径且需满足
+    // 分块链 UB 容量上界（issue #685/#1467/#1493）。
+    if (m < 0 || (m > 8192 && (!real_lu::BlockedFactorLegacy(m, n) || !real_lu::BlockedCapacityFits(m, n))))
     {
         return 1;
     }

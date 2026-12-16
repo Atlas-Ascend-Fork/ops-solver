@@ -213,6 +213,48 @@ inline bool BlockedFactor(int m, int n)
     return BlockedFactorLegacy(m, n);
 #endif
 }
+// 分块链路各 kernel 的 m 线性常驻 UB 容量口径（issue #1493）：pack 核单份
+// Align(pitch)（real_lu_pack_factor_kernel）；panel 核 column+scratch 两份
+// AlignUp64(m) 加 pivot/result 固定项（real_lu_panel_kernel 的 FactorPanel，
+// inLocal=true 时总占用即 host PanelWidth 的 panelBytes 公式，恒小于本式；
+// inLocal=false 时本式即全部常驻占用）；unpack 核 plain 单份 Align(m)、
+// 950 deferred（piv 非空时启用，real_lu_unpack_factor_kernel）三份 AlignUp64(m)
+// 加 pivot/end 两份 Align(steps)——plain 占用恒小于 deferred 式，统一按 deferred
+// 口径校验。每核 UB 预算：950 = 253952 - 16384（VF 栈，CMake REAL_LU_VF_STACK_BYTES）
+// = 237568，与 real_lu_blocked_kernel.cpp 的 PANEL_950_LOCAL_BYTES 同口径；
+// 其余 SoC = 192KiB，与仓内 C220 各 InitBufPool 口径一致。超限形状在
+// bufferSize/exec 两入口同步拒绝，与文档 / Host UT 桩 / 设备 adapter 三方同口径。
+inline bool BlockedCapacityFits(int m, int n)
+{
+#if defined(REAL_LU_REGISTER_LAYOUT_950)
+    constexpr int64_t budget = 237568;
+#else
+    constexpr int64_t budget = 196608;
+#endif
+    const int64_t stride = (static_cast<int64_t>(m) + 63) / 64 * 64;
+    const int64_t pitch = ((static_cast<int64_t>(m) + 127) / 128 * 128 + 128 + 7) / 8 * 8;
+    if (pitch * static_cast<int64_t>(sizeof(float)) > budget ||
+        (stride * 2) * static_cast<int64_t>(sizeof(float)) + 576 > budget)
+    {
+        return false;
+    }
+#if defined(REAL_LU_REGISTER_LAYOUT_950)
+    const int64_t steps = std::min(static_cast<int64_t>(m), static_cast<int64_t>(n));
+    const int64_t unpackBytes =
+        (stride * 3 + (steps + 7) / 8 * 8 + ((steps + 7) / 8 + 7) / 8 * 8) * static_cast<int64_t>(sizeof(float));
+#else
+    // 非 950 走 real_lu_factor_subtract_kernel（negative==nullptr 路径）：columnCapacity =
+    // min(32, floatsPerBuffer / Align8(m - width)) 须 ≥1（floatsPerBuffer=16384），首个
+    // Update 处 stride 最大（此时 PanelWidth 退化为 8）→ Align8(m-8) ≤ 16384 → m ≤ 16392，
+    // 否则 Subtract 返回 -1 使 exec 同步 EXECUTION_FAILED 而 bufferSize 仍报成功。
+    if (m > 16392)
+    {
+        return false;
+    }
+    const int64_t unpackBytes = ((static_cast<int64_t>(m) + 7) / 8 * 8) * static_cast<int64_t>(sizeof(float));
+#endif
+    return unpackBytes <= budget;
+}
 inline bool ThinFactor(int m, int n) { return m <= 32 && n > 128 && n > m; }
 inline int FactorWorkspace(int m, int n)
 {

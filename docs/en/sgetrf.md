@@ -89,7 +89,7 @@ This real Device API completed self-verification on Ascend 950PR and the matchin
     <tr>
         <td align="center">m</td>
         <td align="center">Input</td>
-        <td align="left">Number of rows of matrix A, m≥0; m≤8192 is directly supported, and for m>8192 only shapes with n≥64 (entering the blocked LU path) and a workspace element count representable as an int are accepted, while all other shapes return ACLSOLVER_STATUS_INVALID_VALUE from both entries (issue #685); the numerical acceptance of this task covers m≤4096</td>
+        <td align="left">Number of rows of matrix A, m≥0; m≤8192 is directly supported, and for m>8192 only shapes with n≥64 (entering the blocked LU path), a workspace element count representable as an int, and within the per-core UB capacity bound of the blocked chain (the m-linear resident buffers of the pack/panel/unpack kernels must fit the per-core UB budget; oversized shapes are rejected synchronously by both bufferSize and exec, issue #1493) are accepted, while all other shapes return ACLSOLVER_STATUS_INVALID_VALUE from both entries (issue #685); the numerical acceptance of this task covers m≤4096</td>
     </tr>
     <tr>
         <td align="center">n</td>
@@ -119,7 +119,7 @@ This real Device API completed self-verification on Ascend 950PR and the matchin
     <tr>
         <td align="center">devInfo</td>
         <td align="center">Output</td>
-        <td align="left">Device INT32, with a length of 1; 0 for success, and a positive value k indicates the first U(k,k)=0. Parameter errors are filled with -i when it is safe to write back, and the numbering does not count handle. It cannot be nullptr (if null, ACLSOLVER_STATUS_INVALID_VALUE is returned: the parameter validation of FactorArgument returns parameter number 7 because devInfo is not a Device pointer, sgetrf_host.cpp:81; CheckSingle is executed only when devInfo is non-null)</td>
+        <td align="left">Device INT32, with a length of 1; 0 for success, and a positive value k indicates the first U(k,k)=0. Parameter errors are filled with -i when it is safe to write back, and the numbering does not count handle. It cannot be nullptr (if null, ACLSOLVER_STATUS_INVALID_VALUE is returned: the parameter validation of FactorArgument returns parameter number 7 because devInfo is not a Device pointer, sgetrf_host.cpp:86; CheckSingle is executed only when devInfo is non-null)</td>
     </tr>
     <tr>
         <td align="center">Lwork</td>

@@ -280,6 +280,22 @@ namespace real_lu {
 inline bool ThinFactor(int m, int n) { return m <= 32 && n > 128 && n > m; }
 inline bool BlockedFactorLegacy(int m, int n) { return m >= 64 && n >= 64 && static_cast<long long>((m + 7) / 8 * 8) * n > 32768; }
 inline bool BlockedFactor(int m, int n) { return BlockedFactorLegacy(m, n); }
+// 与 real_lu_runtime.h 同款（UT 编译无 950 宏，非 950 分支，issue #1493）
+inline bool BlockedCapacityFits(int m, int n)
+{
+    constexpr long long budget = 196608;
+    long long stride = (static_cast<long long>(m) + 63) / 64 * 64;
+    long long pitch = ((static_cast<long long>(m) + 127) / 128 * 128 + 128 + 7) / 8 * 8;
+    if (pitch * 4 > budget || stride * 2 * 4 + 576 > budget)
+    {
+        return false;
+    }
+    if (m > 16392)  // 非 950 subtract 核约束（floatsPerBuffer=16384，width 最小 8）
+    {
+        return false;
+    }
+    return ((static_cast<long long>(m) + 7) / 8 * 8) * 4 <= budget;
+}
 inline bool BlockedInverse(int n) { return n > 32; }
 inline bool Device(const void*) { return false; }
 inline int FactorWorkspace(int, int) { return 1024; }

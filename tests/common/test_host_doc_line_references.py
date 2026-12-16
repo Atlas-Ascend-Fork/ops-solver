@@ -98,7 +98,7 @@ REFERENCES = [
     (
         "docs/zh/sgetrf.md",
         "src/sgetrf/sgetrf_host.cpp",
-        81,
+        86,
         "real_lu::Device(info) ? 0 : 7",
     ),
     (
