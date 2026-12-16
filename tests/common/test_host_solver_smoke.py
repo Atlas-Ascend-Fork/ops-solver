@@ -164,6 +164,16 @@ def test_load_rejects_overflowing_threshold(tmp_path, key):
         case_decl.load(op_dir)
 
 
+def test_duplicate_parameters_ignore_explicit_default_smoke(tmp_path):
+    document = cli_document()
+    cases = document["cases"]
+    cases.append(dict(cases[0], name="copy", smoke=True))
+    with pytest.raises(ValueError, match="identical parameters"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+    cases[-1]["smoke"] = False
+    case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_load_accepts_minimal_cli_suite(tmp_path):
     suite = case_decl.load(write_suite(tmp_path, cli_document(), GOLDEN_STUB))
     assert suite.profile == "cli"

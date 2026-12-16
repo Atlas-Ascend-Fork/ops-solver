@@ -340,9 +340,11 @@ def operand_file(operand, owner="operand"):
 
 
 def json_signature(case):
-    """Stable parameter signature; identity fields (name/description) excluded."""
+    """Exclude identity and smoke selection metadata from the parameter signature."""
     stripped = {
-        key: value for key, value in case.items() if key not in ("name", "description")
+        key: value
+        for key, value in case.items()
+        if key not in ("name", "description", "smoke")
     }
     return json.dumps(stripped, sort_keys=True, separators=(",", ":"), default=str)
 
