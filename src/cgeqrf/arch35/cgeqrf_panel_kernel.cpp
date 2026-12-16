@@ -87,7 +87,7 @@ __global__ __aicore__ void FactorPanelKernel(__gm__ float* a, __gm__ float* tau,
         FactorCachedPanel<Chunks>(cache, cache + kPanelCacheFloats, m - first, stride, n - first, last - first);
         ComplexQrTransfer::Sync<HardEvent::V_MTE3>();
         ComplexQrTransfer::Write(matrix, offset, local, n - first, 2 * (m - first), 2 * lda, 2 * stride);
-        ComplexQrTransfer::Write(coefficients, 2 * first, local[kPanelCacheFloats], 1, 2 * (last - first),
+        ComplexQrTransfer::Write(coefficients, 2 * uint64_t(first), local[kPanelCacheFloats], 1, 2 * (last - first),
                                  2 * (last - first), (2 * (last - first) + 7) / 8 * 8);
         ComplexQrTransfer::Sync<HardEvent::MTE3_V>();
     }
@@ -154,10 +154,11 @@ __global__ __aicore__ void CachedApplySimdKernel(__gm__ const float* a, __gm__ c
     tauGm.SetGlobalBuffer(const_cast<__gm__ float*>(tau));
     cGm.SetGlobalBuffer(c);
     ComplexQrTransfer::Read(storage, aGm, 2 * (first + uint64_t(first) * lda), panel, 2 * rows, 2 * lda, 2 * stride);
-    ComplexQrTransfer::Read(storage[tauOffset], tauGm, 2 * first, 1, 2 * panel, 2 * panel, (2 * panel + 7) / 8 * 8);
+    ComplexQrTransfer::Read(storage[tauOffset], tauGm, 2 * uint64_t(first), 1, 2 * panel, 2 * panel,
+                            (2 * panel + 7) / 8 * 8);
     for (uint32_t column = GetBlockIdx(); column < cols; column += GetBlockNum())
     {
-        const uint64_t offset = 2 * (first + uint64_t(columnStart + column) * ldc);
+        const uint64_t offset = 2 * (first + (uint64_t(columnStart) + column) * ldc);
         ComplexQrTransfer::Sync<HardEvent::V_MTE2>();
         ComplexQrTransfer::Read(storage[targetOffset], cGm, offset, 1, 2 * rows, 2 * ldc, 2 * stride);
         ComplexQrTransfer::Sync<HardEvent::MTE2_V>();
