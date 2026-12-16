@@ -118,9 +118,30 @@ class Solver:
         return value.value
 
     def close(self):
-        self.sync()
-        self.check(self.lib.aclsolverDestroy(self.handle))
-        self.check(self.acl.aclrtDestroyStream(self.stream))
+        first_error = None
+        try:
+            if self.stream:
+                self.sync()
+        except RuntimeError as error:
+            first_error = error
+        if self.handle:
+            handle = self.handle
+            self.handle = None
+            try:
+                self.check(self.lib.aclsolverDestroy(handle))
+            except RuntimeError as error:
+                if first_error is None:
+                    first_error = error
+        if self.stream:
+            stream = self.stream
+            self.stream = None
+            try:
+                self.check(self.acl.aclrtDestroyStream(stream))
+            except RuntimeError as error:
+                if first_error is None:
+                    first_error = error
+        if first_error is not None:
+            raise first_error
 
     def workspace(self, op, upper, n, a, ld, fill):
         workspace, lwork = None, Int32()
@@ -317,6 +338,16 @@ def json_report_value(value):
     return value
 
 
+def write_report(rows, output_path):
+    for row in rows:
+        if "final_precision_pass" not in row:
+            row["pass"] = False
+            row["final_precision_method"] = "incomplete run"
+    report = json_report_value(rows)
+    Path(output_path).write_text(json.dumps(report, indent=2, allow_nan=False))
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--library", required=True)
@@ -346,13 +377,10 @@ def main():
             for row in selected:
                 row["pass"] = row["pass"] and row["final_precision_pass"]
     finally:
-        solver.close()
-        for row in rows:
-            if "final_precision_pass" not in row:
-                row["pass"] = False
-                row["final_precision_method"] = "incomplete run"
-        report = json_report_value(rows)
-        Path(args.output).write_text(json.dumps(report, indent=2, allow_nan=False))
+        try:
+            report = write_report(rows, args.output)
+        finally:
+            solver.close()
     for row in report:
         logging.info(json.dumps(row, allow_nan=False))
     raise SystemExit(0 if rows and all(x["pass"] for x in rows) else 1)
