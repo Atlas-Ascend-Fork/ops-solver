@@ -571,3 +571,27 @@ def test_sgels_smoke_for_qr_implementations(op):
         [op],
         "selected",
     )
+
+
+@pytest.mark.parametrize(
+    "header",
+    [
+        "real_lu_adapter_impl.h",
+        "real_lu_adapter_types.h",
+        "real_lu_test_common.h",
+        "real_lu_test_impl.h",
+        "solver_adapter.h",
+    ],
+)
+def test_shared_real_lu_test_headers_select_each_consumer(header):
+    consumers = {"sgetrf", "sgetri", "sgetri_batched", "smatinv_batched"}
+    selected = select_module.select_ops(
+        [f"tests/sgetrf/{header}"], consumers | {"spotrf"}
+    )
+    assert selected == (sorted(consumers), "selected")
+
+
+def test_sgetrf_only_test_file_does_not_select_other_consumers():
+    assert select_module.select_ops(
+        ["tests/sgetrf/sgetrf_test.cpp"], {"sgetrf", "sgetri", "sgetri_batched"}
+    ) == (["sgetrf"], "selected")

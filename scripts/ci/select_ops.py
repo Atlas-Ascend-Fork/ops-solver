@@ -48,6 +48,15 @@ REAL_QR_MIX_HEADERS = {
     "src/sgeqrf/kernel/larfb_plan.hpp",
     "src/sgeqrf/kernel/t_rowparallel.hpp",
 }
+# These test-only headers are included by the real LU inverse smoke binaries.
+SHARED_REAL_LU_TEST_HEADERS = {
+    "tests/sgetrf/real_lu_adapter_impl.h",
+    "tests/sgetrf/real_lu_adapter_types.h",
+    "tests/sgetrf/real_lu_test_common.h",
+    "tests/sgetrf/real_lu_test_impl.h",
+    "tests/sgetrf/solver_adapter.h",
+}
+REAL_LU_INVERSE_TEST_OPS = {"sgetri", "sgetri_batched", "smatinv_batched"}
 COMMON_TEST_PREFIXES = ("tests/utils/", "tests/common/")
 BUILD_SYSTEM_FILES = {"build.sh", "CMakeLists.txt", "tests/CMakeLists.txt"}
 BUILD_SYSTEM_PREFIXES = ("cmake/", "include/")
@@ -117,6 +126,8 @@ def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
         return sorted(available), "all"
     selected = _mapping_ops(paths) & available
     _add_source_consumers(paths, available, selected)
+    if SHARED_REAL_LU_TEST_HEADERS.intersection(paths):
+        selected.update(REAL_LU_INVERSE_TEST_OPS & available)
     ignored = {"utils", "common"}
     unknown = sorted(_mapping_ops(paths) - available - ignored)
     if unknown:
