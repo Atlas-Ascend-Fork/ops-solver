@@ -18,9 +18,12 @@ Use the CANN environment matched in the repository README; for the verification 
 ├── smatinv_batched
 │   ├── CMakeLists.txt              // Build project file
 │   ├── README.md                   // Description document
-│   ├── smatinv_batched_test.cpp              // Basic functionality and boundary tests
+│   ├── smatinv_batched_test.cpp              // Basic functionality and boundary tests (the --files mode drives the declared file cases)
 │   ├── smatinv_batched_adapter.cpp           // Adaptation between the fixed protocol and the public Device API
-│   └── solver_adapter.h            // Official fixed v2 protocol definition
+│   ├── solver_adapter.h            // Official fixed v2 protocol definition
+│   └── st                          // Declared smoke suite (tests/common/solver_smoke)
+│       ├── cases.json              // Case and accuracy declarations (original-matrix input, per-batch A@Ainv≈I)
+│       └── golden.py               // CPU-side data construction (shared batched inverse family generator)
 ```
 
 The build artifacts are `smatinv_batched_test` and `libsmatinvbatched_adapter.so`.
@@ -168,8 +171,20 @@ Execute the following steps in the repository root directory to compile and exec
   cmake --build build-smatinv_batched -j8
   LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build-smatinv_batched/smatinv_batched_test 0
   ```
+To link the fixed operator library at another location, replace `OPS_SOLVER_LIBRARY`; the CANN header files and ascendcl are located by the current environment.
 
-  To link the fixed operator library at another location, replace `OPS_SOLVER_LIBRARY`; the CANN header files and ascendcl are located by the current environment.
+### Official file sample
+
+The batched direct inverse smoke cases have been migrated to the declared framework (`st/cases.json` + `st/golden.py`: two 3x3 matrices and two 16x16 matrices). Both `build.sh --run` and the CI smoke run generate the data (`tests/smatinv_batched/assets/data/`) through the common runner, execute the `--files` mode, and judge with the `inverse_residual` strategy (per-batch `A@Ainv≈I`, `np.isclose(rtol=atol=5e-3)`, mismatch ratio ≤ `1e-4`, an all-zero inverse block is a hard failure). The no-argument basic-mode second execution is kept afterwards for the singular / tiny-size / leading-dimension-gap boundary guards. SmatinvBatched is the direct inverse entry (LU factorization and inversion happen inside the API), so the file cases skip the Device-side preparatory factorization. Manual run (from the repository root):
+
+```bash
+python3 tests/common/solver_smoke/runner.py --op smatinv_batched --build build --soc ascend950
+```
+
+The file-mode arguments are `--files n batch [device_id]`. The input file is the original matrix A ([batch,n,n] row-major): the test program converts each batch to Device column-major (packed with lda=ldc=n) and calls `aclsolverSmatinvBatched` through the Device pointer arrays. After synchronization every batch must report INFO=0; the inverses are converted back to row-major and written to `tests/smatinv_batched/assets/data/output/Ainv_gm.bin` for the runner's `inverse_residual` verdict.
+
+`st/golden.py` delegates to the real batched inverse generator in `tests/utils/batched_inverse_fixture.py` (shared with sgetri_batched, `np.random.RandomState(42)` diagonally dominant), and produces no golden reference files — the verdict only relies on the original input and the Device inverse output.
+
 
 
 > **CMake version requirement**: the `CMakeLists.txt` of this test directory explicitly declares `cmake_minimum_required(3.18)`, and uses the `REQUIRED` parameter (newly added in CMake 3.18) in `find_path`/`find_library`. Building `bash build.sh --run` that includes this test requires cmake >= 3.18 (see the dependency list in [Quick Installation](../../docs/en/install/quick_install.md)).

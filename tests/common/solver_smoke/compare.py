@@ -22,11 +22,22 @@
   ``verify_result.py`` 口径）。LU 主元由实现决定、无法与 CPU 逐元素对齐，故只能后向判定。
 - ``pivot``：主元合法性——一维 one-based 主元数组每项须落在 ``[i+1, rows]``
   （rows 取自声明的 ``input`` 操作数行数），越界直接判失败（对应 getrf 主元范围校验）。
-- ``qr_residual``：QR 后向判据（对应 cgeqrf 存量 ``data/verify_result.py`` 的官方
-  现行口径）——设备紧凑因子与 ``aux`` 声明的 tau 经 LAPACK cungqr 构造 Q，同时
-  要求 DQRT01 残差 ``||R - Q^H A||_1 / (m·‖A‖₁·eps) <= min(cap, max(factor·ratio_cpu,
-  floor))``、重构 ``Q·R ≈ A``（混合容差通过率 + ULP 锚定硬限，范数判据兜底）与正交性
-  ``max|Q^H Q - I| <= ortho_tol``。复数 Householder 相位不唯一，不做逐元素比对。
+- ``qr_residual``：QR 后向判据，按存储 dtype 分流。复数（对应 cgeqrf 存量
+  ``data/verify_result.py``）——设备紧凑因子与 ``aux`` 声明的 tau 经 LAPACK cungqr 构造
+  Q，同时要求 DQRT01 残差 ``||R - Q^H A||_1 / (m·‖A‖₁·eps) <= min(cap,
+  max(factor·ratio_cpu, floor))``、重构 ``Q·R ≈ A``（混合容差通过率 + ULP 锚定硬限，范数
+  判据兜底）与正交性 ``max|Q^H Q - I| <= ortho_tol``；复数 Householder 相位不唯一，不做
+  逐元素比对。实数（批次 6 sgeqrf，对应 ``tests/sgeqrf/sgeqrf_test.cpp`` 的 SQRT01）——
+  **只判单门** ``ratio <= max(5·ratio_cpu, 0.1)`` 且**不封顶**，重构与正交性两道门不适用
+  （legacy 未要求，迁移不新增判据）。
+- ``q_unitary_residual``：显式 Q 的正交性判据（批次 6 sorgqr，对应 legacy SQRT02）——
+  ``||I - QᵀQ||₁ / (m·eps) <= max(5·ratio_cpu, 1.5)``，分母固定取行数 m；``ratio_cpu`` 用
+  同一份因子与 ``aux``（tau）经 LAPACK org2r 现场重建的 CPU Q 实测，不写死常数。
+- ``ormqr_backward_residual``：乘法后向判据（批次 6 sormqr，对应 legacy SQRT03）——
+  ``ratio = ||op2 - op1||₁ / (nq·‖C‖₁·eps) <= max(5·ratio_cpu, 0.1)``。op1 为被测设备输出，
+  op2 由**同一测试二进制内设备 sorgqr 生成的显式 Q**（内联 ``unitary_q`` 辅助操作数）与
+  C 相乘；``ratio_cpu`` 为纯 CPU 链路（逐反射子施加 vs CPU org2r + 矩阵乘）的实测值。
+  ``side``/``trans`` 取用例标量，``factors`` 引用第二份输入（Householder 因子 A）。
 
 ``diagonal_positive``（relative/residual 默认开启）要求 Cholesky 因子对角元为正
 实数。逐元素 MERE/MARE 始终作为诊断输出；声明 ``max_mere`` / ``max_mare`` 时参与
@@ -54,6 +65,8 @@ STRATEGY_NAMES = (
     "pivot",
     "inverse_residual",
     "qr_residual",
+    "q_unitary_residual",
+    "ormqr_backward_residual",
     "eigen_residual",
 )
 TRIANGLES = {"lower": np.tril, "upper": np.triu}
@@ -71,6 +84,19 @@ _ULP_REAL = {
     "float64": np.float64,
     "complex128": np.float64,
 }
+# QR 族判据的 LAPACK eps 分母按存储元素单精度取：与 tests/utils/qr_test_utils.h 的
+# kEpsF32（2^-24）逐字一致，实数与复数单精度共用同一 eps（SQRT01/02/03 与 DQRT01 同口径）。
+_QR_EPSILON = {
+    "float32": 2.0**-24,
+    "complex64": 2.0**-24,
+    "float64": 2.0**-53,
+    "complex128": 2.0**-53,
+}
+# 实数 SQRT01 判据（tests/sgeqrf/sgeqrf_test.cpp）：阈值 max(5·ratio_cpu, 0.1)，无上限截断。
+# 复数 DQRT01（cgeqrf 存量 verify）则是 min(30, max(10·ratio_cpu, 10))；两者按 dtype 分流，
+# 缺省 dqrt01_cap=None 表示不封顶（保持实数 legacy 的严格度，不引入新增上限）。
+_REAL_QR_DQRT01 = {"factor": 5.0, "floor": 0.1, "cap": None}
+_COMPLEX_QR_DQRT01 = {"factor": 10.0, "floor": 10.0, "cap": 30.0}
 
 
 def read_matrix(path, dtype, shape):
@@ -388,24 +414,41 @@ def _lapack_module():
     return lapack
 
 
-def build_unitary_q(factors, aux, storage_dtype_name):
+def build_unitary_q(factors, aux, storage_dtype_name, reflectors=None):
     """Rebuild the economy Q (m x k) from device compact factors and tau via LAPACK.
 
-    与存量 cgeqrf verify 同源：优先单精度复数 ``cungqr``，缺失时退回双精度
-    ``zungqr`` 再回落存储 dtype。lapack 不可用或 info 非零返回 ``None``（判负）。
+    复数与存量 cgeqrf verify 同源：优先单精度 ``cungqr``，缺失时退回双精度
+    ``zungqr`` 再回落存储 dtype；实数（批次 6）走 ``sorgqr`` / ``dorgqr``。
+    lapack 不可用或 info 非零返回 ``None``（判负）。
+
+    ``reflectors`` 指定反射子个数 k：默认 min(m, n)（sgeqrf 全部因子），sorgqr
+    场景只重建前 k 个反射子（对齐 LAPACK org2r 的 k 语义），第 k..n-1 列补单位
+    阵对应列。k=0 时 Q 即单位阵前 n 列，反射子无关。
     """
     lapack = _lapack_module()
     if lapack is None:
         return None
-    dtype = np.complex64 if storage_dtype_name == "complex64" else np.complex128
+    if storage_dtype_name == "complex64":
+        dtype, provider_name = np.complex64, "cungqr"
+    elif storage_dtype_name == "complex128":
+        dtype, provider_name = np.complex128, "zungqr"
+    elif storage_dtype_name == "float32":
+        dtype, provider_name = np.float32, "sorgqr"
+    elif storage_dtype_name == "float64":
+        dtype, provider_name = np.float64, "dorgqr"
+    else:
+        return None
     matrix = np.asarray(factors, dtype=dtype)
     tau = np.asarray(aux, dtype=dtype).reshape(-1)
     rows, columns = matrix.shape
     order = min(rows, columns)
+    k = order if reflectors is None else int(reflectors)
+    if k < 0 or k > order:
+        return None
     qr_for_q = np.asfortranarray(matrix[:, :order], dtype=dtype)
-    tau_for_q = np.asarray(tau[:order], dtype=dtype)
+    tau_for_q = np.ascontiguousarray(tau[:k], dtype=dtype)
     try:
-        provider = lapack.cungqr if dtype == np.complex64 else lapack.zungqr
+        provider = getattr(lapack, provider_name)
     except AttributeError:
         return None
     try:
@@ -432,15 +475,24 @@ def dqrt01_ratio(original, q_matrix, upper, eps):
 
 
 def cpu_dqrt01_ratio(original, eps):
-    """Same ratio for the CPU reference factorization; ``None`` when LAPACK is absent."""
+    """Same ratio for the CPU reference factorization; ``None`` when LAPACK is absent.
+
+    实数走 LAPACK ``sgeqrf``/``dgeqrf``（批次 6 实数 QR），复数走 ``cgeqrf``/``zgeqrf``；
+    比值定义与设备侧完全一致（同一 eps 归一化），供 ``ratio_cpu`` 现场实测下界使用。
+    """
     lapack = _lapack_module()
     if lapack is None:
         return None
+    source = np.asarray(original)
+    if source.dtype.name in ("float32", "float64"):
+        provider_name = "sgeqrf" if source.dtype == np.float32 else "dgeqrf"
+    else:
+        provider_name = "cgeqrf" if source.dtype == np.complex64 else "zgeqrf"
     try:
-        provider = lapack.cgeqrf
+        provider = getattr(lapack, provider_name)
     except AttributeError:
         return None
-    reference = np.asfortranarray(np.asarray(original).copy())
+    reference = np.asfortranarray(source.copy())
     try:
         qr, tau, _work, info = provider(reference)
     except Exception:  # noqa: BLE001
@@ -449,21 +501,25 @@ def cpu_dqrt01_ratio(original, eps):
         return None
     order = min(reference.shape)
     q_cpu = build_unitary_q(qr, tau, np.asarray(qr).dtype.name)
-    return dqrt01_ratio(np.asarray(original), q_cpu, np.triu(qr[:order, :]), eps)
+    return dqrt01_ratio(source, q_cpu, np.triu(qr[:order, :]), eps)
 
 
 def qr_residual(factors, tau, original, accuracy=None):
     """QR backward gate: DQRT01 residual, ``Q @ R = A`` reconstruction and unitarity.
 
-    判据与存量 ``tests/cgeqrf/data/verify_result.py`` 同源（严格度不变）：复数
+    复数与存量 ``tests/cgeqrf/data/verify_result.py`` 同源（严格度不变）：复数
     Householder 相位不唯一，因此只后向判定，不比 R / Householder / tau 的元素。
-    三条硬判据全部成立才通过：
+    复数三条硬判据全部成立才通过：
 
     1. DQRT01：``ratio <= min(cap, max(factor * ratio_cpu, floor))``，``ratio_cpu``
        取不到时按 1 计算（与 legacy 的警告分支一致）。
     2. 重构：最大绝对误差须在 ULP 锚定硬限内；逐元素 ``atol + rtol*|A|`` 通过率
        低于 ``1 - mismatch_rate`` 时，还要 Frobenius 范数判据兜底失败。
     3. 正交性：``max|Q^H Q - I| <= ortho_tol``。
+
+    实数（批次 6 sgeqrf）沿用 SQRT01 单门 ``ratio <= max(5*ratio_cpu, 0.1)``，
+    不额外启用重构/正交性判据（legacy 没有这两道门），threshold cap 不封顶。
+    dtype 分流在 compare/cases 两层一致，严格度与 legacy 完全对齐。
     """
     accuracy = dict(accuracy or {})
     actual = np.asarray(factors)
@@ -478,8 +534,14 @@ def qr_residual(factors, tau, original, accuracy=None):
     real_dtype = _ULP_REAL[storage]
     rows, columns = actual.shape
     order = min(rows, columns)
+    real_mode = storage in ("float32", "float64")
     tau_values = np.asarray(tau, dtype=actual.dtype).reshape(-1)
-    detail = {"qr_rows": int(rows), "qr_cols": int(columns), "qr_order": int(order)}
+    detail = {
+        "qr_rows": int(rows),
+        "qr_cols": int(columns),
+        "qr_order": int(order),
+        "qr_dtype": storage,
+    }
     finite_ok = bool(np.isfinite(actual).all()) and bool(np.isfinite(source).all())
     finite_ok = (
         finite_ok
@@ -496,20 +558,31 @@ def qr_residual(factors, tau, original, accuracy=None):
         )
         return False, detail
 
-    eps = float(accuracy.get("eps", 2.0**-24))
+    eps = float(accuracy.get("eps", _QR_EPSILON.get(storage, 2.0**-24)))
     upper = np.triu(actual[:order, :])
     q_matrix = build_unitary_q(actual, tau_values, storage)
     if q_matrix is None:
-        detail["reason"] = "LAPACK cungqr/zungqr unavailable or failed to build Q"
+        detail["reason"] = (
+            "LAPACK sorgqr/dorgqr unavailable or failed to build Q"
+            if real_mode
+            else "LAPACK cungqr/zungqr unavailable or failed to build Q"
+        )
         return False, detail
 
     ratio = dqrt01_ratio(source, q_matrix, upper, eps)
     ratio_cpu = cpu_dqrt01_ratio(source, eps)
-    factor = float(accuracy.get("dqrt01_factor", 10.0))
-    floor = float(accuracy.get("dqrt01_floor", 10.0))
-    cap = float(accuracy.get("dqrt01_cap", 30.0))
+    if real_mode:
+        factor = float(accuracy.get("dqrt01_factor", _REAL_QR_DQRT01["factor"]))
+        floor = float(accuracy.get("dqrt01_floor", _REAL_QR_DQRT01["floor"]))
+        cap = accuracy.get("dqrt01_cap", _REAL_QR_DQRT01["cap"])
+    else:
+        factor = float(accuracy.get("dqrt01_factor", _COMPLEX_QR_DQRT01["factor"]))
+        floor = float(accuracy.get("dqrt01_floor", _COMPLEX_QR_DQRT01["floor"]))
+        cap = accuracy.get("dqrt01_cap", _COMPLEX_QR_DQRT01["cap"])
     reference_ratio = 1.0 if ratio_cpu is None else float(ratio_cpu)
-    dqrt01_limit = min(cap, max(factor * reference_ratio, floor))
+    dqrt01_limit = max(factor * reference_ratio, floor)
+    if cap is not None:
+        dqrt01_limit = min(float(cap), dqrt01_limit)
     dqrt01_ok = ratio is not None and ratio <= dqrt01_limit
     detail.update(
         {
@@ -519,6 +592,12 @@ def qr_residual(factors, tau, original, accuracy=None):
             "dqrt01_passed": bool(dqrt01_ok),
         }
     )
+    if real_mode:
+        # 实数 SQRT01 单门；重构与正交性为复数专属，legacy sgeqrf 未要求
+        passed = bool(dqrt01_ok)
+        if not passed:
+            detail["reason"] = "qr_residual gate(s) exceeded: dqrt01"
+        return passed, detail
 
     reconstruction = q_matrix @ upper
     diff = source - reconstruction
@@ -587,6 +666,244 @@ def qr_residual(factors, tau, original, accuracy=None):
             if not gate
         ]
         detail["reason"] = "qr_residual gate(s) exceeded: " + ", ".join(failing)
+    return passed, detail
+
+
+def _qrt02_ratio(q_matrix, eps, max_cols=0):
+    """``||I - Q^T Q||_1 / (m * eps)`` —— SQRT02（legacy sorgqr Sqrt02 逐字口径）。
+
+    分母固定取行数 m（不是 I 的维度 n）。列数超过 ``max_cols`` 时等步长抽样，
+    被抽到的列是精确的，所以得到真 1-范数的下界（超阈一定真失败）。返回
+    ``(ratio, exact)``。
+    """
+    rows, columns = q_matrix.shape
+    step = (
+        ((columns + max_cols - 1) // max_cols)
+        if max_cols > 0 and columns > max_cols
+        else 1
+    )
+    gram = q_matrix.T @ q_matrix
+    residual = np.eye(columns, dtype=gram.dtype) - gram
+    worst = 0.0
+    for col in range(0, columns, step):
+        # 逐列绝对值求和 = 该列的 1-范数（与 OrthColumnSum 同构）
+        col_sum = float(np.sum(np.abs(residual[:, col].astype(np.float64))))
+        worst = max(worst, col_sum)
+    denominator = float(rows) * float(eps)
+    ratio = (
+        worst / denominator
+        if denominator != 0
+        else (0.0 if worst == 0 else float("inf"))
+    )
+    return ratio, step == 1
+
+
+def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
+    """SQRT02 unitary gate（legacy sorgqr）：``||I - Q^T Q||_1 / (m*eps) <= max(5*ratio_cpu, 1.5)``。
+
+    设备输出已是显式 Q（sorgqr 的 m x n 输出），因此只对输出 Q 判正交性；``ratio_cpu``
+    用同一份 (v, tau) 的 CPU org2r 现场实测，与 legacy ``OrgqrVerify`` 同源。非有限 Q /
+    tau 尺寸越界 / 无法重建 CPU Q 均直接判负。
+
+    tau 的期望长度取 ``min(m, n, len(tau))``：sorgqr 允许 k 小于矩阵阶数（只重建前 k
+    个反射子，其余列由 org2r 置为单位阵列），故此处不能像 ``qr_residual`` 那样按
+    ``min(m, n)`` 强制校验 tau 长度，否则 k < n 的合法声明会被误判。
+    """
+    accuracy = dict(accuracy or {})
+    actual = np.asarray(q_matrix)
+    fac = np.asarray(factors)
+    tau = np.asarray(aux, dtype=actual.dtype).reshape(-1)
+    storage = actual.dtype.name
+    if storage not in ("float32", "float64"):
+        raise ValueError(
+            f"q_unitary_residual expects float32/float64 Q, got {storage!r}"
+        )
+    rows, columns = actual.shape
+    k = int(tau.size)
+    detail = {
+        "q_rows": int(rows),
+        "q_cols": int(columns),
+        "q_reflectors": k,
+    }
+    if not np.isfinite(actual).all() or not np.isfinite(tau).all():
+        detail.update({"finite": False, "reason": "non-finite Q output or tau"})
+        return False, detail
+    if fac.shape[:2] != (rows, columns):
+        detail["reason"] = f"factor shape {fac.shape[:2]} != Q shape {(rows, columns)}"
+        return False, detail
+    if k > min(rows, columns):
+        detail["reason"] = (
+            f"tau length {k} exceeds the reflector bound min(m, n) = {min(rows, columns)}"
+        )
+        return False, detail
+    eps = float(accuracy.get("eps", _QR_EPSILON.get(storage, 2.0**-24)))
+    max_cols = int(accuracy.get("max_cols", 0) or 0)
+    ratio, exact = _qrt02_ratio(actual, eps, max_cols)
+    q_cpu = build_unitary_q(fac, tau, storage, reflectors=k)
+    if q_cpu is None:
+        detail["reason"] = "LAPACK sorgqr/dorgqr unavailable or failed to rebuild CPU Q"
+        return False, detail
+    ratio_cpu, _ = _qrt02_ratio(q_cpu, eps, max_cols)
+    factor = float(accuracy.get("unitary_factor", 5.0))
+    floor = float(accuracy.get("unitary_floor", 1.5))
+    limit = max(factor * ratio_cpu, floor)
+    passed = bool(ratio <= limit)
+    detail.update(
+        {
+            "finite": True,
+            "unitary_ratio": ratio,
+            "unitary_ratio_cpu": ratio_cpu,
+            "unitary_limit": limit,
+            "exact": exact,
+        }
+    )
+    if not passed:
+        detail["reason"] = "q_unitary_residual gate exceeded: sqrt02"
+    return passed, detail
+
+
+def _householder_apply(factors, tau, side, trans, c_matrix):
+    """Apply k Householder reflectors to C in float32/float64（legacy OrmqrCpu 逐字口径）。
+
+    side="L": op(Q)*C（C 为 m x n，Q 为 m 阶）；side="R": C*op(Q)（Q 为 n 阶）。
+    trans="N" 施加 Q，否则施加 Q^T。左乘时 trans→forward，右乘时相反（legacy 口径）。
+    返回新矩阵，不修改入参。
+    """
+    c = np.array(c_matrix, copy=True)
+    m, n = c.shape
+    is_left = side == "L"
+    nq = m if is_left else n
+    k = int(tau.size)
+    forward = trans != "N" if is_left else trans == "N"
+    fac = np.asarray(factors)
+    for t in range(k):
+        i = t if forward else (k - 1 - t)
+        ti = float(tau[i])
+        if ti == 0.0:
+            continue
+        # v_i: 第 i 个分量隐含为 1，下方取 A(i+1:nq-1, i)
+        v = np.ones(nq - i, dtype=c.dtype)
+        v[1:] = fac[i + 1 : nq, i]
+        if is_left:
+            # 每列: w = C[i, :] + v[1:] . C[i+1:, :]; C[i:, c] -= ti*w*v
+            for col in range(n):
+                w = float(c[i, col]) + float(v[1:] @ c[i + 1 : nq, col])
+                f = ti * w
+                c[i, col] -= f
+                c[i + 1 : nq, col] -= f * v[1:]
+        else:
+            # 每行: w = C[:, i] + sum_{c=i+1} v_c * C[:, c]; C[:, i] -= ti*w; C[:, c] -= ti*w*v_c
+            for row in range(m):
+                w = float(c[row, i])
+                for cc in range(i + 1, nq):
+                    w += float(fac[cc, i]) * float(c[row, cc])
+                f = ti * w
+                c[row, i] -= f
+                for cc in range(i + 1, nq):
+                    c[row, cc] -= f * float(fac[cc, i])
+    return c
+
+
+def _explicit_q(factors, tau, nq):
+    """Build the explicit nq x nq Q from Householder factors via LAPACK orgqr（legacy 口径）。"""
+    fac = np.asarray(factors)
+    storage = fac.dtype.name
+    k = int(tau.size)
+    # orgqr 的 A 输入为 nq x nq（列 k 之外补单位阵对应列由 orgqr 处理）
+    packed = np.zeros((nq, nq), dtype=fac.dtype)
+    packed[:, :k] = fac[:nq, :k]
+    return build_unitary_q(packed, tau, storage, reflectors=k)
+
+
+def ormqr_backward_residual(
+    op1, factors, aux, c_original, side, trans, q_device, accuracy=None
+):
+    """SQRT03 multiplication backward gate（legacy sormqr）。
+
+    ``ratio = ||op2 - op1||_1 / (nq*||C||_1*eps)``，其中 op1 为被测设备输出，
+    op2 = 同一份 (v, tau) 经设备 sorgqr 显式 Q 相乘（fp32 下乘，照 LAPACK sqrt03
+    用 sgemm 的口径）。nq 为 op(Q) 阶数（side=L 取 m、side=R 取 n）。阈值
+    ``max(5*ratio_cpu, 0.1)``，ratio_cpu 为纯 CPU 链路（CPU 施加反射子 vs CPU org2r
+    + 矩阵乘）的实测值。非有限 op1 / 显式 Q / 形状不符直接判负。
+    """
+    accuracy = dict(accuracy or {})
+    actual = np.asarray(op1)
+    c0 = np.asarray(c_original)
+    tau = np.asarray(aux, dtype=actual.dtype).reshape(-1)
+    fac = np.asarray(factors)
+    storage = actual.dtype.name
+    if storage not in ("float32", "float64"):
+        raise ValueError(
+            f"ormqr_backward_residual expects float32/float64, got {storage!r}"
+        )
+    is_left = side == "L"
+    m, n = actual.shape
+    nq = m if is_left else n
+    detail = {"side": side, "trans": trans, "nq": int(nq), "k": int(tau.size)}
+    if c0.shape != actual.shape:
+        detail["reason"] = f"C shape {c0.shape} != op1 shape {actual.shape}"
+        return False, detail
+    if not np.isfinite(actual).all():
+        detail.update({"finite": False, "reason": "non-finite op1 output"})
+        return False, detail
+    if not np.isfinite(fac).all() or not np.isfinite(tau).all():
+        detail.update(
+            {"finite": False, "reason": "non-finite Householder factors or tau"}
+        )
+        return False, detail
+    eps = float(accuracy.get("eps", _QR_EPSILON.get(storage, 2.0**-24)))
+    max_cols = int(accuracy.get("max_cols", 0) or 0)
+    norm_c = _matrix_one_norm(c0)
+    q_device = np.asarray(q_device)
+    if q_device.shape != (nq, nq) or q_device.dtype != actual.dtype:
+        detail["reason"] = f"device Q must have shape {(nq, nq)} and dtype {storage}"
+        return False, detail
+    if not np.isfinite(q_device).all():
+        detail.update({"finite": False, "reason": "non-finite device explicit Q"})
+        return False, detail
+    q_matrix = _explicit_q(fac, tau, nq)
+    if q_matrix is None:
+        detail["reason"] = "LAPACK orgqr failed to rebuild CPU reference Q"
+        return False, detail
+    # 被测 op2 使用设备 Q；ratio_cpu 的 op2 则使用同数据的 CPU org2r Q。
+    q_op = q_device.T if trans != "N" else q_device
+    op2 = (q_op @ c0) if is_left else (c0 @ q_op)
+    q_op_cpu = q_matrix.T if trans != "N" else q_matrix
+    op2_cpu = (q_op_cpu @ c0) if is_left else (c0 @ q_op_cpu)
+    # SQRT03：列 1-范数最大值（max_cols>0 时等步长抽样，得真范数下界）
+    step = ((n + max_cols - 1) // max_cols) if max_cols > 0 and n > max_cols else 1
+    diff = (op2 - actual).astype(np.float64)
+    worst = 0.0
+    for col in range(0, n, step):
+        worst = max(worst, float(np.sum(np.abs(diff[:, col]))))
+    denominator = float(nq) * max(norm_c, 1e-30) * eps
+    ratio = (
+        worst / denominator
+        if denominator != 0
+        else (0.0 if worst == 0 else float("inf"))
+    )
+    # ratio_cpu：纯 CPU 链路 op1_cpu = 逐反射子施加，op2_cpu = 显式 Q 相乘
+    op1_cpu = _householder_apply(fac, tau, side, trans, c0)
+    diff_cpu = (op2_cpu - op1_cpu).astype(np.float64)
+    worst_cpu = 0.0
+    for col in range(0, n, step):
+        worst_cpu = max(worst_cpu, float(np.sum(np.abs(diff_cpu[:, col]))))
+    ratio_cpu = worst_cpu / denominator if denominator != 0 else 0.0
+    factor = float(accuracy.get("multiply_factor", 5.0))
+    floor = float(accuracy.get("multiply_floor", 0.1))
+    limit = max(factor * ratio_cpu, floor)
+    passed = bool(ratio <= limit)
+    detail.update(
+        {
+            "finite": True,
+            "multiply_ratio": ratio,
+            "multiply_ratio_cpu": ratio_cpu,
+            "multiply_limit": limit,
+            "exact": step == 1,
+        }
+    )
+    if not passed:
+        detail["reason"] = "ormqr_backward_residual gate exceeded: sqrt03"
     return passed, detail
 
 
@@ -924,8 +1241,10 @@ def _compare_by_strategy(
     accuracy,
     pivots=None,
     aux=None,
+    params=None,
 ):
     """Run one declared accuracy strategy and return ``(passed, detail)``."""
+    params = dict(params or {})
     if strategy == "eigen_residual":
         if original is None:
             raise ValueError(
@@ -960,6 +1279,56 @@ def _compare_by_strategy(
                 "operand (the device tau vector)"
             )
         return qr_residual(actual, aux, original, accuracy)
+    if strategy == "q_unitary_residual":
+        if original is None:
+            raise ValueError(
+                f"output {name!r}: q_unitary_residual accuracy needs the declared "
+                "input matrix (the Householder factors consumed by orgqr)"
+            )
+        if aux is None:
+            raise ValueError(
+                f"output {name!r}: q_unitary_residual accuracy needs the declared 'aux' "
+                "operand (the tau vector used to build Q)"
+            )
+        return q_unitary_residual(actual, aux, original, accuracy)
+    if strategy == "ormqr_backward_residual":
+        if original is None:
+            raise ValueError(
+                f"output {name!r}: ormqr_backward_residual accuracy needs the declared "
+                "input matrix (the matrix C that op(Q) acts on)"
+            )
+        if aux is None:
+            raise ValueError(
+                f"output {name!r}: ormqr_backward_residual accuracy needs the declared 'aux' "
+                "operand (the tau vector of the reflectors)"
+            )
+        # 设备输出 op1 为被测结果，op(Q)·C / C·op(Q) 的 side/trans 来自用例标量声明
+        side = str(params.get("side", accuracy.get("side", "L")))
+        trans = str(params.get("trans", accuracy.get("trans", "N")))
+        if side not in ("L", "R"):
+            raise ValueError(
+                f"output {name!r}: ormqr_backward_residual side must be 'L' or 'R'"
+            )
+        if trans not in ("N", "T", "C"):
+            raise ValueError(
+                f"output {name!r}: ormqr_backward_residual trans must be 'N', 'T' or 'C'"
+            )
+        # Householder 因子（A）在声明的 'factors' 输入里；未声明时退化为 C 自身形状推断
+        fac = params.get("factors")
+        if fac is None:
+            raise ValueError(
+                f"output {name!r}: ormqr_backward_residual needs the declared 'factors' "
+                "input (the Householder representation produced by geqrf)"
+            )
+        q_device = params.get("unitary_q")
+        if q_device is None:
+            raise ValueError(
+                f"output {name!r}: ormqr_backward_residual needs the declared "
+                "'unitary_q' operand (the explicit Q from device sorgqr)"
+            )
+        return ormqr_backward_residual(
+            actual, fac, aux, original, side, trans, q_device, accuracy
+        )
     if strategy == "inverse_residual":
         if original is None:
             raise ValueError(
@@ -1032,14 +1401,22 @@ def _compare_by_strategy(
 
 
 def compare_operand(
-    operand, actual, reference, original=None, accuracy=None, pivots=None, aux=None
+    operand,
+    actual,
+    reference,
+    original=None,
+    accuracy=None,
+    pivots=None,
+    aux=None,
+    params=None,
 ):
     """Compare one declared output operand; returns ``(passed, detail)``.
 
     ``accuracy`` 为 ``cases.resolve_accuracy`` 的解析结果（策略 + 阈值 + dtype
     默认值合并）；缺失即报错——精度标准必须在 cases.json 中声明。
     ``pivots`` 仅 ``lu_residual`` 使用：设备写出的主元数组。
-    ``aux`` 仅 ``qr_residual`` 使用：设备写出的 tau 向量。
+    ``aux`` 供 QR 族（qr_residual / q_unitary_residual / ormqr_backward_residual）使用：tau 向量。
+    ``params`` 供 ormqr_backward_residual 使用：用例标量（side/trans）与 factors 输入。
     """
     name = operand.get("name", "operand")
     accuracy = dict(accuracy or {})
@@ -1065,6 +1442,7 @@ def compare_operand(
         accuracy,
         pivots,
         aux,
+        params,
     )
     for bound_key, value in (("max_mere", mere), ("max_mare", mare)):
         if bound_key in operand:

@@ -14,11 +14,12 @@ Solver Sgeqrf 算子实现（`aclsolverSgeqrf / aclsolverSgeqrf_bufferSize`）�
 ├── sgeqrf
 │   ├── CMakeLists.txt       // 编译工程文件
 │   ├── README.md            // 说明文档（本文件）
-│   ├── sgeqrf_test.cpp   // 算子调用样例与自测
-│   └── data                 // 测试数据目录
-│       ├── sgeqrf_cases.txt        // 精度/性能用例 174 条（取自任务包 cases.json + bench_result.json）
-│       ├── sgeqrf_cases_pow2.txt   // 2^k 与 2^k-1 形状 50 条（无 GPU 基线，只做精度）
-│       └── sgeqrf_cases_subset.txt // padding 两档用的子集 30 条
+│   ├── sgeqrf_test.cpp      // 算子调用样例与自测
+│   ├── st                   // 声明式冒烟：cases.json + golden.py
+│   ├── ut                   // Host 判据回归
+│   └── assets
+│       ├── cases            // sweep/perf 形状清单（174 条、50 条及 padding 子集 30 条）
+│       └── data             // runner 生成的声明式输入/输出，不入库
 ```
 
 ## 算子描述
@@ -48,7 +49,16 @@ Solver Sgeqrf 算子实现（`aclsolverSgeqrf / aclsolverSgeqrf_bufferSize`）�
 
 ## 精度判据
 
-精度判据取任务书 §3.2.1-1（LAPACK **SQRT01**）：`ratio = ‖R − Qᵀ·A‖₁ / (m·‖A‖₁·ε)`，阈值 `max(5·ratio_cpu, 0.1)`。`ratio_cpu` 为同 case 同式的 CPU fp32 参考链路实测值。
+精度判据取任务书 §3.2.1-1（LAPACK **SQRT01**），声明式策略为 `qr_residual`：`ratio = ‖R − Qᵀ·A‖₁ / (m·‖A‖₁·ε)`，阈值 `max(5·ratio_cpu, 0.1)`，不设置 cap。`ratio_cpu` 为同 case 同式的 CPU fp32 参考链路实测值。
+
+| 配置键 | 默认值 |
+|---|---|
+| `eps` | `2^-24` |
+| `dqrt01_factor` | `5` |
+| `dqrt01_floor` | `0.1` |
+| `dqrt01_cap` | `null`（无上限） |
+
+实数分支只保留 SQRT01 单门，不追加复数 QR 的重构与正交性门；紧凑因子或 tau 含非有限值直接失败。
 
 ## 编译运行
 
@@ -85,7 +95,31 @@ cmake --build build -j16
 
 > 950 构建始终校验并解包固定提交的 CATLASS 归档。离线构建请按[缓存准备说明](../cholesky/README.md#环境和依赖)放置官方归档；`CATLASS_HOME` 只指定优先搜索的头文件目录。
 
-### 4. 运行
+### 4. 官方文件样例
+
+冒烟文件用例由 `st/cases.json` 和 `st/golden.py` 声明，默认覆盖方阵、瘦高、宽扁与零列形状，另有两个 `smoke=false` 全量档。`build.sh --run` 与 CI 均先经公共 runner 生成 `tests/sgeqrf/assets/data/`、执行 `--files` 并以 `qr_residual` 判定，随后仍无参数执行一次 basic，覆盖空问题、非法参数和极小形状等内部边界。
+
+在仓库根目录手动运行声明式套件：
+
+```bash
+python3 tests/common/solver_smoke/runner.py --op sgeqrf --build build --soc ascend950
+```
+
+文件模式命令与文件契约：
+
+```bash
+./build/tests/sgeqrf/sgeqrf_test --files m n [device_id]
+```
+
+| 文件 | 形状与布局 | 说明 |
+|---|---|---|
+| `assets/data/input/A_gm.bin` | `m×n`，float32 行主序 | 原始矩阵 A，测试程序转为紧凑列主序 |
+| `assets/data/output/R_gm.bin` | `m×n`，float32 行主序 | 紧凑 QR 因子，上梯形 R 与 Householder 向量 |
+| `assets/data/output/tau.bin` | `min(m,n)`，float32 | 反射子系数 |
+
+文件模式只表达正形状，`m=0`、`n=0` 及空 tau 仍由 basic 自检覆盖。`st/golden.py` 按用例种子生成确定性输入，不产出 golden 参考文件。
+
+### 5. 完整自测
 
 从仓库根目录执行以下命令。
 
@@ -93,11 +127,11 @@ cmake --build build -j16
 export LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
 cd build/tests/sgeqrf
 ./sgeqrf_test                                       # 功能 + 参数校验 + 24 个形状（含 m<n）
-./sgeqrf_test sweep     ./data/sgeqrf_cases.txt 48 0   # 全量精度 174 条（第 3 个参数是抽样列数上限，第 4 个是额外 padding）
-./sgeqrf_test perfsweep ./data/sgeqrf_cases.txt 0      # 全量性能 174 条（判据 >= 0.35x GPU）
-./sgeqrf_test sweep     ./data/sgeqrf_cases_pow2.txt 48 0     # 2^k 与 2^k-1 形状 50 条
-./sgeqrf_test sweep     ./data/sgeqrf_cases_subset.txt 48 8   # padding +8
-./sgeqrf_test sweep     ./data/sgeqrf_cases_subset.txt 48 32  # padding +32
+./sgeqrf_test sweep     ../../../tests/sgeqrf/assets/cases/sgeqrf_cases.txt 48 0   # 全量精度 174 条
+./sgeqrf_test perfsweep ../../../tests/sgeqrf/assets/cases/sgeqrf_cases.txt 0      # 全量性能 174 条
+./sgeqrf_test sweep     ../../../tests/sgeqrf/assets/cases/sgeqrf_cases_pow2.txt 48 0     # 2^k 与 2^k-1 形状 50 条
+./sgeqrf_test sweep     ../../../tests/sgeqrf/assets/cases/sgeqrf_cases_subset.txt 48 8   # padding +8
+./sgeqrf_test sweep     ../../../tests/sgeqrf/assets/cases/sgeqrf_cases_subset.txt 48 32  # padding +32
 ./sgeqrf_test perf 1024 1024 1024 25            # 单形状计时
 # perf 参数依次为 m（行数）、n（列数）、lda（主维度）、iters（迭代次数）
 ```

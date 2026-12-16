@@ -1,0 +1,175 @@
+{
+  "profile": "cli",
+  "binary": "sormqr_test",
+  "deadline": 220,
+  "requires_arch": ["arch35"],
+  "argv": ["--files", "{m}", "{n}", "{k}", "{side}", "{trans}", "{device}"],
+  "accuracy": {
+    "strategy": "ormqr_backward_residual"
+  },
+  "cases": [
+    {
+      "name": "sormqr_left_no_trans",
+      "description": "side=L trans=N，m=24 n=16 k=8，op(Q)*C",
+      "m": 24,
+      "n": 16,
+      "k": 8,
+      "side": "L",
+      "trans": "N",
+      "seed": 20261051,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {
+          "file": "C_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "C",
+          "factors": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "float32", "shape": ["m", "m"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}
+        }
+      }
+    },
+    {
+      "name": "sormqr_left_trans",
+      "description": "side=L trans=T，m=24 n=16 k=8，op(Q)^T*C",
+      "m": 24,
+      "n": 16,
+      "k": 8,
+      "side": "L",
+      "trans": "T",
+      "seed": 20261052,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {
+          "file": "C_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "C",
+          "factors": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "float32", "shape": ["m", "m"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}
+        }
+      }
+    },
+    {
+      "name": "sormqr_right_no_trans",
+      "description": "side=R trans=N，m=16 n=24 k=8，C*op(Q)",
+      "m": 16,
+      "n": 24,
+      "k": 8,
+      "side": "R",
+      "trans": "N",
+      "seed": 20261053,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["n", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {
+          "file": "C_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "C",
+          "factors": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "float32", "shape": ["n", "n"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}
+        }
+      }
+    },
+    {
+      "name": "sormqr_right_trans",
+      "description": "side=R trans=T，m=16 n=24 k=8，C*op(Q)^T",
+      "m": 16,
+      "n": 24,
+      "k": 8,
+      "side": "R",
+      "trans": "T",
+      "seed": 20261054,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["n", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {
+          "file": "C_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "C",
+          "factors": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "float32", "shape": ["n", "n"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}
+        }
+      }
+    },
+    {
+      "name": "sormqr_left_trans_c",
+      "description": "side=L trans=C（实数等价于 T），覆盖 C 别名",
+      "m": 32,
+      "n": 16,
+      "k": 16,
+      "side": "L",
+      "trans": "C",
+      "seed": 20261055,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {
+          "file": "C_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "C",
+          "factors": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "float32", "shape": ["m", "m"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}
+        }
+      }
+    },
+    {
+      "name": "sormqr_left_no_trans_large",
+      "description": "side=L trans=N，m=64 n=32 k=32，全量档（smoke=false）",
+      "smoke": false,
+      "m": 64,
+      "n": 32,
+      "k": 32,
+      "side": "L",
+      "trans": "N",
+      "seed": 20261056,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {
+          "file": "C_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "C",
+          "factors": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "float32", "shape": ["m", "m"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}
+        }
+      }
+    }
+  ]
+}

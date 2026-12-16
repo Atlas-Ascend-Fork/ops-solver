@@ -11,7 +11,7 @@
 覆盖三层：声明契约校验（cases.load 的负例：requires_arch / accuracy 策略）、比对
 判据（relative/absolute/residual/lu_residual/pivot/inverse_residual/qr_residual 七策略的正/负
 样本）、以及端到端 runner（桩二进制 + ``--simulate`` 走完整 生成→执行→比对 链路，
-数据落 ``assets/data``），外加对仓库内 16 个真实声明套件的一致性检查（与 CMake
+数据落 ``assets/data``），外加对仓库内 21 个真实声明套件的一致性检查（与 CMake
 ``SOLVER_TEST_ARCH`` 门控对齐）。
 """
 
@@ -48,7 +48,12 @@ DECLARED_OPS = (
     "cgetri_batched",
     "cmatinv_batched",
     "sgetri",
+    "sgetri_batched",
+    "smatinv_batched",
     "cgeqrf",
+    "sgeqrf",
+    "sorgqr",
+    "sormqr",
     "cheevj",
 )
 
@@ -998,6 +1003,54 @@ def test_smoke_suite_keeps_sgetri_basic_mode(tmp_path):
     assert "[PASS] sgetri" in completed.stdout
     assert "[PASS] sgetri (basic functionality and boundaries)" in completed.stdout
     # 恰好一次无参数 basic 执行（声明 argv 带 device 参数，不应记录）。
+    assert (repo / "execution.log").read_text().splitlines() == ["basic"]
+
+
+@pytest.mark.parametrize("op", ["sgeqrf", "sorgqr", "sormqr"])
+def test_smoke_suite_keeps_real_qr_basic_mode(tmp_path, op):
+    """实数 QR 声明样例跑完后，仍恰好无参数执行一次空形状/参数边界自检。"""
+    repo = tmp_path / "repo"
+    scripts = repo / "scripts/ci"
+    scripts.mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts/ci/smoke_suite.sh", scripts / "smoke_suite.sh")
+    (repo / "tests/utils").mkdir(parents=True)
+    shutil.copytree(FRAMEWORK, repo / "tests/common/solver_smoke")
+    shutil.copy2(
+        ROOT / "tests/utils/verify_utils.py", repo / "tests/utils/verify_utils.py"
+    )
+    (repo / "tests/common/__init__.py").touch()
+    write_suite(repo / f"tests/{op}", cli_document(), GOLDEN_STUB)
+    stub = (
+        "#!/bin/sh\n"
+        f"mkdir -p tests/{op}/assets/data/output\n"
+        f"cp tests/{op}/assets/data/golden/A_std.bin tests/{op}/assets/data/output/A_gm.bin\n"
+        'if [ "$#" -eq 0 ]; then printf "basic\\n" >> execution.log; fi\n'
+    )
+    binary = repo / f"build/tests/{op}"
+    binary.mkdir(parents=True)
+    (binary / f"{op}_test").write_text(stub, encoding="utf-8")
+    (binary / f"{op}_test").chmod(0o755)
+    (repo / "build.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    (scripts / "run_smoke.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
+    env = {
+        "SOC_VERSION": "ascend950pr",
+        "DEVICE_ID": "0",
+        "PYTHON_BIN": sys.executable,
+        "SMOKE_TEST_TIMEOUT_SECONDS": "20",
+        "PATH": "/usr/bin:/bin",
+    }
+    completed = subprocess.run(
+        ["bash", "scripts/ci/smoke_suite.sh", op],
+        cwd=repo,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert completed.returncode == 0, completed.stdout + completed.stderr
+    assert f"[PASS] {op}" in completed.stdout
+    assert f"[PASS] {op} (basic functionality and boundaries)" in completed.stdout
     assert (repo / "execution.log").read_text().splitlines() == ["basic"]
 
 

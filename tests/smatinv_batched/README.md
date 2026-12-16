@@ -18,9 +18,12 @@ Solver SmatinvBatched算子实现。
 ├── smatinv_batched
 │   ├── CMakeLists.txt              // 编译工程文件
 │   ├── README.md                   // 说明文档
-│   ├── smatinv_batched_test.cpp              // 基础功能与边界测试
+│   ├── smatinv_batched_test.cpp              // 基础功能与边界测试（--files 模式承载声明式文件用例）
 │   ├── smatinv_batched_adapter.cpp           // 固定协议与公开Device接口之间的适配
-│   └── solver_adapter.h            // 官方固定v2协议定义
+│   ├── solver_adapter.h            // 官方固定v2协议定义
+│   └── st                          // 声明式冒烟套件（tests/common/solver_smoke）
+│       ├── cases.json              // 用例与精度判据声明（原矩阵输入，逐 batch A@Ainv≈I）
+│       └── golden.py               // CPU 侧数据构造（共用批量求逆家族生成器）
 ```
 
 构建产物为 `smatinv_batched_test` 和 `libsmatinvbatched_adapter.so`。
@@ -170,6 +173,18 @@ Solver SmatinvBatched算子实现。
   ```
 
   如需链接其他位置的固定算子库，替换 `OPS_SOLVER_LIBRARY`；CANN头文件及ascendcl由当前环境查找。
+
+### 官方文件样例
+
+批量直接求逆冒烟用例已迁入声明式框架（`st/cases.json` + `st/golden.py`：3x3 双矩阵、16x16 双矩阵），`build.sh --run` 与 CI 冒烟都会经由公共 runner 生成数据（`tests/smatinv_batched/assets/data/`）、执行 `--files` 模式并以 `inverse_residual` 判据（逐 batch `A@Ainv≈I`、`np.isclose(rtol=atol=5e-3)`、超差占比 ≤ `1e-4`、整块全零逆输出硬失败）判定；随后仍保留无参数 basic 二次执行，覆盖奇异/极小尺寸/行间隙等边界守卫。SmatinvBatched 是直接求逆入口（接口内部完成LU分解与求逆），文件用例不做设备侧预分解。手动运行（在仓库根目录）：
+
+```bash
+python3 tests/common/solver_smoke/runner.py --op smatinv_batched --build build --soc ascend950
+```
+
+文件模式参数为 `--files n batch [device_id]`。输入文件是原矩阵 A（[batch,n,n] 行主序）：测试程序按 batch 转换为Device列主序（lda=ldc=n 紧凑打包）后以设备指针数组调用 `aclsolverSmatinvBatched`。同步后要求逐 batch INFO=0，逆矩阵转换回行主序写入 `tests/smatinv_batched/assets/data/output/Ainv_gm.bin`，由公共 runner 以 `inverse_residual` 判据校验。
+
+`st/golden.py` 与 sgetri_batched 共用 `tests/utils/batched_inverse_fixture.py` 的实数批量求逆生成器（`np.random.RandomState(42)` 对角占优），不产出 golden 参考文件——判据只依赖原始输入与设备逆输出。
 
 
 > **CMake 版本要求**：本测试目录的 `CMakeLists.txt` 显式声明 `cmake_minimum_required(3.18)`，并在 `find_path`/`find_library` 中使用 `REQUIRED` 参数（CMake 3.18 新增），构建包含本测试的 `bash build.sh --run` 时需要 cmake >= 3.18（见 [快速安装](../../docs/zh/install/quick_install.md) 的依赖清单）。

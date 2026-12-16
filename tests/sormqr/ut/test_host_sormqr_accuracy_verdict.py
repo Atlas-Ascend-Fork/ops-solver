@@ -6,9 +6,13 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""sormqr_test 的 SQRT03 裁决、BuildQ 回读拒绝与 RunEmpty 释放守卫。"""
+"""sormqr_test 的 SQRT03 裁决、BuildQ 回读拒绝、RunEmpty 释放与函数规模守卫。"""
+
+from pathlib import Path
 
 from common.qr_verdict import run_qr_program
+
+ROOT = Path(__file__).resolve().parents[3]
 
 # sormqr_test.cpp 的判据函数在匿名命名空间里，整文件包含后直接调用；main 改名以免重名
 VERDICT_TEST = r"""#include <limits>
@@ -145,3 +149,30 @@ def test_build_q_rejects_failed_readback(tmp_path, compile_and_run):
     """OrmqrBuildQ 上传/回读失败须拒绝；RunEmpty 失败不遗留设备分配。"""
     output = run_qr_program(tmp_path, compile_and_run, "sormqr", BUILD_Q_TEST)
     assert "failures=0" in output, output
+
+
+def test_tiny_case_measurement_stays_within_function_size_limit():
+    """把单次设备执行与测量编排分开，避免 codecheck 的 NBNC > 50 回归。"""
+    lines = (ROOT / "tests/sormqr/sormqr_test.cpp").read_text().splitlines()
+    start = next(
+        i
+        for i, line in enumerate(lines)
+        if line.startswith("int MeasureSingleTinyCase(")
+    )
+    depth = 0
+    end = start
+    for end in range(start, len(lines)):
+        depth += lines[end].count("{") - lines[end].count("}")
+        if depth == 0 and end > start:
+            break
+    body_start = start + 1
+    body = [
+        line
+        for line in lines[body_start:end]
+        if line.strip() and not line.strip().startswith("//")
+    ]
+    assert len(body) <= 50
+    assert any(
+        "RunTinyCaseOnce(handle, stream, t, buf, lwork)" in line for line in body
+    )
+    assert any(line.startswith("bool RunTinyCaseOnce(") for line in lines[:start])

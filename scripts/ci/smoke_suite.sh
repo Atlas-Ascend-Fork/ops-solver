@@ -43,18 +43,22 @@ for op in "$@"; do
             echo "[ERROR] ${op}: declared smoke suite failed" >&2
             exit 1
         fi
-        # sgetri keeps its device-side boundary self-checks (RunBasicCases: singular /
-        # tiny / non-square guards from issues #307/#953/#954) on top of the declared
-        # file cases, so run the no-argument basic mode as well.
-        if [ "${op}" = sgetri ] && [ -x "${ROOT_PATH}/build/tests/sgetri/sgetri_test" ]; then
-            if run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" \
-                "${ROOT_PATH}/build/tests/sgetri/sgetri_test"; then
-                echo "[PASS] sgetri (basic functionality and boundaries)"
-            else
-                echo "[ERROR] sgetri: basic-mode self-check failed" >&2
-                exit 1
-            fi
-        fi
+        # sgetri, real batched inverses and real QR keep their device-side boundary
+        # self-checks (empty shapes, k=0, bad params and non-zero info) on top of the
+        # declared file cases, so run the no-argument basic mode as well.
+        case "${op}" in
+            sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr)
+                if [ -x "${ROOT_PATH}/build/tests/${op}/${op}_test" ]; then
+                    if run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" \
+                        "${ROOT_PATH}/build/tests/${op}/${op}_test"; then
+                        echo "[PASS] ${op} (basic functionality and boundaries)"
+                    else
+                        echo "[ERROR] ${op}: basic-mode self-check failed" >&2
+                        exit 1
+                    fi
+                fi
+                ;;
+        esac
         # cgeqrf is part of the complex_qr family: the declared qr_residual suite covers
         # the file case, but the operator's own package runner (in-tree official suite,
         # or the official task package when COMPLEX_QR_CASES_ROOT is set) stays in the
@@ -95,8 +99,10 @@ for op in "$@"; do
 
     gen_script="tests/${op}/data/gen_data.py"
     verify_script="tests/${op}/data/verify_result.py"
+    # Batched inverses and real QR have declared suites now and route through the runner
+    # branch above; keep only the remaining basic-mode ops in this legacy fallback.
     case "${op}" in
-        sgetrf|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
+        sgetrf|xlarft|sgels)
             # Match build.sh: these suites prepare small inputs and verify Device results internally.
             if [ "${op}" = sgetrf ]; then
                 subnormal_binary="${ROOT_PATH}/build/tests/sgetrf/sgetrf_subnormal_pivot_test"

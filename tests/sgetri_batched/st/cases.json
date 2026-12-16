@@ -1,0 +1,66 @@
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "--files",
+    "{n}",
+    "{batchSize}",
+    "{device}"
+  ],
+  "cases": [
+    {
+      "name": "sgetri_batched_48_2",
+      "description": "Two 48x48 real inverses, legacy basic-size order, per-batch A@Ainv = I",
+      "n": 48,
+      "batchSize": 2,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["batchSize", "n", "n"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "Ainv_gm.bin",
+          "dtype": "float32",
+          "shape": ["batchSize", "n", "n"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    },
+    {
+      "name": "sgetri_batched_16_3",
+      "description": "Three 16x16 real inverses, below the blocked path threshold (n <= 32)",
+      "n": 16,
+      "batchSize": 3,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["batchSize", "n", "n"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "Ainv_gm.bin",
+          "dtype": "float32",
+          "shape": ["batchSize", "n", "n"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "inverse_residual"
+  }
+}

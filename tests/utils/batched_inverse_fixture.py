@@ -6,13 +6,18 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Shared legacy input construction for the batched inverse suites (cgetri_batched / cmatinv_batched).
+"""Shared legacy input construction for the batched inverse suites.
 
-两个批量求逆声明套件复现同一段存量 ``data/gen_data.py`` 构造：seed 42 下取两个
-``randn(batch, n, n).astype(float32)`` 充当实部与虚部，逐 batch、逐行把对角元抬到
-该行其余元素模之和以上（复数对角占优）；RNG 消耗次序与旧脚本一致，保证设备消费的
-字节与迁移前完全相同。生成器收敛为单一来源（对齐 cholesky 家族 fixtures 共享模块
-口径），各套件 golden.py 只保留声明入口包装与套件自述。
+复数孪生（cgetri_batched / cmatinv_batched）复现同一段存量 ``data/gen_data.py``
+构造：seed 42 下取两个 ``randn(batch, n, n).astype(float32)`` 充当实部与虚部，逐
+batch、逐行把对角元抬到该行其余元素模之和以上（复数对角占优）；RNG 消耗次序与旧
+脚本一致，保证设备消费的字节与迁移前完全相同。
+
+实数孪生（sgetri_batched / smatinv_batched）在迁移时没有可复现的存量生成脚本
+（旧路由只跑无数据的 basic 自检），故取同族口径：seed 42 下 ``randn(batch, n, n)``
+实数对角占优，与单矩阵 ``tests/sgetri/st/golden.py`` 的构造规则一致（省去历史遗留
+的 shuffle 步骤，声明式框架只需可复现的良态输入）。生成器收敛为单一来源（对齐
+cholesky 家族 fixtures 共享模块口径），各套件 golden.py 只保留声明入口包装与自述。
 """
 
 import numpy as np
@@ -35,3 +40,16 @@ def gen_batched_inverse_inputs(case):
             row_sum = np.sum(np.abs(a[b, i, :])) - np.abs(a[b, i, i])
             a[b, i, i] = (row_sum + state.rand() * 10) * (1 + 1j)
     return {"A": np.ascontiguousarray(a.astype(np.complex64))}
+
+
+def gen_real_batched_inverse_inputs(case):
+    """Batched diagonally-dominant real matrices (float32), seed fixed by family convention."""
+    n = case["n"]
+    batch = case["batchSize"]
+    state = np.random.RandomState(LEGACY_SEED)
+    a = state.randn(batch, n, n).astype(np.float32)
+    for b in range(batch):
+        for i in range(n):
+            row_sum = np.sum(np.abs(a[b, i, :])) - np.abs(a[b, i, i])
+            a[b, i, i] = row_sum + state.rand() * 10
+    return {"A": np.ascontiguousarray(a)}

@@ -432,10 +432,110 @@ inline void RunBasicCases(Runtime& runtime)
     }
 }
 
+// 声明式冒烟（tests/<op>/st/cases.json）的批量求逆文件用例：输入为原矩阵 A
+// （[batch,n,n] 行主序），inverse_residual 判据按 A[b]@Ainv[b]≈I 后向自校验，
+// 因此 sgetri_batched 必须先在设备上逐 batch 做 getrf 再调用批量求逆（对齐复数
+// 孪生 ComplexSolverTest::RunBatched 的口径），smatinv_batched 为直接求逆入口、
+// 无需预分解。设备 API 是列主序：lda=ldc=n 紧凑打包，逐 batch 块在主机侧做
+// 行主序<->列主序置换；结果写回 output/Ainv_gm.bin（同 [batch,n,n] 行主序）。
+inline void RunBatchedFileCase(Runtime& runtime, int n, int batch)
+{
+    const std::string directory = "./tests/" + std::string(TestName()) + "/assets/data/";
+    const std::vector<float> input = ReadMatrix(directory + "input/A_gm.bin", n, n * batch);
+    const size_t cells = static_cast<size_t>(n) * n;
+    std::vector<float> matrices(input.size());
+    std::vector<float> tile(cells), flipped(cells);
+    for (int b = 0; b < batch; ++b)
+    {
+        const size_t offset = static_cast<size_t>(b) * cells;
+        tile.assign(input.begin() + offset, input.begin() + offset + cells);
+        const std::vector<float> columnMajor = ColumnMajor(tile, n, n);
+        std::copy_n(columnMajor.data(), cells, matrices.data() + offset);
+    }
+    const size_t bytes = matrices.size() * sizeof(float);
+    const size_t infoBytes = static_cast<size_t>(batch) * sizeof(int);
+    const size_t arrayBytes = static_cast<size_t>(batch) * sizeof(void*);
+    DeviceBuffer a(bytes, runtime.stream), c(bytes, runtime.stream),
+        pivots(std::max(static_cast<size_t>(n) * batch * sizeof(int), sizeof(int)), runtime.stream),
+        info(infoBytes, runtime.stream), aArray(arrayBytes, runtime.stream), cArray(arrayBytes, runtime.stream);
+    Require(aclrtMemcpy(a.value, bytes, matrices.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
+            "batched file input upload failed");
+    std::vector<float*> inputs(batch), outputs(batch);
+    for (int b = 0; b < batch; ++b)
+    {
+        inputs[b] = a.As<float>() + static_cast<size_t>(b) * cells;
+        outputs[b] = c.As<float>() + static_cast<size_t>(b) * cells;
+    }
+    Require(aclrtMemcpy(aArray.value, arrayBytes, inputs.data(), arrayBytes, ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
+            "batched file input pointer array upload failed");
+    Require(aclrtMemcpy(cArray.value, arrayBytes, outputs.data(), arrayBytes, ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
+            "batched file output pointer array upload failed");
+    Require(aclrtMemset(info.value, infoBytes, 0xA5, infoBytes) == ACL_SUCCESS, "batched file INFO reset failed");
+    if (MODE.inputLu)
+    {
+        // 输入文件是原矩阵：逐 batch 先 getrf（同一 workspace/stream 串行复用），
+        // 再一次性提交批量求逆，与单矩阵 RunFileCase 的契约口径一致。
+        int workElements = 0;
+        Require(aclsolverSgetrf_bufferSize(runtime.handle, n, n, a.As<float>(), n, &workElements) ==
+                    ACLSOLVER_STATUS_SUCCESS,
+                "batched file factor workspace query failed");
+        DeviceBuffer workspace(std::max(static_cast<size_t>(workElements) * sizeof(float), sizeof(float)),
+                               runtime.stream);
+        for (int b = 0; b < batch; ++b)
+        {
+            Require(aclsolverSgetrf(runtime.handle, n, n, inputs[b], n, workspace.As<float>(),
+                                    pivots.As<int>() + static_cast<size_t>(b) * n,
+                                    info.As<int>() + b) == ACLSOLVER_STATUS_SUCCESS,
+                    "batched file Sgetrf call failed");
+            Require(aclrtSynchronizeStream(runtime.stream) == ACL_SUCCESS, "batched file Sgetrf sync failed");
+            int factorInfo = -99;
+            Require(aclrtMemcpy(&factorInfo, sizeof(factorInfo), info.As<int>() + b, sizeof(factorInfo),
+                                ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS &&
+                        factorInfo == 0,
+                    "batched file Sgetrf reported nonzero INFO");
+        }
+        workspace.Close();
+        Require(aclsolverSgetriBatched(runtime.handle, n, aArray.As<const float* const>(), n, pivots.As<int>(),
+                                       cArray.As<float* const>(), n, info.As<int>(), batch) == ACLSOLVER_STATUS_SUCCESS,
+                "batched file SgetriBatched call failed");
+    }
+    else
+    {
+        Require(
+            aclsolverSmatinvBatched(runtime.handle, n, aArray.As<const float* const>(), n, cArray.As<float* const>(), n,
+                                    info.As<int>(), batch) == ACLSOLVER_STATUS_SUCCESS,
+            "batched file SmatinvBatched call failed");
+    }
+    std::vector<int> infoValues(batch, -99);
+    Require(aclrtSynchronizeStream(runtime.stream) == ACL_SUCCESS, "batched file synchronization failed");
+    Require(aclrtMemcpy(infoValues.data(), infoBytes, info.value, infoBytes, ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
+            "batched file INFO readback failed");
+    Require(std::all_of(infoValues.begin(), infoValues.end(), [](int value) { return value == 0; }),
+            "batched file operation returned nonzero INFO");
+    Require(aclrtMemcpy(matrices.data(), bytes, c.value, bytes, ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS,
+            "batched file result readback failed");
+    for (int b = 0; b < batch; ++b)
+    {
+        const size_t offset = static_cast<size_t>(b) * cells;
+        tile.assign(matrices.begin() + offset, matrices.begin() + offset + cells);
+        RowMajor(tile, flipped, n, n, n);
+        std::copy_n(flipped.data(), cells, matrices.data() + offset);
+    }
+    cArray.Close();
+    aArray.Close();
+    info.Close();
+    pivots.Close();
+    c.Close();
+    a.Close();
+    std::filesystem::create_directories(directory + "output");
+    WriteBinary(directory + "output/Ainv_gm.bin", matrices);
+    std::cout << TestName() << " file sample PASS: actual Device result and zero INFO for every batch\n";
+}
+
 struct Arguments
 {
     bool files = false;
-    int m = 0, n = 0, device = 0;
+    int m = 0, n = 0, batch = 0, device = 0;
 };
 
 inline Arguments ParseArguments(int argc, char** argv)
@@ -443,9 +543,14 @@ inline Arguments ParseArguments(int argc, char** argv)
     Arguments args;
     if (MODE.batched)
     {
-        const std::string usage = std::string("usage: ") + TestName() + "_test [device_id]";
-        Require(argc <= 2, usage.c_str());
-        args.device = argc == 2 ? ParseInt(argv[1]) : 0;
+        const std::string usage =
+            std::string("usage: ") + TestName() + "_test [device_id] | --files n batch [device_id]";
+        args.files = argc > 1 && std::strcmp(argv[1], "--files") == 0;
+        Require(args.files ? (argc == 4 || argc == 5) : argc <= 2, usage.c_str());
+        args.n = args.files ? ParseInt(argv[2]) : 0;
+        args.batch = args.files ? ParseInt(argv[3]) : 0;
+        Require(!args.files || (args.n > 0 && args.batch > 0), "file-mode dimensions are invalid");
+        args.device = args.files ? (argc == 5 ? ParseInt(argv[4]) : 0) : (argc == 2 ? ParseInt(argv[1]) : 0);
         return args;
     }
     args.files = argc > 1 && std::strcmp(argv[1], "--files") == 0;
@@ -473,7 +578,14 @@ inline void RunProgram(int argc, char** argv)
     runtime.Init(args.device);
     if (args.files)
     {
-        RunFileCase(runtime, args.m, args.n, !MODE.factor);
+        if (MODE.batched)
+        {
+            RunBatchedFileCase(runtime, args.n, args.batch);
+        }
+        else
+        {
+            RunFileCase(runtime, args.m, args.n, !MODE.factor);
+        }
         return;
     }
     RunBasicCases(runtime);

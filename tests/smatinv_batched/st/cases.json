@@ -1,0 +1,66 @@
+{
+  "profile": "cli",
+  "deadline": 200,
+  "argv": [
+    "--files",
+    "{n}",
+    "{batchSize}",
+    "{device}"
+  ],
+  "cases": [
+    {
+      "name": "smatinv_batched_3_2",
+      "description": "Two 3x3 real inverses via SmatinvBatched, legacy basic size",
+      "n": 3,
+      "batchSize": 2,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["batchSize", "n", "n"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "Ainv_gm.bin",
+          "dtype": "float32",
+          "shape": ["batchSize", "n", "n"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    },
+    {
+      "name": "smatinv_batched_16_2",
+      "description": "Two 16x16 real inverses, larger direct batched order",
+      "n": 16,
+      "batchSize": 2,
+      "inputs": {
+        "A": {
+          "file": "A_gm.bin",
+          "dtype": "float32",
+          "shape": ["batchSize", "n", "n"]
+        }
+      },
+      "outputs": {
+        "Ainv": {
+          "file": "Ainv_gm.bin",
+          "dtype": "float32",
+          "shape": ["batchSize", "n", "n"],
+          "input": "A",
+          "accuracy": {
+            "strategy": "inverse_residual"
+          }
+        }
+      }
+    }
+  ],
+  "requires_arch": [
+    "arch35"
+  ],
+  "accuracy": {
+    "strategy": "inverse_residual"
+  }
+}

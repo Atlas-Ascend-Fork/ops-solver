@@ -199,6 +199,22 @@ def _declared_path(data_dir, folder, owner, file_name):
     return Path(data_dir) / folder / case_decl.check_filename(file_name, owner)
 
 
+def _read_input(case, data_dir, owner, input_name):
+    """Read one declared input operand of a CLI case for backward comparison."""
+    inputs = case.get("inputs", {})
+    if input_name not in inputs:
+        raise ValueError(f"{owner}: refers to unknown input {input_name!r}")
+    spec = inputs[input_name]
+    input_owner = f"{owner}.input.{input_name}"
+    return compare.read_matrix(
+        _declared_path(
+            data_dir, "input", input_owner, case_decl.operand_file(spec, input_owner)
+        ),
+        case_decl.storage_dtype(spec["dtype"], input_owner),
+        operands.operand_shape(spec, case),
+    )
+
+
 def compare_cli_case(op, case, data_dir, declared, suite=None):
     """Compare every declared output operand of one CLI-profile case."""
     suite = suite or case_decl.Suite(profile=case_decl.CLI_PROFILE)
@@ -223,22 +239,27 @@ def compare_cli_case(op, case, data_dir, declared, suite=None):
             )
         original = None
         if spec.get("input"):
-            inputs = case.get("inputs", {})
-            if spec["input"] not in inputs:
-                raise ValueError(f"{owner}: refers to unknown input {spec['input']!r}")
-            input_operand = inputs[spec["input"]]
-            input_owner = f"{owner}.input"
-            # 参照矩阵按输入操作数自身声明的 shape/dtype 读取：后向判据的 `input`
-            # 未必与输出同形状（例如主元输出只有 min(m, n) 项）。
-            original = compare.read_matrix(
+            original = _read_input(case, data_dir, owner, spec["input"])
+        # QR 乘法后向（sormqr）需要第二份输入：Householder 因子 A（与 C 分列声明）。
+        params = {}
+        if spec.get("factors"):
+            params["factors"] = _read_input(case, data_dir, owner, spec["factors"])
+        # 用例标量（side/trans）供 ormqr_backward_residual 判定 op(Q) 方向。
+        for key in ("side", "trans"):
+            if key in case:
+                params[key] = case[key]
+        if spec.get("unitary_q"):
+            q_spec = {**spec["unitary_q"], "name": f"{name}.unitary_q"}
+            q_owner = f"{op}/{case['name']}.outputs.{q_spec['name']}"
+            params["unitary_q"] = compare.read_matrix(
                 _declared_path(
                     data_dir,
-                    "input",
-                    input_owner,
-                    case_decl.operand_file(input_operand, input_owner),
+                    "output",
+                    q_owner,
+                    case_decl.operand_file(q_spec, q_owner),
                 ),
-                case_decl.storage_dtype(input_operand["dtype"], input_owner),
-                operands.operand_shape(input_operand, case),
+                case_decl.storage_dtype(q_spec["dtype"], q_owner),
+                operands.operand_shape(q_spec, case),
             )
         pivots = None
         if spec.get("pivots"):
@@ -276,7 +297,7 @@ def compare_cli_case(op, case, data_dir, declared, suite=None):
                 operands.operand_shape(aux_spec, case),
             )
         passed, detail = compare.compare_operand(
-            spec, actual, reference, original, accuracy, pivots, aux
+            spec, actual, reference, original, accuracy, pivots, aux, params
         )
         results.append({"passed": passed, **detail})
     return results

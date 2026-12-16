@@ -24,6 +24,7 @@
 #include <limits>
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
+#include "../utils/qr_file_case.h"
 #include "../utils/qr_test_utils.h"
 #include "../utils/test_utils.h"
 
@@ -292,6 +293,86 @@ bool GeqrfOneRep(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int
     }
     GeqrfJudgeRep(m, n, lda, k, Aorig, aOutData, tauOut, Aref, tauRef, thresh, rep, state, ok);
     return true;
+}
+
+/// 声明式文件模式：紧凑列主序运行一次，SQRT01 及非有限拒绝由公共 Python 判据完成。
+int RunFileCase(int argc, char **argv)
+{
+    int m = 0;
+    int n = 0;
+    int deviceId = 0;
+    if ((argc != 4 && argc != 5) || !QrFileCase::ParseInt(argv[2], 1, 1 << 20, &m) ||
+        !QrFileCase::ParseInt(argv[3], 1, 1 << 20, &n) ||
+        (argc == 5 && !QrFileCase::ParseInt(argv[4], 0, 127, &deviceId)))
+    {
+        printf("用法: sgeqrf_test --files m n [device_id]（m/n 为正整数）\n");
+        return 2;
+    }
+    const int k = std::min(m, n);
+    const std::string root = QrFileCase::DataRoot("sgeqrf");
+    std::vector<float> input;
+    if (!QrFileCase::ReadInputMatrix(root + "/input/A_gm.bin", m, n, input))
+    {
+        return 1;
+    }
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+    if (!InitAcl(&stream, &handle, deviceId))
+    {
+        return 1;
+    }
+    int lwork = -1;
+    Buffers buf;
+    bool ok = aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, m, &lwork) == ACLSOLVER_STATUS_SUCCESS && lwork >= 0 &&
+              GeqrfAlloc(&buf, input.size(), k, lwork);
+    if (ok)
+    {
+        ok = aclrtMemcpy(buf.A, input.size() * sizeof(float), input.data(), input.size() * sizeof(float),
+                         ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS;
+    }
+    int32_t info = -1;
+    if (ok)
+    {
+        const aclsolverStatus_t status =
+            aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), m, reinterpret_cast<float *>(buf.tau),
+                            reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
+        ok = status == ACLSOLVER_STATUS_SUCCESS && aclrtSynchronizeStream(stream) == ACL_SUCCESS;
+        if (!ok)
+        {
+            printf("  [FAIL] sgeqrf status=%d\n", static_cast<int>(status));
+        }
+    }
+    if (ok)
+    {
+        ok = aclrtMemcpy(&info, sizeof(info), buf.info, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS;
+    }
+    if (ok && info != 0)
+    {
+        printf("  [FAIL] devInfo=%d\n", info);
+        ok = false;
+    }
+    std::vector<float> output;
+    std::vector<float> tau;
+    if (ok)
+    {
+        ok = GeqrfReadBack(buf, input.size(), k, &output, &tau);
+    }
+    if (ok)
+    {
+        ok = QrFileCase::RegionFinite(output, m, n, m) && GeqrfAllFinite(tau);
+        if (!ok)
+        {
+            printf("  [FAIL] 文件输出含非有限值\n");
+        }
+    }
+    if (ok)
+    {
+        ok = QrFileCase::WriteOutputMatrix(root + "/output/R_gm.bin", output, m, n) &&
+             QrFileCase::WriteOutputVector(root + "/output/tau.bin", tau, k);
+    }
+    buf.Free();
+    TeardownAcl(handle, stream);
+    return ok ? 0 : 1;
 }
 
 /// SQRT01 不能区分同时翻转的 R 和反射向量。直接检查零对角列的符号约定。
@@ -814,7 +895,7 @@ bool GeqrfSweepVerify(int m, int n, int lda, int k, int maxCols, const std::vect
 }
 
 /// 全量 case 扫描：精度（§3.2.1-1）+ 跨次 bit-wise 确定性
-/// 用例清单每行 "m n lda gpu_us"，取自任务包 cases.json（见 data/sgeqrf_cases.txt）
+/// 用例清单每行 "m n lda gpu_us"，取自任务包 cases.json（见 assets/cases/sgeqrf_cases.txt）
 int RunSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path, int maxCols, int ldaExtra)
 {
     int pass = 0;
@@ -981,6 +1062,10 @@ void RunShapeCases(aclsolverHandle_t handle, aclrtStream stream, int *pass, int 
 int main(int argc, char **argv)
 {
     const std::string mode = (argc >= 2) ? argv[1] : "";
+    if (mode == "--files")
+    {
+        return RunFileCase(argc, argv);
+    }
     if (mode == "perfsweep" || mode == "sweep")
     {
         return RunSweepMode(mode, argc, argv);

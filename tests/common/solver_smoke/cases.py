@@ -51,15 +51,20 @@ runner / compare 共用，避免各处解析口径漂移。
   回落存储 dtype）与单位阵逐元素 ``isclose(rtol, atol)`` 比对，超差占比须
   ``<= mismatch_rate``；非有限输入/输出/乘积与整块全零逆输出均直接判负，不计入
   占比预算；需要 ``input`` 操作数名。shape 支持 3 元 ``[batch, rows, columns]``。
-- ``qr_residual``：QR 后向判据（官方现行口径，对应 cgeqrf 存量
-  ``data/verify_result.py``）——用设备紧凑因子与 ``aux`` 声明的 tau 经 LAPACK
-  cungqr 构造 Q，三条硬判据同时成立才通过：DQRT01 残差
-  ``||R - Q^H A||_1 / (m·‖A‖₁·eps) <= min(cap, max(factor·ratio_cpu, floor))``
-  （ratio_cpu 为同一 A 上 f32 LAPACK cgeqrf+cungqr 的同一比值）、重构
-  ``Q·R ≈ A``（混合容差 ``atol + rtol·|A|`` 通过率 ``>= 1 - mismatch_rate``，或
-  Frobenius 范数判据兜底；ULP 锚定硬限 ``max(floor, ulp_factor·ULP(锚点))``）与
-  正交性 ``max|Q^H Q - I| <= ortho_tol``。复数 Householder 相位不唯一，不做
-  R / Householder / tau 的逐元素比对；需要 ``input`` 操作数名与 ``aux`` 声明。
+- ``qr_residual``：QR 后向判据——用设备紧凑因子与 ``aux`` 声明的 tau 经 LAPACK
+  orgqr/ungqr 构造 Q。float32 对应 sgeqrf 的 SQRT01 单门：
+  ``||R - Q^T A||_1 / (m·‖A‖₁·eps) <= max(5·ratio_cpu, 0.1)``，无 cap；
+  complex64/complex128 保留 cgeqrf 的 DQRT01、重构（含 ULP 硬限）和正交性三门。
+  复数 Householder 相位不唯一，不做 R / Householder / tau 的逐元素比对；
+  需要 ``input`` 操作数名与 ``aux`` 声明。
+- ``q_unitary_residual``：sorgqr 的 SQRT02 单门，由 ``input`` 的 Householder
+  因子及 ``aux`` 的 tau 构造 CPU 参考，检验
+  ``||I - Q^T Q||_1 / (m·eps) <= max(5·ratio_cpu, 1.5)``；允许 k<n。
+- ``ormqr_backward_residual``：sormqr 的 SQRT03 单门。``input`` 是原 C，
+  ``factors`` 引用 Householder A，``aux`` 是 tau，``unitary_q`` 是设备 sorgqr
+  从同一因子构造的显式 Q；按用例标量 ``side``/``trans`` 比较被测 op1 与设备
+  Q 乘法 op2：``||op2-op1||_1/(nq·||C||_1·eps) <= max(5·ratio_cpu, 0.1)``。
+  CPU org2r 仅用于 ratio_cpu，设备 Q 不另作独立输出判定。
 - ``eigen_residual``：Hermitian 特征分解判据（对应 cheevj 存量
   ``data/verify_result.py``）——四条硬判据同时成立才通过：升序
   ``diff(W) >= -sort_atol``、特征值逐元素 ``|W - golden| <= eigen_atol *
@@ -95,7 +100,7 @@ FIXTURE_PROFILE = "cholesky"
 PROFILES = (CLI_PROFILE, FIXTURE_PROFILE)
 DEFAULT_BINARY = "{op}_test"
 DEFAULT_DEADLINE = 180
-# 精度策略：相对误差 / 绝对误差 / Cholesky 残差 / LU 后向 / 主元范围。
+# 精度策略：逐元素、Cholesky/LU/QR/求逆/特征分解后向判据与主元范围。
 STRATEGIES = (
     "relative",
     "absolute",
@@ -104,6 +109,8 @@ STRATEGIES = (
     "pivot",
     "inverse_residual",
     "qr_residual",
+    "q_unitary_residual",
+    "ormqr_backward_residual",
     "eigen_residual",
 )
 # 需要 CPU 参考文件的策略（residual 族只用输入做后向判据，无需 golden；
@@ -118,10 +125,17 @@ INPUT_STRATEGIES = (
     "pivot",
     "inverse_residual",
     "qr_residual",
+    "q_unitary_residual",
+    "ormqr_backward_residual",
     "eigen_residual",
 )
 # 必须内联声明辅助操作数（'aux'，如 QR 因子输出附带的 tau 向量）的策略。
-AUX_STRATEGIES = ("qr_residual",)
+AUX_STRATEGIES = ("qr_residual", "q_unitary_residual", "ormqr_backward_residual")
+# 必须声明第二份输入（'factors'，Householder 因子矩阵 A）的策略：sormqr 的乘法后向判据
+# 需要 A 来重建显式 Q 与逐反射子施加路径（SQRT03），与 C（'input'）分列两份输入。
+FACTORS_STRATEGIES = ("ormqr_backward_residual",)
+# 用例标量参数（side/trans）由 runner 透传给判据，本表只约束 accuracy 块内的可选标量键。
+_CASE_SCALAR_KEYS = ("side", "trans")
 # 可选内联辅助操作数的策略：eigen_residual 在 jobz=N（只求特征值）时不声明特征向量，
 # jobz=V 时以 'aux' 引用同输出的特征向量文件做残差与正交性判定。
 AUX_OPTIONAL_STRATEGIES = ("eigen_residual",)
@@ -142,6 +156,25 @@ DEFAULT_ACCURACY = {
             "rtol": 5e-3,
             "atol": 5e-3,
             "mismatch_rate": 1e-4,
+        },
+        # 批次 6 sgeqrf 存量 SQRT01 口径：max(5*ratio_cpu, 0.1)，无上限封顶；eps=2^-24。
+        "qr_residual": {
+            "dqrt01_factor": 5.0,
+            "dqrt01_floor": 0.1,
+            "dqrt01_cap": None,
+            "eps": 2.0**-24,
+        },
+        # 批次 6 sorgqr 存量 SQRT02 口径：max(5*ratio_cpu, 1.5)，分母 m*eps。
+        "q_unitary_residual": {
+            "unitary_factor": 5.0,
+            "unitary_floor": 1.5,
+            "eps": 2.0**-24,
+        },
+        # 批次 6 sormqr 存量 SQRT03 口径：max(5*ratio_cpu, 0.1)，分母 nq*||C||_1*eps。
+        "ormqr_backward_residual": {
+            "multiply_factor": 5.0,
+            "multiply_floor": 0.1,
+            "eps": 2.0**-24,
         },
         # cheevj 存量 data/verify_result.py 的四判据口径（Hermitian 特征分解）。
         "eigen_residual": {
@@ -195,17 +228,22 @@ DEFAULT_ACCURACY = {
             "atol": 5e-3,
             "mismatch_rate": 1e-4,
         },
+        # 实数双精度沿用 SQRT01 单门口径（与 float32 同族，eps 取舍入单位 2^-53）。
         "qr_residual": {
-            "rtol": 2.0**-26,
-            "atol": 2.0**-26,
-            "mismatch_rate": 0.01,
-            "dqrt01_factor": 10.0,
-            "dqrt01_floor": 10.0,
-            "dqrt01_cap": 30.0,
-            "ulp_factor": 32.0,
-            "hard_limit_floor": 1e-2,
-            "ortho_tol": 1e-4,
-            "eps": 2.0**-52,
+            "dqrt01_factor": 5.0,
+            "dqrt01_floor": 0.1,
+            "dqrt01_cap": None,
+            "eps": 2.0**-53,
+        },
+        "q_unitary_residual": {
+            "unitary_factor": 5.0,
+            "unitary_floor": 1.5,
+            "eps": 2.0**-53,
+        },
+        "ormqr_backward_residual": {
+            "multiply_factor": 5.0,
+            "multiply_floor": 0.1,
+            "eps": 2.0**-53,
         },
         "eigen_residual": {
             "eigen_atol": 5e-3,
@@ -370,6 +408,11 @@ def _validate_accuracy_block(block, owner):
         "hard_limit_floor",
         "ortho_tol",
         "eps",
+        "unitary_factor",
+        "unitary_floor",
+        "multiply_factor",
+        "multiply_floor",
+        "max_cols",
         "eigen_atol",
         "eigen_rtol",
         "sort_atol",
@@ -462,6 +505,36 @@ def _validate_operands(case, name, source, suite_accuracy):
                 # 正交性判据不适用，只剩升序与特征值两条判据。
             else:
                 _validate_operand(aux, f"{owner}.aux", "aux")
+        if strategy in FACTORS_STRATEGIES:
+            if spec.get("factors") not in inputs:
+                raise ValueError(
+                    f"{owner}: {strategy} strategy needs a 'factors' input "
+                    "(the Householder factor matrix A produced by geqrf)"
+                )
+            # 设备显式 Q 与 tau 一样是「辅助操作数」：只作为 SQRT03 的 op2 参考，
+            # 不参与独立判定（legacy sormqr 未对 Q 加正交性门，迁移不得新增判据）。
+            unitary = spec.get("unitary_q")
+            if not isinstance(unitary, dict):
+                raise ValueError(
+                    f"{owner}: {strategy} needs an inline 'unitary_q' operand "
+                    "(file/dtype/shape) with the device sorgqr explicit Q"
+                )
+            _validate_operand(unitary, f"{owner}.unitary_q", "unitary_q")
+            if unitary.get("dtype") != spec.get("dtype"):
+                raise ValueError(
+                    f"{owner}: unitary_q must use the tested output dtype "
+                    f"({spec.get('dtype')!r})"
+                )
+        # sormqr 的 op(Q) 方向由用例标量 side/trans 声明，runner 透传给判据。
+        for scalar_key in _CASE_SCALAR_KEYS:
+            scalar_value = case.get(scalar_key)
+            if scalar_value is None:
+                continue
+            allowed = ("L", "R") if scalar_key == "side" else ("N", "T", "C")
+            if scalar_value not in allowed:
+                raise ValueError(
+                    f"{source}: case {name!r} {scalar_key} must be one of {allowed}"
+                )
         if strategy in TRIANGLE_STRATEGIES and spec.get("triangle") not in (
             "lower",
             "upper",

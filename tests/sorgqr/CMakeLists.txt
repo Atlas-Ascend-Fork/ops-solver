@@ -30,10 +30,10 @@ target_link_libraries(sorgqr_test PRIVATE
     $ENV{EAGER_LIBRARY_PATH}/libascendcl.so
 )
 
-# 全量 case 清单（取自任务包 cases.json）要和二进制同目录，sweep 模式默认读 ./data/
-file(GLOB case_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/data/*.txt")
+# 全量 sweep/perf 清单与声明式运行数据分离，随二进制复制到 data/ 供默认路径使用。
+file(GLOB case_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/assets/cases/*.txt")
 set_property(TARGET sorgqr_test APPEND PROPERTY LINK_DEPENDS ${case_lists})
 add_custom_command(TARGET sorgqr_test POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_CURRENT_SOURCE_DIR}/data $<TARGET_FILE_DIR:sorgqr_test>/data
+            ${CMAKE_CURRENT_SOURCE_DIR}/assets/cases $<TARGET_FILE_DIR:sorgqr_test>/data
 )

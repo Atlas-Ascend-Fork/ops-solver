@@ -1,0 +1,146 @@
+{
+  "profile": "cli",
+  "binary": "sorgqr_test",
+  "deadline": 220,
+  "requires_arch": ["arch35"],
+  "argv": ["--files", "{m}", "{n}", "{k}", "{device}"],
+  "accuracy": {
+    "strategy": "q_unitary_residual"
+  },
+  "cases": [
+    {
+      "name": "sorgqr_square_16",
+      "description": "方阵 16x16，k = n = 16，完整重建 Q",
+      "m": 16,
+      "n": 16,
+      "k": 16,
+      "seed": 20261041,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]}
+      },
+      "outputs": {
+        "Q": {
+          "file": "Q_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "q_unitary_residual"}
+        }
+      }
+    },
+    {
+      "name": "sorgqr_tall_32_16_full",
+      "description": "瘦高 32x16，k = n = 16，完整反射子数",
+      "m": 32,
+      "n": 16,
+      "k": 16,
+      "seed": 20261042,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]}
+      },
+      "outputs": {
+        "Q": {
+          "file": "Q_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "q_unitary_residual"}
+        }
+      }
+    },
+    {
+      "name": "sorgqr_tall_32_16_partial",
+      "description": "瘦高 32x16，k = 8 < n = 16，只消费前 8 个反射子，其余列补单位阵",
+      "m": 32,
+      "n": 16,
+      "k": 8,
+      "seed": 20261043,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]}
+      },
+      "outputs": {
+        "Q": {
+          "file": "Q_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "q_unitary_residual"}
+        }
+      }
+    },
+    {
+      "name": "sorgqr_tall_48_24_partial",
+      "description": "瘦高 48x24，k = 12 < n，覆盖 k < n 的 Q 补单位阵分支",
+      "m": 48,
+      "n": 24,
+      "k": 12,
+      "seed": 20261044,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]}
+      },
+      "outputs": {
+        "Q": {
+          "file": "Q_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "q_unitary_residual"}
+        }
+      }
+    },
+    {
+      "name": "sorgqr_large_tall_128_64",
+      "description": "128x64，k = 64，全量档（smoke=false）",
+      "smoke": false,
+      "m": 128,
+      "n": 64,
+      "k": 64,
+      "seed": 20261045,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]}
+      },
+      "outputs": {
+        "Q": {
+          "file": "Q_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "q_unitary_residual"}
+        }
+      }
+    },
+    {
+      "name": "sorgqr_large_square_64",
+      "description": "64x64 方阵，全量档（smoke=false）",
+      "smoke": false,
+      "m": 64,
+      "n": 64,
+      "k": 64,
+      "seed": 20261046,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]},
+        "tau": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]}
+      },
+      "outputs": {
+        "Q": {
+          "file": "Q_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "q_unitary_residual"}
+        }
+      }
+    }
+  ]
+}

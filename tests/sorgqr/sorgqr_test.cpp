@@ -28,6 +28,7 @@
 #include <cmath>
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
+#include "../utils/qr_file_case.h"
 #include "../utils/qr_test_utils.h"
 #include "../utils/test_utils.h"
 namespace
@@ -200,6 +201,91 @@ bool RunShape(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int k,
         return false;
     }
     return OrgqrVerify(m, n, k, lda, maxCols, fac, tau, out, info, verbose);
+}
+
+/// 声明式文件模式：消费与 RunShape 相同的 Householder 因子，输出显式 Q 与原样 tau。
+int RunFileCase(int argc, char **argv)
+{
+    int m = 0;
+    int n = 0;
+    int k = 0;
+    int deviceId = 0;
+    if ((argc != 5 && argc != 6) || !QrFileCase::ParseInt(argv[2], 1, 1 << 20, &m) ||
+        !QrFileCase::ParseInt(argv[3], 1, 1 << 20, &n) || n > m || !QrFileCase::ParseInt(argv[4], 1, n, &k) ||
+        (argc == 6 && !QrFileCase::ParseInt(argv[5], 0, 127, &deviceId)))
+    {
+        printf("用法: sorgqr_test --files m n k [device_id]（1 <= k <= n <= m）\n");
+        return 2;
+    }
+    const std::string root = QrFileCase::DataRoot("sorgqr");
+    std::vector<float> fac;
+    std::vector<float> tau;
+    if (!QrFileCase::ReadInputMatrix(root + "/input/A_gm.bin", m, n, fac) ||
+        !QrFileCase::ReadInputVector(root + "/input/tau.bin", k, tau))
+    {
+        return 1;
+    }
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+    if (!InitAcl(&stream, &handle, deviceId))
+    {
+        return 1;
+    }
+    int lwork = -1;
+    Buffers buf;
+    bool ok = aclsolverSorgqr_bufferSize(handle, m, n, k, nullptr, m, nullptr, &lwork) == ACLSOLVER_STATUS_SUCCESS &&
+              lwork >= 0 && AllocFor(buf, fac.size(), k, lwork);
+    if (ok)
+    {
+        ok = aclrtMemcpy(buf.A, fac.size() * sizeof(float), fac.data(), fac.size() * sizeof(float),
+                         ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS &&
+             aclrtMemcpy(buf.tau, tau.size() * sizeof(float), tau.data(), tau.size() * sizeof(float),
+                         ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS;
+    }
+    int32_t info = -1;
+    if (ok)
+    {
+        const aclsolverStatus_t status = aclsolverSorgqr(
+            handle, m, n, k, reinterpret_cast<float *>(buf.A), m, reinterpret_cast<const float *>(buf.tau),
+            reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
+        ok = status == ACLSOLVER_STATUS_SUCCESS && aclrtSynchronizeStream(stream) == ACL_SUCCESS;
+        if (!ok)
+        {
+            printf("  [FAIL] sorgqr status=%d\n", static_cast<int>(status));
+        }
+    }
+    if (ok)
+    {
+        ok = aclrtMemcpy(&info, sizeof(info), buf.info, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS;
+    }
+    if (ok && info != 0)
+    {
+        printf("  [FAIL] devInfo=%d\n", info);
+        ok = false;
+    }
+    std::vector<float> output;
+    if (ok)
+    {
+        output.assign(fac.size(), 0.0f);
+        ok = aclrtMemcpy(output.data(), output.size() * sizeof(float), buf.A, output.size() * sizeof(float),
+                         ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS;
+    }
+    if (ok)
+    {
+        ok = OrgqrIsFinite(m, n, m, output);
+        if (!ok)
+        {
+            printf("  [FAIL] 文件输出含非有限值\n");
+        }
+    }
+    if (ok)
+    {
+        ok = QrFileCase::WriteOutputMatrix(root + "/output/Q_gm.bin", output, m, n) &&
+             QrFileCase::WriteOutputVector(root + "/output/tau.bin", tau, k);
+    }
+    buf.Free();
+    TeardownAcl(handle, stream);
+    return ok ? 0 : 1;
 }
 
 // ---- 参数校验 ----
@@ -567,6 +653,10 @@ int main(int argc, char **argv)
     aclsolverHandle_t handle = nullptr;
     const std::string mode = (argc >= 2) ? argv[1] : "";
 
+    if (mode == "--files")
+    {
+        return RunFileCase(argc, argv);
+    }
     if (mode == "sweep" || mode == "perfsweep")
     {
         return RunSweepMode(mode, argc, argv);

@@ -287,18 +287,22 @@ if [ "${RUN_TEST}" == "ON" ]; then
         if [ -f "${DECLARED_CASES}" ]; then
             if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" python3 "${BASE_PATH}/tests/common/solver_smoke/runner.py" \
                 --op "${op}" --build "${BUILD_DIR}" --root "${BASE_PATH}" --soc "${SOC_VERSION}"; then
-                # sgetri 的声明用例之外仍保留设备端边界自检（RunBasicCases：奇异/极小
-                # 尺寸/非方阵守卫，#307/#953/#954），无参数再执行一次 basic 模式；
-                # 非 arch35 构建下二进制缺失（CMake 门控跳过），不重复执行。
-                if [ "${op}" = "sgetri" ] && [ -x "${BUILD_DIR}/tests/sgetri/sgetri_test" ]; then
-                    if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${BUILD_DIR}/tests/sgetri/sgetri_test"; then
-                        echo "[PASS] sgetri_test (basic functionality and boundaries)"
-                    else
-                        echo "[FAIL] sgetri_test (basic mode)"
-                        FAILED_OPS+=("${op}")
-                        continue
-                    fi
-                fi
+                # sgetri、实数批量求逆与实数 QR 的声明用例之外，仍保留设备端边界自检：
+                # 空问题、k=0、非零 info、参数位置等不属于文件样例的覆盖，无参数再执行
+                # 一次 basic 模式；非 arch35 构建下二进制缺失（CMake 门控跳过），不重复执行。
+                case "${op}" in
+                    sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr)
+                        if [ -x "${BUILD_DIR}/tests/${op}/${op}_test" ]; then
+                            if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${BUILD_DIR}/tests/${op}/${op}_test"; then
+                                echo "[PASS] ${op}_test (basic functionality and boundaries)"
+                            else
+                                echo "[FAIL] ${op}_test (basic mode)"
+                                FAILED_OPS+=("${op}")
+                                continue
+                            fi
+                        fi
+                        ;;
+                esac
                 # cgeqrf 属 complex_qr 四件套：声明式 qr_residual 套件覆盖文件样例，
                 # 算子自身的包运行器（in-tree 官方套件，或设了 COMPLEX_QR_CASES_ROOT 时
                 # 的官方任务包）仍继续执行，迁移声明不削减这部分既有覆盖。
@@ -356,8 +360,10 @@ if [ "${RUN_TEST}" == "ON" ]; then
         # Real LU tests prepare small inputs and check actual Device results in
         # the executable. Full official cases are run by the separate selftest
         # project against the supplied package and fixed adapter libraries.
+        # 已迁入 st/cases.json 的批量求逆与实数 QR 走上方声明分支并保留 basic 二次执行，
+        # 不再列于本回退分支。
         case "${op}" in
-            sgetrf|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|xlarft|sgels)
+            sgetrf|xlarft|sgels)
                 if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${TEST_BIN}"; then
                     if [ "${op}" == "sgetrf" ]; then
                         SUBNORMAL_TEST_BIN="${BUILD_DIR}/tests/sgetrf/sgetrf_subnormal_pivot_test"

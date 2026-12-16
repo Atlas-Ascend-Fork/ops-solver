@@ -1,0 +1,141 @@
+{
+  "profile": "cli",
+  "binary": "sgeqrf_test",
+  "deadline": 220,
+  "requires_arch": ["arch35"],
+  "argv": ["--files", "{m}", "{n}", "{device}"],
+  "accuracy": {
+    "strategy": "qr_residual"
+  },
+  "cases": [
+    {
+      "name": "sgeqrf_square_32",
+      "description": "方阵 32x32，k = min(m, n) = 32，紧凑布局",
+      "m": 32,
+      "n": 32,
+      "k": 32,
+      "seed": 20261031,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "qr_residual"}
+        }
+      }
+    },
+    {
+      "name": "sgeqrf_tall_64_16",
+      "description": "瘦高 64x16，k = 16，覆盖 R 只取上三角与下梯形 v 的紧凑打包",
+      "m": 64,
+      "n": 16,
+      "k": 16,
+      "seed": 20261032,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "qr_residual"}
+        }
+      }
+    },
+    {
+      "name": "sgeqrf_wide_16_48",
+      "description": "宽扁 16x48，k = m = 16，覆盖宽矩阵的完整 m×n 上梯形",
+      "m": 16,
+      "n": 48,
+      "k": 16,
+      "seed": 20261033,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "qr_residual"}
+        }
+      }
+    },
+    {
+      "name": "sgeqrf_zero_column_64_32",
+      "description": "64x32 注入一个零列，检验零范数分支；至少保留非零列",
+      "m": 64,
+      "n": 32,
+      "k": 32,
+      "seed": 20261034,
+      "zero_ratio": 0.03125,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "qr_residual"}
+        }
+      }
+    },
+    {
+      "name": "sgeqrf_large_square_128",
+      "description": "128x128 方阵，全量档（smoke=false），CI 默认不选",
+      "smoke": false,
+      "m": 128,
+      "n": 128,
+      "k": 128,
+      "seed": 20261035,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "qr_residual"}
+        }
+      }
+    },
+    {
+      "name": "sgeqrf_large_tall_256_64",
+      "description": "256x64 瘦高，全量档（smoke=false）",
+      "smoke": false,
+      "m": 256,
+      "n": 64,
+      "k": 64,
+      "seed": 20261036,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "float32", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "QR": {
+          "file": "R_gm.bin",
+          "dtype": "float32",
+          "shape": ["m", "n"],
+          "input": "A",
+          "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["k"]},
+          "accuracy": {"strategy": "qr_residual"}
+        }
+      }
+    }
+  ]
+}

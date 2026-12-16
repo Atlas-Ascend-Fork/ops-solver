@@ -178,13 +178,15 @@ def test_summary_exit_code_follows_failed_ops(tmp_path, case):
 
 
 # --run 其余判定分支：回退后失败会被记成通过或跳过。layout = (算子, 是否带数据脚本, run_tests.sh 退出码)
+# in-binary-test-fails 用 sgetrf：sgetri_batched 已迁入声明式套件（st/cases.json），
+# 不再走 basic 回退分支，声明分支的失败分类由 test_host_solver_smoke.py 覆盖。
 BRANCH_CASES = [
     ("runner-fails", ("ccgels", False, 3), 0, "Failed: 1 - ccgels", 1),
     (
         "in-binary-test-fails",
-        ("sgetri_batched", False, None),
+        ("sgetrf", False, None),
         3,
-        "[FAIL] sgetri_batched_test",
+        "[FAIL] sgetrf_test",
         1,
     ),
     (

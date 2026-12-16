@@ -51,10 +51,10 @@ constexpr double kEpsF32 = 5.9604644775390625e-08;
     } while (0)
 
 /// 建流并创建 solver handle，把流绑到 handle 上。失败时已打印原因。
-inline bool InitAcl(aclrtStream* stream, aclsolverHandle_t* handle)
+inline bool InitAcl(aclrtStream* stream, aclsolverHandle_t* handle, int deviceId = 0)
 {
     TEST_CHECK(aclInit(nullptr));
-    if (aclrtSetDevice(0) != ACL_SUCCESS)
+    if (aclrtSetDevice(deviceId) != ACL_SUCCESS)
     {
         printf("aclrtSetDevice 失败\n");
         (void)aclFinalize();
@@ -63,7 +63,7 @@ inline bool InitAcl(aclrtStream* stream, aclsolverHandle_t* handle)
     if (aclrtCreateStream(stream) != ACL_SUCCESS)
     {
         printf("aclrtCreateStream 失败\n");
-        (void)aclrtResetDevice(0);
+        (void)aclrtResetDevice(deviceId);
         (void)aclFinalize();
         return false;
     }
@@ -72,7 +72,7 @@ inline bool InitAcl(aclrtStream* stream, aclsolverHandle_t* handle)
         printf("aclsolverCreate 失败\n");
         (void)aclrtDestroyStream(*stream);
         *stream = nullptr;
-        (void)aclrtResetDevice(0);
+        (void)aclrtResetDevice(deviceId);
         (void)aclFinalize();
         return false;
     }
@@ -83,7 +83,7 @@ inline bool InitAcl(aclrtStream* stream, aclsolverHandle_t* handle)
         *handle = nullptr;
         (void)aclrtDestroyStream(*stream);
         *stream = nullptr;
-        (void)aclrtResetDevice(0);
+        (void)aclrtResetDevice(deviceId);
         (void)aclFinalize();
         return false;
     }

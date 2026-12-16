@@ -75,11 +75,11 @@ repos:
     hooks:
       - id: ci-smoke-tests
         name: CI selector and smoke runner Host tests
-        entry: python -m pytest -q tests/common/test_host_ci_smoke.py tests/common/test_host_solver_smoke.py
+        entry: python -m pytest -q tests/common/test_host_ci_smoke.py tests/common/test_host_solver_smoke.py tests/common/test_host_qr_declared.py
         language: python
         additional_dependencies: [pytest, numpy, scipy]
         pass_filenames: false
-        files: ^scripts/ci/|^\.gitcode/workflows/|^tests/common/solver_smoke/|^tests/utils/cholesky/fixtures\.py$|^tests/(spotrf|cpotrf|cpotrs|cpotri|cpotrf_batched|cpotrs_batched|cpotrf_950|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|cgeqrf|cheevj)/st/(cases\.json|golden\.py)$|^tests/common/test_host_(ci_smoke|solver_smoke)\.py$
+        files: ^scripts/ci/|^\.gitcode/workflows/|^tests/common/solver_smoke/|^tests/utils/cholesky/fixtures\.py$|^tests/(spotrf|cpotrf|cpotrs|cpotri|cpotrf_batched|cpotrs_batched|cpotrf_950|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|sgetri_batched|smatinv_batched|cgeqrf|sgeqrf|sorgqr|sormqr|cheevj)/st/(cases\.json|golden\.py)$|^tests/common/test_host_(ci_smoke|solver_smoke|qr_declared)\.py$
       - id: complex-qr-devinfo-sentinel-tests
         name: Complex QR devInfo/niter sentinel Host tests
         entry: python -m pytest -q tests/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py
@@ -123,13 +123,12 @@ repos:
 
       - id: nonfinite-verdict-tests
         name: Nonfinite accuracy verdict Host tests
-        entry: python -m pytest -q tests/utils/test_host_nonfinite_accuracy_verdict.py
+        entry: python -m pytest -q tests/utils/test_host_nonfinite_accuracy_verdict.py tests/common/test_host_qr_declared.py
         language: python
         additional_dependencies: [numpy, scipy, pytest]
         pass_filenames: false
-        # 求逆族（sgetri/cgetri/cgetri_batched/cmatinv_batched）与 QR（cgeqrf）已迁声明式框架：
-        # inverse_residual/qr_residual 判据锚定其 st 声明与公共 compare，不再锚已删除的 data/ 脚本
-        files: ^tests/sgetrf/data/verify_result\.py$|^tests/(sgetrs|cgetrs|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|cgeqrf)/st/(cases\.json|golden\.py)$|^tests/common/solver_smoke/(compare|cases|generator|runner)\.py$|^tests/utils/test_host_nonfinite_accuracy_verdict\.py$
+        # 求逆族与复数/实数 QR 已迁声明式框架：各残差判据锚定其 st 声明与公共 compare，不再锚已删除的 data/ 脚本
+        files: ^tests/sgetrf/data/verify_result\.py$|^tests/(sgetrs|cgetrs|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|sgetri_batched|smatinv_batched|cgeqrf|sgeqrf|sorgqr|sormqr)/st/(cases\.json|golden\.py)$|^tests/common/solver_smoke/(compare|cases|generator|runner)\.py$|^tests/utils/test_host_nonfinite_accuracy_verdict\.py$|^tests/common/test_host_qr_declared\.py$
       - id: cheevj-host-block-tests
         name: Cheevj Host numeric block tests
         entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_2x2_vector_host.py
@@ -306,7 +305,7 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^tests/sormqr/ut/test_host_sormqr_accuracy_verdict\.py$|^tests/sormqr/sormqr_test\.cpp$|^tests/utils/\w+_utils\.h$|^tests/conftest\.py$|^tests/common/qr_verdict\.py$|^tests/common/qr_verdict_checks\.h$|^tests/common/acl_transport\.py$
+        files: ^tests/sormqr/ut/test_host_sormqr_accuracy_verdict\.py$|^tests/sormqr/sormqr_test\.cpp$|^tests/utils/(qr_file_case|\w+_utils)\.h$|^tests/conftest\.py$|^tests/common/qr_verdict\.py$|^tests/common/qr_verdict_checks\.h$|^tests/common/acl_transport\.py$
       - id: sgeqrf-failure-verdict-tests
         name: sgeqrf accuracy verdict Host tests
         # 编译整个 sgeqrf_test 翻译单元并直接调用：SQRT01 判据对非有限 tau / 输出必须判失败，perf 模式内核失败须返回非 0
@@ -314,7 +313,15 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^tests/sgeqrf/ut/test_host_sgeqrf_failure_verdicts\.py$|^tests/(sgeqrf/sgeqrf_test\.cpp|utils/qr_test_utils\.h)$|^tests/common/qr_verdict\.py$|^tests/common/qr_verdict_checks\.h$|^tests/conftest\.py$|^tests/common/acl_transport\.py$
+        files: ^tests/sgeqrf/ut/test_host_sgeqrf_failure_verdicts\.py$|^tests/(sgeqrf/sgeqrf_test\.cpp|utils/(qr_file_case|qr_test_utils)\.h)$|^tests/common/qr_verdict\.py$|^tests/common/qr_verdict_checks\.h$|^tests/conftest\.py$|^tests/common/acl_transport\.py$
+      - id: real-qr-file-case-host-tests
+        name: Real QR file mode and sorgqr translation unit Host tests
+        # 公共文件辅助与 sorgqr 整个 TU：Host 桩实际执行 --files，验证 Q/tau 文件及严格参数解析
+        entry: python -m pytest -q tests/utils/test_host_qr_file_case.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/utils/(qr_file_case|qr_test_utils|test_utils|test_host_qr_file_case)\.(h|py)$|^tests/sorgqr/sorgqr_test\.cpp$|^src/sgeqrf/kernel/householder\.hpp$|^tests/sgels/ut/sgels_accuracy/acl/acl\.h$
       - id: sgeqrf-larfg-scaled-tests
         name: sgeqrf LarfgScaled range guard Host tests
         entry: python -m pytest -q tests/sgeqrf/ut/test_host_sgeqrf_larfg_scaled.py
@@ -322,7 +329,6 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^(src/sgeqrf/kernel/householder\.hpp|tests/sgeqrf/ut/test_host_sgeqrf_larfg_scaled\.py)$
-
       - id: read-binary-strict-tests
         name: read_binary_strict Host tests
         # verify_inverse / run_verification 的存量防护随求逆族迁移并入

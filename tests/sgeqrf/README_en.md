@@ -14,11 +14,12 @@ Solver Sgeqrf operator implementation (`aclsolverSgeqrf / aclsolverSgeqrf_buffer
 ├── sgeqrf
 │   ├── CMakeLists.txt       // Build project file
 │   ├── README.md            // Description document (this file)
-│   ├── sgeqrf_test.cpp   // Operator invocation sample and self-test
-│   └── data                 // Test data directory
-│       ├── sgeqrf_cases.txt        // 174 accuracy/performance cases (taken from the task package cases.json + bench_result.json)
-│       ├── sgeqrf_cases_pow2.txt   // 50 cases of 2^k and 2^k-1 shapes (no GPU baseline, accuracy only)
-│       └── sgeqrf_cases_subset.txt // 30-case subset for the two padding levels
+│   ├── sgeqrf_test.cpp      // Operator invocation sample and self-test
+│   ├── st                   // Declared smoke cases: cases.json + golden.py
+│   ├── ut                   // Host verdict regressions
+│   └── assets
+│       ├── cases            // Sweep/perf shape lists (174, 50 and 30 padding cases)
+│       └── data             // Generated declared inputs/outputs, not committed
 ```
 
 ## Operator Description
@@ -48,7 +49,16 @@ Solver Sgeqrf operator implementation (`aclsolverSgeqrf / aclsolverSgeqrf_buffer
 
 ## Accuracy Criterion
 
-The accuracy criterion is taken from task book §3.2.1-1 (LAPACK **SQRT01**): `ratio = ‖R − Qᵀ·A‖₁ / (m·‖A‖₁·ε)`, with the threshold `max(5·ratio_cpu, 0.1)`. `ratio_cpu` is the measured value of the CPU fp32 reference chain for the same case and the same formula.
+The accuracy criterion is taken from task book §3.2.1-1 (LAPACK **SQRT01**) and declared as `qr_residual`: `ratio = ‖R − Qᵀ·A‖₁ / (m·‖A‖₁·ε)`, with the threshold `max(5·ratio_cpu, 0.1)` and no cap. `ratio_cpu` is measured by the CPU fp32 reference chain for the same case and formula.
+
+| Configuration key | Default |
+|---|---|
+| `eps` | `2^-24` |
+| `dqrt01_factor` | `5` |
+| `dqrt01_floor` | `0.1` |
+| `dqrt01_cap` | `null` (no upper bound) |
+
+The real branch keeps only the SQRT01 gate and does not add the complex QR reconstruction or orthogonality gates. Non-finite compact factors or tau values are hard failures.
 
 ## Build and Run
 
@@ -86,19 +96,43 @@ cmake --build build -j16
 
 > When `CATLASS_HOME` is not set, the build automatically obtains the CATLASS header files of the fixed commit (see the preceding table); only when `CATLASS_HOME` is explicitly set (it must contain `include/catlass`) will that directory be used instead.
 
-### 4. Run
+### 4. Official file sample
+
+The declared smoke cases in `st/cases.json` and `st/golden.py` cover square, tall, wide and zero-column matrices, plus two `smoke=false` full-run cases. Both `build.sh --run` and CI generate `tests/sgeqrf/assets/data/` through the common runner, execute `--files` and apply `qr_residual`; they then retain one no-argument basic execution for empty problems, invalid parameters and tiny-shape boundaries.
+
+Run the declared suite manually from the repository root:
+
+```bash
+python3 tests/common/solver_smoke/runner.py --op sgeqrf --build build --soc ascend950
+```
+
+File-mode command and file contract:
+
+```bash
+./build/tests/sgeqrf/sgeqrf_test --files m n [device_id]
+```
+
+| File | Shape and layout | Description |
+|---|---|---|
+| `assets/data/input/A_gm.bin` | `m×n`, float32 row-major | Original A, converted to packed column-major by the test program |
+| `assets/data/output/R_gm.bin` | `m×n`, float32 row-major | Compact QR factors containing upper-trapezoidal R and Householder vectors |
+| `assets/data/output/tau.bin` | `min(m,n)`, float32 | Reflector coefficients |
+
+File mode accepts positive shapes only; `m=0`, `n=0` and empty tau remain covered by basic mode. `st/golden.py` generates deterministic seeded inputs and no golden reference file.
+
+### 5. Complete self-test
 
 Execute the following commands from the repository root directory.
 
 ```bash
 export LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-cd build/test/sgeqrf
+cd build/tests/sgeqrf
 ./sgeqrf_test                                       # Functions + parameter validation + 24 shapes (including m<n)
-./sgeqrf_test sweep     ./data/sgeqrf_cases.txt 48 0   # Full 174 accuracy cases (the 3rd parameter is the sampling column upper limit, and the 4th is extra padding)
-./sgeqrf_test perfsweep ./data/sgeqrf_cases.txt 0      # Full performance, 174 cases (criterion >= 0.35x GPU)
-./sgeqrf_test sweep     ./data/sgeqrf_cases_pow2.txt 48 0     # 50 cases of 2^k and 2^k-1 shapes
-./sgeqrf_test sweep     ./data/sgeqrf_cases_subset.txt 48 8   # padding +8
-./sgeqrf_test sweep     ./data/sgeqrf_cases_subset.txt 48 32  # padding +32
+./sgeqrf_test sweep     ../../../tests/sgeqrf/assets/cases/sgeqrf_cases.txt 48 0   # Full 174 accuracy cases
+./sgeqrf_test perfsweep ../../../tests/sgeqrf/assets/cases/sgeqrf_cases.txt 0      # Full performance, 174 cases
+./sgeqrf_test sweep     ../../../tests/sgeqrf/assets/cases/sgeqrf_cases_pow2.txt 48 0     # 50 cases of 2^k and 2^k-1 shapes
+./sgeqrf_test sweep     ../../../tests/sgeqrf/assets/cases/sgeqrf_cases_subset.txt 48 8   # padding +8
+./sgeqrf_test sweep     ../../../tests/sgeqrf/assets/cases/sgeqrf_cases_subset.txt 48 32  # padding +32
 ./sgeqrf_test perf 1024 1024 1024 25            # Single-shape timing
 # The perf parameters are m (number of rows), n (number of columns), lda (leading dimension), and iters (number of iterations) in order
 ```

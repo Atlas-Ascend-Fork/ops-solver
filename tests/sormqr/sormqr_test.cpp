@@ -38,6 +38,7 @@
 #include <limits>
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
+#include "../utils/qr_file_case.h"
 #include "../utils/qr_test_utils.h"
 #include "../utils/test_utils.h"
 
@@ -415,9 +416,16 @@ bool OrmqrBuildQ(aclsolverHandle_t handle, aclrtStream stream, const MCase &c, c
     const aclsolverStatus_t stQ = aclsolverSorgqr(
         handle, nq, nq, c.k, reinterpret_cast<float *>(buf.Q), nq, reinterpret_cast<const float *>(buf.tau),
         reinterpret_cast<float *>(buf.ws), lworkQ, reinterpret_cast<int *>(buf.info));
-    if (stQ != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+    int32_t info = -1;
+    if (stQ != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS ||
+        aclrtMemcpy(&info, sizeof(info), buf.info, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
     {
         printf("  sorgqr status=%d\n", (int)stQ);
+        return false;
+    }
+    if (info != 0)
+    {
+        printf("  sorgqr devInfo=%d\n", info);
         return false;
     }
     Q->assign(Qin.size(), 0.0f);
@@ -555,6 +563,92 @@ bool RunShape(aclsolverHandle_t handle, aclrtStream stream, int caseIdx, aclsolv
         *ratioOut = ratio;
     }
     return true;
+}
+
+/// 声明式文件模式：op1 与参考 op2 所需的显式 Q 都由设备生成，保持 legacy SQRT03 双路径口径。
+int RunFileCase(int argc, char **argv)
+{
+    int m = 0;
+    int n = 0;
+    int k = 0;
+    int deviceId = 0;
+    if ((argc != 7 && argc != 8) || !QrFileCase::ParseInt(argv[2], 1, 1 << 20, &m) ||
+        !QrFileCase::ParseInt(argv[3], 1, 1 << 20, &n) || !QrFileCase::ParseInt(argv[4], 1, 1 << 20, &k) ||
+        (std::string(argv[5]) != "L" && std::string(argv[5]) != "R") ||
+        (std::string(argv[6]) != "N" && std::string(argv[6]) != "T" && std::string(argv[6]) != "C") ||
+        (argc == 8 && !QrFileCase::ParseInt(argv[7], 0, 127, &deviceId)))
+    {
+        printf("用法: sormqr_test --files m n k side trans [device_id]\n");
+        return 2;
+    }
+    const bool isLeft = std::string(argv[5]) == "L";
+    const int nq = isLeft ? m : n;
+    if (k > nq)
+    {
+        printf("  [FAIL] k=%d 不得大于 nq=%d\n", k, nq);
+        return 2;
+    }
+    const MCase c{
+        isLeft ? ACLSOLVER_SIDE_LEFT : ACLSOLVER_SIDE_RIGHT,
+        std::string(argv[6]) == "N" ? ACLSOLVER_OP_N : (std::string(argv[6]) == "T" ? ACLSOLVER_OP_T : ACLSOLVER_OP_C),
+        m,
+        n,
+        k,
+        nq,
+        m};
+    const std::string root = QrFileCase::DataRoot("sormqr");
+    std::vector<float> A;
+    std::vector<float> tau;
+    std::vector<float> C0;
+    if (!QrFileCase::ReadInputMatrix(root + "/input/A_gm.bin", nq, k, A) ||
+        !QrFileCase::ReadInputVector(root + "/input/tau.bin", k, tau) ||
+        !QrFileCase::ReadInputMatrix(root + "/input/C_gm.bin", m, n, C0))
+    {
+        return 1;
+    }
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+    if (!InitAcl(&stream, &handle, deviceId))
+    {
+        return 1;
+    }
+    int lwork = 0;
+    int lworkQ = 0;
+    Buffers buf;
+    bool ok = OrmqrSetup(handle, c, A, tau, C0, &buf, &lwork, &lworkQ);
+    std::vector<float> op1;
+    std::vector<float> Q;
+    int32_t info = -1;
+    if (ok)
+    {
+        ok = OrmqrRunRepeats(handle, stream, c, buf, lwork, A, tau, C0, 1, &op1, &info);
+    }
+    if (ok && info != 0)
+    {
+        printf("  [FAIL] devInfo=%d\n", info);
+        ok = false;
+    }
+    if (ok)
+    {
+        ok = OrmqrBuildQ(handle, stream, c, buf, A, lworkQ, &Q);
+    }
+    buf.Free();
+    if (ok)
+    {
+        ok = QrFileCase::RegionFinite(op1, m, n, m) && QrFileCase::RegionFinite(Q, nq, nq, nq);
+        if (!ok)
+        {
+            printf("  [FAIL] 文件输出含非有限值\n");
+        }
+    }
+    if (ok)
+    {
+        ok = QrFileCase::WriteOutputMatrix(root + "/output/C_gm.bin", op1, m, n) &&
+             QrFileCase::WriteOutputVector(root + "/output/tau.bin", tau, k) &&
+             QrFileCase::WriteOutputMatrix(root + "/output/Q_gm.bin", Q, nq, nq);
+    }
+    TeardownAcl(handle, stream);
+    return ok ? 0 : 1;
 }
 
 // ---- 参数校验 ----
@@ -1028,6 +1122,18 @@ struct TinyCase
     double gpuUs;
 };
 
+bool RunTinyCaseOnce(aclsolverHandle_t handle, aclrtStream stream, const TinyCase &t, const Buffers &buf, int lwork)
+{
+    const aclsolverSideMode_t side = (t.side == 0) ? ACLSOLVER_SIDE_LEFT : ACLSOLVER_SIDE_RIGHT;
+    const aclsolverOperation_t trans = (t.trans == 0) ? ACLSOLVER_OP_N : ACLSOLVER_OP_T;
+    const int nq = (side == ACLSOLVER_SIDE_LEFT) ? t.m : t.n;
+    return aclsolverSormqr(handle, side, trans, t.m, t.n, t.k, reinterpret_cast<const float *>(buf.A), nq,
+                           reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), t.m,
+                           reinterpret_cast<float *>(buf.ws), lwork,
+                           reinterpret_cast<int *>(buf.info)) == ACLSOLVER_STATUS_SUCCESS &&
+           aclrtSynchronizeStream(stream) == ACL_SUCCESS;
+}
+
 int MeasureSingleTinyCase(aclsolverHandle_t handle, aclrtStream stream, const TinyCase &t)
 {
     const aclsolverSideMode_t side = (t.side == 0) ? ACLSOLVER_SIDE_LEFT : ACLSOLVER_SIDE_RIGHT;
@@ -1063,18 +1169,14 @@ int MeasureSingleTinyCase(aclsolverHandle_t handle, aclrtStream stream, const Ti
                              " k=" + std::to_string(t.k) + " " + (isLeft ? "L" : "R") + "/" +
                              ((t.trans == 0) ? "N" : "T");
     double best = 0.0;
-    const bool ok = TimeRepeat(
-        name.c_str(), 30,
-        [&]() {
-            return aclsolverSormqr(handle, side, trans, t.m, t.n, t.k, reinterpret_cast<const float *>(buf.A), nq,
-                                   reinterpret_cast<const float *>(buf.tau), reinterpret_cast<float *>(buf.C), t.m,
-                                   reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info)) ==
-                       ACLSOLVER_STATUS_SUCCESS &&
-                   aclrtSynchronizeStream(stream) == ACL_SUCCESS;
-        },
-        &best);
+    const bool ok =
+        TimeRepeat(name.c_str(), 30, [&]() { return RunTinyCaseOnce(handle, stream, t, buf, lwork); }, &best);
     buf.Free();
-    if (!ok) { printf("  %s 执行或同步失败\n", name.c_str()); return 1; }
+    if (!ok)
+    {
+        printf("  %s 执行或同步失败\n", name.c_str());
+        return 1;
+    }
     printf("      预算=%.2f us（GPU %.1f / 0.35）=> %s\n", t.gpuUs / 0.35, t.gpuUs,
            (best <= t.gpuUs / 0.35) ? "过" : "不过");
     return 0;
@@ -1324,6 +1426,10 @@ void RunShapeMatrix(aclsolverHandle_t handle, aclrtStream stream, int *pass, int
 int main(int argc, char **argv)
 {
     const std::string mode = (argc >= 2) ? argv[1] : "";
+    if (mode == "--files")
+    {
+        return RunFileCase(argc, argv);
+    }
     if (mode == "chain")
     {
         return RunChainMode(argc, argv);
