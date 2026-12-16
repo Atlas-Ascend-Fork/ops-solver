@@ -111,7 +111,7 @@ for op in "$@"; do
                     exit 1
                 fi
                 run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" \
-                    bash -c '"$1" && "$2"' _ "${binary}" "${subnormal_binary}"
+                    bash -c '"$1" "$3" && "$2" "$3"' _ "${binary}" "${subnormal_binary}" "${DEVICE_ID}"
             else
                 run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${binary}"
             fi

@@ -421,15 +421,18 @@ def test_data_suite_passes_selected_device(tmp_path, monkeypatch, operator):
     ]
 
 
-def test_real_lu_suite_runs_subnormal_regression_without_arguments(tmp_path):
+@pytest.mark.parametrize("device", ["0", "3"])
+def test_real_lu_suite_passes_device_to_both_binaries(tmp_path, monkeypatch, device):
     make_smoke_repository(tmp_path)
     add_operator(tmp_path, "sgetrf", subnormal=True)
+    monkeypatch.setenv("DEVICE_ID", device)
     result = run_smoke(tmp_path, "sgetrf")
     assert result.returncode == 0, result.stdout + result.stderr
-    execution = (tmp_path / "execution.log").read_text()
-    assert "sgetrf_test\n" in execution
-    assert "sgetrf_subnormal_pivot_test\n" in execution
-    assert "sgetrf_test <" not in execution
+    execution = (tmp_path / "execution.log").read_text().splitlines()
+    assert execution == [
+        f"{tmp_path}/build/tests/sgetrf/sgetrf_test <{device}>",
+        f"{tmp_path}/build/tests/sgetrf/sgetrf_subnormal_pivot_test <{device}>",
+    ]
 
 
 def test_suite_without_data_scripts_is_build_only(tmp_path):
