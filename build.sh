@@ -253,11 +253,16 @@ build_parallel_args=(-j)
 if [[ -n "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]]; then
     build_parallel_args+=("${CMAKE_BUILD_PARALLEL_LEVEL}")
 fi
-cmake --build "${BUILD_DIR}" "${build_parallel_args[@]}"
-if [ "${ENABLE_PACKAGE}" == "TRUE" ]; then
-    cmake --build "${BUILD_DIR}" --target package
+if [ "${ENABLE_PACKAGE}" != "TRUE" ] && grep -qs '^CMAKE_CONFIGURATION_TYPES:[^=]*=.' "${BUILD_DIR}/CMakeCache.txt"; then
+    # The install target builds and installs the same generator configuration.
+    cmake --build "${BUILD_DIR}" --target install "${build_parallel_args[@]}"
 else
-    cmake --install "${BUILD_DIR}"
+    cmake --build "${BUILD_DIR}" "${build_parallel_args[@]}"
+    if [ "${ENABLE_PACKAGE}" == "TRUE" ]; then
+        cmake --build "${BUILD_DIR}" --target package
+    else
+        cmake --install "${BUILD_DIR}"
+    fi
 fi
 
 

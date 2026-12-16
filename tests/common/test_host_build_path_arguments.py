@@ -164,6 +164,45 @@ def test_run_discovers_current_test_tree(driver, operators):
     assert f"-DTEST_NAMES={expected_names}" in configure
 
 
+def test_multi_config_installs_the_built_variant(tmp_path):
+    cmake = shutil.which("cmake")
+    if not shutil.which("ninja") or cmake is None:
+        pytest.skip("requires CMake and Ninja")
+    if "Ninja Multi-Config" not in subprocess.check_output(
+        [str(Path(cmake).absolute()), "--help"], text=True
+    ):
+        pytest.skip("CMake lacks the Ninja Multi-Config generator")
+
+    shutil.copyfile(REPO_ROOT / "build.sh", tmp_path / "build.sh")
+    (tmp_path / "CMakeLists.txt").write_text(
+        """cmake_minimum_required(VERSION 3.17)
+project(config_probe NONE)
+add_custom_target(probe ALL
+    COMMAND ${CMAKE_COMMAND} -E touch "${CMAKE_BINARY_DIR}/built-$<CONFIG>")
+install(FILES "${CMAKE_BINARY_DIR}/built-$<CONFIG>" DESTINATION "${CMAKE_SOURCE_DIR}/installed")
+""",
+        encoding="utf-8",
+    )
+    env = dict(
+        os.environ,
+        ASCEND_HOME_PATH=str(tmp_path),
+        CMAKE_GENERATOR="Ninja Multi-Config",
+        CMAKE_CONFIGURATION_TYPES="Debug;Release",
+    )
+    result = subprocess.run(
+        [bash_executable(), "build.sh", "--soc=ascend910b"],
+        cwd=tmp_path,
+        env=env,
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    built = list((tmp_path / "build").glob("built-*"))
+    assert len(built) == 1
+    assert (tmp_path / "installed" / built[0].name).is_file()
+
+
 def test_build_respects_configured_parallel_level(driver):
     repo, _, _, env = driver("plain")
     env["CMAKE_BUILD_PARALLEL_LEVEL"] = "2"
