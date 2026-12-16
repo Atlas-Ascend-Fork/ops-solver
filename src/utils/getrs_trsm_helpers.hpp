@@ -11,6 +11,11 @@
 #ifndef GETRS_TRSM_HELPERS_HPP
 #define GETRS_TRSM_HELPERS_HPP
 
+// 核间同步与访存常量直接取自单一来源 getrs_defs.h（issue #327 禁止本地重复定义，
+// 也避免依赖包含者先行引入宏的隐式顺序）；本头原样未接入单一来源。
+#include "getrs_defs.h"
+#include "kernel_operator.h"
+
 template<typename TMatmul>
 __aicore__ inline void getrs_trsm_cube_l2_gemm(TMatmul &opmm, int rows, int curBlockM, int n, int L2M, int L2N,
     int L2K, int strideM, int strideN, int offsetA, int offsetB, int offsetC, int blockNum, int blockIdx, int trans) {
@@ -38,8 +43,8 @@ __aicore__ inline void getrs_trsm_vec_loop(TPipePool &pipe, TTrsm &optrsm, int t
         if (i != totalBlocks - 1) CrossCoreSetFlag<0x2, PIPE_MTE3>(VEC_CUBE_FLAGID);
     }
     pipe.Reset();
-    CrossCoreSetFlag<0x0, PIPE_MTE3>(0x2);
-    CrossCoreWaitFlag(0x2);
+    CrossCoreSetFlag<0x0, PIPE_MTE3>(ALL_VEC_FLAGID);
+    CrossCoreWaitFlag(ALL_VEC_FLAGID);
 }
 
 template<typename TPipePool, typename TTrsm>
