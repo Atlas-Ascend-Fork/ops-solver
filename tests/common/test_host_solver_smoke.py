@@ -411,6 +411,21 @@ def test_int32_min_difference_fails_exact_comparison(strategy):
 
 
 @pytest.mark.parametrize("strategy", ["relative", "absolute"])
+def test_float32_difference_above_threshold_is_not_rounded_down(strategy):
+    accuracy = case_decl.resolve_accuracy(
+        {}, {}, {"accuracy": {"strategy": strategy}}, "float32", "A"
+    )
+    actual = np.array([[1.0, -(2.0**-13)]], dtype=np.float32)
+    reference = np.array([[1.0, 0.0]], dtype=np.float32)
+    assert compare.compare_operand({}, actual, reference, accuracy=accuracy)[0]
+    reference[0, 1] = 2.0**-38
+    passed, detail = compare.compare_operand({}, actual, reference, accuracy=accuracy)
+    assert not passed
+    assert detail["mismatch_rate"] == 0.5
+    assert detail["mare"] == 2.0**-13 + 2.0**-38
+
+
+@pytest.mark.parametrize("strategy", ["relative", "absolute"])
 def test_vector_comparison_does_not_require_a_diagonal(strategy):
     accuracy = case_decl.resolve_accuracy(
         {"strategy": strategy}, {}, {}, "float32", "W"

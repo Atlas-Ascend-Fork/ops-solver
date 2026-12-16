@@ -137,6 +137,8 @@ def _adjoint(matrix):
 def _comparison_array(values):
     """Keep differences and magnitudes of finite 32-bit components in range."""
     array = np.asarray(values)
+    if array.dtype == np.float32:
+        return array.astype(np.float64)
     if array.dtype == np.complex64:
         return array.astype(np.complex128)
     return array.astype(np.int64) if array.dtype == np.int32 else array
