@@ -595,3 +595,38 @@ def test_sgetrf_only_test_file_does_not_select_other_consumers():
     assert select_module.select_ops(
         ["tests/sgetrf/sgetrf_test.cpp"], {"sgetrf", "sgetri", "sgetri_batched"}
     ) == (["sgetrf"], "selected")
+
+
+CI_DOC_PAIR = ("docs/zh/ci_tests.md", "docs/en/ci_tests.md")
+# 机制词元：zh/en 两份 ci_tests 文档都必须出现的稳定锚点（脚本、公共头、门控与旋钮名）。
+# select_ops 的消费者展开规则与冒烟机制曾在单侧更新（en 镜像缺 MIX 头、requires_arch、
+# runner.py；cholesky 与实数 LU 两条展开规则两侧都缺），这里固化词元清单防再分叉。
+CI_DOC_PARITY_TOKENS = (
+    "scripts/ci/select_ops.py",
+    "scripts/ci/run_host_ut.sh",
+    "scripts/ci/run_smoke.sh",
+    "scripts/ci/prepare_makeself.sh",
+    "src/sgeqrf/kernel/mix_common.hpp",
+    "SOLVER_TEST_ARCH",
+    "requires_arch",
+    "UT_TIMEOUT_SECONDS",
+    "SMOKE_TIMEOUT_SECONDS",
+    "SMOKE_TEST_TIMEOUT_SECONDS",
+    "tests/common/solver_smoke/runner.py",
+    "cpotrs_batched",
+    "sgetri_batched",
+)
+
+
+def test_ci_docs_share_mechanism_tokens():
+    """zh/en 两份 ci_tests 文档必须包含同一组机制词元，单侧滞后即红。"""
+    missing = []
+    for name in CI_DOC_PAIR:
+        text = (ROOT / name).read_text(encoding="utf-8")
+        absent = []
+        for token in CI_DOC_PARITY_TOKENS:
+            if token not in text:
+                absent.append(token)
+        if absent:
+            missing.append((name, absent))
+    assert not missing, f"ci_tests 文档机制词元不同步：{missing}"

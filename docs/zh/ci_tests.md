@@ -19,6 +19,8 @@ PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。下文的超时
   - 公共头、`src/utils`、公共测试工具、构建系统：测试所有可发现的算子，运行仍受总超时约束。
   - 复杂 QR 公共代码：展开到其关联算子测试。
   - 实数 QR 的 MIX 公共头 `src/sgeqrf/kernel/mix_common.hpp` 及其包含的三个同目录头文件会选择 `sgels`、`sgeqrf`、`sorgqr`、`sormqr`、`xlarft` 的冒烟测试。
+  - Cholesky 共享实现：`src/cpotrf/arch35/` 下的 `cholesky_device.h`、`cholesky_kernels.cpp`、`cholesky_schur.cpp` 会选择 `cpotri`、`cpotrs`、`cpotrs_batched`、`cpotrf_batched`；`cholesky_native.cpp` 只选择其中三个求解侧算子，`cholesky_factor.cpp`、`cholesky_panel.cpp` 只选择 `cpotrf_batched`，`cpotrf.cpp` 只选择 `cpotri`；该目录下任何变更还会触发 `cpotrf_950` 专用 fixture。
+  - `tests/sgetrf/` 下五个实数 LU 测试公共头（`real_lu_adapter_impl.h`、`real_lu_adapter_types.h`、`real_lu_test_common.h`、`real_lu_test_impl.h`、`solver_adapter.h`）会选择 `sgetri`、`sgetri_batched`、`smatinv_batched` 的冒烟测试。
   - CI/workflow/CI 脚本自身变更：运行下述 16×16 Spotrf 自检样例。
   - 仅文档等无设备影响的变更：明确跳过设备冒烟。
   - 未被上述规则识别且非纯文档的路径一律回退全算子（fail-closed）；选中算子为空时仅 `reason=none` 允许退出 0，其余原因按配置错误失败，不产生假通过。
