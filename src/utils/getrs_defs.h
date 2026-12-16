@@ -23,5 +23,7 @@
 #define CUBE_VEC_FLAGID 0x1       // cube -> vec 核间同步 flag id
 #define ALL_VEC_FLAGID 0x2        // vec 多核间同步 flag id
 #define ALL_CUBE_FLAGID 0x3       // cube 多核间同步 flag id
+#define L2M_SIZE 4096             // L2切分M轴大小（s/c getrs trsm kernel 共用）
+#define L2N_SIZE 8192             // L2切分N轴大小（s/c getrs trsm kernel 共用）
 
 #endif  // ACLSOLVER_UTILS_GETRS_DEFS_H

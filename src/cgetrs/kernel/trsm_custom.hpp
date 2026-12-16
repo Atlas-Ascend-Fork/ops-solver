@@ -16,8 +16,6 @@
 #include "gemm.hpp"
 #include "kernel_operator.h"
 #include "trsm_column_ops.hpp"
-#define L2M_SIZE 4096  // L2切分M轴大小
-#define L2N_SIZE 8192  // L2切分N轴大小
 
 #include "../../utils/getrs_trsm_helpers.hpp"
 
