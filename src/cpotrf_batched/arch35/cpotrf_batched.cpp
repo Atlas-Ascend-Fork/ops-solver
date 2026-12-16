@@ -43,15 +43,16 @@ extern "C" aclsolverStatus_t aclsolverCpotrfBatched(aclsolverHandle_t handle, ac
         return status;
     }
     aclrtStream stream = nullptr;
-    // 指针表防御校验（issue #1212，口径见 cholesky_span.h CheckBatchedSpans 说明）：先取流，
-    // kernel 把指针表当 uint64_t 设备地址表读取，Host 指针表/容量不足在下载层拒绝，元素
-    // 矩阵容量不足按逻辑足迹在容量层拒绝；空槽维持现状放行（Device 侧按 info 负值语义逐
-    // 矩阵回写）。校验失败不再进入 kernel，info 维持 Finish 既有回写。
-    const Cholesky::BatchedPointerView views[] = {{array, 3, Cholesky::DataFootprint(n, lda)}};
-    status = Cholesky::CheckBatchedSpans(handle, stream, views, 1, batch, "aclsolverCpotrfBatched");
-    if (status != ACLSOLVER_STATUS_SUCCESS)
+    // 指针表防御校验（issue #1212，口径见 cholesky_span.h CheckBatchedSpans 说明）：仅在 n > 0
+    // 时校验并下载指针表，n == 0 时契约允许 Aarray == nullptr 且 kernel 仅清零 info。
+    if (n > 0)
     {
-        return status;
+        const Cholesky::BatchedPointerView views[] = {{array, 3, Cholesky::DataFootprint(n, lda)}};
+        status = Cholesky::CheckBatchedSpans(handle, stream, views, 1, batch, "aclsolverCpotrfBatched");
+        if (status != ACLSOLVER_STATUS_SUCCESS)
+        {
+            return status;
+        }
     }
     aclsolverFloatComplex* work = nullptr;
     size_t bytes = static_cast<size_t>(Cholesky::FactorWorkspace(n, batch)) * sizeof(aclsolverFloatComplex) * batch;

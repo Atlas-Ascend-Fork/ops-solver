@@ -114,6 +114,7 @@ tests/<op>/
 | tests/cgetrs/ut/test_host_cgetrs_diag_reciprocal_range.py | ComputeNegatedReciprocal / TrsmScaleDiagRow 极大/极小/零/NaN/Inf 对角元素复数倒数缩放精度与边界传播 Host 回归 | cgetrs-diag-reciprocal-tests | src/cgetrs/kernel/trsm_column_ops.hpp、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_host_guards.py | A2/A3 aclsolverCgeqrf 拒绝 Device 指针（HasDeviceBuffer）及 H2D/D2H aclrtMemcpy2dAsync 失败同步滞留防 UAF 回归（需 Host g++，环境缺失自动 skip） | cgeqrf-host-guards-tests | src/cgeqrf/cgeqrf_host.cpp、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_split_merge_large_m.py | cgeqrf 的 RunSplitComplex / RunMergeRealImag 按 4096 行分条切分并防护 DataCopy/DataCopyExtParams 16 位步长截断（逐字抽取生产代码编译验证） | cgeqrf-split-merge-large-m-tests | src/cgeqrf/cgeqrf_kernel.cpp、src/cgeqrf/kernel/pad.hpp、测试自身 |
+| tests/cholesky/ut/test_host_cpotrf_batched_empty_n.py | aclsolverCpotrfBatched 在 n == 0, batch > 0 时按契约允许 Aarray == nullptr 且保留未绑定流拒接语义 | cpotrf-batched-empty-n-tests | src/cpotrf_batched/arch35/cpotrf_batched.cpp、测试自身 |
 
 ## 运行方式
 

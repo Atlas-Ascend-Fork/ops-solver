@@ -710,6 +710,14 @@ repos:
         pass_filenames: false
         files: ^src/cgeqrf/cgeqrf_kernel\.cpp$|^src/cgeqrf/kernel/pad\.hpp$|^tests/cgeqrf/ut/test_host_cgeqrf_split_merge_large_m\.py$
 
+      - id: cpotrf-batched-empty-n-tests
+        name: cpotrf_batched empty-n null Aarray contract tests
+        entry: python -m pytest -q tests/cholesky/ut/test_host_cpotrf_batched_empty_n.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/cpotrf_batched/arch35/cpotrf_batched\.cpp$|^tests/cholesky/ut/test_host_cpotrf_batched_empty_n\.py$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6
