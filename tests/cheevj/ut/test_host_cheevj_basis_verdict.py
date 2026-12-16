@@ -342,6 +342,18 @@ def test_uplo_upper_rebuilds_lower_triangle_by_conjugate_mirror():
     assert passed, detail
 
 
+@pytest.mark.parametrize("jobz,uplo", [("N", "U"), ("V", "L")])
+def test_large_random_golden_matches_stored_triangle(jobz, uplo):
+    golden = smoke_generator.load_golden(ROOT / "tests/cheevj")
+    n = golden.EXACT_EIGH_LIMIT + 1
+    case = {"n": n, "jobz": jobz, "uplo": uplo, "matrix_kind": "random_hermitian"}
+    inputs = golden.gen_inputs(case, None)
+    values = golden.golden(case, inputs)[golden.GOLDEN_W_FILE]
+    expected = np.linalg.eigvalsh(inputs["A"].astype(np.complex128), UPLO=uplo)
+    assert values.dtype == np.float32
+    np.testing.assert_allclose(values, expected, rtol=1e-6, atol=1e-6)
+
+
 @pytest.mark.parametrize(
     "jobz,uplo,kind,message",
     [

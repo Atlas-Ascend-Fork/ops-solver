@@ -283,7 +283,8 @@ def golden(case, inputs):
     matrix = reconstruct_full_hermitian(inputs["A"], uplo)
     seed = int(case.get("seed", LEGACY_SEED))
     exact_eigenvalues = None
-    if kind == "cross_scale":
+    if kind == "cross_scale" or (kind == "random_hermitian" and n > EXACT_EIGH_LIMIT):
+        # Random Hermitian inputs have no analytic spectrum from the builder.
         # Use the spectrum of the complex64 matrix passed to the operator.
         eigenvalues = np.linalg.eigvalsh(matrix.astype(np.complex128))
     elif n <= EXACT_EIGH_LIMIT:
