@@ -55,14 +55,28 @@ inline int aclrtMemset(void* dst, size_t, int value, size_t count) {
     std::memset(dst, value, count);
     return ACL_SUCCESS;
 }
-inline int aclrtSynchronizeStream(aclrtStream) {
-    if (failure == "sync" || failure == "enqueue_sync") return 93;
+enum aclrtStreamStatus { ACL_STREAM_STATUS_COMPLETE, ACL_STREAM_STATUS_NOT_READY };
+inline aclrtStream failedStream = nullptr;
+inline int aclrtStreamQuery(aclrtStream stream, aclrtStreamStatus* status) {
+    if (!stream || stream != failedStream) return 97;
+    *status = ACL_STREAM_STATUS_COMPLETE;
+    if (failure == "sync_query_error") return 97;
+    if (failure == "sync_complete") inFlight = false;
+    if (inFlight) *status = ACL_STREAM_STATUS_NOT_READY;
+    return ACL_SUCCESS;
+}
+inline int aclrtSynchronizeStream(aclrtStream stream) {
+    if (failure == "sync" || failure == "enqueue_sync" ||
+        failure == "sync_complete" || failure == "sync_query_error") {
+        failedStream = stream;
+        return 93;
+    }
     inFlight = false;
     return ACL_SUCCESS;
 }
 inline int aclrtSynchronizeDevice() {
-    // The existing stream-failure cases do not model a successful device fallback.
-    return 98;
+    // A different device may be idle while the submitted stream is still busy.
+    return failure == "sync_query_error" ? ACL_SUCCESS : 98;
 }
 inline int aclrtPeekAtLastError(int) {
     return failure == "enqueue" || failure == "enqueue_sync" ? 96 : ACL_SUCCESS;
@@ -208,6 +222,22 @@ def test_cleanup_has_one_owner(host_binary, failure, index):
     successful_allocations = allocations - (failure == "allocation")
     assert frees == successful_allocations - retained, line
     assert info == (0 if failure == "none" else -99), line
+
+
+@pytest.mark.parametrize("host_binary", ["sgetrs"], indirect=True)
+@pytest.mark.parametrize(
+    "failure,retained", [("sync_complete", 0), ("sync_query_error", 6)]
+)
+def test_sgetrs_rechecks_the_failed_stream(host_binary, failure, retained):
+    _, binary = host_binary
+    run = subprocess.run(
+        [str(binary), failure, "1"], capture_output=True, text=True, check=True
+    )
+    line = next(line for line in run.stdout.splitlines() if line.startswith("RESULT "))
+    status, allocated, frees, duplicate, unsafe, live, info = map(int, line.split()[1:])
+    assert status == 93 and info == -99, line
+    assert allocated == 6 and live == retained, line
+    assert frees == allocated - retained and duplicate == unsafe == 0, line
 
 
 # sgetrs_test / cgetrs_test 的 "neg" 负向守卫模式（issue #810/#811）：测试程序在 Host 编译，算子与 ACL

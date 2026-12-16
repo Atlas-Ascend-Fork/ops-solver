@@ -75,11 +75,11 @@ repos:
     hooks:
       - id: ci-smoke-tests
         name: CI selector and smoke runner Host tests
-        entry: python -m pytest -q tests/common/test_host_ci_smoke.py tests/common/test_host_solver_smoke.py tests/common/test_host_qr_declared.py
+        entry: python -m pytest -q tests/common/test_host_ci_smoke.py tests/common/test_host_solver_smoke.py tests/common/test_host_qr_declared.py tests/common/test_host_ci_smoke_bom.py tests/common/test_host_ci_ut_timeout.py
         language: python
         additional_dependencies: [pytest, numpy, scipy]
         pass_filenames: false
-        files: ^scripts/ci/|^\.gitcode/workflows/|^tests/common/solver_smoke/|^tests/utils/cholesky/fixtures\.py$|^tests/(spotrf|cpotrf|cpotrs|cpotri|cpotrf_batched|cpotrs_batched|cpotrf_950|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|sgetri_batched|smatinv_batched|cgeqrf|sgeqrf|sorgqr|sormqr|cheevj)/st/(cases\.json|golden\.py)$|^tests/common/test_host_(ci_smoke|solver_smoke|qr_declared)\.py$
+        files: ^scripts/ci/|^\.gitcode/workflows/|^tests/common/solver_smoke/|^tests/utils/cholesky/fixtures\.py$|^tests/(spotrf|cpotrf|cpotrs|cpotri|cpotrf_batched|cpotrs_batched|cpotrf_950|cgetrf|sgetri|cgetri|cgetri_batched|cmatinv_batched|sgetri_batched|smatinv_batched|cgeqrf|sgeqrf|sorgqr|sormqr|cheevj)/st/(cases\.json|golden\.py)$|^tests/common/test_host_(ci_smoke|solver_smoke|qr_declared|ci_smoke_bom|ci_ut_timeout)\.py$
       - id: complex-qr-devinfo-sentinel-tests
         name: Complex QR devInfo/niter sentinel Host tests
         entry: python -m pytest -q tests/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py

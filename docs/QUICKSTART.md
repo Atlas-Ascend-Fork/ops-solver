@@ -58,7 +58,8 @@ ARCH=$(uname -m)
 
 卸载使用同一 run 包的 `--uninstall` 参数，默认路径行为与安装一致（root 用户 `/usr/local/Ascend`、普通用户 `~/Ascend`），与上方安装示例配套时无需传参：
 ```bash
-./build_out/cann-950-ops-solver_9.0.0_linux-x86_64.run --uninstall --quiet
+ARCH=$(uname -m)
+./build_out/cann-950-ops-solver_9.0.0_linux-${ARCH}.run --uninstall --quiet
 ```
 仅当安装时显式指定了 `--install-path=<路径>`，卸载才需要传入同一路径（如 `--install-path=/opt/MyAscend`），否则卸载会在默认路径找不到本包清单。
 卸载仅移除本包安装的头文件（`cann_ops_solver*.h`）、`libops_solver*.so` / `libcholesky_simt*.so` 库文件与 `share/info/ops_solver` 元数据（version.info、install.sh、help.info），不影响 CANN toolkit 与驱动。

@@ -148,7 +148,7 @@ def main() -> int:
     )
     args = parser.parse_args()
     try:
-        paths = args.filelist.read_text(encoding="utf-8").splitlines()
+        paths = args.filelist.read_text(encoding="utf-8-sig").splitlines()
         selected, reason = select_ops(paths, discover_ops(args.root))
     except (OSError, ValueError) as error:
         parser.exit(1, f"[ERROR] {error}\n")
