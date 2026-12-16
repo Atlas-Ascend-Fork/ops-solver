@@ -67,8 +67,19 @@ ARCH=$(uname -m)
 安装后，用户工程按以下布局消费（以默认路径为例）：
 
 - 头文件：`/usr/local/Ascend/cann/include/cann_ops_solver.h`、`cann_ops_solver_common.h`（编译加 `-I/usr/local/Ascend/cann/include`）；
-- 库文件：`/usr/local/Ascend/cann/lib64/libops_solver.so`（950 构建另有 `libcholesky_simt.so` 运行时依赖，与主库同目录，链接加 `-L/usr/local/Ascend/cann/lib64 -lops_solver`）；
+- 库文件：`/usr/local/Ascend/cann/lib64/libops_solver.so`（950 构建另有 `libcholesky_simt.so`，与主库同目录；主库按 `DT_NEEDED` 依赖它，且按安全编译要求不携带 RPATH/RUNPATH）；
 - 运行时库查找：`export LD_LIBRARY_PATH=/usr/local/Ascend/cann/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}`（或使用 rpath）。
+
+链接时只给 `-L/usr/local/Ascend/cann/lib64 -lops_solver` 在 GNU ld 下会失败：GNU ld 不会到 `-L` 目录查找主库的间接依赖（binutils 2.42 实测），报
+`libcholesky_simt.so, needed by libops_solver.so, not found` 与 `undefined reference to Cholesky::...`。
+须再用 `-Wl,-rpath-link` 指明安装目录与 CANN 的 `lib64`（主库依赖的 `libascendcl.so` / `libruntime.so` 等也在其中），`ASCEND_HOME_PATH` 为 CANN 安装目录：
+
+```bash
+g++ -std=c++17 sample.cpp \
+    -I/usr/local/Ascend/cann/include -I"${ASCEND_HOME_PATH}/include" \
+    -L/usr/local/Ascend/cann/lib64 -L"${ASCEND_HOME_PATH}/lib64" -lops_solver -lascendcl \
+    -Wl,-rpath-link,/usr/local/Ascend/cann/lib64:"${ASCEND_HOME_PATH}/lib64"
+```
 
 ### 3. 快速验证：运行算子样例
 
