@@ -320,6 +320,15 @@ def inverse_residual(actual, original, rtol, atol, mismatch_rate=0.0):
     if not count:
         detail.update({"reason": "empty inverse matrix", "mismatch_rate": 1.0})
         return False, detail
+    # 向量操作数能通过 cases.load 的校验，但求逆乘积对向量没有定义
+    if matrices.ndim < 2:
+        detail.update(
+            {
+                "reason": "the inverse product needs matrix operands, not vectors",
+                "mismatch_rate": 1.0,
+            }
+        )
+        return False, detail
     if int(matrices.shape[-1]) != int(matrices.shape[-2]):
         detail.update(
             {

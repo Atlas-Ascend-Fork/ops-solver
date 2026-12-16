@@ -175,6 +175,16 @@ def test_inverse_rejects_nonfinite_input_or_output():
             assert detail["reason"] == "non-finite input or inverse output", detail
 
 
+def test_inverse_rejects_vector_operands():
+    """向量操作数按判负拒绝，不得在 shape[-2] 处以 IndexError 崩掉。"""
+    v = np.ones(4, dtype=np.complex64)
+    passed, detail = inverse_verdict(v, v, mismatch_rate=0.0)
+    assert not passed, detail
+    assert (
+        detail["reason"] == "the inverse product needs matrix operands, not vectors"
+    ), detail
+
+
 def test_inverse_overflowing_product_is_a_hard_failure():
     """乘积溢出成 inf 时硬失败：它发生在加宽累加回落存储 dtype 之后，
     与 mismatch_rate 预算无关。"""
