@@ -1,7 +1,7 @@
 /**
  * Copyright (c) 2026 Huawei Technologies Co., Ltd.
  * This program is free software, you can redistribute it and/or modify it under the terms and conditions of
- * CANN Open Software License Agreement Version 2.0.
+ * CANN Open Software License Agreement Version 2.0 (the "License").
  * Please refer to the License for details. You may not use this file except in compliance with the License.
  * THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
@@ -118,27 +118,6 @@
 
         DataCopyExtParams rowCopyParams{static_cast<uint16_t>(elems), static_cast<uint32_t>(sizeof(float)), 0,
                                         static_cast<uint32_t>((planar.layout.strideN - 1) * sizeof(float)), 0};
-#elif defined(CHEEVJ_JACOBI_COMMON_SECTION) && CHEEVJ_JACOBI_COMMON_SECTION == 7
-                    const CheevjComplex32 apq = GetLocalComplex(blockReal, blockImag, p, q);
-                    const float absPq = ComplexAbs(apq);
-                    maxOffDiagonal = BlockMaxFloat(maxOffDiagonal, absPq);
-                    if (absPq <= tolerance || absPq <= CHEEVJ_BLOCK_JACOBI_MIN_PIVOT)
-                    {
-                        continue;
-                    }
-
-                    const float app = blockReal.GetValue(LocalOffset(p, p));
-                    const float aqq = blockReal.GetValue(LocalOffset(q, q));
-                    const float tau = (aqq - app) / (2.0f * absPq);
-                    const float signTau = tau >= 0.0f ? 1.0f : -1.0f;
-                    const float absTau = BlockAbsFloat(tau);
-                    const float t = signTau / (absTau + BlockSqrtApprox(1.0f + tau * tau));
-                    const float c = 1.0f / BlockSqrtApprox(1.0f + t * t);
-                    const float scale = absPq > 0.0f ? t * c / absPq : 0.0f;
-                    const CheevjComplex32 s = BlockMakeComplex(apq.real * scale, apq.imag * scale);
-
-                    ApplyLocalMatrixRotation(blockReal, blockImag, localDim, p, q, absPq, t, c, s);
-                    RotateLocalColumns(unitaryReal, unitaryImag, localDim, p, q, c, s.real, s.imag);
 #elif defined(CHEEVJ_JACOBI_COMMON_SECTION) && CHEEVJ_JACOBI_COMMON_SECTION == 8
                     const CheevjStageComplex32 apq = GetLocalComplex(blockReal, blockImag, p, q);
                     const float absPq = StageComplexAbs(apq);

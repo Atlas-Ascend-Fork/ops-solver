@@ -284,33 +284,6 @@
         return activeCount;
     }
 
-    __aicore__ inline int RunLargeBlockJacobi(TBufPool<TPosition::VECCALC, 16> &tbufPool, GM_ADDR compactInterleaved,
-                                              GM_ADDR w, CheevjPlanarWorkspace &planar, int n, bool computeVectors)
-    {
-        GlobalTensor<float> compactGlobal;
-        compactGlobal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(compactInterleaved));
-        GlobalTensor<float> workW;
-        workW.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(w));
-
-        CheevjBlockJacobi blockJacobi;
-        blockJacobi.Init(&tbufPool);
-        blockJacobi.SetWorkspace(planar, computeVectors);
-        blockJacobi.SetMaxLocalSweeps(CHEEVJ_BLOCK_JACOBI_LOCAL_SWEEPS);
-        (void)blockJacobi.ProcessOuterSweeps(CHEEVJ_LARGE_BLOCK_OUTER_SWEEPS);
-        CheevjWorkspaceSync();
-
-        int info = 1;
-        if (GetBlockIdx() == 0)
-        {
-            const float offdiagMax = ComputeLargeOffdiagMaxScalar(planar, n);
-            WriteLargeResult(compactGlobal, workW, planar, n, computeVectors);
-            info = offdiagMax <= CHEEVJ_LARGE_CONV_TOL ? 0 : 1;
-            infoGlobal.SetValue(0, info);
-        }
-        CheevjWorkspaceSync();
-        return info;
-    }
-
     __aicore__ inline int RunStageBlockJacobi16(TBufPool<TPosition::VECCALC, 16> &tbufPool, GM_ADDR compactInterleaved,
                                                 GM_ADDR w, GM_ADDR workspace, CheevjPlanarWorkspace &planar, int n,
                                                 bool computeVectors, int maxSweeps)

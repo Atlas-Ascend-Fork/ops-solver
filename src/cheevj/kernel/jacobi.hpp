@@ -19,7 +19,6 @@
 #include <cstdint>
 
 #include "cheevj_ascendc_symbols.hpp"
-#include "cheevj_block_jacobi.hpp"
 #include "cheevj_diagonal.hpp"
 #include "cheevj_output.hpp"
 #include "cheevj_pair_update.hpp"
@@ -46,7 +45,6 @@ constexpr int CHEEVJ_LARGE_SCRATCH_PLANES_N = 3;
 constexpr int CHEEVJ_LARGE_SCRATCH_PLANES_V = 5;
 constexpr int CHEEVJ_LARGE_NAIVE_MAX_N = 32;
 constexpr int CHEEVJ_LARGE_NAIVE_MAX_SWEEPS = 96;
-constexpr int CHEEVJ_LARGE_BLOCK_OUTER_SWEEPS = 8;
 constexpr int CHEEVJ_STAGE_BLOCK16_OUTER_SWEEPS = 32;
 constexpr int CHEEVJ_OFFDIAG_REDUCE_TILE = 8192;
 constexpr float CHEEVJ_REL_TOL = 1.0e-6f;
