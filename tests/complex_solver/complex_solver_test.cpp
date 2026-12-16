@@ -77,6 +77,13 @@ void LuResidual(const std::vector<aclFloatComplex>& original, const std::vector<
             }
             sum += std::abs(value - Value(permuted[col * lda + row]));
         }
+        // NaN 列会被 std::max 静默丢弃（error < NaN 恒假）：设备输出全非有限时残差
+        // 归零判 PASS（复数 0×Inf=NaN 还会把本可为 Inf 的列也污染成 NaN）。直接取
+        // +inf，让比值非有限而被拒绝（与 sgeqrf SQRT01 / xlarft 等已修口径一致）。
+        if (!std::isfinite(sum))
+        {
+            sum = std::numeric_limits<double>::infinity();
+        }
         error = std::max(error, sum);
     }
     double residual = error / (n * Norm(original, m, n, lda) * std::ldexp(1.0, -24));
@@ -95,6 +102,11 @@ void InverseResidual(const std::vector<aclFloatComplex>& a, const std::vector<ac
             Complex value = 0;
             for (int k = 0; k < n; ++k) value += Value(c[k * ldc + row]) * Value(a[col * lda + k]);
             sum += std::abs(value - Complex(row == col ? 1 : 0));
+        }
+        // 同 LuResidual：非有限的列和直接取 +inf，不得被 std::max 丢弃后判 PASS。
+        if (!std::isfinite(sum))
+        {
+            sum = std::numeric_limits<double>::infinity();
         }
         error = std::max(error, sum);
     }

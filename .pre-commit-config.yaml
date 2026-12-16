@@ -218,6 +218,14 @@ repos:
         additional_dependencies: [pytest]
         pass_filenames: false
         files: ^src/utils/complex_solver_host\.h$|^tests/complex_solver/ut/test_host_complex_solver_release_safety\.py$
+      - id: complex-solver-verdict-finiteness-tests
+        name: Complex solver residual verdict finiteness Host tests
+        # 残差判据须拒绝非有限设备输出：NaN 列会被 std::max 静默丢弃、残差归零后判 PASS
+        entry: python -m pytest -q tests/complex_solver/ut/test_host_complex_solver_verdict_finiteness.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^tests/(complex_solver/(complex_solver_test\.cpp|ut/)|common/(lu_cli_program|acl_transport)\.py)$
       - id: cholesky-scratch-guard-tests
         name: Cholesky AcquireScratch stream guard Host tests
         # 未绑定流的 handle 在零工作区形状下也必须被拒绝：逐字抽取 AcquireScratch 在 Host 编译执行

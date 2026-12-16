@@ -15,9 +15,23 @@ import pytest
 from common.acl_transport import ACL_STUB
 
 ROOT = Path(__file__).resolve().parents[2]
+# complex_solver_test.cpp 的容量/核数查询路径额外需要这三个符号（判定类 Host 测试
+# 只编译不执行它们；其余 LU 程序不引用，追加无副作用）。
 LU_ACL_EXTENSIONS = r"""
 constexpr int ACL_MEM_MALLOC_NORMAL_ONLY = 0;
+constexpr int ACL_DEV_ATTR_VECTOR_CORE_NUM = 0;
 inline const char* aclrtGetSocName() { return "Ascend950PR"; }
+inline int aclrtGetDeviceInfo(int, int, void* value)
+{
+    if (value != nullptr) *static_cast<int*>(value) = 1;
+    return 0;
+}
+inline int aclrtMemGetAddressRange(void*, void** base, size_t* size)
+{
+    if (base != nullptr) *base = nullptr;
+    if (size != nullptr) *size = 0;
+    return 0;
+}
 """
 SOLVER_STUB = r"""#include <acl/acl.h>
 #include "cann_ops_solver.h"
