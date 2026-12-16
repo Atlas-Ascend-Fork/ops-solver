@@ -201,13 +201,13 @@ inline bool FullLocalFits950(int m, int n)
 // tall 形状尚无设备级数值覆盖，按文档契约在入口拒绝。
 inline bool BlockedFactorLegacy(int m, int n)
 {
-    return m >= 64 && n >= 64 && static_cast<int64_t>((m + 7) / 8 * 8) * n > 32768;
+    return m >= 64 && n >= 64 && ((static_cast<int64_t>(m) + 7) / 8 * 8) * n > 32768;
 }
 inline bool BlockedFactor(int m, int n)
 {
 #if defined(REAL_LU_REGISTER_LAYOUT_950)
-    bool tall =
-        m >= 64 && n >= 8 && n < 64 && static_cast<int64_t>((m + 7) / 8 * 8) * n > 32768 && !FullLocalFits950(m, n);
+    bool tall = m >= 64 && n >= 8 && n < 64 && ((static_cast<int64_t>(m) + 7) / 8 * 8) * n > 32768 &&
+                !FullLocalFits950(m, n);
     return BlockedFactorLegacy(m, n) || tall;
 #else
     return BlockedFactorLegacy(m, n);

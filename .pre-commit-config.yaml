@@ -726,6 +726,14 @@ repos:
         pass_filenames: false
         files: ^src/cpotrf_batched/arch35/cpotrf_batched\.cpp$|^tests/cholesky/ut/test_host_cpotrf_batched_empty_n\.py$
 
+      - id: sgetrf-blocked-factor-overflow-tests
+        name: sgetrf BlockedFactorLegacy/BlockedFactor int64 overflow Host tests
+        entry: python -m pytest -q tests/sgetrf/ut/test_host_sgetrf_blocked_factor_overflow.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^src/utils/real_lu_runtime\.h$|^tests/sgetrf/ut/test_host_sgetrf_blocked_factor_overflow\.py$
+
   # OAT 合规性检查 (Open Source Audit Tool) — 远程 Python hook
   - repo: https://gitcode.com/HiAgent/compliance
     rev: v1.0.6
