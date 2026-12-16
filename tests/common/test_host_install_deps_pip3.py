@@ -355,3 +355,132 @@ def test_macos_python_uses_homebrew_prefix(tmp_path):
     assert result.returncode == 0, result.stdout + result.stderr
     assert result.stdout.splitlines()[-1] == str(executable)
     assert str(brew_bin).replace(" ", "\\ ") in zshrc.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# GCC/G++ 依赖判定（#1188）：只有 gcc 没有 g++ 时不能判定依赖满足；检查与复查
+# 都必须探测 CMake 实际会采用的编译器（CC/CXX 已设置时优先），否则 devtoolset、
+# macOS brew gcc@11 这类「安装分支导出 CC/CXX」的场景会把成功安装误判为失败。
+# ---------------------------------------------------------------------------
+GCC_DRIVER = """set +eu
+source "$SCRIPT"
+OS=euler; PKG_MANAGER=dnf
+command() {
+    # 编译器在否只由桩目录决定，不依赖宿主是否装有 gcc/g++；
+    # CC/CXX 等其它探测仍走真实 command
+    if [ "$1" = -v ] && [ "$2" = gcc ]; then
+        [ -e "$SHIMS/gcc" ] && return 0 || return 127
+    fi
+    if [ "$1" = -v ] && [ "$2" = g++ ]; then
+        [ -e "$SHIMS/g++" ] && return 0 || return 127
+    fi
+    builtin command "$@"
+}
+run_command() {
+    echo "[run_command] $*"
+    if [ -n "${EXPORT_CC:-}" ]; then
+        export CC="$EXPORT_CC"
+        export CXX="$EXPORT_CXX"
+    fi
+    return 0
+}
+$FUNCTION < /dev/null
+status=$?
+echo "exit=$status"
+exit "$status"
+"""
+
+
+def run_gcc(tmp_path, stubs, env_extra=None):
+    """Run the real install_gcc with compiler stand-ins (name -> --version line)."""
+    bash = shutil.which("bash")
+    if bash is None:
+        # 缺少 bash 时守卫无法执行，不能以 skip 伪装成通过
+        pytest.fail("bash is required to source install_deps.sh")
+    shims = tmp_path / "shims"
+    shims.mkdir(exist_ok=True)
+    for name, version_line in stubs.items():
+        stub = shims / name
+        stub.write_text(
+            "#!/bin/bash\n"
+            'if [ "$1" = --version ]; then printf "%s\\n" "'
+            + version_line
+            + '"; exit 0; fi\n'
+            "exit 127\n",
+            encoding="utf-8",
+        )
+        stub.chmod(0o755)
+    script = tmp_path / "install_deps.sh"
+    shutil.copyfile(ROOT / "install_deps.sh", script)
+    driver = tmp_path / "gcc-driver.sh"
+    driver.write_text(GCC_DRIVER, encoding="utf-8")
+    env = {
+        key: value.format(shims=shims.as_posix()) if isinstance(value, str) else value
+        for key, value in (env_extra or {}).items()
+    }
+    return subprocess.run(
+        [bash, str(driver)],
+        cwd=str(tmp_path),
+        env=dict(
+            os.environ,
+            SCRIPT=str(script),
+            FUNCTION="install_gcc",
+            SHIMS=shims.as_posix(),
+            PATH=os.pathsep.join([str(shims), os.environ.get("PATH", "")]),
+            **env,
+        ),
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+
+
+def test_gcc_only_host_falls_back_to_installing_gpp(tmp_path):
+    # 只有 gcc 没有 g++：前置检查不能判定依赖满足，必须进入安装分支；
+    # 复查仍缺 g++ 时以失败退出，不能把「仅 gcc」误报为就绪（#1188）
+    result = run_gcc(tmp_path, {"gcc": "gcc (GCC) 9.3.0 20200312, version 9.3.0"})
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert "Current GCC version: 9.3.0" in output
+    assert "G++ version: missing" in output
+    assert "[run_command] sudo dnf install -y gcc gcc-c++" in output
+    assert "GCC/G++ installation failed" in output
+    assert "installed successfully" not in output
+
+
+def test_gcc_recheck_uses_compilers_exported_by_the_install_branch(tmp_path):
+    # 安装分支导出 CC/CXX（devtoolset、macOS brew gcc@11）后，复查必须按导出的
+    # 编译器判定：macOS 上裸 g++ 指向 Apple clang（版本探测为空），沿用裸命令名
+    # 会把一次成功的安装上报为失败（!1345 检视意见）
+    result = run_gcc(
+        tmp_path,
+        {
+            "gcc": "Apple clang version 15.0.0",
+            "g++": "Apple clang version 15.0.0",
+            "gcc-11": "gcc-11 (Homebrew GCC 11.4.0_2) 11.4.0",
+            "g++-11": "g++-11 (Homebrew GCC 11.4.0_2) 11.4.0",
+        },
+        env_extra={"EXPORT_CC": "{shims}/gcc-11", "EXPORT_CXX": "{shims}/g++-11"},
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "[run_command] sudo dnf install -y gcc gcc-c++" in output
+    assert "GCC/G++ installed successfully (11.4.0/11.4.0)" in output
+
+
+def test_gcc_precheck_honors_cc_cxx_overrides(tmp_path):
+    # 前置检查探测 CMake 实际会采用的编译器：CC/CXX 已设置时优先按其判定，
+    # 不再重复触发安装分支
+    result = run_gcc(
+        tmp_path,
+        {
+            "gcc-11": "gcc-11 (Homebrew GCC 11.4.0_2) 11.4.0",
+            "g++-11": "g++-11 (Homebrew GCC 11.4.0_2) 11.4.0",
+        },
+        env_extra={"CC": "{shims}/gcc-11", "CXX": "{shims}/g++-11"},
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "GCC/G++ versions meet requirements (11.4.0/11.4.0)" in output
+    assert "[run_command]" not in output

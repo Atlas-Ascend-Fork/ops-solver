@@ -258,17 +258,25 @@ install_python_deps() {
 install_gcc() {
     echo -e "\n==== Checking GCC ===="
     local req_ver="7.3.0"
+    # 探测 CMake 实际会采用的编译器：CC/CXX 已设置时优先（devtoolset、macOS brew
+    # gcc@11 等导出的版本化二进制），未设置时回退裸命令名（检视意见 !1345）。
+    local cc_bin="${CC:-gcc}"
+    local cxx_bin="${CXX:-g++}"
     local curr_ver=""
-    if command -v gcc &> /dev/null; then
-        curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
-    elif command -v g++ &> /dev/null; then
-        curr_ver=$(g++ --version | awk '/^g\+\+/ {print $NF}')
-    else
-        curr_ver="0.0.0"
+    local gxx_ver=""
+    if command -v "$cc_bin" &> /dev/null; then
+        curr_ver=$("$cc_bin" --version | awk '/^gcc/ {print $NF}')
     fi
-    echo "Current GCC version: $curr_ver"
-    if version_ge "$curr_ver" "$req_ver"; then
-        echo "GCC version meets requirements ($curr_ver)"
+    if command -v "$cxx_bin" &> /dev/null; then
+        gxx_ver=$("$cxx_bin" --version | awk '/^g\+\+/ {print $NF}')
+    fi
+    echo "Current GCC version: ${curr_ver:-missing}, G++ version: ${gxx_ver:-missing}"
+    # 根 CMakeLists 的 project(... LANGUAGES ASC CXX) 与测试程序都要求 C++ 编译器：
+    # 只有 gcc 没有 g++ 时不能判定 GCC 依赖已满足，否则 configure 在
+    # "No CMAKE_CXX_COMPILER could be found." 处失败。
+    if command -v "$cc_bin" &> /dev/null && command -v "$cxx_bin" &> /dev/null \
+        && version_ge "$curr_ver" "$req_ver" && version_ge "$gxx_ver" "$req_ver"; then
+        echo "GCC/G++ versions meet requirements ($curr_ver/$gxx_ver)"
         return
     fi
     echo "Installing GCC..."
@@ -316,16 +324,20 @@ install_gcc() {
             run_command sudo $PKG_MANAGER install -y gcc gcc-c++
             ;;
     esac
-    if command -v gcc &> /dev/null; then
-        curr_ver=$(gcc --version | awk '/^gcc/ {print $NF}')
-        if version_ge "$curr_ver" "$req_ver"; then
-            echo "GCC installed successfully ($curr_ver)"
-        else
-            echo "GCC version still doesn't meet requirements, please install manually."
-            exit 1
-        fi
+    # 安装分支可能导出 CC/CXX（devtoolset、macOS brew gcc@11），复查按导出后的
+    # 实际编译器探测，否则 macOS 上裸 g++ 指向 Apple clang 会把成功安装误判为失败
+    cc_bin="${CC:-gcc}"
+    cxx_bin="${CXX:-g++}"
+    if ! command -v "$cc_bin" &> /dev/null || ! command -v "$cxx_bin" &> /dev/null; then
+        echo "GCC/G++ installation failed"
+        exit 1
+    fi
+    curr_ver=$("$cc_bin" --version | awk '/^gcc/ {print $NF}')
+    gxx_ver=$("$cxx_bin" --version | awk '/^g\+\+/ {print $NF}')
+    if version_ge "$curr_ver" "$req_ver" && version_ge "$gxx_ver" "$req_ver"; then
+        echo "GCC/G++ installed successfully ($curr_ver/$gxx_ver)"
     else
-        echo "GCC installation failed"
+        echo "GCC/G++ version still doesn't meet requirements (current: ${curr_ver:-missing}/${gxx_ver:-missing}), please install manually."
         exit 1
     fi
 }
