@@ -780,13 +780,15 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
         printf("打不开用例清单 %s\n", path);
         return 1;
     }
-    int pass = 0, total = 0, noBase = 0, failed = 0;
+    int pass = 0, total = 0, noBase = 0, failed = 0, malformed = 0;
     double worstRatio = 1e30;
     int worstM = 0, worstN = 0;
     for (const auto &row : rows)
     {
         if (row.size() < 3)
         {
+            printf("  用例清单行不足 3 列，无法判定，按格式错误计\n");
+            ++malformed;
             continue;
         }
         const int m = RowInt(row, 0, 0);
@@ -818,9 +820,12 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
             worstN = n;
         }
     }
-    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d；%d 例无基线；%d 例执行失败\n",
-           pass, total, worstRatio, worstM, worstN, noBase, failed);
-    return (failed == 0 && pass == total) ? 0 : 1;
+    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d\n",
+           pass, total, worstRatio, worstM, worstN);
+    printf("无基线 %d 例；清单格式错误 %d 例；执行失败 %d 例\n", noBase, malformed, failed);
+    // 与 sweep 模式（ForEachCaseRow 对没有可用行的清单判失败）及 sgels/sormqr 的
+    // perfsweep 口径对齐：有格式错误行、跑不动的行、或一行都没判成，都不得返回 0
+    return (failed == 0 && malformed == 0 && total > 0 && pass == total) ? 0 : 1;
 }
 
 /// 连跑两次，两次的 (A, tau) 都带回来用于比 bit-wise。
