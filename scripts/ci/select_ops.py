@@ -28,6 +28,18 @@ COMPLEX_QR_CONSUMERS = {
     "src/cunmqr/arch35/cunmqr_internal.h": {"ccgels", "cungqr"},
     "src/cunmqr/arch35/cunmqr_launch.h": {"ccgels", "cgeqrf", "cungqr"},
 }
+# Shared arch35 kernels live under cpotrf, including the solve and inverse paths.
+CHOLESKY_SOLVE_OPS = {"cpotri", "cpotrs", "cpotrs_batched"}
+CHOLESKY_SHARED_OPS = CHOLESKY_SOLVE_OPS | {"cpotrf_batched"}
+CHOLESKY_CONSUMERS = {
+    "src/cpotrf/arch35/cpotrf.cpp": {"cpotri"},
+    "src/cpotrf/arch35/cholesky_device.h": CHOLESKY_SHARED_OPS,
+    "src/cpotrf/arch35/cholesky_kernels.cpp": CHOLESKY_SHARED_OPS,
+    "src/cpotrf/arch35/cholesky_schur.cpp": CHOLESKY_SHARED_OPS,
+    "src/cpotrf/arch35/cholesky_native.cpp": CHOLESKY_SOLVE_OPS,
+    "src/cpotrf/arch35/cholesky_factor.cpp": {"cpotrf_batched"},
+    "src/cpotrf/arch35/cholesky_panel.cpp": {"cpotrf_batched"},
+}
 REAL_QR_MIX_OPS = {"sgels", "sgeqrf", "sorgqr", "sormqr", "xlarft"}
 # The five MIX kernels include mix_common.hpp and its three local headers.
 REAL_QR_MIX_HEADERS = {
@@ -85,6 +97,8 @@ def _add_source_consumers(
         selected.add("sgels")
     if REAL_QR_MIX_HEADERS.intersection(paths):
         selected.update(REAL_QR_MIX_OPS & available)
+    for source in CHOLESKY_CONSUMERS.keys() & set(paths):
+        selected.update(CHOLESKY_CONSUMERS[source] & available)
     # The dedicated 950 fixture suite also exercises the arch35 Cpotrf implementation.
     if "cpotrf_950" in available and any(
         path.startswith("src/cpotrf/arch35/") for path in paths

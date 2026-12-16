@@ -150,7 +150,7 @@ def test_cpotrf_arch35_selects_the_dedicated_fixture_suite():
     available = select_module.discover_ops(ROOT)
     source = "src/cpotrf/arch35/cpotrf.cpp"
     assert select_module.select_ops([source], available) == (
-        ["cpotrf", "cpotrf_950"],
+        ["cpotrf", "cpotrf_950", "cpotri"],
         "selected",
     )
     assert select_module.select_ops([source], {"cpotrf"}) == (["cpotrf"], "selected")
@@ -158,6 +158,31 @@ def test_cpotrf_arch35_selects_the_dedicated_fixture_suite():
         ["cpotrf"],
         "selected",
     )
+
+
+@pytest.mark.parametrize(
+    "filename,extra",
+    [
+        ("cholesky_factor.cpp", {"cpotrf_batched"}),
+        ("cholesky_panel.cpp", {"cpotrf_batched"}),
+        ("cholesky_native.cpp", {"cpotri", "cpotrs", "cpotrs_batched"}),
+        (
+            "cholesky_kernels.cpp",
+            {"cpotrf_batched", "cpotri", "cpotrs", "cpotrs_batched"},
+        ),
+        (
+            "cholesky_schur.cpp",
+            {"cpotrf_batched", "cpotri", "cpotrs", "cpotrs_batched"},
+        ),
+        ("cholesky_device.h", {"cpotrf_batched", "cpotri", "cpotrs", "cpotrs_batched"}),
+    ],
+)
+def test_arch35_cholesky_consumers(filename, extra):
+    available = select_module.discover_ops(ROOT)
+    changed = [f"src/cpotrf/arch35/{filename}"]
+    expected = sorted({"cpotrf", "cpotrf_950"} | extra)
+    assert select_module.select_ops(changed, available) == (expected, "selected")
+    assert select_module.select_ops(changed, {"cpotrf"}) == (["cpotrf"], "selected")
 
 
 def test_selector_rejects_unknown_operator():
