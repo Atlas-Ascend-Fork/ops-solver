@@ -46,6 +46,7 @@ using ScratchList = std::vector<_aclsolver_handle::Scratch>;
 static int g_allocations = 0;
 static int g_frees = 0;
 static bool g_syncFailure = false;
+static bool g_freeFailure = false;
 static aclrtStream g_bound = nullptr;
 static int aclrtMalloc(void** pointer, size_t size, int) {
     ++g_allocations;
@@ -53,6 +54,7 @@ static int aclrtMalloc(void** pointer, size_t size, int) {
     return *pointer ? ACL_SUCCESS : 1;
 }
 static int aclrtFree(void* pointer) {
+    if (g_freeFailure) return 1;
     ++g_frees;
     std::free(pointer);
     return ACL_SUCCESS;
@@ -98,7 +100,8 @@ int main(int argc, char** argv) {
     const bool streams = std::strcmp(argv[1], "streams") == 0;
     const bool growth = std::strcmp(argv[1], "growth") == 0;
     const bool growthNoSync = std::strcmp(argv[1], "growth-nosync") == 0;
-    if (streams || growth || growthNoSync) {
+    const bool growthFreeFail = std::strcmp(argv[1], "growth-freefail") == 0;
+    if (streams || growth || growthNoSync || growthFreeFail) {
         g_bound = &token;
         _aclsolver_handle handle;
         aclrtStream stream = nullptr;
@@ -107,10 +110,14 @@ int main(int argc, char** argv) {
         auto* firstBlock = work;
         if (streams) g_bound = &other;
         g_syncFailure = growthNoSync;
+        g_freeFailure = growthFreeFail;
         stream = nullptr;
         auto second = Cholesky::AcquireScratch(&handle, &stream, std::atoi(argv[3]), &work);
         int reused = 0;
         if (work != nullptr && work == firstBlock) reused = 1;
+        if (growthFreeFail && (work != nullptr || handle.choleskyScratch.size() != 1)) {
+            return 3;
+        }
         std::printf("RESULT %d %d %d %d %d\n", first, second, g_allocations, g_frees, reused);
         return 0;
     }
@@ -131,10 +138,11 @@ int main(int argc, char** argv) {
 
 
 def extract_acquire_scratch():
-    """Return the AcquireScratch text taken verbatim from the production source."""
+    """Return ReleaseScratchForGrowth and AcquireScratch verbatim from source."""
     text = SOURCE.read_text(encoding="utf-8")
-    start = text.index("aclsolverStatus_t AcquireScratch(")
-    end = text.index("\n}\n", start) + len("\n}\n")
+    start = text.index("aclsolverStatus_t ReleaseScratchForGrowth(")
+    anchor = text.index("aclsolverStatus_t AcquireScratch(")
+    end = text.index("\n}\n", anchor) + len("\n}\n")
     return text[start:end]
 
 
@@ -213,6 +221,15 @@ def test_growth_sync_failure_keeps_the_old_block(scratch_binary):
     # 同步失败不能证明旧块上的在途任务已停止：按执行失败上报，旧块保留并交由句柄销毁回收
     status, second, allocations, frees, work = run_case(
         scratch_binary, "growth-nosync", 64, 128
+    )
+    assert (status, second) == (0, 5)
+    assert (allocations, frees, work) == (1, 0, 0)
+
+
+def test_growth_free_failure_keeps_the_old_block(scratch_binary):
+    """Retain old scratch entry and abort growth when aclrtFree returns failure."""
+    status, second, allocations, frees, work = run_case(
+        scratch_binary, "growth-freefail", 64, 128
     )
     assert (status, second) == (0, 5)
     assert (allocations, frees, work) == (1, 0, 0)

@@ -46,6 +46,23 @@ aclsolverStatus_t AllocateScratch(std::vector<_aclsolver_handle::Scratch>& scrat
 }
 }  // namespace
 
+aclsolverStatus_t ReleaseScratchForGrowth(std::vector<_aclsolver_handle::Scratch>& scratch,
+                                          std::vector<_aclsolver_handle::Scratch>::reverse_iterator it,
+                                          aclrtStream stream)
+{
+    if (aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+    {
+        return ReportError(ACLSOLVER_STATUS_EXECUTION_FAILED,
+                           "cannot synchronize Cholesky stream before scratch growth");
+    }
+    if (aclrtFree(it->ptr) != ACL_SUCCESS)
+    {
+        return ReportError(ACLSOLVER_STATUS_EXECUTION_FAILED, "cannot release Cholesky scratch before growth");
+    }
+    scratch.erase(std::next(it).base());
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+
 aclsolverStatus_t AcquireScratch(aclsolverHandle_t handle, aclrtStream* stream, size_t bytes,
                                  aclsolverFloatComplex** work)
 {
@@ -88,14 +105,12 @@ aclsolverStatus_t AcquireScratch(aclsolverHandle_t handle, aclrtStream* stream, 
             capacity = bytes > 2 * it->bytes ? bytes : 2 * it->bytes;
             // 扩容后旧块若不释放，会随每次变长请求按流累积驻留设备内存（issue #323）。
             // 旧块上的在途任务可能仍未完成，先同步该流再释放，避免设备侧 UAF；
-            // 同步失败说明运行时处于异常状态，按执行失败上报，旧块交由句柄销毁统一回收。
-            if (aclrtSynchronizeStream(*stream) != ACL_SUCCESS)
+            // 同步或释放失败时按执行失败上报，旧块保留在句柄内交由销毁统一回收。
+            auto releaseStatus = ReleaseScratchForGrowth(scratch, it, *stream);
+            if (releaseStatus != ACLSOLVER_STATUS_SUCCESS)
             {
-                return ReportError(ACLSOLVER_STATUS_EXECUTION_FAILED,
-                                   "cannot synchronize Cholesky stream before scratch growth");
+                return releaseStatus;
             }
-            aclrtFree(it->ptr);
-            scratch.erase(std::next(it).base());
         }
         break;
     }
