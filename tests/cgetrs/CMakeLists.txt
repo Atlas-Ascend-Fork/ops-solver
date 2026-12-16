@@ -9,8 +9,12 @@
 # ----------------------------------------------------------------------------------------------------------
 
 # A2/A3 legacy 接口（tests/cgetrs/README.md「支持的产品」仅 Atlas A2/A3，
-# 接口文档产品表 950 为 ×）。950 构建不生成测试，按 build.sh 的 configure
-# WARNING 约定计入 SKIPPED，避免在 950 上误报算子执行失败。
+# 接口文档产品表 950 为 ×）。950 构建不生成测试。本算子是声明式套件
+# （st/cases.json 的 requires_arch 为 arch22），--run 时 build.sh 先走公共 runner，
+# 按 requires_arch 跳过（退出码 0）计入 PASSED；configure WARNING 计入 SKIPPED
+# 的约定只适用于没有 st/cases.json 的套件，避免在 950 上误报算子执行失败。
+# cgetrs 告警文案中的 skipping 仅指构建期门控（二进制不生成），文案形状是
+# #351/#745 钉住的契约，不表示 --run 判定为 Skipped。
 # 门控对齐消息与产品支持表（issue #742）：Atlas A2/A3 之外的 SoC（含 ascend310p）一律跳过，
 # 此前只排除 ascend950，310p 上会照常配置并运行不受支持的测试。
 if(SOLVER_TEST_ARCH AND NOT SOLVER_TEST_ARCH STREQUAL "arch22")

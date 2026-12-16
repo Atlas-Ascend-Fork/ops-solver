@@ -85,7 +85,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 > **Test Summary 三态语义**：`--run` 结束时输出 Passed / Failed / **Skipped** 三行汇总——
 > - **Passed**：测试二进制执行且结果校验通过；
 > - **Failed**：测试二进制执行失败、结果校验未过，或应生成的测试二进制缺失；
-> - **Skipped**：当前 SoC 不满足该算子测试的构建条件——与当前 SoC 不匹配且**没有 `run_tests.sh`** 的测试目录（950 专属算子、A2/A3 legacy 算子）有 configure 期 WARNING 门控（`<op>_test` 不生成，`--run` 记 Skipped）。`spotrf` 虽有 `run_tests.sh`，但缺少 `spotrf_test` 时 `build.sh` 会绕过 runner，并按同一 configure 提示判断是否跳过。采用数据脚本的算子缺少生成或校验脚本时记 Skipped。若预期生成的测试二进制缺失，且 configure 没有对应的 SoC 跳过提示，则记 Failed，命令退出码为 1。**例外**：`cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr` 提供 `run_tests.sh`，非 950 SoC 上由它执行 Host 侧 ABI 桩检查（`*_arch_mismatch`），退出码 0 即记 **Passed**，不会出现在 Skipped 中。其余非 950 SoC 上 950 专属算子的测试、非 ascend910 SoC（含 ascend950 与 ascend310p）上 A2/A3 legacy 算子的测试被跳过均属预期行为（库中的算子 API 仍可链接调用，非支持平台返回 `ARCH_MISMATCH` 或对应运行时错误），详见上方「各 SoC 的算子覆盖概览」与各算子文档的「产品支持情况」。
+> - **Skipped**：当前 SoC 不满足该算子测试的构建条件——与当前 SoC 不匹配、且**既没有 `st/cases.json` 也没有 `run_tests.sh`** 的测试套件（如 `tests/cholesky` 数据脚本套件）有 configure 期 WARNING 门控（`<op>_test` 不生成，`--run` 记 Skipped）。声明式冒烟套件（带 `st/cases.json`）统一走公共 runner：SoC 不匹配时由 `requires_arch` 在执行期跳过（输出 `[INFO] ... skip.`、退出码 0），`--run` 汇总记 **Passed**——不出现在 Skipped 中，但也没有执行任何用例。采用数据脚本的算子缺少生成或校验脚本时记 Skipped。若预期生成的测试二进制缺失，且 configure 没有对应的 SoC 跳过提示，则记 Failed，命令退出码为 1。**例外**：`cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr` 提供 `run_tests.sh`，非 950 SoC 上由它执行 Host 侧 ABI 桩检查（`*_arch_mismatch`），退出码 0 即记 **Passed**，不会出现在 Skipped 中。其余非 950 SoC 上 950 专属算子的测试、非 ascend910 SoC（含 ascend950 与 ascend310p）上 A2/A3 legacy 算子的测试被跳过均属预期行为（库中的算子 API 仍可链接调用，非支持平台返回 `ARCH_MISMATCH` 或对应运行时错误），详见上方「各 SoC 的算子覆盖概览」与各算子文档的「产品支持情况」。
 
 > **提示**：若已完成编译且仅需重新验证功能，可直接运行已编译的二进制文件，无需再次编译。编译完成后，测试二进制文件位于`build/tests/<算子名>/<算子名>_test`。
 >
@@ -184,9 +184,9 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 
 | --soc | 算子覆盖 |
 | --- | --- |
-| `ascend950` | arch35 契约算子（复数 Cholesky/LU/QR、实数 LU/QR、`tests/cholesky` 覆盖的 Spotrf 950 接口等）；arch22 legacy 算子（sgetrs、cgetrs、`tests/spotrf` 的 legacy 接口、cheevj）的**测试**经 `SOLVER_TEST_ARCH` configure 门控（声明式套件另有 `st/cases.json` 的 `requires_arch` 执行期门控）在 `--run` 时记 Skipped（这些 legacy 接口在 950 上不受支持） |
-| `ascend910b` / `ascend910_93` | arch22 契约算子（sgetrs、cgetrs、spotrf A2/A3 legacy 接口、cheevj 等；`tests/spotrf` 冒烟套件 `requires_arch: ["arch22"]`）；arch35 专属算子的**测试**经 `SOLVER_TEST_ARCH` configure 门控在 `--run` 时记 Skipped（库中的算子 API 构建为 unsupported 桩，直接调用返回 `ARCH_MISMATCH`）。例外是 `cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr`：其 `run_tests.sh` 在非 950 下执行 Host 侧 ABI 桩检查（`*_arch_mismatch`），退出码 0 即记 **Passed** |
-| `ascend310p` | `build.sh` 接受该取值（Atlas 200I/500 A2 推理，dav-2002），但**当前没有任何算子页声明支持该平台**（各算子页「产品支持情况」对 Atlas 200I/500 A2 均为 ×），A2/A3 契约算子在此不受支持，请勿把 310P 当作 A2/A3 算子平台选用；`--run` 时未提供 `run_tests.sh` 的 950 专属与 A2/A3 legacy 测试均经 configure 门控记 **Skipped**（#742），`cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr` 的 `run_tests.sh` 则执行 Host 侧 ABI 桩检查并记 **Passed**；除此之外的测试均为 Skipped 属预期 |
+| `ascend950` | arch35 契约算子（复数 Cholesky/LU/QR、实数 LU/QR、`tests/cholesky` 覆盖的 Spotrf 950 接口等）；arch22 legacy 算子（sgetrs、cgetrs、`tests/spotrf` 的 legacy 接口、cheevj）的冒烟套件均为声明式（`st/cases.json`，`requires_arch: ["arch22"]`），`--run` 时由公共 runner 按 `requires_arch` 在执行期跳过（输出 `[INFO] ... skip.`、退出码 0），汇总记 **Passed**——这些 legacy 接口在 950 上不受支持，没有执行任何 legacy 用例 |
+| `ascend910b` / `ascend910_93` | arch22 契约算子（sgetrs、cgetrs、spotrf A2/A3 legacy 接口、cheevj 等；`tests/spotrf` 冒烟套件 `requires_arch: ["arch22"]`）；arch35 专属算子中声明式套件（复数 Cholesky/LU/QR、批量求逆、sgetri 等，`st/cases.json` 的 `requires_arch`）与非声明式的包运行器算子在 `--run` 时均被跳过且退出码 0，汇总记 **Passed**（`tests/cholesky` 数据脚本套件经 configure 门控记 Skipped；库中的算子 API 构建为 unsupported 桩，直接调用返回 `ARCH_MISMATCH`）。例外是 `cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr`：其 `run_tests.sh` 在非 950 下执行 Host 侧 ABI 桩检查（`*_arch_mismatch`），退出码 0 即记 **Passed** |
+| `ascend310p` | `build.sh` 接受该取值（Atlas 200I/500 A2 推理，dav-2002），但**当前没有任何算子页声明支持该平台**（各算子页「产品支持情况」对 Atlas 200I/500 A2 均为 ×），A2/A3 契约算子在此不受支持，请勿把 310P 当作 A2/A3 算子平台选用；`--run` 时声明式套件（带 `st/cases.json`）的算子由 runner 按 `requires_arch` 跳过（退出码 0，记 **Passed**），`tests/cholesky` 数据脚本套件等**既无 `st/cases.json` 也无 `run_tests.sh`** 的测试经 configure 门控记 **Skipped**（#742），`cgeqrf`、`cungqr`、`cunmqr`、`ccgels`、`complex_qr` 的 `run_tests.sh` 则执行 Host 侧 ABI 桩检查并记 **Passed**；上述套件在 310p 上的跳过均属预期行为 |
 
 **说明**：初代 Ascend 910A（Ascend910A/PremiumA/ProA 等）不在当前支持列表中；完整支持列表见 `build.sh` 中 `SUPPORT_COMPUTE_UNIT_SHORT`。若 `npu-smi info` 显示的型号不在上表覆盖范围内，可在 [CANN 官网下载中心](https://www.hiascend.com/cann/download) 的产品列表中确认产品系列，再对照 `build.sh` 的支持前缀选择 `--soc` 取值。
 
@@ -1654,7 +1654,7 @@ int main(int argc, char** argv)
 文件路径：`tests/cmatinv_batched/CMakeLists.txt`
 主要功能：配置算子测试用例的编译规则。
 
-cmatinv_batched 是 Ascend 950 专属算子（其他架构调用返回 `ARCH_MISMATCH`），测试工程开头用 SoC 门控在不匹配的平台直接跳过：configure 期输出 WARNING 并 `return()`，不生成测试二进制，`bash build.sh --run` 将该算子记为 **Skipped** 而非 Failed（见「各 SoC 的算子覆盖概览」）。新建其他 SoC 专属算子的测试时请沿用同款门控，把 `^ascend950` 换成目标 SoC 前缀即可。
+cmatinv_batched 是 Ascend 950 专属算子（其他架构调用返回 `ARCH_MISMATCH`），测试工程开头用 SoC 门控在不匹配的平台直接跳过：configure 期输出 WARNING 并 `return()`，不生成测试二进制；`cmatinv_batched` 是声明式套件，`--run` 时 `build.sh` 由 runner 按 `st/cases.json` 的 `requires_arch` 跳过（退出码 0），将该算子记为 **Passed** 而非 Failed（见「各 SoC 的算子覆盖概览」）。新建其他 SoC 专属算子的测试时请沿用同款门控，把 `^ascend950` 换成目标 SoC 前缀即可。
 
 ```cmake
 if(NOT SOC_VERSION_LOWER MATCHES "^ascend950")

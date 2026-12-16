@@ -9,8 +9,12 @@
 # ----------------------------------------------------------------------------------------------------------
 
 # A2/A3 接口（tests/cheevj/README.md「支持的产品」仅 Atlas A2/A3，
-# 接口文档产品表 950 为 ×）。950 构建不生成依赖设备的测试目标，
-# 按 build.sh 的 configure WARNING 约定把 cheevj_test 计入 SKIPPED；
+# 接口文档产品表 950 为 ×）。950 构建不生成依赖设备的测试目标；本算子是
+# 声明式套件（st/cases.json 的 requires_arch 为 arch22），--run 时 build.sh
+# 先走公共 runner，按 requires_arch 跳过（退出码 0）把 cheevj 计入 PASSED；
+# configure WARNING 计入 SKIPPED 的约定只适用于没有 st/cases.json 的套件。
+# cheevj 告警文案中的 skipping 仅指构建期门控（二进制不生成），文案形状是
+# #351/#745 钉住的契约，不表示 --run 判定为 Skipped。
 # OPS_SOLVER 库源码编译选项与设备无关的 cheevj_small_scale_host_test
 # 在所有 SoC 构建中保留。
 

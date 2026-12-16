@@ -171,7 +171,7 @@ Solver Cpotrf算子实现。
   bash build.sh --soc=ascend950 --ops=cpotrf --run # 测试二进制只在 950 构建中生成（见下方「构建条件」）；--run 为可选参数，用于执行测试样例
   ```
 
-  > **构建条件**：`tests/cpotrf/CMakeLists.txt` 只在 `SOLVER_TEST_ARCH=arch35`（即 `--soc=ascend950*`）的构建中生成 `cpotrf_test`；`st/cases.json` 的 `requires_arch: ["arch35"]` 与 runner 的执行期门控同语义。A2/A3（`ascend910b`、`ascend910_93`）构建下 `build.sh --run` 不生成该二进制，runner 亦按 `[INFO] ... skip.` 跳过。
+  > **构建条件**：`tests/cpotrf/CMakeLists.txt` 只在 `SOLVER_TEST_ARCH=arch35`（即 `--soc=ascend950*`）的构建中生成 `cpotrf_test`；`st/cases.json` 的 `requires_arch: ["arch35"]` 与 runner 的执行期门控同语义。两层门控相互独立：CMake 门控只决定二进制是否生成，公共 runner 的 `requires_arch` 执行期判定不依赖二进制——A2/A3（`ascend910b`、`ascend910_93`）构建下 `build.sh --run` 不生成该二进制，runner 仍按 `[INFO] ... skip.` 以退出码 0 跳过该套件，`--run` 汇总将其记为 **Passed**（而非 Skipped）。
   >
   > **运行方式**：冒烟用例已迁入声明式框架，`build.sh --run` 会经由 `tests/common/solver_smoke/runner.py` 生成数据（`tests/cpotrf/assets/data/`）、执行并判定。手动运行：
   >

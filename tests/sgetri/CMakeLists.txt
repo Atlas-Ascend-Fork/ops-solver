@@ -12,7 +12,12 @@ cmake_minimum_required(VERSION 3.18)
 
 # 实数 LU 为 950 专属实现（tests/sgetri/README.md「支持的产品」仅 Ascend 950PR，
 # 接口文档产品表 A2/A3 为待验证）。非 950 构建下 kernel 不可执行，测试断言
-# SUCCESS 必失败：对齐 #488/#491 的门控口径，configure 期告警后计入 SKIPPED。
+# SUCCESS 必失败：对齐 #488/#491 的门控口径，configure 期告警使二进制不生成。
+# 本算子是声明式套件（st/cases.json 的 requires_arch 为 arch35），--run 时
+# build.sh 先走公共 runner，按 requires_arch 跳过（退出码 0）计入 PASSED；
+# configure WARNING 计入 SKIPPED 的约定只适用于没有 st/cases.json 的套件。
+# sgetri 告警文案中的 skipping 仅指构建期门控（二进制不生成），文案形状是
+# #351/#745 钉住的契约，不表示 --run 判定为 Skipped。
 # 独立构建（未定义 SOC_VERSION_LOWER）不门控，由调用方提供匹配架构的固定库。
 if(SOLVER_TEST_ARCH AND NOT SOLVER_TEST_ARCH STREQUAL "arch35")
     message(WARNING "sgetri tests require Ascend950, skipping on ${SOC_VERSION_LOWER}")
