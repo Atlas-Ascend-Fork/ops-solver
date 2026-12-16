@@ -37,7 +37,7 @@ def test_nonfinite_solutions_and_residuals_fail(
         str(FIXTURE / "verdict_test.cpp"),
         "-Wl,--gc-sections",
     )
-    assert "cases=52 failures=0" in output
+    assert "cases=56 failures=0" in output
 
 
 def _compile_ubsan(compiler, optimization, cpp, binary):

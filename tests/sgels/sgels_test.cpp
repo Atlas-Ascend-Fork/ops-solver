@@ -694,7 +694,9 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path)
     }
     printf("\n性能扫描：有基线的 %d 条里 %d 条 PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d nrhs=%d\n", judged,
            pass, worst, worstCase.m, worstCase.n, worstCase.nrhs);
-    return (pass == judged) ? 0 : 1;
+    // 与 sorgqr/sgeqrf 的 perfsweep 及本程序 sweep（LoadCaseList 对空清单判失败）口径
+    // 一致：一行都没被判成的清单不得返回 0
+    return (judged > 0 && pass == judged) ? 0 : 1;
 }
 
 /// 查这一形状下五个接口各自的 workspace 字节数，按 sgeqrf / sorgqr / sormqr / xlarft /

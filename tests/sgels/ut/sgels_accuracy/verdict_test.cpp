@@ -8,7 +8,11 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#include <cstdio>
+#include <cstdlib>
 #include <limits>
+#include <string>
+#include <unistd.h>
 #define main original_sgels_main
 #include "sgels_test.cpp"
 #undef main
@@ -154,6 +158,66 @@ void CheckGelsAllocRelease()
     Check(g_liveAllocations.empty(), true, "Buffers::Free releases every buffer");
 }
 
+namespace
+{
+/// 现建一份临时清单并返回路径（调用方负责移除）；不往 cwd 落文件。
+std::string WriteManifest(const char *text)
+{
+    char name[] = "/tmp/sgels_perfsweep_XXXXXX";
+    const int fd = mkstemp(name);
+    if (fd < 0)
+    {
+        printf("FAILED mkstemp for the perfsweep manifest\n");
+        exit(1);
+    }
+    FILE *f = fdopen(fd, "w");
+    if (f == nullptr)
+    {
+        printf("FAILED fdopen for the perfsweep manifest\n");
+        close(fd);
+        std::remove(name);
+        exit(1);
+    }
+    if (fputs(text, f) == EOF)
+    {
+        printf("FAILED fputs for the perfsweep manifest\n");
+        fclose(f);
+        std::remove(name);
+        exit(1);
+    }
+    if (fclose(f) != 0)
+    {
+        printf("FAILED fclose for the perfsweep manifest\n");
+        std::remove(name);
+        exit(1);
+    }
+    return std::string(name);
+}
+
+void CheckPerfSweepZeroJudged()
+{
+    // RunPerfSweep：一行都没被判成（全部行无 GPU 基线）的清单不得返回 0——与
+    // sorgqr/sgeqrf 的 perfsweep 及本程序 sweep（LoadCaseList 对空清单判失败）口径一致
+    fixtureMode = 0;
+    const std::string noBase = WriteManifest("2 2 1 2 2 2 0\n4 2 1 4 4 2 0\n");
+    Check(RunPerfSweep(reinterpret_cast<void *>(1), nullptr, noBase.c_str()) != 0, true,
+          "perfsweep without any judged case");
+    const std::string base = WriteManifest("2 2 1 2 2 2 1000000\n");
+    Check(RunPerfSweep(reinterpret_cast<void *>(1), nullptr, base.c_str()) == 0, true,
+          "perfsweep with a passing baseline");
+    const std::string tiny = WriteManifest("2 2 1 2 2 2 0.0000001\n");
+    Check(RunPerfSweep(reinterpret_cast<void *>(1), nullptr, tiny.c_str()) != 0, true,
+          "perfsweep with a failing judgment");
+    const std::string mixed = WriteManifest("2 2 1 2 2 2 0\n2 2 1 2 2 2 1000000\n");
+    Check(RunPerfSweep(reinterpret_cast<void *>(1), nullptr, mixed.c_str()) == 0, true,
+          "perfsweep with no-baseline rows mixed in");
+    remove(noBase.c_str());
+    remove(base.c_str());
+    remove(tiny.c_str());
+    remove(mixed.c_str());
+}
+}  // namespace
+
 int main()
 {
     const float inf = std::numeric_limits<float>::infinity();
@@ -163,6 +227,7 @@ int main()
         CheckVerdictsForShape(m, inf, nan);
     }
     CheckGelsAllocRelease();
+    CheckPerfSweepZeroJudged();
     printf("cases=%d failures=%d; Host verdicts with controlled outputs only\n", cases, failures);
     const int previousCases = cases;
     CheckScenarioVerdicts(inf, nan);
