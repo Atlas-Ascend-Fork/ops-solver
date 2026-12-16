@@ -25,6 +25,7 @@
 #include "../utils/aicore_num.h"
 #include "../utils/assert.h"
 #include "../utils/free_reset.h"
+#include "../utils/pivot_check.h"
 #include "../utils/potrf_gemm_work.h"
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
@@ -355,6 +356,9 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
                   "aclsolverSpotrf invalid param: m != n, uplo != 'U'/'L', n out of [1, 8192], lda < n, "
                   "lda > 16384, or A, info is nullptr.",
                   ACL_ERROR_INVALID_PARAM);
+    // A、info 按契约均为 Host 缓冲，误传 Device 指针时在入口按参数错误拒绝（口径同 cgeqrf / getrs / cheevj）。
+    SOLVER_ECHECK(!HasDeviceBuffer(A, info, nullptr, nullptr),
+                  "aclsolverSpotrf invalid param: A and info must be host pointers.", ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
     // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
     // getrs/cheevj 家族的修复口径一致（issue #326）；空流守卫对齐 cgeqrf 家族双段校验
