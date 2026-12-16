@@ -10,7 +10,11 @@ if(NOT "arch35" IN_LIST SOC_ARCH_DIRS)
     add_executable(complex_qr_arch_mismatch arch_mismatch.c)
     target_include_directories(complex_qr_arch_mismatch PRIVATE
         ${CMAKE_SOURCE_DIR}/include ${ASCEND_CANN_PACKAGE_PATH}/include)
-    target_link_libraries(complex_qr_arch_mismatch PRIVATE ${OPS_SOLVER})
+    # 主库 libops_solver.so 携带 CANN 运行时的 DT_NEEDED 依赖；只链 ${OPS_SOLVER}
+    # 会让 GNU ld 无法解析其对 aclrt*/rt* 的符号引用（非 950 上 undefined reference）；
+    # 补 libascendcl 闭包，与下方 arch35 目标一致。
+    target_link_libraries(complex_qr_arch_mismatch PRIVATE
+        ${OPS_SOLVER} ${ASCEND_CANN_PACKAGE_PATH}/lib64/libascendcl.so)
     add_test(NAME complex_qr_arch_mismatch COMMAND complex_qr_arch_mismatch)
     return()
 endif()

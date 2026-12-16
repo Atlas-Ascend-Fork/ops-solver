@@ -26,7 +26,11 @@ if(NOT "arch35" IN_LIST SOC_ARCH_DIRS AND NOT TARGET ${QR_ADAPTER_TARGET}_arch_m
     add_executable(${QR_ADAPTER_TARGET}_arch_mismatch ${CMAKE_SOURCE_DIR}/tests/complex_qr/arch_mismatch.c)
     target_include_directories(${QR_ADAPTER_TARGET}_arch_mismatch PRIVATE
         ${CMAKE_SOURCE_DIR}/include ${ASCEND_CANN_PACKAGE_PATH}/include)
-    target_link_libraries(${QR_ADAPTER_TARGET}_arch_mismatch PRIVATE ${OPS_SOLVER})
+    # 主库 libops_solver.so 携带 CANN 运行时的 DT_NEEDED 依赖；只链 ${OPS_SOLVER}
+    # 会让 GNU ld 无法解析其对 aclrt*/rt* 的符号引用（非 950 上 undefined reference）；
+    # 补 libascendcl 闭包，与上方 950 adapter 一致。
+    target_link_libraries(${QR_ADAPTER_TARGET}_arch_mismatch PRIVATE
+        ${OPS_SOLVER} ${ASCEND_CANN_PACKAGE_PATH}/lib64/libascendcl.so)
 endif()
 
 # if(TEST ...) 只能看到当前目录登记的用例：adapter.cmake 被 tests/complex_qr 与

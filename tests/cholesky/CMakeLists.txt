@@ -22,7 +22,11 @@ if(SOLVER_TEST_ARCH AND NOT SOLVER_TEST_ARCH STREQUAL "arch35")
     target_include_directories(cholesky_arch_mismatch_test PRIVATE
         ${CMAKE_SOURCE_DIR}/include
         ${ASCEND_CANN_PACKAGE_PATH}/include)
-    target_link_libraries(cholesky_arch_mismatch_test PRIVATE ${OPS_SOLVER})
+    # 主库 libops_solver.so 携带 CANN 运行时的 DT_NEEDED 依赖；只链 ${OPS_SOLVER}
+    # 会让 GNU ld 无法解析其对 aclrt*/rt* 的符号引用（非 950 上 undefined reference）；
+    # 补 libascendcl 闭包，与下方 cholesky_test 一致。
+    target_link_libraries(cholesky_arch_mismatch_test PRIVATE
+        ${OPS_SOLVER} ${ASCEND_CANN_PACKAGE_PATH}/lib64/libascendcl.so)
     add_test(NAME cholesky_arch_mismatch COMMAND cholesky_arch_mismatch_test)
     set_tests_properties(cholesky_arch_mismatch PROPERTIES LABELS "cholesky;cpu;abi" TIMEOUT 30)
     return()
