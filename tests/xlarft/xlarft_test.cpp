@@ -630,7 +630,7 @@ int main(int argc, char **argv)
     Tally(RunBadParams(handle, stream), &pass, &total);
 
     printf("== 空问题 ==\n");
-    for (auto t : {std::vector<int64_t>{0, 0}, {8, 0}, {0, 0}})
+    for (auto t : {std::vector<int64_t>{0, 0}, {8, 0}})
     {
         Tally(RunEmpty(handle, t[0], t[1]), &pass, &total);
     }
