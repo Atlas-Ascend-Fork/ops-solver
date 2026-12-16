@@ -118,6 +118,7 @@ tests/<op>/
 | tests/cgeqrf/ut/test_host_cgeqrf_split_merge_large_m.py | cgeqrf 的 RunSplitComplex / RunMergeRealImag 按 4096 行分条切分并防护 DataCopy/DataCopyExtParams 16 位步长截断（逐字抽取生产代码编译验证） | cgeqrf-split-merge-large-m-tests | src/cgeqrf/cgeqrf_kernel.cpp、src/cgeqrf/kernel/pad.hpp、测试自身 |
 | tests/cholesky/ut/test_host_cpotrf_batched_empty_n.py | aclsolverCpotrfBatched 在 n == 0, batch > 0 时按契约允许 Aarray == nullptr 且保留未绑定流拒接语义 | cpotrf-batched-empty-n-tests | src/cpotrf_batched/arch35/cpotrf_batched.cpp、测试自身 |
 | tests/sgetrf/ut/test_host_sgetrf_blocked_factor_overflow.py | BlockedFactorLegacy / BlockedFactor 先将 m 宽化为 int64_t 再 +7 防 32 位有符号溢出 UB 回归 | sgetrf-blocked-factor-overflow-tests | src/utils/real_lu_runtime.h、测试自身 |
+| tests/common/test_host_mix_ksplit_consistency.py | MIX 家族分 K 上限的五处定义点一致性守卫：全 src 扫描后定义点集合必须恰为五处既有文件，符号名与正值校验，且每个 host 侧上限不低于 kernel 侧上限；副本漂移（多第 6 处、丢定义或 host 侧上限小于 kernel 侧）即红。纯文本解析零编译依赖，由 CI 全量 pytest 收集运行（#1526） | 未挂接 | src/sgeqrf/kernel/mix_common.hpp、src/sgels/arch35/sgels_host.cpp、src/sorgqr/arch35/sorgqr_host.cpp、src/sormqr/arch35/sormqr_host.cpp、src/xlarft/arch35/xlarft_host.cpp、测试自身 |
 
 ## 运行方式
 
