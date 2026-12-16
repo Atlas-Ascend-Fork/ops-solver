@@ -38,9 +38,10 @@ The full directory hierarchy of the project is described as follows:
 │       ├── ascendc_ub_primitive_alignment_arch35.md   # AscendC UB primitive alignment semantics (verified on real 950 devices)
 │       └── ${api_doc}.md                               # Chinese descriptions of each API (expanding with operators)
 ├── scripts                                             # Auxiliary scripts (packaging, version info, checks, etc.)
+│   ├── ci                                              # PR pipeline gate and smoke/UT scripts (select_ops, smoke_suite, etc.)
 │   ├── package
 │   └── util
-├── test                                                # Operator tests, Host regression, and shared test resources
+├── tests                                               # Operator tests, Host regression, and shared test resources
 │   ├── CMakeLists.txt                                  # Batch add_subdirectory by TEST_NAMES
 │   ├── README.md                                       # Host regression list and how to run, organized by operator and shared module
 │   ├── conftest.py                                     # pytest fixtures shared by Host regression

@@ -38,9 +38,10 @@
 │       ├── ascendc_ub_primitive_alignment_arch35.md   # AscendC UB 原语对齐语义（950 真机实测）
 │       └── ${api_doc}.md                               # 各接口中文说明（随算子扩展）
 ├── scripts                                             # 辅助脚本（打包、版本信息、检查等）
+│   ├── ci                                              # PR 流水线门禁与冒烟/UT 脚本（select_ops、smoke_suite 等）
 │   ├── package
 │   └── util
-├── test                                                # 算子测试、Host 回归及共享测试资源
+├── tests                                               # 算子测试、Host 回归及共享测试资源
 │   ├── CMakeLists.txt                                  # 按 TEST_NAMES 批量 add_subdirectory
 │   ├── README.md                                       # 按算子和共享模块组织的 Host 回归清单与运行方式
 │   ├── conftest.py                                     # Host 回归共用的 pytest fixture
