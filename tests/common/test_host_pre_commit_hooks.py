@@ -10,17 +10,20 @@
 
 pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归由 CI 的 HostUT 门禁
 全量运行（scripts/ci/run_host_ut.sh），算子功能与精度回归由 PreSmoke 门禁增量运行
-（scripts/ci/run_smoke.sh + scripts/ci/select_ops.py）。本文件固化三条约定：
+（scripts/ci/run_smoke.sh + scripts/ci/select_ops.py）。本文件固化四条约定：
 
 1. 测试钩子不得回流 .pre-commit-config.yaml（#762/#909 的教训：钩子注册表越大越易
    腐化，且与 HostUT/PreSmoke 门禁完全重复）；
 2. tests/README.md 登记行完整，全部 Host 测试归属 HostUT 门禁；
 3. 原钩子锚定的算子功能/精度判定资产在 select_ops.py 规则下必然触发对应算子或全量
-   冒烟，判定资产改动不会静默失去冒烟覆盖。
+   冒烟，判定资产改动不会静默失去冒烟覆盖；
+4. OAT.xml 中理由含 PACO 的路径级豁免必须仍然成立：被豁免路径下仍须有文件携带
+   PACO/GPL 署名（防止实现整体重写后豁免腐化、目录静默脱离合规扫描）。
 """
 
 import importlib.util
 import re
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import yaml
@@ -30,6 +33,7 @@ CONFIG = ROOT / ".pre-commit-config.yaml"
 README = ROOT / "tests" / "README.md"
 PREPARE_MAKESELF = ROOT / "scripts" / "ci" / "prepare_makeself.sh"
 FETCH_CMAKE = ROOT / "cmake" / "third_party" / "makeself-fetch.cmake"
+OAT_CONFIG = ROOT / "OAT.xml"
 
 # 精简后必须保留的质量与开源合规钩子（缺一即红，防止误删合规门禁）。
 REQUIRED_HOOK_IDS = (
@@ -160,6 +164,57 @@ def test_makeself_pin_matches_fetch_cmake():
     )
     assert script_digest.group(1) == digest.group(1), (
         "prepare_makeself.sh 的 makeself SHA256 与 makeself-fetch.cmake 不一致"
+    )
+
+
+# PACO 署名标记：许可证标识、项目名、版权人域名/姓名，与 OAT.xml 豁免理由口径一致。
+PACO_ATTRIBUTION = re.compile(r"GPL-3\.0|PACO|fudan\.edu\.cn|Shina Guo|Yuan Tang")
+
+
+def _paco_exemption_prefixes():
+    """OAT.xml 中理由含 PACO 的路径级豁免所登记的路径前缀（去掉 /.* 后缀）。"""
+    config = ET.parse(OAT_CONFIG).getroot()
+    prefixes = []
+    for item in config.iter("filteritem"):
+        if item.get("type") != "filepath":
+            continue
+        name = item.get("name", "")
+        if "PACO" not in item.get("desc", "") or not name.endswith("/.*"):
+            continue
+        prefixes.append(name[: -len("/.*")])
+    return prefixes
+
+
+def test_paco_exemptions_still_match_file_reality():
+    """OAT.xml 的 PACO 路径豁免必须仍然成立：被豁免路径下至少一个文件含 PACO 署名。
+
+    sgeqrf 教训：豁免随 PACO 引入登记，实现被整体重写后理由（"keeps its
+    GPL-3.0-or-later dual license header"）失实而无机制暴露，整个目录静默脱离
+    许可/版权扫描。只要 PACO 豁免还在，其路径下就必须仍有署名文件；失实时
+    要么恢复署名并登记 THIRD_PARTY，要么移除豁免。
+    """
+    stale = []
+    for prefix in _paco_exemption_prefixes():
+        base = ROOT / prefix
+        if not base.is_dir():
+            stale.append(f"{prefix}: 豁免路径不存在，请清理 OAT.xml 条目")
+            continue
+        found = False
+        for path in sorted(base.rglob("*")):
+            if not path.is_file():
+                continue
+            try:
+                text = path.read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+            if PACO_ATTRIBUTION.search(text):
+                found = True
+                break
+        if not found:
+            stale.append(f"{prefix}: 无任何文件含 PACO/GPL 署名，豁免前提已失实")
+    assert not stale, (
+        "OAT.xml 的 PACO 豁免已失实（恢复作者署名并登记 THIRD_PARTY，或移除豁免）："
+        + "; ".join(stale)
     )
 
 
