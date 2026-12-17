@@ -27,7 +27,6 @@ profile 则用公共 fixtures）生成输入与参考到 ``tests/<op>/assets/dat
 """
 
 import argparse
-import json
 import logging
 import os
 import re
@@ -413,8 +412,8 @@ def run_cli_suite(
             record["comparisons"] = comparisons
             record["passed"] = all(item["passed"] for item in comparisons)
             if not record["passed"]:
-                record["detail"] = json.dumps(
-                    [item for item in comparisons if not item["passed"]], default=str
+                record["detail"] = compare.as_json(
+                    [item for item in comparisons if not item["passed"]]
                 )
         results.append(record)
     return results
@@ -581,7 +580,7 @@ def _arg_parser():
 def main(argv=None):
     """CLI entry: parse flags, run one operator suite, and emit the JSONL report."""
     args = _arg_parser().parse_args(argv)
-    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
+    logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stderr)
     logging.getLogger("solver_smoke.stderr").handlers = [
         logging.StreamHandler(sys.stderr)
     ]

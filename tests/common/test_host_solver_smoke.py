@@ -613,6 +613,14 @@ def test_compare_absolute_requires_finite():
     )[0]
 
 
+@pytest.mark.parametrize("bad", [float("nan"), float("inf"), -float("inf")])
+def test_failed_case_emits_standard_json(bad):
+    record = {"passed": False, "comparisons": [{"error": bad, "limit": 16.0}]}
+    encoded = compare.as_json(record)
+    decoded = json.loads(encoded, parse_constant=pytest.fail)
+    assert decoded == {"passed": False, "comparisons": [{"error": None, "limit": 16.0}]}
+
+
 def test_compare_lu_residual_accepts_and_rejects():
     """LU 后向门：P·A 与重建 L@U 一致才通过；不重排、脏因子或非法主元判败。"""
     rng = np.random.default_rng(11)
@@ -877,6 +885,28 @@ def test_runner_arch_skip_is_not_a_failure(tmp_path):
         repo, "fakeop", repo / "build", soc="ascend950pr", device=0, skip_run=True
     )
     assert results and all(record["passed"] for record in results)
+
+
+def test_runner_stdout_contains_only_jsonl(tmp_path):
+    repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
+    completed = subprocess.run(
+        [
+            sys.executable,
+            str(FRAMEWORK / "runner.py"),
+            "--root",
+            str(repo),
+            "--op",
+            "fakeop",
+        ],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    case, summary = [json.loads(line) for line in completed.stdout.splitlines()]
+    assert case["case"] == "tiny" and case["passed"]
+    assert summary["summary"] and summary["failed"] == 0
+    assert "generated declared case" in completed.stderr
 
 
 def test_reference_uses_stored_input_dtype(tmp_path):

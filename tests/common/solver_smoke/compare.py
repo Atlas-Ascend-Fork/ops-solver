@@ -1500,5 +1500,16 @@ def summary_record(op, results):
     }
 
 
+def _json_value(value):
+    """Report non-finite metrics as null without changing the verdict."""
+    if isinstance(value, dict):
+        return {key: _json_value(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_value(item) for item in value]
+    if isinstance(value, float) and not np.isfinite(value):
+        return None
+    return value
+
+
 def as_json(record):
-    return json.dumps(record, default=str)
+    return json.dumps(_json_value(record), default=str, allow_nan=False)
