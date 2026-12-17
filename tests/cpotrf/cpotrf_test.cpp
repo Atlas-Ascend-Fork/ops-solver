@@ -340,6 +340,8 @@ int main(int argc, char** argv)
     {
         return ACL_ERROR_INVALID_PARAM;
     }
+    CHECK_RET(deviceId >= 0, LOG_PRINT("cpotrf_test requires deviceId >= 0, got %d.\n", deviceId);
+              return ACL_ERROR_INVALID_PARAM);
     CHECK_RET(N > 0, LOG_PRINT("cpotrf_test requires N > 0, got %d.\n", N); return ACL_ERROR_INVALID_PARAM);
     CHECK_RET(static_cast<size_t>(N) <= std::numeric_limits<size_t>::max() / static_cast<size_t>(N) /
                                             (static_cast<size_t>(2) * sizeof(float)),

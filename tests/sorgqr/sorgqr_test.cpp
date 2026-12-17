@@ -672,9 +672,17 @@ int main(int argc, char **argv)
     {
         return RunFileCase(argc, argv);
     }
-    if (mode == "sweep" || mode == "perfsweep")
+    if ((mode == "sweep" && argc <= 5) || (mode == "perfsweep" && argc <= 4))
     {
         return RunSweepMode(mode, argc, argv);
+    }
+    if (argc != 1)
+    {
+        fprintf(stderr,
+                "Usage: %s [sweep [path [maxCols [ldaExtra]]] | "
+                "perfsweep [path [ldaExtra]] | --files ...]\n",
+                argv[0]);
+        return 2;
     }
 
     if (!InitAcl(&stream, &handle))

@@ -611,6 +611,13 @@ void RunShapeSweep(aclsolverHandle_t handle, aclrtStream stream, int *pass, int 
 
 int main(int argc, char **argv)
 {
+    const bool perfMode = (argc == 2 && std::string(argv[1]) == "perf");
+    if (argc != 1 && !perfMode)
+    {
+        fprintf(stderr, "Usage: xlarft_test [perf]\n");
+        return 2;
+    }
+
     aclrtStream stream = nullptr;
     aclsolverHandle_t handle = nullptr;
     if (!InitAcl(&stream, &handle))
@@ -618,7 +625,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    if (argc >= 2 && std::string(argv[1]) == "perf")
+    if (perfMode)
     {
         const bool ok = RunPerfMode(handle, stream);
         TeardownAcl(handle, stream);

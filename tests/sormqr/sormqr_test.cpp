@@ -1430,17 +1430,24 @@ int main(int argc, char **argv)
     {
         return RunFileCase(argc, argv);
     }
-    if (mode == "chain")
+    if (mode == "chain" && argc >= 2 && argc <= 4)
     {
         return RunChainMode(argc, argv);
     }
-    if (mode == "floor")
+    if (argc == 2 && mode == "floor")
     {
         return RunFloorMode();
     }
-    if (argc >= 3 && (mode == "sweep" || mode == "perfsweep"))
+    if ((mode == "sweep" && argc >= 3 && argc <= 5) || (mode == "perfsweep" && argc == 3))
     {
         return RunSweepMode(argc, argv);
+    }
+    if (argc != 1)
+    {
+        fprintf(stderr,
+                "Usage: sormqr_test [--files ... | chain [m [n]] | floor | "
+                "sweep <manifest> [maxCols [ldExtra]] | perfsweep <manifest>]\n");
+        return 2;
     }
 
     aclrtStream stream = nullptr;

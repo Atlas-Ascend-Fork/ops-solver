@@ -120,6 +120,10 @@ tests/<op>/
 | tests/cholesky/ut/test_host_cpotrf_batched_empty_n.py | aclsolverCpotrfBatched 在 n == 0, batch > 0 时按契约允许 Aarray == nullptr 且保留未绑定流拒接语义 | HostUT | src/cpotrf_batched/arch35/cpotrf_batched.cpp、测试自身 |
 | tests/sgetrf/ut/test_host_sgetrf_blocked_factor_overflow.py | BlockedFactorLegacy / BlockedFactor 先将 m 宽化为 int64_t 再 +7 防 32 位有符号溢出 UB 回归 | HostUT | src/utils/real_lu_runtime.h、测试自身 |
 | tests/common/test_host_mix_ksplit_consistency.py | MIX 家族分 K 上限的五处定义点一致性守卫：全 src 扫描后定义点集合必须恰为五处既有文件，符号名与正值校验，且每个 host 侧上限不低于 kernel 侧上限；副本漂移（多第 6 处、丢定义或 host 侧上限小于 kernel 侧）即红。纯文本解析零编译依赖，由 CI 全量 pytest 收集运行（#1526） | HostUT | src/sgeqrf/kernel/mix_common.hpp、src/sgels/arch35/sgels_host.cpp、src/sorgqr/arch35/sorgqr_host.cpp、src/sormqr/arch35/sormqr_host.cpp、src/xlarft/arch35/xlarft_host.cpp、测试自身 |
+| tests/xlarft/ut/test_host_xlarft_cli_mode.py | xlarft_test 在初始化 ACL 前先校验 CLI 模式与参数个数，拒绝非法模式/多余参数（#1553） | HostUT | tests/xlarft/xlarft_test.cpp、测试自身 |
+| tests/sormqr/ut/test_host_sormqr_cli_mode.py | sormqr_test 在初始化 ACL 前严格校验模式与参数个数，拒绝缺少清单或多余参数调用（#1554） | HostUT | tests/sormqr/sormqr_test.cpp、测试自身 |
+| tests/sorgqr/ut/test_host_sorgqr_cli_mode.py | sorgqr_test 命令行模式与 sweep/perfsweep 参数个数守卫（#1555）：未知模式、空模式与超额位置参数在 InitAcl 前以退出码 2 拒绝；无参默认流程、--files、sweep（<=5 参）与 perfsweep（<=4 参）正常分发（逐字抽取 main 编译执行，需 Host g++，缺失自动 skip） | HostUT | tests/sorgqr/sorgqr_test.cpp、测试自身 |
+| tests/cpotrf/ut/test_host_cpotrf_cli_validation.py | cpotrf_test 命令行参数个数与范围守卫（#1556）：保留 perf 性能模式同时拒绝多余位置参数、负数 deviceId、非正数 N 与非法整数并提前退出；合法 [deviceId, N] 在完整输入下正常完成正反上下三角分解并退出 0（模块级编译一次 cpotrf 桩程序，需 Host g++，缺失自动 skip） | HostUT | tests/cpotrf/cpotrf_test.cpp、tests/common/cli_test_program.py、tests/common/cli_acl_stub.h、测试自身 |
 
 上表「PreSmoke 选择锚」列列出各测试判定对象涉及的仓库资产：这些路径的变更会经
 `scripts/ci/select_ops.py` 触发对应算子（或全量）的 PreSmoke 设备冒烟，从而在 PR 阶段
