@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "cann_ops_solver.h"
+#include "test_utils.h"
 
 namespace ComplexSolverTest
 {
@@ -247,5 +248,19 @@ inline void RunBatched(const Session& session, bool direct, int n, int batch, co
     CheckInfo(info, batch);
     c.Download(matrix.data(), bytes);
     WriteMatrix(DataDirectory(op) + "output/Ainv_gm.bin", matrix, n, n, batch);
+}
+
+// 性能模式（issue #1398）：LU 会话族共用的计时入口，避免各测试 main 复制相同代码。
+// 计时口径为端到端（RunSingle/RunBatched 内含输入读取与结果校验）。
+inline void RunPerfSingle(const Session& session, bool inverse, int m, int n, const std::string& op)
+{
+    SolverPerf::Measure("op=" + op + " m=" + std::to_string(m) + " n=" + std::to_string(n),
+                        [&]() { RunSingle(session, inverse, m, n, op); });
+}
+
+inline void RunPerfBatched(const Session& session, bool direct, int n, int batch, const std::string& op)
+{
+    SolverPerf::Measure("op=" + op + " n=" + std::to_string(n) + " batch=" + std::to_string(batch),
+                        [&]() { RunBatched(session, direct, n, batch, op); });
 }
 }  // namespace ComplexSolverTest

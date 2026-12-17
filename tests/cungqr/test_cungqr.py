@@ -16,6 +16,25 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common" / "complex
 # 命名避开 pytest 收集（issue #470）：本文件是 run_package.sh 以
 # --library/--device 调用的 CLI 脚本，test_* 前缀会被 pytest 误收集报
 # fixture 'rt' not found。
+def cungqr_case(rt, dims, mats):
+    """单条用例：Cungqr 原地覆盖 A，每次计时前重新上传原始反射器，避免重复调用叠加 Q。"""
+    from test_support import timed_run
+
+    m, n, k = dims
+    padded, tau, ref = mats
+
+    def invoke():
+        da = rt.upload(padded)
+        dt = rt.upload(tau[:k]) if k else None
+        rt.run("aclsolverCungqr", [m, n, k, da, m + 8, dt])
+        return da
+
+    da = timed_run(f"op=cungqr m={m} n={n} k={k}", invoke)
+    got = rt.download(da, padded.shape)
+    np.testing.assert_allclose(got[:m], ref, rtol=2e-4, atol=3e-5)
+    np.testing.assert_array_equal(got[m:], padded[m:])
+
+
 def check_operator(rt):
     from independent import matrix
     from test_support import require
@@ -33,11 +52,8 @@ def check_operator(rt):
             else (np.eye(m, n, dtype=np.complex64), None, 0)
         )
         require(info == 0)
-        da, dt = rt.upload(padded), rt.upload(tau[:k]) if k else None
-        rt.run("aclsolverCungqr", [m, n, k, da, m + 8, dt])
-        got = rt.download(da, padded.shape)
-        np.testing.assert_allclose(got[:m], ref, rtol=2e-4, atol=3e-5)
-        np.testing.assert_array_equal(got[m:], padded[m:])
+
+        cungqr_case(rt, (m, n, k), (padded, tau, ref))
         rt.free_all()
 
 

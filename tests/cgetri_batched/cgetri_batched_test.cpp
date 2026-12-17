@@ -13,32 +13,25 @@
 
 #include "../utils/complex_solver_test.h"
 
-namespace
-{
-int ParseIntArg(const char* value, const char* name)
-{
-    const std::string text(value);
-    std::size_t consumed = 0;
-    const int parsed = std::stoi(text, &consumed);
-    if (consumed != text.size())
-    {
-        throw std::invalid_argument(std::string("invalid integer argument for ") + name + ": " + text);
-    }
-    return parsed;
-}
-}  // namespace
-
 int main(int argc, char** argv)
 {
     using namespace ComplexSolverTest;
     try
     {
-        int device = argc > 1 ? ParseIntArg(argv[1], "device") : 0;
-        int m = argc > 2 ? ParseIntArg(argv[2], "m") : 48;
+        int values[3] = {0, 48, 2};
+        const char* const names[3] = {"device", "m", "batch"};
+        const bool perf = ParsePerfArgs(argc, argv, 3, names, values);
+        int device = values[0];
+        int m = values[1];
         int n = m;
-        int batch = argc > 3 ? ParseIntArg(argv[3], "batch") : 2;
+        int batch = values[2];
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
+        if (perf)
+        {
+            RunPerfBatched(session, false, n, batch, "cgetri_batched");
+            return 0;
+        }
         RunBatched(session, false, n, batch, "cgetri_batched");
         return 0;
     }

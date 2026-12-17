@@ -35,6 +35,7 @@ inline int aclrtCreateStream(aclrtStream* stream)
     return ACL_SUCCESS;
 }
 inline int aclrtDestroyStream(aclrtStream) { return ACL_SUCCESS; }
+inline int aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
 inline int aclrtMallocHost(void** pointer, size_t size)
 {
     // The CLI fixtures use small matrices. Bound each simulated Host allocation to 1 MiB.

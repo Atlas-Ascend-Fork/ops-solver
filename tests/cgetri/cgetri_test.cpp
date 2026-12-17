@@ -41,32 +41,25 @@ void CheckQueryExecStreamGuard()
     std::cout << "[Success] cgetri query/exec stream guard cases behaved as expected." << std::endl;
 }
 
-namespace
-{
-int ParseIntArg(const char* value, const char* name)
-{
-    const std::string text(value);
-    std::size_t consumed = 0;
-    const int parsed = std::stoi(text, &consumed);
-    if (consumed != text.size())
-    {
-        throw std::invalid_argument(std::string("invalid integer argument for ") + name + ": " + text);
-    }
-    return parsed;
-}
-}  // namespace
-
 int main(int argc, char** argv)
 {
     using namespace ComplexSolverTest;
     try
     {
-        int device = argc > 1 ? ParseIntArg(argv[1], "device") : 0;
-        int m = argc > 2 ? ParseIntArg(argv[2], "m") : 32;
+        const char* const names[2] = {"device", "m"};
+        int values[2] = {0, 32};
+        const bool perf = ParsePerfArgs(argc, argv, 2, names, values);
+        int device = values[0];
+        int m = values[1];
         int n = m;
         int batch = 1;
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
+        if (perf)
+        {
+            RunPerfSingle(session, true, m, n, "cgetri");
+            return 0;
+        }
         CheckQueryExecStreamGuard();
         RunSingle(session, true, m, n, "cgetri");
         return 0;

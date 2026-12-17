@@ -22,6 +22,7 @@
 #include <algorithm>
 #include <cassert>
 #include <cerrno>
+#include <chrono>
 #include <climits>
 #include <cmath>
 #include <complex>
@@ -31,6 +32,8 @@
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -117,6 +120,54 @@ bool ParseIntArg(const char* value, int& out)
         return false;
     }
     out = static_cast<int>(parsed);
+    return true;
+}
+
+// 测试程序 CLI 严格整数解析（issue #1398）：与 std::stoi 语义一致，非法/溢出抛异常，
+// 供 LU 族测试 main 共用（避免各文件复制同一实现，保持 "invalid integer argument for" 文本）。
+inline int ParseIntArg(const char* value, const char* name)
+{
+    const std::string text(value);
+    std::size_t consumed = 0;
+    const int parsed = std::stoi(text, &consumed);
+    if (consumed != text.size())
+    {
+        throw std::invalid_argument(std::string("invalid integer argument for ") + name + ": " + text);
+    }
+    return parsed;
+}
+
+// 测试程序 CLI 可选 "perf" 前缀与位置参数解析（issue #1398）：argv[1]=="perf" 时跳过该
+// 前缀，按 names 顺序严格解析最多 count 个整数到 values（缺省保持调用方初值）。
+inline bool ParsePerfArgs(int argc, char** argv, int count, const char* const* names, int* values)
+{
+    const bool perf = argc > 1 && std::string(argv[1]) == "perf";
+    const int base = perf ? 1 : 0;
+    for (int i = 0; i < count; ++i)
+    {
+        if (argc > base + i + 1)
+        {
+            values[i] = ParseIntArg(argv[base + i + 1], names[i]);
+        }
+    }
+    return perf;
+}
+
+// getrs 系常规 CLI 位置参数解析（issue #1398）：[deviceId] [N] [NRHS]，失败时输出与
+// 既有测试一致的错误信息并返回 false。
+inline bool ParseGetrsCliArgs(int argc, char** argv, int& deviceId, int& n, int& nrhs)
+{
+    if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], n)) ||
+        (argc > 3 && !ParseIntArg(argv[3], nrhs)))
+    {
+        std::cerr << "Error: invalid integer CLI argument." << std::endl;
+        return false;
+    }
+    if (deviceId < 0 || n <= 0 || nrhs <= 0)
+    {
+        std::cerr << "Error: deviceId must be >= 0 and N, NRHS must be > 0." << std::endl;
+        return false;
+    }
     return true;
 }
 
@@ -348,6 +399,27 @@ inline aclError AllocAndReadGetrsFile(const std::string& dataDir, const char* fi
     return ACL_SUCCESS;
 }
 
+// getrs 系输入加载失败回收（issue #637）：按 W/B/A 逆序释放已分配的 Host 缓冲。
+template <typename T>
+void ReleaseGetrsInputs(T** a, T** b, int32_t** ipiv)
+{
+    if (*ipiv != nullptr)
+    {
+        (void)aclrtFreeHost(*ipiv);
+        *ipiv = nullptr;
+    }
+    if (*b != nullptr)
+    {
+        (void)aclrtFreeHost(*b);
+        *b = nullptr;
+    }
+    if (*a != nullptr)
+    {
+        (void)aclrtFreeHost(*a);
+        *a = nullptr;
+    }
+}
+
 // getrs 系测试公共输入加载（issue #637）：按 dtype 读取 A/B/W 三份 Host 数据，dataDir 为算子数据目录
 template <typename T>
 aclError LoadGetrsInputs(const std::string& dataDir, int n, int nrhs, T** a, T** b, int32_t** ipiv)
@@ -383,24 +455,9 @@ aclError LoadGetrsInputs(const std::string& dataDir, int n, int nrhs, T** a, T**
     }
     if (ret != ACL_SUCCESS)
     {
-        if (*ipiv != nullptr)
-        {
-            (void)aclrtFreeHost(*ipiv);
-            *ipiv = nullptr;
-        }
-        if (*b != nullptr)
-        {
-            (void)aclrtFreeHost(*b);
-            *b = nullptr;
-        }
-        if (*a != nullptr)
-        {
-            (void)aclrtFreeHost(*a);
-            *a = nullptr;
-        }
-        return ret;
+        ReleaseGetrsInputs(a, b, ipiv);
     }
-    return ACL_SUCCESS;
+    return ret;
 }
 
 // getrs 系测试公共初始化（issue #637）：aclInit、选卡、创建流与算子句柄并绑定流
@@ -642,4 +699,134 @@ inline aclError CheckHandleStreamGuardsCommon(NullCall nullCall, UnboundCall unb
                               : "[Failed] stream guard negative cases not rejected.");
     return negPass ? ACL_SUCCESS : ACL_ERROR_INVALID_PARAM;
 }
+namespace SolverPerf
+{
+inline int Repeats()
+{
+    // 仅接受十进制正整数（1..100000），非法取值回退默认 3；不使用异常/C 库解析。
+    const char* value = std::getenv("SOLVER_PERF_REPEAT");
+    if (value == nullptr || *value == '\0')
+    {
+        return 3;
+    }
+    int parsed = 0;
+    for (const char* p = value; *p != '\0'; ++p)
+    {
+        if (*p < '0' || *p > '9')
+        {
+            return 3;
+        }
+        parsed = parsed * 10 + (*p - '0');
+        if (parsed > 100000)
+        {
+            return 3;
+        }
+    }
+    return parsed >= 1 ? parsed : 3;
+}
+
+// 计时 function（内部需完成 aclrtSynchronizeStream），输出一行 [PERF]。
+template <typename Fn>
+inline void Measure(const std::string& label, Fn&& fn)
+{
+    fn();  // warmup：避免首次下发/缓存冷启动混入统计
+    const int repeats = Repeats();
+    if (repeats == 0)
+    {
+        return;  // 防御除零（Repeats 已保证 >= 1）
+    }
+    double best = std::numeric_limits<double>::max();
+    double sum = 0.0;
+    for (int i = 0; i < repeats; ++i)
+    {
+        const auto start = std::chrono::steady_clock::now();
+        fn();
+        const double micros =
+            std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+        best = std::min(best, micros);
+        sum += micros;
+    }
+    std::cout << "[PERF] " << label << " min_us=" << best << " avg_us=" << (sum / repeats) << " repeats=" << repeats
+              << std::endl;
+}
+}  // namespace SolverPerf
+
+// getrs 系性能模式参数解析（issue #1398）：[perf] [deviceId] [N] [NRHS]，缺省 0/32/32。
+inline bool ParseGetrsPerfArgs(int argc, char** argv, int& deviceId, int& n, int& nrhs)
+{
+    deviceId = 0;
+    n = 32;
+    nrhs = 32;
+    if (argc > 5 || (argc > 2 && !ParseIntArg(argv[2], deviceId)) || (argc > 3 && !ParseIntArg(argv[3], n)) ||
+        (argc > 4 && !ParseIntArg(argv[4], nrhs)))
+    {
+        return false;
+    }
+    return deviceId >= 0 && n > 0 && nrhs > 0;
+}
+
+// getrs 系性能模式（issue #1398）：sgetrs/cgetrs 测试共享的 "perf" argv 分发与计时骨架。
+// argv[1]=="perf" 时按 [perf] [deviceId] [N] [NRHS] 解析并加载输入，固定 trans=N 逐轮
+// 从 B 备份恢复后求解并同步计时，输出 [PERF]；失败以标志位返回并走统一清理路径。
+// 非 perf 模式返回 -1，主流程继续正常回归。
+template <typename T, typename ApiFn>
+int RunGetrsPerfCase(int argc, char** argv, ApiFn apiCall, const std::string& dataDir, const char* label)
+{
+    if (argc <= 1 || std::string(argv[1]) != "perf")
+    {
+        return -1;
+    }
+    int deviceId = 0;
+    int n = 0;
+    int nrhs = 0;
+    if (!ParseGetrsPerfArgs(argc, argv, deviceId, n, nrhs))
+    {
+        std::cerr << "Error: invalid CLI arguments for perf mode." << std::endl;
+        return 1;
+    }
+    aclrtStream stream = nullptr;
+    aclsolverHandle_t handle = nullptr;
+    CHECK_ACL(InitGetrsTest(deviceId, &stream, &handle));
+    T* a = nullptr;
+    T* b = nullptr;
+    int32_t* ipiv = nullptr;
+    const auto loadRet = LoadGetrsInputs<T>(dataDir, n, nrhs, &a, &b, &ipiv);
+    if (loadRet != ACL_SUCCESS)
+    {
+        (void)DestroyGetrsTest(stream, handle, deviceId, a, b, ipiv);
+        return loadRet;
+    }
+    const std::vector<T> backup(b, b + static_cast<size_t>(n) * static_cast<size_t>(nrhs));
+    bool ok = true;
+    SolverPerf::Measure(std::string("op=") + label + " n=" + std::to_string(n) + " nrhs=" + std::to_string(nrhs),
+                        [&]()
+                        {
+                            std::copy(backup.begin(), backup.end(), b);
+                            int32_t info = 0;
+                            const auto ret = apiCall(handle, 0, n, nrhs, a, n, ipiv, b, nrhs, &info);
+                            if (ret != ACL_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+                            {
+                                ok = false;
+                            }
+                        });
+    const auto cleanupRet = DestroyGetrsTest(stream, handle, deviceId, a, b, ipiv);
+    if (cleanupRet != ACL_SUCCESS)
+    {
+        return cleanupRet;
+    }
+    return ok ? ACL_SUCCESS : ACL_ERROR_INVALID_PARAM;
+}
+
+// getrs 系特殊模式统一分发（issue #1398）：先 "neg" 后 "perf"，均先于严格 CLI 校验。
+template <typename T, typename ApiFn>
+int RunGetrsSpecialCase(int argc, char** argv, ApiFn apiCall, const std::string& dataDir, const char* label)
+{
+    const int negRet = RunGetrsStreamGuardNegCase<T>(argc, argv, apiCall);
+    if (negRet >= 0)
+    {
+        return negRet;
+    }
+    return RunGetrsPerfCase<T>(argc, argv, apiCall, dataDir, label);
+}
+
 #endif  // TEST_UTILS_H

@@ -131,30 +131,32 @@ bool ReadExactMatrixFile(const char* path, void* buffer, size_t expectedSize)
     }
     return true;
 }
-}  // namespace
 
-int main(int argc, char** argv)
+bool ParseArgs(int argc, char** argv, bool& perf, int& deviceId, int& N)
+{
+    perf = argc > 1 && std::string(argv[1]) == "perf";
+    const int argBase = perf ? 1 : 0;
+    if ((argc > argBase + 1 && !ParseIntArg(argv[argBase + 1], deviceId)) ||
+        (argc > argBase + 2 && !ParseIntArg(argv[argBase + 2], N)) || argc > argBase + 3)
+    {
+        LOG_PRINT("cpotrf_test requires valid integer arguments: [perf] [deviceId] [N].\n");
+        return false;
+    }
+    return true;
+}
+
+// 运行期资源状态（CodeCheck 超大函数整改）：main 内的初始化/清理 lambda 收敛到结构方法，
+// 保持原有释放顺序与首错返回语义。
+struct CpotrfRuntime
 {
     int deviceId = 0;
-    int N = 128;
-    if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], N)))
-    {
-        LOG_PRINT("cpotrf_test requires valid integer arguments for deviceId and N.\n");
-        return ACL_ERROR_INVALID_PARAM;
-    }
-    CHECK_RET(N > 0, LOG_PRINT("cpotrf_test requires N > 0, got %d.\n", N); return ACL_ERROR_INVALID_PARAM);
-    CHECK_RET(static_cast<uint64_t>(N) <=
-                  std::numeric_limits<size_t>::max() / static_cast<uint64_t>(N) / (2U * sizeof(float)),
-              LOG_PRINT("Matrix byte size overflows size_t for N=%d.\n", N);
-              return ACL_ERROR_INVALID_PARAM);
-
-    const size_t aMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(N) * 2U * sizeof(float);
     bool aclInitialized = false;
     bool deviceSet = false;
     aclrtStream stream = nullptr;
     aclsolverHandle_t handle = nullptr;
     std::complex<float>* A = nullptr;
-    auto cleanup = [&]() -> aclError
+
+    aclError Cleanup()
     {
         aclError firstErr = ACL_SUCCESS;
         auto recordErr = [&](aclError err)
@@ -190,80 +192,181 @@ int main(int argc, char** argv)
             aclInitialized = false;
         }
         return firstErr;
-    };
+    }
 
-    aclError initRet = aclInit(nullptr);
-    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclInit failed. ERROR: %d\n", initRet); return initRet);
-    aclInitialized = true;
+    aclError Fail(aclError ret, const char* action)
+    {
+        LOG_PRINT("%s failed. ERROR: %d\n", action, ret);
+        (void)Cleanup();
+        return ret;
+    }
 
-    initRet = aclrtSetDevice(deviceId);
-    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtSetDevice failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
-    deviceSet = true;
+    aclError Init()
+    {
+        aclError ret = aclInit(nullptr);
+        if (ret != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclInit failed. ERROR: %d\n", ret);
+            return ret;
+        }
+        aclInitialized = true;
+        if ((ret = aclrtSetDevice(deviceId)) != ACL_SUCCESS)
+        {
+            return Fail(ret, "aclrtSetDevice");
+        }
+        deviceSet = true;
+        if ((ret = aclrtCreateStream(&stream)) != ACL_SUCCESS)
+        {
+            return Fail(ret, "aclrtCreateStream");
+        }
+        if ((ret = aclsolverCreate(&handle)) != ACL_SUCCESS)
+        {
+            return Fail(ret, "aclsolverCreate");
+        }
+        if ((ret = aclsolverSetStream(handle, stream)) != ACL_SUCCESS)
+        {
+            return Fail(ret, "aclsolverSetStream");
+        }
+        return ACL_SUCCESS;
+    }
 
-    initRet = aclrtCreateStream(&stream);
-    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtCreateStream failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
+    aclError AllocAndLoad(size_t bytes)
+    {
+        aclError ret = aclrtMallocHost((void**)(&A), bytes);
+        if (ret != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", ret);
+            return ret;
+        }
+        if (!ReadExactMatrixFile("./tests/cpotrf/assets/data/input/A_gm.bin", A, bytes))
+        {
+            return ACL_ERROR_INVALID_PARAM;
+        }
+        return ACL_SUCCESS;
+    }
+};
 
-    initRet = aclsolverCreate(&handle);
-    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverCreate failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
+// 性能模式（issue #1398）：固定 UPLO=U，每轮从原始输入恢复 A 后调用并同步，
+// 输出 [PERF] op=cpotrf ... min/avg 墙钟耗时；失败以标志位返回，不抛出异常。
+aclError RunPerf(CpotrfRuntime& rt, int N, size_t aMatrixFileSize)
+{
+    const size_t aElements = aMatrixFileSize / sizeof(std::complex<float>);
+    std::vector<std::complex<float>> pristine(rt.A, rt.A + aElements);
+    bool perfOk = true;
+    SolverPerf::Measure("op=cpotrf n=" + std::to_string(N) + " uplo=U",
+                        [&]()
+                        {
+                            std::copy(pristine.begin(), pristine.end(), rt.A);
+                            int32_t perfInfo = 0;
+                            const auto perfRet = aclsolverCpotrf(rt.handle, 'U', N, rt.A, N, &perfInfo);
+                            if (perfRet != ACL_SUCCESS || aclrtSynchronizeStream(rt.stream) != ACL_SUCCESS)
+                            {
+                                perfOk = false;
+                            }
+                        });
+    const auto cleanupRet = rt.Cleanup();
+    if (!perfOk)
+    {
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    return cleanupRet;
+}
 
-    initRet = aclsolverSetStream(handle, stream);
-    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclsolverSetStream failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
+aclError RunNegativeCases(aclsolverHandle_t handle)
+{
+    auto ret = CheckUndersizedInfoSpan(handle);
+    if (ret != ACL_SUCCESS)
+    {
+        LOG_PRINT("undersized info span negative case failed: %d\n", ret);
+        return ret;
+    }
+    ret = CheckHandleStreamGuards();
+    if (ret != ACL_SUCCESS)
+    {
+        LOG_PRINT("handle/stream guard negative case failed: %d\n", ret);
+        return ret;
+    }
+    ret = CheckUnboundStreamGuardCapi();
+    if (ret != ACL_SUCCESS)
+    {
+        LOG_PRINT("unbound-stream C-ABI guard negative case failed: %d\n", ret);
+        return ret;
+    }
+    return ACL_SUCCESS;
+}
 
-    initRet = aclrtMallocHost((void**)(&A), aMatrixFileSize);
-    CHECK_RET(initRet == ACL_SUCCESS, LOG_PRINT("aclrtMallocHost A failed. ERROR: %d\n", initRet); cleanup();
-              return initRet);
-    CHECK_RET(ReadExactMatrixFile("./tests/cpotrf/assets/data/input/A_gm.bin", A, aMatrixFileSize), cleanup();
-              return ACL_ERROR_INVALID_PARAM);
-
-    auto negSpanRet = CheckUndersizedInfoSpan(handle);
-    CHECK_RET(negSpanRet == ACL_SUCCESS, LOG_PRINT("undersized info span negative case failed: %d\n", negSpanRet);
-              cleanup(); return negSpanRet);
-
-    auto negGuardRet = CheckHandleStreamGuards();
-    CHECK_RET(negGuardRet == ACL_SUCCESS, LOG_PRINT("handle/stream guard negative case failed: %d\n", negGuardRet);
-              cleanup(); return negGuardRet);
-
-    auto negUnboundCapiRet = CheckUnboundStreamGuardCapi();
-    CHECK_RET(negUnboundCapiRet == ACL_SUCCESS,
-              LOG_PRINT("unbound-stream C-ABI guard negative case failed: %d\n", negUnboundCapiRet);
-              cleanup(); return negUnboundCapiRet);
-
+aclError RunFactorizations(CpotrfRuntime& rt, int N, size_t aMatrixFileSize)
+{
     std::cout << "[Input] A:" << std::endl;
-    PrintPartOfMatrix<float>((uint8_t*)A, N, 2 * N, 8, 8);
+    PrintPartOfMatrix<float>((uint8_t*)rt.A, N, 2 * N, 8, 8);
 
     int32_t infoVal = 0;
     int32_t* info = &infoVal;
 
     // Upper Cholesky
-    auto ret = aclsolverCpotrf(handle, 'U', N, A, N, info);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCpotrf (U) failed. ERROR: %d\n", ret); cleanup(); return ret);
+    auto ret = aclsolverCpotrf(rt.handle, 'U', N, rt.A, N, info);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCpotrf (U) failed. ERROR: %d\n", ret); return ret);
 
     std::cout << "[Output] A (U):" << std::endl;
-    PrintPartOfMatrix<float>((uint8_t*)A, N, 2 * N, 8, 8);
+    PrintPartOfMatrix<float>((uint8_t*)rt.A, N, 2 * N, 8, 8);
 
-    CHECK_RET(WriteFile("./tests/cpotrf/assets/data/output/U_gm.bin", A, aMatrixFileSize),
+    CHECK_RET(WriteFile("./tests/cpotrf/assets/data/output/U_gm.bin", rt.A, aMatrixFileSize),
               LOG_PRINT("WriteFile U_gm.bin failed.\n");
-              cleanup(); return ACL_ERROR_INVALID_PARAM);
-
-    // Re-read original matrix for lower factorization
-    CHECK_RET(ReadExactMatrixFile("./tests/cpotrf/assets/data/input/A_gm.bin", A, aMatrixFileSize), cleanup();
               return ACL_ERROR_INVALID_PARAM);
 
-    ret = aclsolverCpotrf(handle, 'L', N, A, N, info);
-    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCpotrf (L) failed. ERROR: %d\n", ret); cleanup(); return ret);
+    // Re-read original matrix for lower factorization
+    CHECK_RET(ReadExactMatrixFile("./tests/cpotrf/assets/data/input/A_gm.bin", rt.A, aMatrixFileSize),
+              return ACL_ERROR_INVALID_PARAM);
+
+    ret = aclsolverCpotrf(rt.handle, 'L', N, rt.A, N, info);
+    CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCpotrf (L) failed. ERROR: %d\n", ret); return ret);
 
     std::cout << "[Output] A (L):" << std::endl;
-    PrintPartOfMatrix<float>((uint8_t*)A, N, 2 * N, 8, 8);
+    PrintPartOfMatrix<float>((uint8_t*)rt.A, N, 2 * N, 8, 8);
 
-    CHECK_RET(WriteFile("./tests/cpotrf/assets/data/output/L_gm.bin", A, aMatrixFileSize),
+    CHECK_RET(WriteFile("./tests/cpotrf/assets/data/output/L_gm.bin", rt.A, aMatrixFileSize),
               LOG_PRINT("WriteFile L_gm.bin failed.\n");
-              cleanup(); return ACL_ERROR_INVALID_PARAM);
+              return ACL_ERROR_INVALID_PARAM);
+    return ACL_SUCCESS;
+}
+}  // namespace
 
-    auto cleanupRet = cleanup();
+int main(int argc, char** argv)
+{
+    bool perf = false;
+    int deviceId = 0;
+    int N = 128;
+    if (!ParseArgs(argc, argv, perf, deviceId, N))
+    {
+        return ACL_ERROR_INVALID_PARAM;
+    }
+    CHECK_RET(N > 0, LOG_PRINT("cpotrf_test requires N > 0, got %d.\n", N); return ACL_ERROR_INVALID_PARAM);
+    CHECK_RET(static_cast<size_t>(N) <= std::numeric_limits<size_t>::max() / static_cast<size_t>(N) /
+                                            (static_cast<size_t>(2) * sizeof(float)),
+              LOG_PRINT("Matrix byte size overflows size_t for N=%d.\n", N);
+              return ACL_ERROR_INVALID_PARAM);
+
+    const size_t aMatrixFileSize =
+        static_cast<size_t>(N) * static_cast<size_t>(N) * static_cast<size_t>(2) * sizeof(float);
+    CpotrfRuntime rt;
+    rt.deviceId = deviceId;
+    aclError initRet = rt.Init();
+    CHECK_RET(initRet == ACL_SUCCESS, return initRet);
+    initRet = rt.AllocAndLoad(aMatrixFileSize);
+    CHECK_RET(initRet == ACL_SUCCESS, rt.Cleanup(); return initRet);
+
+    if (perf)
+    {
+        return RunPerf(rt, N, aMatrixFileSize);
+    }
+
+    auto negRet = RunNegativeCases(rt.handle);
+    CHECK_RET(negRet == ACL_SUCCESS, rt.Cleanup(); return negRet);
+
+    auto ret = RunFactorizations(rt, N, aMatrixFileSize);
+    CHECK_RET(ret == ACL_SUCCESS, rt.Cleanup(); return ret);
+
+    auto cleanupRet = rt.Cleanup();
     CHECK_RET(cleanupRet == ACL_SUCCESS, return cleanupRet);
 
     return 0;

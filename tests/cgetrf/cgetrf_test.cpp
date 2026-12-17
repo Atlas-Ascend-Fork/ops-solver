@@ -132,32 +132,26 @@ void CheckFinitePanelUpdate(const Session& session, int m, int n, bool imaginary
             "finite complex panel update lost cancellation at U(2,2)");
 }
 
-namespace
-{
-int ParseIntArg(const char* value, const char* name)
-{
-    const std::string text(value);
-    std::size_t consumed = 0;
-    const int parsed = std::stoi(text, &consumed);
-    if (consumed != text.size())
-    {
-        throw std::invalid_argument(std::string("invalid integer argument for ") + name + ": " + text);
-    }
-    return parsed;
-}
-}  // namespace
-
 int main(int argc, char** argv)
 {
     using namespace ComplexSolverTest;
     try
     {
-        int device = argc > 1 ? ParseIntArg(argv[1], "device") : 0;
-        int m = argc > 2 ? ParseIntArg(argv[2], "m") : 32;
-        int n = argc > 3 ? ParseIntArg(argv[3], "n") : 32;
+        const char* const names[3] = {"device", "m", "n"};
+        int values[3] = {0, 32, 32};
+        const bool perf = ParsePerfArgs(argc, argv, 3, names, values);
+        int device = values[0];
+        int m = values[1];
+        int n = values[2];
         int batch = 1;
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
+        if (perf)
+        {
+            // 性能模式（issue #1398）：仅跑一次分解路径的计时，跳过负向守卫用例。
+            RunPerfSingle(session, false, m, n, "cgetrf");
+            return 0;
+        }
         CheckQueryExecStreamGuard();
         CheckPivotRange(session, 1024, 9, 0x1p-140f);
         CheckPivotRange(session, 2048, 8, -0x1p-140f);

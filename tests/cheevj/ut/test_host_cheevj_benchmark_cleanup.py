@@ -55,6 +55,10 @@ inline int aclrtDestroyStream(aclrtStream) {
     std::fprintf(stderr, "CALL aclrtDestroyStream\n");
     return ACL_SUCCESS;
 }
+inline int aclrtSynchronizeStream(aclrtStream) {
+    std::fprintf(stderr, "CALL aclrtSynchronizeStream\n");
+    return ACL_SUCCESS;
+}
 inline int aclrtMallocHost(void** pointer, size_t size) {
     std::fprintf(stderr, "CALL aclrtMallocHost\n");
     *pointer = new char[size]();

@@ -16,6 +16,36 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common" / "complex
 # 命名避开 pytest 收集（issue #470）：本文件是 run_package.sh 以
 # --library/--device 调用的 CLI 脚本，test_* 前缀会被 pytest 误收集报
 # fixture 'rt' not found。
+def cunmqr_case(rt, dims, mats):
+    """单条用例：Cunmqr 原地更新 C，每次计时前重新上传 A/C，避免重复施加 Q。"""
+    from test_support import timed_run
+
+    order, side, trans, m, n, k = dims
+    qr, tau, q, source = mats
+    a = np.full((order + 8, order), 17 + 19j, dtype=np.complex64, order="F")
+    a[:order] = qr
+    c = np.full((m + 8, n), 17 + 19j, dtype=np.complex64, order="F")
+    c[:m] = source
+
+    def invoke():
+        da = rt.upload(a)
+        dt = rt.upload(tau[:k])
+        dc = rt.upload(c)
+        rt.run(
+            "aclsolverCunmqr",
+            [side, trans, m, n, k, da, order + 8, dt, dc, m + 8],
+        )
+        return da, dc
+
+    da, dc = timed_run(f"op=cunmqr side={side} trans={trans} m={m} n={n} k={k}", invoke)
+    got = rt.download(dc, c.shape)
+    opq = q if trans == 0 else q.conj().T
+    expected = opq @ source if side == 0 else source @ opq
+    np.testing.assert_allclose(got[:m], expected, rtol=2e-4, atol=3e-5)
+    np.testing.assert_array_equal(got[m:], c[m:])
+    np.testing.assert_array_equal(rt.download(da, a.shape), a)
+
+
 def check_operator(rt):
     from independent import matrix
     from test_support import require
@@ -29,22 +59,8 @@ def check_operator(rt):
         for side in (0, 1):
             for trans in (0, 2):
                 m, n = (order, columns) if side == 0 else (columns, order)
-                a = np.full((order + 8, order), 17 + 19j, dtype=np.complex64, order="F")
-                a[:order] = qr
                 source = matrix(rng, m, n)
-                c = np.full((m + 8, n), 17 + 19j, dtype=np.complex64, order="F")
-                c[:m] = source
-                da, dt, dc = rt.upload(a), rt.upload(tau[:k]), rt.upload(c)
-                rt.run(
-                    "aclsolverCunmqr",
-                    [side, trans, m, n, k, da, order + 8, dt, dc, m + 8],
-                )
-                got = rt.download(dc, c.shape)
-                opq = q if trans == 0 else q.conj().T
-                expected = opq @ source if side == 0 else source @ opq
-                np.testing.assert_allclose(got[:m], expected, rtol=2e-4, atol=3e-5)
-                np.testing.assert_array_equal(got[m:], c[m:])
-                np.testing.assert_array_equal(rt.download(da, a.shape), a)
+                cunmqr_case(rt, (order, side, trans, m, n, k), (qr, tau, q, source))
                 rt.free_all()
 
 

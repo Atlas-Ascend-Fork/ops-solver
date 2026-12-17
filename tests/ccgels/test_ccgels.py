@@ -33,21 +33,42 @@ def upload_sentinels(rt, shape, ab):
     return rt.upload(ap), rt.upload(bp), rt.upload(xp), bp, xp
 
 
+def ccgels_case(rt, dims, ab):
+    """单条用例：CCgels 原地分解 A，每次计时前重新上传 A/B/X，避免二次调用拿到已分解矩阵。"""
+    from test_support import timed_run
+
+    m, n, rhs = dims
+    a, b = ab
+    ap = np.full((m + 8, n), 17 + 19j, dtype=np.complex64, order="F")
+    ap[:m] = a
+    bp = np.full((m + 8, rhs), 17 + 19j, dtype=np.complex64, order="F")
+    bp[:m] = b
+    xp = np.full((n + 8, rhs), 17 + 19j, dtype=np.complex64, order="F")
+
+    def invoke():
+        da = rt.upload(ap)
+        db = rt.upload(bp)
+        dx = rt.upload(xp)
+        rt.run("aclsolverCCgels", [m, n, rhs, da, m + 8, db, m + 8, dx, n + 8], True)
+        return dx, db
+
+    dx, db = timed_run(f"op=ccgels m={m} n={n} rhs={rhs}", invoke)
+    got = rt.download(dx, xp.shape)
+    ref = np.linalg.lstsq(a.astype(np.complex128), b.astype(np.complex128), rcond=None)[
+        0
+    ]
+    np.testing.assert_allclose(got[:n], ref, rtol=2e-4, atol=3e-5)
+    np.testing.assert_array_equal(got[n:], xp[n:])
+    np.testing.assert_array_equal(rt.download(db, bp.shape), bp)
+
+
 def check_operator(rt):
     from independent import matrix
 
     rng = np.random.default_rng(953)
     for m, n, rhs in [(7, 3, 1), (16, 16, 8), (65, 33, 3), (257, 131, 8)]:
         a, b = matrix(rng, m, n), matrix(rng, m, rhs)
-        da, db, dx, bp, xp = upload_sentinels(rt, (m, n, rhs), (a, b))
-        rt.run("aclsolverCCgels", [m, n, rhs, da, m + 8, db, m + 8, dx, n + 8], True)
-        got = rt.download(dx, xp.shape)
-        ref = np.linalg.lstsq(
-            a.astype(np.complex128), b.astype(np.complex128), rcond=None
-        )[0]
-        np.testing.assert_allclose(got[:n], ref, rtol=2e-4, atol=3e-5)
-        np.testing.assert_array_equal(got[n:], xp[n:])
-        np.testing.assert_array_equal(rt.download(db, bp.shape), bp)
+        ccgels_case(rt, (m, n, rhs), (a, b))
         rt.free_all()
 
 

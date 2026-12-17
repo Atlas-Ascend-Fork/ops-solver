@@ -41,24 +41,18 @@ int main(int argc, char** argv)
     int deviceId = 0;
     int N = 32;
     int NRHS = 32;
-    // 负向守卫用例（issue #810/#811）经 test_utils.h 的 RunGetrsStreamGuardNegCase
-    // 共享骨架执行；返回 >=0 表示已按 neg 模式完成（返回值即退出码），-1 继续正常回归。
-    // "neg" 不是整数，必须先于下面的严格 CLI 校验分发，否则该模式永远不可达。
-    const int negRet = RunGetrsStreamGuardNegCase<aclFloatComplex>(argc, argv, &aclsolverCgetrs);
-    if (negRet >= 0)
+    // 负向守卫与性能模式（issue #810/#811、#1398）经 test_utils.h 的 RunGetrsSpecialCase
+    // 共享骨架执行；返回 >=0 表示已按特殊模式完成（返回值即退出码），-1 继续正常回归。
+    // "neg"/"perf" 不是整数，必须先于下面的严格 CLI 校验分发，否则这些模式永远不可达。
+    const int specialRet =
+        RunGetrsSpecialCase<aclFloatComplex>(argc, argv, &aclsolverCgetrs, "./tests/cgetrs/assets/data", "cgetrs");
+    if (specialRet >= 0)
     {
-        return negRet;
+        return specialRet;
     }
 
-    if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], N)) ||
-        (argc > 3 && !ParseIntArg(argv[3], NRHS)))
+    if (!ParseGetrsCliArgs(argc, argv, deviceId, N, NRHS))
     {
-        std::cerr << "Error: invalid integer CLI argument." << std::endl;
-        return 1;
-    }
-    if (deviceId < 0 || N <= 0 || NRHS <= 0)
-    {
-        std::cerr << "Error: deviceId must be >= 0 and N, NRHS must be > 0." << std::endl;
         return 1;
     }
 

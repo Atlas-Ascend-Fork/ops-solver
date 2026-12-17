@@ -20,6 +20,7 @@
 #include <string>
 #include <vector>
 
+#include "../test_utils.h"
 #include "cann_ops_solver.h"
 
 namespace CholeskyTest
@@ -383,6 +384,22 @@ size_t InfoSlots(Operation operation, int storageBatch)
     return 1;
 }
 
+// 缓冲大小查询（issue #1398 CodeCheck 超大函数整改）：potrf/potri 共用同一查询分支。
+int BufferSizeFor(Session& session, Operation operation, const Fixture& f, aclsolverFillMode_t uplo,
+                  const std::vector<aclsolverFloatComplex*>& pointersA)
+{
+    int lwork = 0;
+    if (operation == Operation::Potrf)
+    {
+        Check(aclsolverCpotrf_bufferSize(session.handle, uplo, f.n, pointersA[0], f.lda, &lwork), "potrf bufferSize");
+    }
+    else if (operation == Operation::Potri)
+    {
+        Check(aclsolverCpotri_bufferSize(session.handle, uplo, f.n, pointersA[0], f.lda, &lwork), "potri bufferSize");
+    }
+    return lwork;
+}
+
 void RunCase(Session& session, Operation operation, const std::string& root, Fixture& f)
 {
     const bool batched = operation == Operation::PotrfBatched || operation == Operation::PotrsBatched;
@@ -408,15 +425,7 @@ void RunCase(Session& session, Operation operation, const std::string& root, Fix
     std::vector<int> info(InfoSlots(operation, storageBatch), INFO_SENTINEL);
     f.expectedInfo = ReadExpectedInfo(root, stem, operation == Operation::PotrfBatched ? info.size() : 1);
     DeviceBuffer deviceInfo(info.size() * sizeof(int));
-    int lwork = 0;
-    if (!invalid && operation == Operation::Potrf)
-    {
-        Check(aclsolverCpotrf_bufferSize(session.handle, uplo, f.n, pointersA[0], f.lda, &lwork), "potrf bufferSize");
-    }
-    else if (!invalid && operation == Operation::Potri)
-    {
-        Check(aclsolverCpotri_bufferSize(session.handle, uplo, f.n, pointersA[0], f.lda, &lwork), "potri bufferSize");
-    }
+    const int lwork = invalid ? 0 : BufferSizeFor(session, operation, f, uplo, pointersA);
     DeviceBuffer workspace(static_cast<size_t>(lwork) * sizeof(aclsolverFloatComplex));
     DeviceBuffer firstA(resetA.Bytes()), firstB(resetB.Bytes());
     std::vector<int> firstInfo;
@@ -435,6 +444,82 @@ void RunCase(Session& session, Operation operation, const std::string& root, Fix
     const std::vector<int> reportedInfo(info.begin(), info.begin() + reportedSlots);
     Write(root + "/output/" + stem + "-info.bin", reportedInfo);
     std::cout << "case " << f.index << ": NPU calls and bitwise determinism PASS" << std::endl;
+}
+
+const char* OperationName(Operation operation)
+{
+    switch (operation)
+    {
+        case Operation::Potrf:
+            return "potrf";
+        case Operation::Potri:
+            return "potri";
+        case Operation::Potrs:
+            return "potrs";
+        case Operation::PotrfBatched:
+            return "potrf_batched";
+        case Operation::PotrsBatched:
+            return "potrs_batched";
+    }
+    return "unknown";
+}
+
+std::string PerfLabel(Operation operation, const Fixture& f)
+{
+    return std::string("op=") + OperationName(operation) + " case=" + std::to_string(f.index) +
+           " n=" + std::to_string(f.n) + " rhs=" + std::to_string(f.nrhs) + " batch=" + std::to_string(f.batch);
+}
+
+// 性能模式（issue #1398）：仅对成功用例计时；每轮重建 A/B 与 info 哨兵，
+// 调用后同步流，输出 [PERF] op=... case=... min/avg 墙钟耗时。
+void RunPerfCase(Session& session, Operation operation, const std::string& root, const Fixture& f)
+{
+    if (f.expectedStatus != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return;
+    }
+    const bool batched = operation == Operation::PotrfBatched || operation == Operation::PotrsBatched;
+    const bool solve = operation == Operation::Potrs || operation == Operation::PotrsBatched;
+    const auto uplo = f.upper ? ACLSOLVER_FILL_MODE_UPPER : ACLSOLVER_FILL_MODE_LOWER;
+    const std::string stem = std::to_string(f.index);
+    const size_t aElements = StoredElements(f, false);
+    const size_t bElements = solve ? StoredElements(f, true) : static_cast<size_t>(0);
+    MatrixBatch matricesA(f.batch, aElements);
+    MatrixBatch matricesB(f.batch, bElements);
+    DeviceBuffer resetA(aElements * static_cast<size_t>(f.batch) * sizeof(aclsolverFloatComplex));
+    DeviceBuffer resetB(bElements * static_cast<size_t>(f.batch) * sizeof(aclsolverFloatComplex));
+    resetA.Load(root + "/input/" + stem + "-A.bin");
+    if (bElements > 0)
+    {
+        resetB.Load(root + "/input/" + stem + "-B.bin");
+    }
+    DeviceBuffer arrayA(batched ? static_cast<size_t>(f.batch) * sizeof(aclsolverFloatComplex*)
+                                : static_cast<size_t>(0));
+    DeviceBuffer arrayB(batched && solve ? static_cast<size_t>(f.batch) * sizeof(aclsolverFloatComplex*)
+                                         : static_cast<size_t>(0));
+    arrayA.Upload(matricesA.pointers.data());
+    if (batched && solve)
+    {
+        arrayB.Upload(matricesB.pointers.data());
+    }
+    std::vector<int> info(batched ? static_cast<size_t>(f.batch) : static_cast<size_t>(1), INFO_SENTINEL);
+    DeviceBuffer deviceInfo(info.size() * sizeof(int));
+    const int lwork = BufferSizeFor(session, operation, f, uplo, matricesA.pointers);
+    DeviceBuffer workspace(static_cast<size_t>(lwork) * sizeof(aclsolverFloatComplex));
+
+    SolverPerf::Measure(PerfLabel(operation, f),
+                        [&]()
+                        {
+                            matricesA.Reset(resetA);
+                            matricesB.Reset(resetB);
+                            std::fill(info.begin(), info.end(), INFO_SENTINEL);
+                            deviceInfo.Upload(info.data());
+                            const int status =
+                                InvokeFixture(session, operation, f, uplo, matricesA.pointers, matricesB.pointers,
+                                              arrayA, arrayB, workspace, deviceInfo, lwork);
+                            Check(aclrtSynchronizeStream(session.stream), "synchronize");
+                            Check(status == ACLSOLVER_STATUS_SUCCESS ? 0 : 1, "perf invoke");
+                        });
 }
 
 Fixture ParseFixture(const std::string& line)
@@ -461,6 +546,28 @@ Fixture ParseFixture(const std::string& line)
     }
     return fixture;
 }
+
+// CLI 设备号解析（issue #1398 CodeCheck 超大函数整改）：跳过可选 "perf" 前缀后的
+// 位置参数，最多一个设备号；非整数抛异常，缺省 0。
+int ParseRunDevice(bool perf, int argc, char** argv)
+{
+    const int deviceArg = perf ? 2 : 1;
+    if (argc > deviceArg + 1)
+    {
+        throw std::runtime_error(perf ? "expected: perf [device]" : "expected at most one device ordinal");
+    }
+    if (argc < deviceArg + 1)
+    {
+        return 0;
+    }
+    std::size_t consumed = 0;
+    const int device = std::stoi(argv[deviceArg], &consumed);
+    if (argv[deviceArg][consumed] != '\0')
+    {
+        throw std::invalid_argument("device must be an integer");
+    }
+    return device;
+}
 }  // namespace
 
 int Run(Operation operation, const char* name, int argc, char** argv)
@@ -475,16 +582,8 @@ int Run(Operation operation, const char* name, int argc, char** argv)
         {
             root = "./tests/" + std::string(name) + "/data";
         }
-        if (argc > 2)
-        {
-            throw std::runtime_error("expected at most one device ordinal");
-        }
-        std::size_t consumed = 0;
-        int device = argc == 2 ? std::stoi(argv[1], &consumed) : 0;
-        if (argc == 2 && argv[1][consumed] != '\0')
-        {
-            throw std::invalid_argument("device must be an integer");
-        }
+        const bool perf = argc >= 2 && std::string(argv[1]) == "perf";
+        const int device = ParseRunDevice(perf, argc, argv);
         std::ifstream manifest(root + "/input/manifest.tsv");
         if (!manifest)
         {
@@ -497,7 +596,14 @@ int Run(Operation operation, const char* name, int argc, char** argv)
         while (std::getline(manifest, line))
         {
             Fixture fixture = ParseFixture(line);
-            RunCase(session, operation, root, fixture);
+            if (perf)
+            {
+                RunPerfCase(session, operation, root, fixture);
+            }
+            else
+            {
+                RunCase(session, operation, root, fixture);
+            }
             ++count;
         }
         if (!manifest.eof() || count == 0)
