@@ -83,7 +83,7 @@ aclsolverStatus_t aclsolverCungqr(
 - When `n=0` (including `m=n=0`), matrices are not accessed and info=0 is written successfully; `m=0,n>0` returns a parameter error because `m >= n` is not satisfied. When non-empty and k=0, a writable A must still be provided.
 - Invalid dimensions, lda, pointers, non-finite valid inputs, or an insufficient workspace return
   `ACLSOLVER_STATUS_INVALID_VALUE`; a null handle returns `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`.
-- The lwork of bufferSize is on the Host; A, tau, work, and devInfo are all on the Device.
+- The lwork of bufferSize is on the Host; A, tau, work, and devInfo are all on the Device. During a query, A and tau do not participate in size derivation (neither their contents are read nor their addresses), and nullptr can be passed (two-phase usage can query the workspace size before allocating the data buffers); the execution entry's non-null checks on A and tau remain unchanged.
 - The stream of the handle is reused. The input finiteness check requires synchronization to return the status; subsequent Q construction is executed on
   the same stream, and you must synchronize before reading or releasing outputs. CPU QR or Q construction is never invoked as a computation fallback.
 - Repeated serial execution with the same input on the same stream uses a fixed computation order. A is the in-place output, and repeated tests must restore the input.

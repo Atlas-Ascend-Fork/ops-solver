@@ -252,7 +252,7 @@ aclsolverStatus_t aclsolverCgeqrf(
 - Inputs of non-empty problems must be finite complex numbers. Non-finite inputs, invalid parameters, or an insufficient workspace return
   `ACLSOLVER_STATUS_INVALID_VALUE`, and the corresponding negative number is written when info is writable.
 - A null handle returns the existing `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`; invocation on unsupported architectures returns `ACLSOLVER_STATUS_ARCH_MISMATCH`.
-- bufferSize does not perform factorization or read Device data; computation does not allocate a hidden Device workspace.
+- bufferSize does not perform factorization or read Device data; during a query, A does not participate in size derivation (neither its contents are read nor its address), and nullptr can be passed (two-phase usage can query the workspace size before allocating A, consistent with the bufferSize convention of real-valued interfaces such as sgeqrf); the execution entry's non-null check on A remains unchanged. Computation does not allocate a hidden Device workspace.
 - To satisfy the requirement of synchronously returning the status, the input finiteness check synchronizes the caller's stream; subsequent computation and info writing
   use the same stream. Before reading results or releasing related Device memory, the caller should synchronize this stream.
 - The core computation is completed on AI Core, and compensated HF32 is used for block updates; no CPU computation fallback is used.

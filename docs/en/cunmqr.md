@@ -81,7 +81,7 @@ aclsolverStatus_t aclsolverCunmqr(
   must still be valid; empty problems allow null matrix pointers, and devInfo must be writable.
 - Valid reflectors, tau, and C must be finite complex numbers. Invalid parameters or an insufficient workspace return
   `ACLSOLVER_STATUS_INVALID_VALUE`; the parameter number of T is 2, that is, info=-2.
-- A null handle returns `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`. bufferSize does not read Device data.
+- A null handle returns `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`. bufferSize does not read Device data; during a query, A, tau, and C do not participate in size derivation (neither their contents are read nor their addresses), and nullptr can be passed (two-phase usage can query the workspace size before allocating the data buffers); the execution entry's non-null checks on A, tau, and C remain unchanged.
 - The caller's stream is used; the input check requires synchronization to return the non-finite value error, and the subsequent transformation is executed on
   the same stream. Synchronize the stream before reading results or releasing memory.
 - The core computation is completed by AI Core. Right multiplication handles the logical layout of Cᴴ in blocked packing and write-back,
