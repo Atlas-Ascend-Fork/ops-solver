@@ -121,6 +121,14 @@ repos:
         pass_filenames: false
         files: ^(src/cgeqrf/kernel/householder_vec(_impl)?\.hpp|tests/cgeqrf/ut/test_host_cgeqrf_make_householder\.py)$
 
+      - id: cgeqrf-vec2-scaled-norm-tests
+        name: cgeqrf VEC2 scaled column norm Host tests
+        entry: python -m pytest -q tests/cgeqrf/ut/test_host_cgeqrf_vec2_scaled_norm.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/cgeqrf/kernel/householder_vec2\.hpp|tests/cgeqrf/ut/test_host_cgeqrf_vec2_scaled_norm\.py)$
+
       - id: nonfinite-verdict-tests
         name: Nonfinite accuracy verdict Host tests
         entry: python -m pytest -q tests/utils/test_host_nonfinite_accuracy_verdict.py tests/common/test_host_qr_declared.py

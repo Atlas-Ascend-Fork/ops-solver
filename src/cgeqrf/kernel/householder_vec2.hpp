@@ -47,6 +47,46 @@
 
 namespace AscendC
 {
+// 平方和上溢防护的 scale 下界：scale 超过该值的列改用"先除后平方"的缩放口径求范数（issue #1530）。
+// 1e17 保证 scale 不超过该值时列平方和（≤aligned_M·scale²）与 v0²+x1²（≤(scale+√(aligned_M)·scale)²）
+// 都不会触及 FLT_MAX，与未缩放口径逐位一致；超过后只有缩放口径能给出有限结果。
+constexpr float VEC2_SCALED_NORM_BOUND = 1.0e17f;
+
+// VEC2 单列 Householder 的标量推导结果：alpha/v0 保持 raw 单位（R 对角 -alpha 与面板回写 v0 使用），
+// tau 与 (coefReal, coefImag) 为无量纲系数，由缩放单位（norm_2 与 invScale 同单位）推导，
+// scale 因子在推导中精确抵消，与 raw 口径 v0/sum、x1/sum 等值且无上溢。
+struct Vec2HouseholderScalars
+{
+    float alpha;
+    float v0;
+    float tau0;
+    float tau1;
+    float coefReal;
+    float coefImag;
+};
+
+__aicore__ inline Vec2HouseholderScalars MakeVec2HouseholderScalars(float norm_2, float x0, float x1, float invScale)
+{
+    Vec2HouseholderScalars out{};
+    // 调用方契约：invScale 由 ColumnNorm 产出（scale 超 VEC2_SCALED_NORM_BOUND 时取 1/scale，否则 1.0f，
+    // 恒非零）；退化入参按零列语义直接返回零初始化结果，避免除零
+    if (invScale == 0.0f)
+    {
+        return out;
+    }
+    const float normX = sqrt(norm_2) / invScale;
+    out.alpha = x0 < 0.0f ? -normX : normX;
+    out.v0 = x0 + out.alpha;
+    const float v0Scaled = out.v0 * invScale;
+    const float x1Scaled = x1 * invScale;
+    const float sumScaled = v0Scaled * v0Scaled + x1Scaled * x1Scaled;
+    out.tau0 = out.v0 / out.alpha;
+    out.tau1 = x1 / out.alpha;
+    out.coefReal = v0Scaled / sumScaled * invScale;
+    out.coefImag = x1Scaled / sumScaled * invScale;
+    return out;
+}
+
 class HouseholderQR_VEC2 : public HouseholderQRCommon
 {
    public:
@@ -286,25 +326,44 @@ class HouseholderQR_VEC2 : public HouseholderQRCommon
         {
             float norm_2 = 0;
             float x0 = 0;
-            ColumnNorm(ctx, a, workLocal, i, norm_2, x0);
-            if (norm_2 < x0 * x0 + float(1e-6))
+            float invScale = 1.0f;
+            ColumnNorm(ctx, a, workLocal, i, norm_2, x0, invScale);
+            const float x0Scaled = x0 * invScale;
+            if (norm_2 < x0Scaled * x0Scaled + float(1e-6) * invScale * invScale)
             {
                 ZeroColumn(ctx, householder_v, tauLocal, v0Local, alpha, i, eventIDVToMTE3, eventIDMTE3ToS);
                 continue;
             }
-            FactorizeOne(ctx, a, householder_v, workLocal, tauLocal, v0Local, alpha, i, norm_2, x0, eventIDVToMTE3,
-                         eventIDMTE3ToV);
+            FactorizeOne(ctx, a, householder_v, workLocal, tauLocal, v0Local, alpha, i, norm_2, x0, invScale,
+                         eventIDVToMTE3, eventIDMTE3ToV);
         }
         DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
             tau[2 * (ctx.blockIdx * ctx.columns + ctx.offsetM)]);
     }
 
     // C1：当前列在 blockIdx 之后的实虚平方和与首元素（用于判零列与求 beta）
+    // scale 取对角行及以下元素的最大模：与 norm_2 的掩码区域一致（对角行以上不参与，
+    // 否则上三角大元素会把 scale 推大、有效行缩放后下溢，使非退化列被误判零列）；
+    // 平方和先除后平方，防 |v| 大元素把 norm_2 推到 +Inf（issue #1530）；
+    // scale 不超过 VEC2_SCALED_NORM_BOUND 或非常规（0/subnormal/NaN/Inf）时 invScale=1，
+    // 计算与未缩放口径逐位一致
     __aicore__ inline void ColumnNorm(const PanelCtx& ctx, LocalTensor<float>& a, LocalTensor<float>& workLocal, int i,
-                                      float& norm_2, float& x0)
+                                      float& norm_2, float& x0, float& invScale)
     {
-        Mul(workLocal, a[ctx.offset * i], a[ctx.offset * i], ctx.aligned_M);
-        Mul(workLocal[4096], a[ctx.offset * i + 8192], a[ctx.offset * i + 8192], ctx.aligned_M);
+        Abs(workLocal, a[ctx.offset * i], ctx.aligned_M);
+        Abs(workLocal[4096], a[ctx.offset * i + 8192], ctx.aligned_M);
+        Duplicate<float>(workLocal, 0, ctx.blockIdx * ctx.columns + i);
+        Duplicate<float>(workLocal[4096], 0, ctx.blockIdx * ctx.columns + i);
+        ReduceMax<float>(workLocal, workLocal, workLocal, ctx.aligned_M, true);
+        ReduceMax<float>(workLocal[4096], workLocal[4096], workLocal[4096], ctx.aligned_M, true);
+        const float scale =
+            workLocal.GetValue(0) > workLocal.GetValue(4096) ? workLocal.GetValue(0) : workLocal.GetValue(4096);
+        const bool scaled = scale > VEC2_SCALED_NORM_BOUND && scale == scale && scale - scale == 0.0f;
+        invScale = scaled ? 1.0f / scale : 1.0f;
+        Muls(workLocal, a[ctx.offset * i], invScale, ctx.aligned_M);
+        Muls(workLocal[4096], a[ctx.offset * i + 8192], invScale, ctx.aligned_M);
+        Mul(workLocal, workLocal, workLocal, ctx.aligned_M);
+        Mul(workLocal[4096], workLocal[4096], workLocal[4096], ctx.aligned_M);
         Duplicate<float>(workLocal, 0, ctx.blockIdx * ctx.columns + i);
         Duplicate<float>(workLocal[4096], 0, ctx.blockIdx * ctx.columns + i);
         ReduceSum<float>(workLocal, workLocal, workLocal, ctx.aligned_M);
@@ -336,36 +395,35 @@ class HouseholderQR_VEC2 : public HouseholderQRCommon
     }
 
     // C3：正常列：算 v/tau、写 Y、对右侧列做秩一更新、把 v 掩码写回 a
+    // norm_2 为 invScale 单位的缩放平方和；alpha/v0 保持 raw 单位，tau 与秩一更新系数由
+    // MakeVec2HouseholderScalars 推导（缩放单位下无上溢，与 raw 口径等值，issue #1530）
     __aicore__ inline void FactorizeOne(const PanelCtx& ctx, LocalTensor<float>& a, LocalTensor<float>& householder_v,
                                         LocalTensor<float>& workLocal, LocalTensor<float>& tauLocal,
                                         LocalTensor<float>& v0Local, float* alpha, int i, float norm_2, float x0,
-                                        int32_t eventIDVToMTE3, int32_t eventIDMTE3ToV)
+                                        float invScale, int32_t eventIDVToMTE3, int32_t eventIDMTE3ToV)
     {
         float x1 = a.GetValue(ctx.blockIdx * ctx.columns + i + ctx.offset * i + 8192);
-        float norm_x = sqrt(norm_2);
-        alpha[i] = x0 < 0.0f ? -norm_x : norm_x;
-        v0Local.SetValue(i, x0 + alpha[i]);
-        a.SetValue(ctx.blockIdx * ctx.columns + i + ctx.offset * i, v0Local.GetValue(i));
-        float sum = v0Local.GetValue(i) * v0Local.GetValue(i) + x1 * x1;
-        float tau0 = v0Local.GetValue(i) / alpha[i];
-        float tau1 = x1 / alpha[i];
+        const Vec2HouseholderScalars sc = MakeVec2HouseholderScalars(norm_2, x0, x1, invScale);
+        alpha[i] = sc.alpha;
+        v0Local.SetValue(i, sc.v0);
+        a.SetValue(ctx.blockIdx * ctx.columns + i + ctx.offset * i, sc.v0);
 
         // 将当前列v的tau实时更新到GM
         Copy(householder_v, a[ctx.offset * i], 64, ctx.offset / 64, {1, 1, 8, 8});
         Copy(householder_v[4096], a[ctx.offset * i + 8192], 64, ctx.offset / 64, {1, 1, 8, 8});
-        tauLocal.SetValue(2 * i, tau0);
-        tauLocal.SetValue(2 * i + 1, tau1);
-        tau.SetValue(2 * (ctx.blockIdx * ctx.columns + i + ctx.offsetM), tau0);
-        tau.SetValue(2 * (ctx.blockIdx * ctx.columns + i + ctx.offsetM) + 1, tau1);
+        tauLocal.SetValue(2 * i, sc.tau0);
+        tauLocal.SetValue(2 * i + 1, sc.tau1);
+        tau.SetValue(2 * (ctx.blockIdx * ctx.columns + i + ctx.offsetM), sc.tau0);
+        tau.SetValue(2 * (ctx.blockIdx * ctx.columns + i + ctx.offsetM) + 1, sc.tau1);
 
-        Muls(householder_v, householder_v, v0Local.GetValue(i) / sum, ctx.aligned_M);
-        Muls(householder_v[4096], householder_v[4096], v0Local.GetValue(i) / sum, ctx.aligned_M);
-        Axpy(householder_v, a[ctx.offset * i + 8192], x1 / sum, ctx.aligned_M);
-        Axpy(householder_v[4096], a[ctx.offset * i], -x1 / sum, ctx.aligned_M);
+        Muls(householder_v, householder_v, sc.coefReal, ctx.aligned_M);
+        Muls(householder_v[4096], householder_v[4096], sc.coefReal, ctx.aligned_M);
+        Axpy(householder_v, a[ctx.offset * i + 8192], sc.coefImag, ctx.aligned_M);
+        Axpy(householder_v[4096], a[ctx.offset * i], -sc.coefImag, ctx.aligned_M);
 
         Duplicate<float>(householder_v, 0, ctx.blockIdx * ctx.columns + i);
         Duplicate<float>(householder_v[4096], 0, ctx.blockIdx * ctx.columns + i);
-        RankOneUpdate(ctx, a, householder_v, workLocal, tau0, tau1, i);
+        RankOneUpdate(ctx, a, householder_v, workLocal, sc.tau0, sc.tau1, i);
         CommitColumn(ctx, a, householder_v, i, eventIDVToMTE3, eventIDMTE3ToV);
     }
 
