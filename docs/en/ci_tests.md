@@ -21,7 +21,7 @@ The Test phase of the PR pipeline executes Host UT and NPU smoke in parallel. Th
   - The real-QR MIX common header `src/sgeqrf/kernel/mix_common.hpp` and its three same-directory headers select the smoke tests of `sgels`, `sgeqrf`, `sorgqr`, `sormqr` and `xlarft`.
   - Cholesky shared implementations under `src/cpotrf/arch35/`: `cholesky_device.h`, `cholesky_kernels.cpp` and `cholesky_schur.cpp` select `cpotri`, `cpotrs`, `cpotrs_batched` and `cpotrf_batched`; `cholesky_native.cpp` selects only the three solve-side operators, `cholesky_factor.cpp` and `cholesky_panel.cpp` select only `cpotrf_batched`, and `cpotrf.cpp` selects only `cpotri`; any change under that directory also triggers the `cpotrf_950` dedicated fixture.
   - The five real LU test-only headers under `tests/sgetrf/` (`real_lu_adapter_impl.h`, `real_lu_adapter_types.h`, `real_lu_test_common.h`, `real_lu_test_impl.h`, `solver_adapter.h`) select the smoke tests of `sgetri`, `sgetri_batched` and `smatinv_batched`.
-  - Changes to CI/workflow/CI scripts themselves: run the 16×16 Spotrf self-check sample described below.
+  - Changes to CI/workflow/CI scripts themselves: select the Spotrf self-check suite described below.
   - Changes with no device impact such as documentation only: explicitly skip device smoke.
   - Paths not recognized by the preceding rules and not pure documentation always fall back to all operators (fail-closed); when the selected operators are empty, only `reason=none` is allowed to exit 0, and other reasons fail as configuration errors, producing no false pass.
 - Tests that do not support the current architecture are declared at two layers, without maintaining an easily outdated chip list: at compile time, `SOLVER_TEST_ARCH` gating in `tests/<op>/CMakeLists.txt` skips the build (the root `CMakeLists.txt` maps `--soc` to arch35 (ascend950*) / arch22 (ascend910*) / arch20 (ascend310p*)); at run time, operators migrated to the declarative framework are gated by `requires_arch` in `tests/<op>/st/cases.json` (the runner maps `--soc` to the same labels). When a binary is missing, skipping is allowed only when the gate message exists in the build log and the build tree has no test target for that operator; for operators that unconditionally print gate-type warnings but normally generate test targets (such as ccgels/cungqr/cunmqr), a missing binary is always treated as a build failure.
@@ -37,7 +37,7 @@ bash scripts/ci/run_host_ut.sh --skip-install
 # Select operators by the PR file list
 bash scripts/ci/run_smoke.sh pr_filelist.txt
 
-# Explicitly run the 16x16 Cholesky real-device sample
+# Run all Spotrf smoke cases on an arch22 device
 SOC_VERSION=ascend910b DEVICE_ID=0 bash scripts/ci/run_smoke.sh spotrf
 
 # Full operator smoke, not equal to the official full performance/accuracy acceptance
@@ -48,3 +48,10 @@ python3 -m pytest -q tests/common/test_host_ci_smoke.py
 ```
 
 The Spotrf sample reuses the repository's existing declarative suite (`tests/spotrf/st/cases.json` + `st/golden.py`) and test binary: `tests/common/solver_smoke/runner.py` generates the data, runs and judges it, covering real CANN compilation, NPU Cholesky execution, and Cholesky reconstruction residual accuracy verification (arch22 gated); performance regression is not mixed into PR smoke.
+
+The `run_smoke.sh spotrf` command selects an operator, not a single matrix. On arch22 it currently runs three cases: `spotrf_16_lower`, `spotrf_16_upper`, and `spotrf_129_upper`. To rerun just the upper-triangular case of order 129 after the build above, use:
+
+```bash
+LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    python3 tests/common/solver_smoke/runner.py --op spotrf --build build --soc ascend910b --device 0 --case spotrf_129_upper
+```

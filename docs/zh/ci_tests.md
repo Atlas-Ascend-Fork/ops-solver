@@ -21,7 +21,7 @@ PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。下文的超时
   - 实数 QR 的 MIX 公共头 `src/sgeqrf/kernel/mix_common.hpp` 及其包含的三个同目录头文件会选择 `sgels`、`sgeqrf`、`sorgqr`、`sormqr`、`xlarft` 的冒烟测试。
   - Cholesky 共享实现：`src/cpotrf/arch35/` 下的 `cholesky_device.h`、`cholesky_kernels.cpp`、`cholesky_schur.cpp` 会选择 `cpotri`、`cpotrs`、`cpotrs_batched`、`cpotrf_batched`；`cholesky_native.cpp` 只选择其中三个求解侧算子，`cholesky_factor.cpp`、`cholesky_panel.cpp` 只选择 `cpotrf_batched`，`cpotrf.cpp` 只选择 `cpotri`；该目录下任何变更还会触发 `cpotrf_950` 专用 fixture。
   - `tests/sgetrf/` 下五个实数 LU 测试公共头（`real_lu_adapter_impl.h`、`real_lu_adapter_types.h`、`real_lu_test_common.h`、`real_lu_test_impl.h`、`solver_adapter.h`）会选择 `sgetri`、`sgetri_batched`、`smatinv_batched` 的冒烟测试。
-  - CI/workflow/CI 脚本自身变更：运行下述 16×16 Spotrf 自检样例。
+  - CI/workflow/CI 脚本自身变更：选择下述 Spotrf 自检套件。
   - 仅文档等无设备影响的变更：明确跳过设备冒烟。
   - 未被上述规则识别且非纯文档的路径一律回退全算子（fail-closed）；选中算子为空时仅 `reason=none` 允许退出 0，其余原因按配置错误失败，不产生假通过。
 - 不支持当前架构的测试在两个层面声明，不维护容易过时的芯片名单：编译期由 `tests/<op>/CMakeLists.txt` 的 `SOLVER_TEST_ARCH` 门控跳过构建（根 `CMakeLists.txt` 将 `--soc` 映射为 arch35（ascend950*）/arch22（ascend910*）/arch20（ascend310p*））；执行期已迁入声明式框架的算子由 `tests/<op>/st/cases.json` 的 `requires_arch` 门控（runner 把 `--soc` 映射为同一标签）。缺二进制时仅当门控消息存在于构建日志且构建树中没有该算子的测试目标才允许跳过；无条件打印门控类告警但正常生成测试目标的算子（如 ccgels/cungqr/cunmqr），缺二进制一律按构建失败处理。
@@ -37,7 +37,7 @@ bash scripts/ci/run_host_ut.sh --skip-install
 # 按 PR 文件清单选择算子
 bash scripts/ci/run_smoke.sh pr_filelist.txt
 
-# 显式执行 16x16 Cholesky 真机样例
+# 在 arch22 真机上执行 Spotrf 的全部冒烟用例
 SOC_VERSION=ascend910b DEVICE_ID=0 bash scripts/ci/run_smoke.sh spotrf
 
 # 全量算子冒烟，不等于官方全量性能/精度验收
@@ -48,3 +48,10 @@ python3 -m pytest -q tests/common/test_host_ci_smoke.py
 ```
 
 Spotrf 自检样例复用仓库既有声明套件（`tests/spotrf/st/cases.json` + `st/golden.py`）与测试二进制，经 `tests/common/solver_smoke/runner.py` 生成数据、执行并判定，覆盖真实 CANN 编译、NPU Cholesky 执行和 Cholesky 重构残差精度校验（arch22 门控），不将性能回归混入 PR 冒烟。
+
+上面的 `run_smoke.sh spotrf` 选择的是算子，而非单个矩阵。当前 arch22 上执行 3 个用例：`spotrf_16_lower`、`spotrf_16_upper` 和 `spotrf_129_upper`。若只复跑 129 阶上三角用例，在完成上述构建后执行：
+
+```bash
+LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    python3 tests/common/solver_smoke/runner.py --op spotrf --build build --soc ascend910b --device 0 --case spotrf_129_upper
+```
