@@ -20,6 +20,7 @@
 
 #include "cheevj_ascendc_symbols.hpp"
 #include "cheevj_diagonal.hpp"
+#include "cheevj_jacobi_predicates.hpp"
 #include "cheevj_output.hpp"
 #include "cheevj_pair_update.hpp"
 #include "cheevj_stage_block_jacobi16.hpp"
@@ -90,9 +91,22 @@ __aicore__ inline float SqrtApprox(float value)
 
 __aicore__ inline Complex32 ComplexConj(Complex32 value) { return MakeComplex(value.real, -value.imag); }
 
-__aicore__ inline float ComplexAbs(Complex32 value)
+// 缩放复数模长：按最大分量先除后平方，防 re²+im² 上溢（|v|≥~1.845e19 时未缩放口径得 +Inf）；
+// NaN 透传，Inf 分量返回 Inf。本地路径（EstimateNorm/absPq）与大路径共用此口径（issue #1531）。
+__aicore__ inline float ComputeComplexMagnitude(float real, float imag)
 {
-    return SqrtApprox(value.real * value.real + value.imag * value.imag);
+    if (!(real == real) || !(imag == imag))
+    {
+        return real + imag;
+    }
+    const float maxComp = MaxFloat(AbsFloat(real), AbsFloat(imag));
+    if (!(maxComp > 0.0f) || !(maxComp - maxComp == 0.0f))
+    {
+        return maxComp;
+    }
+    const float sr = real / maxComp;
+    const float si = imag / maxComp;
+    return maxComp * SqrtApprox(sr * sr + si * si);
 }
 
 __aicore__ inline bool IsVectorMode(int jobz)

@@ -10,7 +10,9 @@
 
 #if defined(CHEEVJ_JACOBI_COMMON_SECTION) && CHEEVJ_JACOBI_COMMON_SECTION == 1
             PipeBarrier<PIPE_ALL>();
-            if (maxOffDiagonal <= tolerance)
+            // 收敛判据走 CheevjConverged 谓词（jacobi.hpp）：tolerance 非有限（幅值超限把
+            // EstimateNorm 推到 +Inf）时不得判收敛，走 sweep 耗尽后 info=1，避免 Inf<=Inf 假收敛
+            if (CheevjConverged(maxOffDiagonal, tolerance))
             {
                 return true;
             }

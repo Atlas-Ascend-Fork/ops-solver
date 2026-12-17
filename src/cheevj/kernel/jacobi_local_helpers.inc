@@ -102,6 +102,31 @@
         outLocal.SetValue(offset + 1, value.imag);
     }
 
+    // 对角近似解分支（absB≈0）：特征值取对角排序、特征向量取单位阵/交换阵，从
+    // SolveTinyHermitian 拆出以满足超大函数规模约束
+    __aicore__ inline void SolveTinyDiagonal(LocalTensor<float> outLocal, LocalTensor<float> wLocal, int n,
+                                             bool computeVectors, float a00, float a11)
+    {
+        if (a00 <= a11)
+        {
+            wLocal.SetValue(0, a00);
+            wLocal.SetValue(1, a11);
+            if (computeVectors)
+            {
+                WriteTinyIdentity(outLocal, n);
+            }
+        }
+        else
+        {
+            wLocal.SetValue(0, a11);
+            wLocal.SetValue(1, a00);
+            if (computeVectors)
+            {
+                WriteTinySwap(outLocal, n);
+            }
+        }
+    }
+
     __aicore__ inline void SolveTinyHermitian(LocalTensor<float> inputLocal, LocalTensor<float> outLocal,
                                               LocalTensor<float> wLocal, int n, bool computeVectors, int uplo)
     {
@@ -120,33 +145,30 @@
         const float a11 = GetInputComplex(inputLocal, 1, 1, n).real;
         Complex32 upper01 =
             lower ? ComplexConj(GetInputComplex(inputLocal, 1, 0, n)) : GetInputComplex(inputLocal, 0, 1, n);
-        const float absB2 = upper01.real * upper01.real + upper01.imag * upper01.imag;
-        if (absB2 <= CHEEVJ_MIN_PIVOT)
+        // 缩放幅值口径（issue #1531）：absB 用先除后平方的 ComputeComplexMagnitude，
+        // 阈值比较等价改写为 absB² ≤ CHEEVJ_MIN_PIVOT（原 absB2 = absB²，未缩放直算会上溢）
+        const float absB = ComputeComplexMagnitude(upper01.real, upper01.imag);
+        if (absB * absB <= CHEEVJ_MIN_PIVOT)
         {
-            if (a00 <= a11)
-            {
-                wLocal.SetValue(0, a00);
-                wLocal.SetValue(1, a11);
-                if (computeVectors)
-                {
-                    WriteTinyIdentity(outLocal, n);
-                }
-            }
-            else
-            {
-                wLocal.SetValue(0, a11);
-                wLocal.SetValue(1, a00);
-                if (computeVectors)
-                {
-                    WriteTinySwap(outLocal, n);
-                }
-            }
+            SolveTinyDiagonal(outLocal, wLocal, n, computeVectors, a00, a11);
             return;
         }
 
         const float traceHalf = 0.5f * (a00 + a11);
         const float diffHalf = 0.5f * (a00 - a11);
-        const float radius = SqrtApprox(diffHalf * diffHalf + absB2);
+        // 半径改缩放口径：radius = scaleR·√((diffHalf/scaleR)² + (absB/scaleR)²)，防平方上溢
+        const float scaleR = MaxFloat(AbsFloat(diffHalf), absB);
+        float radius = 0.0f;
+        if (scaleR > 0.0f && scaleR - scaleR == 0.0f)
+        {
+            const float dScaled = diffHalf / scaleR;
+            const float bScaled = absB / scaleR;
+            radius = scaleR * SqrtApprox(dScaled * dScaled + bScaled * bScaled);
+        }
+        else
+        {
+            radius = scaleR;
+        }
         const float lambda0 = traceHalf - radius;
         const float lambda1 = traceHalf + radius;
         wLocal.SetValue(0, lambda0);
@@ -192,8 +214,21 @@
     __aicore__ inline void WriteTinyEigenvector(LocalTensor<float> outLocal, int n, int col, Complex32 upper01,
                                                 float secondReal)
     {
-        const float norm =
-            SqrtApprox(upper01.real * upper01.real + upper01.imag * upper01.imag + secondReal * secondReal);
+        // 缩放口径（issue #1531）：按最大分量先除后平方求 norm，防大元素平方上溢；
+        // NaN 输入分量透传 NaN，Inf 输入与原未缩放口径一致（norm=Inf → invNorm=0）
+        const float maxC = MaxFloat(MaxFloat(AbsFloat(upper01.real), AbsFloat(upper01.imag)), AbsFloat(secondReal));
+        float norm = 0.0f;
+        if (maxC > 0.0f && maxC - maxC == 0.0f)
+        {
+            const float br = upper01.real / maxC;
+            const float bi = upper01.imag / maxC;
+            const float sr = secondReal / maxC;
+            norm = maxC * SqrtApprox(br * br + bi * bi + sr * sr);
+        }
+        else
+        {
+            norm = maxC;
+        }
         const float invNorm = norm > 0.0f ? 1.0f / norm : 1.0f;
         SetOutputComplex(outLocal, 0, col, n, MakeComplex(upper01.real * invNorm, upper01.imag * invNorm));
         SetOutputComplex(outLocal, 1, col, n, MakeComplex(secondReal * invNorm, 0.0f));
@@ -252,7 +287,9 @@
             float rowSum = 0.0f;
             for (int col = 0; col < n; ++col)
             {
-                rowSum += ComplexAbs(GetPlanarComplex(aReal, aImag, row, col, n));
+                // 缩放幅值求和：避免 re²+im² 直算上溢把 tolerance 推到 +Inf（issue #1531）
+                const Complex32 value = GetPlanarComplex(aReal, aImag, row, col, n);
+                rowSum += ComputeComplexMagnitude(value.real, value.imag);
             }
             norm = MaxFloat(norm, rowSum);
         }

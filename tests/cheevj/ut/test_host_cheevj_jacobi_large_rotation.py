@@ -14,29 +14,23 @@ import subprocess
 
 import pytest
 
+from cheevj_host_source import complete_function
+
 
 ROOT = Path(__file__).resolve().parents[3]
+HPP = ROOT / "src/cheevj/kernel/jacobi.hpp"
 PART1 = ROOT / "src/cheevj/kernel/jacobi_large_impl_part1.inc"
 PART2 = ROOT / "src/cheevj/kernel/jacobi_large_impl_part2.inc"
 
 
-def _extract_block(text, signature):
-    start = text.index(signature)
-    brace_open = text.index("{", start)
-    depth = 0
-    for idx in range(brace_open, len(text)):
-        ch = text[idx]
-        depth += (ch == "{") - (ch == "}")
-        if depth == 0:
-            return text[start:idx + 1]
-    raise AssertionError(f"unterminated block for {signature}")
-
-
 def _build_host_source():
-    t1 = PART1.read_text(encoding="utf-8")
     t2 = PART2.read_text(encoding="utf-8")
-    mag_fn = _extract_block(t1, "__aicore__ inline float ComputeComplexMagnitude(float real, float imag)")
-    rot_fn = _extract_block(
+    # ComputeComplexMagnitude 已下沉为 jacobi.hpp 的命名空间级工具（issue #1531 本地路径复用）
+    mag_fn = complete_function(
+        HPP.read_text(encoding="utf-8"),
+        "__aicore__ inline float ComputeComplexMagnitude(float real, float imag)",
+    )
+    rot_fn = complete_function(
         t2,
         "__aicore__ inline bool ComputeLargeJacobiRotation(float app, float aqq, float apqReal, float apqImag,",
     )
@@ -137,16 +131,20 @@ int main() {
 def test_jacobi_large_call_sites_use_safe_helpers():
     t1 = PART1.read_text(encoding="utf-8")
     t2 = PART2.read_text(encoding="utf-8")
-    offdiag_fn = _extract_block(t1, "__aicore__ inline float ComputeLargeOffdiagMaxScalar(")
+    offdiag_fn = complete_function(
+        t1, "__aicore__ inline float ComputeLargeOffdiagMaxScalar("
+    )
     assert "ComputeComplexMagnitude(real, imag)" in offdiag_fn
     assert "real * real + imag * imag" not in offdiag_fn
 
-    active_fn = _extract_block(t2, "__aicore__ inline int BuildLargeActivePairs(")
+    active_fn = complete_function(t2, "__aicore__ inline int BuildLargeActivePairs(")
     assert "ComputeComplexMagnitude(apqReal, apqImag)" in active_fn
     assert "apqReal * apqReal + apqImag * apqImag" not in active_fn
 
     for name in ("PrepareLargePairLocal(", "PrepareLargePairControl("):
-        fn = _extract_block(t2, f"__aicore__ inline {'bool' if 'Local' in name else 'void'} {name}")
+        fn = complete_function(
+            t2, f"__aicore__ inline {'bool' if 'Local' in name else 'void'} {name}"
+        )
         assert "ComputeLargeJacobiRotation(" in fn
         assert "apqReal * apqReal + apqImag * apqImag" not in fn
 
@@ -154,11 +152,16 @@ def test_jacobi_large_call_sites_use_safe_helpers():
 @pytest.mark.parametrize("optimization", ("-O0", "-O2"))
 def test_cheevj_jacobi_large_rotation(optimization, tmp_path):
     compiler = shutil.which("clang++") or shutil.which("g++") or shutil.which("c++")
-    assert PART1.is_file() and PART2.is_file(), "missing target Jacobi include files"
-    assert compiler is not None, "a C++17 host compiler is required"
+    assert HPP.is_file() and PART1.is_file() and PART2.is_file(), (
+        "missing target Jacobi include files"
+    )
+    if compiler is None:
+        pytest.skip("C++17 host compiler required for Jacobi rotation tests")
 
     driver = tmp_path / "driver.cpp"
-    driver.write_text(DRIVER_HEAD + _build_host_source() + DRIVER_TAIL, encoding="utf-8")
+    driver.write_text(
+        DRIVER_HEAD + _build_host_source() + DRIVER_TAIL, encoding="utf-8"
+    )
     binary = tmp_path / "cheevj_jacobi_rot_test"
 
     compiled = subprocess.run(

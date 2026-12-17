@@ -31,6 +31,7 @@
 #include <cstdint>
 
 #include "cheevj_ascendc_symbols.hpp"
+#include "cheevj_jacobi_predicates.hpp"
 #include "cheevj_pair_schedule.hpp"
 #include "cheevj_workspace.hpp"
 #include "kernel_operator.h"

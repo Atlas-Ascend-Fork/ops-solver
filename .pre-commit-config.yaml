@@ -628,7 +628,15 @@ repos:
         language: python
         additional_dependencies: [pytest]
         pass_filenames: false
-        files: ^(src/cheevj/kernel/jacobi_large_impl_part[12]\.inc|tests/cheevj/ut/test_host_cheevj_jacobi_large_rotation\.py)$
+        files: ^(src/cheevj/kernel/jacobi\.hpp|src/cheevj/kernel/jacobi_large_impl_part[12]\.inc|tests/cheevj/ut/test_host_cheevj_jacobi_large_rotation\.py)$
+
+      - id: cheevj-local-scaled-magnitude-tests
+        name: cheevj local scaled magnitude Host tests
+        entry: python -m pytest -q tests/cheevj/ut/test_host_cheevj_local_scaled_magnitude.py
+        language: python
+        additional_dependencies: [pytest]
+        pass_filenames: false
+        files: ^(src/cheevj/kernel/cheevj_jacobi_predicates\.hpp|src/cheevj/kernel/jacobi\.hpp|src/cheevj/kernel/jacobi_large_impl_part1\.inc|src/cheevj/kernel/jacobi_local_helpers\.inc|src/cheevj/kernel/jacobi_local_iteration\.inc|src/cheevj/kernel/cheevj_jacobi_common\.inc|tests/cheevj/ut/test_host_cheevj_local_scaled_magnitude\.py)$
 
       - id: cheevj-cli-parse-host-tests
         name: cheevj_test CLI integer parsing Host tests

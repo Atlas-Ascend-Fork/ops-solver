@@ -20,7 +20,9 @@
                 for (int q = p + 1; q < n; ++q)
                 {
                     const Complex32 apq = GetPlanarComplex(aReal, aImag, p, q, n);
-                    const float absPq = ComplexAbs(apq);
+                    // 缩放幅值：未缩放 ComplexAbs 在 |v|≥~1.845e19 时得 +Inf，
+                    // 与 +Inf tolerance 相比触发 Inf<=Inf 假收敛（issue #1531）
+                    const float absPq = ComputeComplexMagnitude(apq.real, apq.imag);
                     maxOffDiagonal = MaxFloat(maxOffDiagonal, absPq);
                     if (absPq <= tolerance || absPq <= CHEEVJ_MIN_PIVOT)
                     {
