@@ -495,6 +495,50 @@ def test_compare_relative_flags_perturbed_factor():
     assert not passed and detail["mismatch_rate"] > 0
 
 
+def test_inverse_residual_budget_is_per_matrix_not_batch_average():
+    """issue #1245：整批平均错误占比会把大批次中单个完全错误的矩阵稀释成假通过，预算按单个矩阵独立判定并指出批次索引。"""
+    n, batch = 32, 512
+    original = np.stack([np.eye(n, dtype=np.complex64)] * batch)
+    actual = np.stack([np.eye(n, dtype=np.complex64)] * batch)
+    actual[0] *= (
+        2  # 第 0 个矩阵整块错误：旧整批平均口径 32/524288≈6.1e-5 < 1e-4 会被掩盖
+    )
+    passed, detail = compare.inverse_residual(
+        actual, original, 5e-3, 5e-3, mismatch_rate=1e-4
+    )
+    assert not passed
+    assert detail["mismatch_batch"] == 0
+    assert detail["mismatched_elements"] == n
+    assert detail["mismatch_rate"] == pytest.approx(n / (n * n))
+    assert compare.inverse_residual(
+        np.stack([np.eye(n, dtype=np.complex64)] * batch),
+        original,
+        5e-3,
+        5e-3,
+        mismatch_rate=1e-4,
+    )[0]
+    # 预算按矩阵生效：32x32 矩阵中单个超差元素已超出 1e-4 预算，失败指出批次
+    single = np.stack([np.eye(n, dtype=np.complex64)] * 4)
+    single[2, 5, 5] = 3
+    passed, detail = compare.inverse_residual(
+        single,
+        np.stack([np.eye(n, dtype=np.complex64)] * 4),
+        5e-3,
+        5e-3,
+        mismatch_rate=1e-4,
+    )
+    assert not passed
+    assert detail["mismatch_batch"] == 2
+    assert detail["mismatched_elements"] == 1
+    assert compare.inverse_residual(
+        single,
+        np.stack([np.eye(n, dtype=np.complex64)] * 4),
+        5e-3,
+        5e-3,
+        mismatch_rate=1e-3,
+    )[0]
+
+
 def test_compare_relative_scale_is_reference_based():
     """量级整体错误的设备因子不能靠自身抬高阈值（AI review PR !1125 回归防护）。"""
     reference = np.diag(np.arange(1, 6, dtype=np.float32))

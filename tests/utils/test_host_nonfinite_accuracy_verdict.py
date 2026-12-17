@@ -975,9 +975,12 @@ def test_cpotrf_zero_reference_factor_is_rejected():
 
 
 def test_batched_moderate_error_beyond_mismatch_allowance_is_rejected():
-    # 两个 batch 的 64 个对角元各偏 2e-2：超过 rtol + atol = 1e-2，占比 1.2e-4 超过
-    # mismatch_rate = 1e-4；容差放宽 10 倍或 mismatch_rate 放宽 100 倍后都会判过
-    # （阈值回退即漏判，与迁移前的 BATCHED_MODERATE_ERROR 夹具同尺寸）。
+    # 批内前 2 个矩阵的全部对角元各偏 2e-2（超出 rtol + atol = 1e-2）：旧整批平均口径
+    # 占比 64/524288 ≈ 1.2e-4 仅略高于 mismatch_rate = 1e-4，大批次几乎把两个整块错
+    # 误矩阵稀释成假通过（issue #1245）。预算按单个矩阵独立判定后，每阵占比 3.1e-2
+    # 远超预算，判负并指出批次索引；mismatch_rate 放宽到 1e-2 也按矩阵计——整块错
+    # 误矩阵（占比 1）不因批量大被稀释，单阵 10 个超差元素（9.8e-3）放行、11 个
+    # （1.07e-2）判负，防漏检与防掩盖两端都成立。
     n, batch = 32, 512
     a = np.repeat(np.eye(n, dtype=np.complex64)[np.newaxis], batch, axis=0)
     output = a.copy()
@@ -985,13 +988,17 @@ def test_batched_moderate_error_beyond_mismatch_allowance_is_rejected():
     output[:2, diagonal, diagonal] += BATCHED_MODERATE_ERROR
     passed, detail = inverse_verdict(output, a)
     assert not passed, detail
-    assert (
-        INVERSE_ACCURACY["mismatch_rate"]
-        < detail["mismatch_rate"]
-        <= (INVERSE_ACCURACY["mismatch_rate"] * 100)
-    ), detail
+    assert detail["mismatch_batch"] == 0
+    assert detail["mismatched_elements"] == n
+    assert detail["mismatch_rate"] == n / (n * n), detail
     assert inverse_verdict(output, a, rtol=5e-2, atol=5e-2)[0]
-    assert inverse_verdict(output, a, mismatch_rate=1e-2)[0]
+    sparse = a.copy()
+    sparse[3, 0, :10] += BATCHED_MODERATE_ERROR
+    assert inverse_verdict(sparse, a, mismatch_rate=1e-2)[0]
+    sparse[3, 0, 10] += BATCHED_MODERATE_ERROR
+    passed, detail = inverse_verdict(sparse, a, mismatch_rate=1e-2)
+    assert not passed, detail
+    assert detail["mismatch_batch"] == 3
 
 
 # ---------------------------------------------------------------------------

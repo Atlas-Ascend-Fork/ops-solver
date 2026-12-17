@@ -150,7 +150,7 @@ Solver CgetriBatched算子实现。
   >
   > 测试二进制以 `./tests/cgetri_batched/assets/data/...` 仓库根相对路径读写数据文件，直接运行须在**仓库根目录**下执行。
 
-> **精度判定口径**：`st/cases.json` 声明后向判据 `strategy: inverse_residual`——逐批次把设备逆输出与原始输入相乘（加宽累加后回落 complex64，保留溢出判负），与单位阵逐元素 `np.isclose(rtol=atol=5e-3)` 比较，超差占比 ≤ `mismatch_rate = 1e-4`（0.01%，即万分之一）判通过；任一批次的逆输出整块全零、非有限输入/输出/乘积均直接判失败，不计入超差预算。判定实现见 `tests/common/solver_smoke/compare.py`，与存量 `verify_utils.verify_batched_inverse` 口径一致，迁移不改变严格度。
+> **精度判定口径**：`st/cases.json` 声明后向判据 `strategy: inverse_residual`——逐批次把设备逆输出与原始输入相乘（加宽累加后回落 complex64，保留溢出判负），与单位阵逐元素 `np.isclose(rtol=atol=5e-3)` 比较，**每个批次矩阵**的超差占比 ≤ `mismatch_rate = 1e-4`（0.01%，即万分之一）判通过（预算按单个矩阵独立判定，避免大批次平均把单个错误矩阵稀释成假通过，#1245），超预算时整体判失败并指出失败批次索引；任一批次的逆输出整块全零、非有限输入/输出/乘积均直接判失败，不计入超差预算。判定实现见 `tests/common/solver_smoke/compare.py`。
 
 > **确定性**：`st/golden.py` 固定 `np.random.RandomState(42)`，逐字节复现存量 `gen_data.py` 的批量对角占优构造（seed 42 的 randn(batch, n, n) 与 b/i 双层 rand() 消耗次序一致）；修改生成逻辑时须保持 seed 不变或同步更新验证基线。
 

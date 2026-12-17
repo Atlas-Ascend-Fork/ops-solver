@@ -303,7 +303,10 @@ def inverse_residual(actual, original, rtol, atol, mismatch_rate=0.0):
     先在加宽 dtype 下累加再回落到存储 dtype（保留设备 dtype 溢出成 inf/NaN 的判负
     保护），参考为单位阵。非有限的输入或输出、非有限的乘积、以及整块全零的逆输出
     槽位都直接判负，不计入 ``mismatch_rate`` 预算（issue #699/#703 口径）：否则一整个
-    未写出的 batch 槽位可能被占比掩盖成假通过。
+    未写出的 batch 槽位可能被占比掩盖成假通过。``mismatch_rate`` 预算按单个矩阵独立
+    判定（issue #1245 口径）：任一批次矩阵的超差占比超预算即整体判负并指出批次索引，
+    避免大批次平均把单个错误矩阵稀释成假通过；detail 中的整体 ``mismatch_rate`` 为
+    全批次聚合值，仅作信息输出。
     """
     matrices = _stacked_matrices(actual)
     sources = _stacked_matrices(original)
@@ -376,12 +379,25 @@ def inverse_residual(actual, original, rtol, atol, mismatch_rate=0.0):
             )
             return False, detail
         close = np.isclose(product, identity, rtol=float(rtol), atol=float(atol))
-        total_different += int(np.count_nonzero(~close))
+        different = int(np.count_nonzero(~close))
+        block_rate = float(different) / product.size
+        if block_rate > float(mismatch_rate):
+            detail.update(
+                {
+                    "mismatch_rate": block_rate,
+                    "mismatched_elements": different,
+                    "mismatch_batch": index,
+                    "finite": True,
+                    "reason": "batch exceeds the per-matrix mismatch budget",
+                }
+            )
+            return False, detail
+        total_different += different
     rate = float(total_different) / count
     detail.update(
         {"mismatch_rate": rate, "mismatched_elements": total_different, "finite": True}
     )
-    return bool(rate <= float(mismatch_rate)), detail
+    return True, detail
 
 
 def _ulp(value, real_dtype):
