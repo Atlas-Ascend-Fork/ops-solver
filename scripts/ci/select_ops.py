@@ -104,6 +104,9 @@ def _add_source_consumers(
         path.startswith(("src/sgeqrf/", "src/sormqr/")) for path in paths
     ):
         selected.add("sgels")
+    # Sormqr's file cases use Sorgqr to construct the explicit reference Q.
+    if "sormqr" in available and any(path.startswith("src/sorgqr/") for path in paths):
+        selected.add("sormqr")
     if REAL_QR_MIX_HEADERS.intersection(paths):
         selected.update(REAL_QR_MIX_OPS & available)
     for source in CHOLESKY_CONSUMERS.keys() & set(paths):

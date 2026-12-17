@@ -557,6 +557,22 @@ def test_runner_respects_unsupported_soc(tmp_path, op, soc, required):
 # smoke timeout argument range is covered by the CI smoke entry tests.
 
 
+@pytest.mark.parametrize("source", ["arch35/sorgqr_host.cpp", "kernel/orgqr_mix.hpp"])
+def test_sorgqr_implementation_selects_sormqr_reference_path(source):
+    path = f"src/sorgqr/{source}"
+    assert (ROOT / path).is_file()
+    available = {"sorgqr", "sormqr", "sgels", "spotrf"}
+    assert select_module.select_ops([path], available) == (
+        ["sorgqr", "sormqr"],
+        "selected",
+    )
+    assert select_module.select_ops([path], {"sorgqr"}) == (["sorgqr"], "selected")
+    assert select_module.select_ops(["tests/sorgqr/st/cases.json"], available) == (
+        ["sorgqr"],
+        "selected",
+    )
+
+
 @pytest.mark.parametrize("op", ["sgeqrf", "sormqr"])
 def test_sgels_smoke_for_qr_implementations(op):
     available = {op, "sgels", "spotrf"}
