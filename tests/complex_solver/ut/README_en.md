@@ -12,7 +12,7 @@ cmake -S . -B "$build_dir" -DSOC_VERSION=ascend950 -DCMAKE_BUILD_TYPE=Release \
   -DBUILD_TEST=ON -DTEST_NAMES=complex_solver
 cmake --build "$build_dir" --target complex_solver_test -j8
 LD_LIBRARY_PATH="$build_dir${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
-  "$build_dir/test/complex_solver/complex_solver_test" --panel-regression
+  "$build_dir/tests/complex_solver/complex_solver_test" --panel-regression
 LD_LIBRARY_PATH="$build_dir${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
   python3 tests/complex_solver/residual_test.py --library "$build_dir/libops_solver.so" \
   --op cgetrf --panel-regression --output "$build_dir/panels.jsonl"
@@ -47,7 +47,7 @@ The underlying run command (running only the tool, without executing the report 
 
 ```bash
 LD_LIBRARY_PATH="$memcheck_build_dir${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}" \
-  mssanitizer --tool=memcheck -- "$memcheck_build_dir/test/complex_solver/complex_solver_test" --memory-regression
+  mssanitizer --tool=memcheck -- "$memcheck_build_dir/tests/complex_solver/complex_solver_test" --memory-regression
 ```
 
 The special test includes the preceding panels, single-matrix inversion, batched pointer tables, reverse pointer order, padding, 2×2 batched inversion, and non-whole-batch tails.

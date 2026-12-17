@@ -42,18 +42,19 @@ aclsolverStatus_t aclsolverSpotrsBatched(
 | `lda` | 输入 | 因子列跨度（float 元素数），`lda >= max(1,n)` |
 | `Barray` | 输入/输出 | Device 指针数组，每个槽位指向至少 `ldb` 个 float 的 Device 缓冲区；前 n 个元素从 RHS 覆盖为解 |
 | `ldb` | 输入 | RHS 列跨度（float 元素数），`ldb >= max(1,n)` |
-| `info` | 输出 | Device `int*`，长度须容纳 `batchSize` 个槽位（入口校验设备范围；写入语义见「返回值」，与 SpotrfBatched 的逐槽 infoArray 不同）。不可为 nullptr（为空返回 `ACLSOLVER_STATUS_INVALID_VALUE`，info 为第 8 个非 handle 参数）；空问题（`n=0` 或 `batchSize=0`）仍须提供可写 info |
+| `info` | 输出 | `int*`，不可为 nullptr（为空返回 `ACLSOLVER_STATUS_INVALID_VALUE`，info 为第 8 个非 handle 参数）。`batchSize>0` 时为至少容纳 `batchSize` 个槽位的 Device 缓冲区；具体写入范围见「返回值」。 |
 | `batchSize` | 输入 | 非负 `int`，可执行规模受实际内存资源约束 |
 
 ## 返回值
 
 接口返回值见[公共约定](cholesky.md#接口公共约定)。
-info 的写入分两类。Host 参数校验失败时 `batchSize>0` 向全部槽位写入同一个首个非法参数的
+Host 参数校验失败时 `batchSize>0` 向全部槽位写入同一个首个非法参数的
 错误编号（负值，按 `uplo,n,nrhs,Aarray,lda,Barray,ldb,info,batchSize` 从 1 开始编号；
 `batchSize=0` 时不写，`batchSize<0` 仅写首个槽位）。设备侧指针槽位检查在计算前并行遍历
 全部槽位，由单一线程把全局结果写入首槽：任一 A 槽位为空写 `info[0]=-4`，否则任一 B 槽位
 为空写 `info[0]=-6`，通过时 `info[0]=0`；首槽之外的槽位不被该检查写入、保持调用前值，
 矩阵索引不通过 info 返回，调用者须整体修正指针数组后重新调用。此时不修改 RHS。
+合法空问题不启动求解。当 `batchSize=0` 时成功返回且不写 info；当 `n=0` 且 `batchSize>0` 时只把 `info[0]` 写为 0，其余槽位保持调用前的值。
 本接口不重新判断因子正定性或检测零对角，应先逐个确认分解的 infoArray 均为 0。
 
 ## 算子约束
@@ -62,7 +63,7 @@ info 的写入分两类。Host 参数校验失败时 `batchSize>0` 向全部槽�
 
 - 仅支持 FLOAT32，有效计算（`n>0 && batchSize>0`）仅支持单 RHS：此时 `nrhs != 1`（含 `nrhs=0`）返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写全部 info 槽位 = -3（`nrhs` 为第 3 参数，编号不计 handle）；`n` 超出 `[0, 4096]` 同返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写全部 info 槽位 = -2；`batchSize < 0` 仅写首个 info 槽位 = -9。
 - 空问题（`n=0` 或 `batchSize=0`）允许非负 nrhs、空 Aarray/Barray；
-  仍须满足 `lda/ldb >= max(1,n)` 并提供 Device info，成功时写 0。
+  仍须满足 `lda/ldb >= max(1,n)` 并传入非空 info。空问题的 info 写入规则见「返回值」。
 - 有效计算要求每个指针槽位有效，各输出向量相互独立且不与因子、指针数组和 info 重叠。
   因子全部存储保持不变，RHS 的 padding 保持不变。
   Aarray 保持任务指定及 cuSOLVER 的 `float *Aarray[]` 原型；其只读输入语义由契约和测试保证。
@@ -72,7 +73,7 @@ info 的写入分两类。Host 参数校验失败时 `batchSize>0` 向全部槽�
 
 完整代码见 [`cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp)。
 下面沿用样例的 `Check(int)`；`dAarray`、`dBarray` 均为 Device 指针数组，
-`dInfo` 为容纳 `batchSize` 个 Device `int` 的状态数组。调用前应已检查各因子的分解结果。
+`dInfo` 为容纳 `batchSize` 个 Device `int` 的状态数组（下例假设 `n > 0` 且 `batchSize > 0`）。调用前应已检查各因子的分解结果。
 
 ```cpp
 Check(aclsolverSpotrsBatched(handle, uplo, n, 1, dAarray, lda, dBarray, ldb, dInfo, batchSize));

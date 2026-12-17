@@ -160,7 +160,7 @@ Execute the following steps in the repository root directory to compile and exec
 - Running directly after building, with the device ID as the parameter:
 
   ```bash
-  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/smatinv_batched/smatinv_batched_test 0
+  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/tests/smatinv_batched/smatinv_batched_test 0
   ```
 
 - Building this directory independently, linking the fixed operator library:

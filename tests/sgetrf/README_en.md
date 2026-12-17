@@ -173,7 +173,7 @@ Execute the following steps in the repository root directory to compile and exec
 - Running directly after building, with the device ID as the parameter:
 
   ```bash
-  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetrf/sgetrf_test 0
+  LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/tests/sgetrf/sgetrf_test 0
   ```
 
 - Building this directory independently, linking the fixed operator library:
@@ -193,7 +193,7 @@ Run in the repository root directory; the following commands use a 32×32 input 
 
 ```bash
 python3 tests/sgetrf/data/gen_data.py 32 32
-LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetrf/sgetrf_test --files 32 32 0
+LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/tests/sgetrf/sgetrf_test --files 32 32 0
 python3 tests/sgetrf/data/verify_result.py 32 32
 ```
 
@@ -207,7 +207,7 @@ The verification script reads the raw input, LU factors, and pivots, performs th
 `bash build.sh --soc=ascend950 --ops=sgetrf --run` automatically executes this special test after the basic tests succeed; it can also be run separately:
 
 ```bash
-LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/test/sgetrf/sgetrf_subnormal_pivot_test 0
+LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ./build/tests/sgetrf/sgetrf_subnormal_pivot_test 0
 ```
 
 The special test checks the actual Device pivots and INFO, the finite LU outputs, and the original relative residual. Any failing case makes the test entry return a failure.

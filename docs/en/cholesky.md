@@ -203,7 +203,7 @@ Computation is queued on the stream associated with the handle. A successful ret
 Single-matrix info: 0 for success, `-i` for invalid parameters; factorization failure and inversion zero diagonal are the 1-based index of the first failure position.
 Batched factorization returns info slot by slot, retaining the factorization columns completed before the failure position.
 Empty problems return success per the parameter contract; `SpotrfBatched(batchSize=0)` allows infoArray to be empty,
-and the info of batched solving is a Device int array whose capacity must hold batchSize slots and cannot be empty (for the write semantics, see "Batched Errors and Internal Resource Conventions" below; on empty-problem success, the first slot is written as 0, and nothing is written on the parameter error path when batchSize=0).
+and batched solving requires a non-null info pointer—for batchSize>0, a Device int array with at least batchSize slots (for the write semantics, see "Batched Errors and Internal Resource Conventions" below; for a valid empty problem, batchSize=0 leaves info unchanged and n=0 with batchSize>0 writes only info[0]=0; nothing is written on the parameter error path when batchSize=0).
 The first invalid parameter is returned preferentially.
 
 The Lwork unit of `Spotrf/Spotri` is the float element. Allocate using the bufferSize return value, and do not treat it as the number of bytes.
@@ -313,8 +313,9 @@ Development and acceptance use the official CANN 9.0.0; pure SIMT independent de
 
 For non-empty SpotrfBatched and SpotrsBatched calls, the Host copies the Device pointer arrays to Host memory and waits for the copies on the handle’s stream before checking matrix storage for overlap. This wait can also include earlier work queued on the same stream. Computation is still submitted asynchronously.
 
-The info of SpotrsBatched is a Device int array whose capacity must hold batchSize slots (the entry validates the device range), not a single scalar; the write semantics fall into two categories.
+SpotrsBatched requires a non-null info pointer. For batchSize>0, provide a Device int array with at least batchSize slots.
 Host parameter errors write the same negative number to all slots when batchSize>0, write nothing when batchSize=0, and write only the first slot for negative batchSize (#681 convention).
+For a valid empty problem, batchSize=0 leaves info unchanged. When n=0 and batchSize>0, only info[0] is set to 0.
 The device-side pointer slot check traverses all slots in parallel before computation, and finally a single thread writes the global result into the first slot:
 thread blocks select 128 to 1024 threads based on the batch size to amortize the reads of the long pointer array; the reduction traverses only the actual number of threads.
 The check uses at most 4 KiB of intra-block shared memory, and does not add GM workspace.

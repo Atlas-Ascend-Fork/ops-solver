@@ -32,7 +32,7 @@ Host-side shared Python/C++ utilities, consumed by the `data/gen_data.py` and `d
 
 ## sys.path Convention
 
-Consumers (`test/<op>/data/*.py`) inject the `tests/utils` directory through `sys.path.insert` and then `from verify_utils import ...`. New verify scripts should follow the same injection (refer to the `sys.path.insert` block at the head of the `tests/sgetrf/data/verify_result.py` file; do not fix the reference line number, avoiding drift with edits).
+Consumers (`tests/<op>/data/*.py`) inject the `tests/utils` directory through `sys.path.insert` and then `from verify_utils import ...`. New verify scripts should follow the same injection (refer to the `sys.path.insert` block at the head of the `tests/sgetrf/data/verify_result.py` file; do not fix the reference line number, avoiding drift with edits).
 
 ## Log Stream Convention
 

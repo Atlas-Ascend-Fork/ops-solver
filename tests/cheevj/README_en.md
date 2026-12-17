@@ -41,7 +41,7 @@ because the AIV/AIC task types, block counts, and global synchronization boundar
 
 ```bash
 LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
-  ./build/test/cheevj/cheevj_contract_test 0
+  ./build/tests/cheevj/cheevj_contract_test 0
 ```
 
 The contract gate covers invalid parameters, `n=0`, `n=2049` without an artificial upper limit, strided `lda`, U/L triangle isolation, N/V
@@ -91,7 +91,7 @@ with 2 warm-ups, 7 recorded runs, and outputs the median. The declared suite onl
 ```bash
 python3 tests/cheevj/st/golden.py 2048 N U 42 random_hermitian
 LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} \
-  ./build/test/cheevj/cheevj_benchmark 0 2048 N U 2 7
+  ./build/tests/cheevj/cheevj_benchmark 0 2048 N U 2 7
 ```
 
 ## Small-scale Host convergence regression
@@ -102,5 +102,5 @@ Build and run it with:
 
 ```bash
 cmake --build build --target cheevj_small_scale_host_test -j2
-LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/test/cheevj/cheevj_small_scale_host_test
+LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH} ./build/tests/cheevj/cheevj_small_scale_host_test
 ```

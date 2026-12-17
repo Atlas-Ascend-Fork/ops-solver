@@ -38,11 +38,12 @@ python3 tests/common/solver_smoke/runner.py --op cpotrf --build build --arch arc
 # 只生成数据，不执行（Host 自测 / 无 NPU 环境）
 python3 tests/common/solver_smoke/runner.py --op spotrf --skip-run --soc ascend910b3
 
-# 只跑声明中的部分用例（含 `smoke: false` 的大批量用例）
-python3 tests/common/solver_smoke/runner.py --op spotrf --case spotrf_16_lower
+# 按名称选择用例（含 `smoke: false` 的大批量用例）
+# 未设置 SOC_VERSION 时需指定 --soc 或 --arch，否则会跳过
+python3 tests/common/solver_smoke/runner.py --op spotrf --case spotrf_16_lower --soc ascend910b3
 
-# 无 NPU 的端到端回归：用桩二进制替换真实可执行文件
-python3 tests/common/solver_smoke/runner.py --op spotrf --simulate /path/to/stub-dir
+# 无 NPU 的端到端回归：先执行上面的数据生成命令，再用桩二进制替换真实可执行文件
+python3 tests/common/solver_smoke/runner.py --op spotrf --simulate /path/to/stub-dir --soc ascend910b3
 ```
 
 行为约定：

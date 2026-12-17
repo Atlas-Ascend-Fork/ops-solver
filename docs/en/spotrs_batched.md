@@ -42,18 +42,19 @@ aclsolverStatus_t aclsolverSpotrsBatched(
 | `lda` | Input | The column stride of the factors (number of float elements), `lda >= max(1,n)` |
 | `Barray` | Input/output | A Device pointer array, where each slot points to a Device buffer of at least `ldb` floats; the first n elements are overwritten from the RHS with the solution |
 | `ldb` | Input | The column stride of the RHS (number of float elements), `ldb >= max(1,n)` |
-| `info` | Output | A Device `int*`, whose length must hold `batchSize` slots (the entry validates the device range; for the write semantics, see "Return Values", which differs from the per-slot infoArray of SpotrfBatched). It cannot be nullptr (if null, `ACLSOLVER_STATUS_INVALID_VALUE` is returned; info is the 8th non-handle parameter); empty problems (`n=0` or `batchSize=0`) must still provide a writable info |
+| `info` | Output | A non-null `int*`. A null pointer returns `ACLSOLVER_STATUS_INVALID_VALUE` (info is the 8th non-handle parameter). For `batchSize>0`, provide a Device buffer with at least `batchSize` slots. See "Return Values" for which slots are written. |
 | `batchSize` | Input | A non-negative `int`, with the executable scale constrained by the actual memory resources |
 
 ## Return Values
 
 For the API return values, see the [common conventions](cholesky.md#common-api-conventions).
-The writing of info falls into two categories. When Host parameter validation fails and `batchSize>0`, the error number of the same first invalid parameter is written to all slots
+When Host parameter validation fails and `batchSize>0`, the error number of the same first invalid parameter is written to all slots
 (a negative value, numbered starting from 1 per `uplo,n,nrhs,Aarray,lda,Barray,ldb,info,batchSize`;
 nothing is written when `batchSize=0`, and only the first slot is written when `batchSize<0`). The device-side pointer slot check traverses
 all slots in parallel before computation, and a single thread writes the global result into the first slot: when any A slot is null, `info[0]=-4` is written; otherwise when any B slot
 is null, `info[0]=-6` is written; when passing, `info[0]=0`. Slots other than the first slot are not written by this check and retain their pre-invocation values.
 Matrix indices are not returned through info, and the caller must fix the pointer array as a whole and invoke again. The RHS is not modified at this point.
+For a valid empty problem, `batchSize=0` leaves info unchanged. When `n=0` and `batchSize>0`, only `info[0]` is set to 0. All other slots retain their previous values.
 This API does not re-judge factor positive definiteness or detect zero diagonals, and the infoArray of each factorization should be confirmed to be 0 one by one first.
 
 ## Operator Constraints
@@ -62,7 +63,7 @@ When `n > 0` and `batchSize > 0`, the Host copies the Device pointer arrays to H
 
 - Only FLOAT32 is supported, and valid computation (`n>0 && batchSize>0`) supports only a single RHS: in that case, `nrhs != 1` (including `nrhs=0`) returns `ACLSOLVER_STATUS_INVALID_VALUE` and writes all info slots = -3 (`nrhs` is the 3rd parameter, and the numbering does not count handle); `n` beyond `[0, 4096]` likewise returns `ACLSOLVER_STATUS_INVALID_VALUE` and writes all info slots = -2; `batchSize < 0` writes only the first info slot = -9.
 - Empty problems (`n=0` or `batchSize=0`) allow non-negative nrhs and null Aarray/Barray;
-  `lda/ldb >= max(1,n)` must still be satisfied, and a Device info must be provided, written as 0 on success.
+  `lda/ldb >= max(1,n)` must still be satisfied, and info must be non-null. See "Return Values" for the empty-problem behavior.
 - Valid computation requires every pointer slot to be valid, the output vectors to be independent of each other, and no overlap with the factors, pointer array, or info.
   All storage of the factors remains unchanged, and the padding of the RHS remains unchanged.
   Aarray keeps the task-specified and cuSOLVER `float *Aarray[]` prototype; its read-only input semantics are guaranteed by the contract and tests.
@@ -72,7 +73,7 @@ When `n > 0` and `batchSize > 0`, the Host copies the Device pointer arrays to H
 
 For the complete code, see [`cholesky_test.cpp`](../../tests/cholesky/cholesky_test.cpp).
 The following follows the `Check(int)` of the sample; both `dAarray` and `dBarray` are Device pointer arrays,
-and `dInfo` is a status array holding `batchSize` Device `int` values. The factorization results of the factors should have been checked before the invocation.
+and `dInfo` is a status array holding `batchSize` Device `int` values (the example below assumes `n > 0` and `batchSize > 0`). The factorization results of the factors should have been checked before the invocation.
 
 ```cpp
 Check(aclsolverSpotrsBatched(handle, uplo, n, 1, dAarray, lda, dBarray, ldb, dInfo, batchSize));

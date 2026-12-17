@@ -203,7 +203,7 @@ Host 根据维数、硬件核数、可用 HBM 和内存预算选择任务划分�
 单矩阵 info：成功为 0，非法参数为 `-i`；分解失败和求逆零对角为首个失败位置的 1 起始下标。
 批量分解逐槽位返回 info，保留失败位置之前已经完成的分解列。
 空问题按参数契约返回成功；`SpotrfBatched(batchSize=0)` 允许 infoArray 为空，
-批量求解的 info 为 Device int 数组，容量须容纳 batchSize 个槽位且不可为空（写入语义见下文「批量错误与内部资源约定」；空问题成功时写首槽 0，参数错误路径 batchSize=0 时不写）。
+批量求解要求传入非空 info，batchSize>0 时为容量至少为 batchSize 个槽位的 Device int 数组（写入语义见下文「批量错误与内部资源约定」；合法空问题中 batchSize=0 不写 info，n=0 且 batchSize>0 时仅写 info[0]=0；参数错误路径 batchSize=0 时不写）。
 首个非法参数优先返回。
 
 `Spotrf/Spotri` 的 Lwork 单位是 float 元素，使用 bufferSize 返回值分配，不能当作字节数。
@@ -314,8 +314,9 @@ status 使用单独 DMA 读写，避免小整数通过缓存行读改写而覆�
 
 对非空的 SpotrfBatched 和 SpotrsBatched，Host 入口在提交计算前将 Device 指针数组复制到 Host，并等待句柄绑定流完成复制，再检查矩阵存储区间是否重叠。该等待也可能包含同一流上先前排队的任务。计算本身仍是异步提交。
 
-SpotrsBatched 的 info 为 Device int 数组，容量须容纳 batchSize 个槽位（入口校验设备范围），不是单个标量；写入语义分两类。
+SpotrsBatched 要求传入非空 info；batchSize>0 时为容量至少为 batchSize 个槽位的 Device int 数组。
 Host 参数错误在 batchSize>0 时向全部槽位写同一负编号，batchSize=0 不写，负 batchSize 仅写首槽（#681 口径）。
+合法空问题中，batchSize=0 不写 info；n=0 且 batchSize>0 时只将 info[0] 写为 0。
 设备侧指针槽位检查在计算前并行遍历全部槽位，最终由单一线程把全局结果写入首槽：
 线程块按批量大小选取 128 至 1024 个线程，分摊长指针数组的读取；归约只遍历实际线程数。
 检查使用至多 4 KiB 的块内共享内存，不增加 GM 工作区。

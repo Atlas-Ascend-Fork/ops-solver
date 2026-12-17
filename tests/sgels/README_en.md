@@ -94,7 +94,7 @@ Execute the following commands from the repository root directory.
 
 ```bash
 export LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-cd build/test/sgels
+cd build/tests/sgels
 ./sgels_test                                     # Functions + 23 parameter validations + 3 empty problems + 14 shapes (nrhs covering 1/8/32/128)
 ./sgels_test scenario                            # The 15 cross-API must-test scenarios of task book §3.5 (see below)
 ./sgels_test sweep     data/sgels_cases.txt 0    # Full 166 accuracy cases (the 3rd parameter is extra padding)
@@ -107,7 +107,7 @@ cd build/test/sgels
 ### Cross-API Must-Test Scenarios (`./sgels_test scenario`)
 
 The cross-API scenarios required by task book §3.5 are placed in `scenario.inc` and `scenario_chain.inc` of this directory (the latter contains chained invocation scenarios; SSgels itself is
-the combined operator of "geqrf + ormqr + back substitution", and its test has already linked all five APIs; while the in-repo `test/<op>`
+the combined operator of "geqrf + ormqr + back substitution", and its test has already linked all five APIs; while the in-repo `tests/<op>`
 corresponds one-to-one with `src/<op>`, and one extra directory without a home would break this convention):
 
 | Scenario | Content |

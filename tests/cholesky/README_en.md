@@ -109,8 +109,8 @@ Build and installation artifacts:
 |---|---|
 | `build/libops_solver.so` | The common operator library, exporting all five computation APIs and two query APIs |
 | `build/libcholesky_simt.so` | The pure SIMT device link library, a runtime dependency of the main library |
-| `build/test/cholesky/cholesky_test` | The native invocation sample of the five APIs, including two query APIs (**produced only by Ascend 950 builds**) |
-| `build/test/cholesky/cholesky_arch_mismatch_test` | The ABI smoke stand-in of non-950 builds (ARCH_MISMATCH negative regression; on non-950 builds, `build.sh --ops=cholesky --run` records **Skipped**) |
+| `build/tests/cholesky/cholesky_test` | The native invocation sample of the five APIs, including two query APIs (**produced only by Ascend 950 builds**) |
+| `build/tests/cholesky/cholesky_arch_mismatch_test` | The ABI smoke stand-in of non-950 builds (ARCH_MISMATCH negative regression; on non-950 builds, `build.sh --ops=cholesky --run` records **Skipped**) |
 | `build_out/lib64/` | The installation directory of the preceding two libraries |
 | `build_out/include/` | `cann_ops_solver.h` and `cann_ops_solver_common.h` |
 
@@ -152,7 +152,7 @@ After compilation, rerun the three-part steps separately without building again:
 ```bash
 # Only 950 builds produce cholesky_test (non-950 builds produce the cholesky_arch_mismatch_test stand-in)
 python3 tests/cholesky/data/gen_data.py
-LD_LIBRARY_PATH="build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" build/test/cholesky/cholesky_test
+LD_LIBRARY_PATH="build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" build/tests/cholesky/cholesky_test
 python3 tests/cholesky/data/verify_result.py
 ```
 
@@ -173,7 +173,7 @@ The CTest of the 950 build automatically runs the following seven groups of test
 
 The five NPU test groups share the CTest resource lock, and using `ctest -j` does not cause contention for the same device.
 Each group has a timeout of 1200 seconds, and Python test failures return a non-zero exit code; the numerical and contract results are written to
-`numerical-boundaries.json`, `numerical-large.json`, `contracts.json`, and `runtime-failures.json` under `build/test/cholesky/`.
+`numerical-boundaries.json`, `numerical-large.json`, `contracts.json`, and `runtime-failures.json` under `build/tests/cholesky/`.
 These general regressions do not replace the full accuracy, performance, and memory acceptance of the task attachment.
 
 A single group can be executed separately:

@@ -92,7 +92,7 @@ Execute the following commands from the repository root directory.
 
 ```bash
 export LD_LIBRARY_PATH="$PWD/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-cd build/test/xlarft
+cd build/tests/xlarft
 ./xlarft_test        # 1 aggregated parameter validation (containing 23 checks) + 3 empty problems + 33 shapes x FORWARD/BACKWARD (70 cases in total)
 ./xlarft_test perf   # Absolute durations (the task book provides no GPU baseline, **no compliance verdict**), including the two P-08 / P-09 cases
 ```
