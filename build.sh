@@ -293,12 +293,17 @@ if [ "${RUN_TEST}" == "ON" ]; then
             if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" python3 "${BASE_PATH}/tests/common/solver_smoke/runner.py" \
                 --op "${op}" --build "${BUILD_DIR}" --root "${BASE_PATH}" --soc "${SOC_VERSION}"; then
                 # sgetri、实数批量求逆与实数 QR 的声明用例之外，仍保留设备端边界自检：
-                # 空问题、k=0、非零 info、参数位置等不属于文件样例的覆盖，无参数再执行
-                # 一次 basic 模式；非 arch35 构建下二进制缺失（CMake 门控跳过），不重复执行。
+                # 空问题、k=0、非零 info、参数位置等不属于文件样例的覆盖，再执行
+                # 一次 basic 模式（sgetri 在同一设备执行）；非 arch35 构建下二进制缺失
+                # （CMake 门控跳过），不重复执行。
                 case "${op}" in
                     sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr)
                         if [ -x "${BUILD_DIR}/tests/${op}/${op}_test" ]; then
-                            if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${BUILD_DIR}/tests/${op}/${op}_test"; then
+                            basic_args=()
+                            if [ "${op}" = "sgetri" ]; then
+                                basic_args+=("${NPU_DEVICE_ID:-${DEVICE_ID:-0}}")
+                            fi
+                            if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${BUILD_DIR}/tests/${op}/${op}_test" "${basic_args[@]}"; then
                                 echo "[PASS] ${op}_test (basic functionality and boundaries)"
                             else
                                 echo "[FAIL] ${op}_test (basic mode)"

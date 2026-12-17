@@ -98,7 +98,7 @@ def repository(tmp_path):
     return make_repository(tmp_path)
 
 
-def run_build(root, shims, operator=OPERATOR):
+def run_build(root, shims, operator=OPERATOR, soc="ascend910b"):
     """Run `build.sh --run` for one operator in the fake repository; return the completed process."""
     env = dict(
         os.environ,
@@ -106,7 +106,7 @@ def run_build(root, shims, operator=OPERATOR):
         ASCEND_HOME_PATH=str(root / "toolkit"),
     )
     return subprocess.run(
-        [str(root / "build.sh"), "--soc=ascend910b", f"--ops={operator}", "--run"],
+        [str(root / "build.sh"), f"--soc={soc}", f"--ops={operator}", "--run"],
         cwd=str(root),
         env=env,
         capture_output=True,
@@ -114,6 +114,37 @@ def run_build(root, shims, operator=OPERATOR):
         timeout=600,
         check=False,
     )
+
+
+@pytest.mark.parametrize(
+    ("npu", "device", "expected"),
+    [(None, None, "0"), (None, "2", "2"), ("1", "2", "1")],
+)
+def test_sgetri_basic_uses_selected_device(
+    tmp_path, monkeypatch, npu, device, expected
+):
+    root, shims = make_repository(tmp_path, layout=("sgetri", False, None))
+    for key, value in (("NPU_DEVICE_ID", npu), ("DEVICE_ID", device)):
+        if value is None:
+            monkeypatch.delenv(key, raising=False)
+        else:
+            monkeypatch.setenv(key, value)
+    suite = root / "tests/sgetri/st"
+    suite.mkdir()
+    (suite / "cases.json").write_text("{}")
+    runner = root / "tests/common/solver_smoke/runner.py"
+    runner.parent.mkdir(parents=True)
+    runner.write_text("import sys\nsys.exit(0)\n")
+    cmake = shims / "cmake"
+    cmake.write_text(
+        "#!/bin/bash\nmkdir -p build/tests/sgetri\n"
+        "echo '#!/bin/bash' > build/tests/sgetri/sgetri_test\n"
+        "echo 'echo \"$@\" > device.log' >> build/tests/sgetri/sgetri_test\n"
+        "chmod +x build/tests/sgetri/sgetri_test\n"
+    )
+    result = run_build(root, shims, "sgetri", soc="ascend950")
+    assert result.returncode == 0, result.stderr
+    assert (root / "device.log").read_text().strip() == expected
 
 
 def test_generation_failure_removes_partial_input(repository):
