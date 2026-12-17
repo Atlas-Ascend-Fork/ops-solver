@@ -184,7 +184,7 @@ This API is an auxiliary API of the QR factorization family — it constructs th
 
 ## Return Values
 
-Both entries return `aclsolverStatus_t`; this API **has no devInfo output**, and parameter errors are reported only through the return value. `_bufferSize` explicitly casts `(void)handle` (the size query is unrelated to handle/stream, xlarft_host.cpp:123), and the query can still succeed when the handle is null; its workspace/buffer checks are only in the main entry (for the INVALID_VALUE differences, see the preceding table):
+Both entries return `aclsolverStatus_t`; this API **has no devInfo output**, and parameter errors are reported only through the return value. `_bufferSize` explicitly casts `(void)handle` (the size query is unrelated to handle/stream, xlarft_host.cpp:125), and the query can still succeed when the handle is null; its workspace/buffer checks are only in the main entry (for the INVALID_VALUE differences, see the preceding table):
 
 | Return Value | Trigger Condition |
 |---|---|

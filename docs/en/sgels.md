@@ -196,13 +196,13 @@ Both entries return `aclsolverStatus_t`:
 | Return Value | Trigger Condition |
 |---|---|
 | `ACLSOLVER_STATUS_SUCCESS` | The query returns lwork_bytes or the solving has been submitted; it does not mean the asynchronous numerical computation necessarily succeeds (dinfo must be read after synchronization) |
-| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | The handle is nullptr (checked by both entries, sgels_host.cpp:161/:292) |
+| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | The handle is nullptr (checked by both entries, sgels_host.cpp:163/:294) |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (nullptr `dinfo`/`lwork_bytes`, `CheckShape` shape not satisfied, dX overlapping with dA/dB, insufficient workspace, and so on; the main entry additionally writes `dinfo = -i`, and handle is not counted in the numbering); the main entry additionally includes a handle not bound to a stream |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | Main entry only: platform resource query fails (AIC core count is 0, and so on) |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch |
 | `ACLSOLVER_STATUS_MAPPING_ERROR` | Main entry only: memory copy between Host/Device fails (`aclrtMemcpy` fails to copy `B`, or writing `dinfo` on the empty problem path fails) |
 
-Different from the same-family sgeqrf/sorgqr/sormqr: `_bufferSize` also checks that the handle is non-null (sgels_host.cpp:161, whose internal PlanWorkspace passes through the sub-queries); it has no dinfo parameter, and parameter errors are expressed only by the return code.
+Different from the same-family sgeqrf/sorgqr/sormqr: `_bufferSize` also checks that the handle is non-null (sgels_host.cpp:163, whose internal PlanWorkspace passes through the sub-queries); it has no dinfo parameter, and parameter errors are expressed only by the return code.
 
 ## Invocation Example
 - Complete code example: [aclsolverSSgels example](../../tests/sgels/sgels_test.cpp)

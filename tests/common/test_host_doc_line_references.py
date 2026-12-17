@@ -86,13 +86,13 @@ REFERENCES = [
     (
         "docs/zh/sgels.md",
         "src/sgels/arch35/sgels_host.cpp",
-        161,
+        163,
         "aclsolverSSgels_bufferSize: handle is",
     ),
     (
         "docs/zh/sgels.md",
         "src/sgels/arch35/sgels_host.cpp",
-        292,
+        294,
         "aclsolverSSgels: handle is nullptr",
     ),
     (
@@ -121,7 +121,7 @@ REFERENCES = [
     ),
     ("docs/zh/sorgqr.md", "src/sorgqr/arch35/sorgqr_host.cpp", 146, "(void)handle"),
     ("docs/zh/sormqr.md", "src/sormqr/arch35/sormqr_host.cpp", 153, "(void)handle"),
-    ("docs/zh/xlarft.md", "src/xlarft/arch35/xlarft_host.cpp", 123, "(void)handle"),
+    ("docs/zh/xlarft.md", "src/xlarft/arch35/xlarft_host.cpp", 125, "(void)handle"),
 ]
 TOLERANCE = 2
 
