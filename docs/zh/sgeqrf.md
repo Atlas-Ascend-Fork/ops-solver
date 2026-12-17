@@ -169,18 +169,11 @@
 - 核心调用步骤：
 
     ```
-    #include <vector>
+    #include <algorithm>
     #include "acl/acl.h"
     #include "cann_ops_solver.h"
 
     #include <cstdio>
-
-    #define CHECK_RET(cond, return_expr) \
-        do {                            \
-            if (!(cond)) {              \
-                return_expr;            \
-            }                           \
-        } while (0)
 
     #define LOG_PRINT(message, ...) \
         std::printf(message, ##__VA_ARGS__)
@@ -200,8 +193,8 @@
         aclsolverSetStream(handle, stream);
 
         // 构造输入数据（列主序）
-        int m = 4;
-        int n = 4;
+        int m = 2;
+        int n = 2;
         int lda = m;
         int Lwork = 0;
         aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &Lwork);
@@ -211,14 +204,22 @@
         aclrtMalloc(&dTau, static_cast<size_t>(std::min(m, n)) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
         aclrtMalloc(&dWork, static_cast<size_t>(Lwork) * sizeof(float), ACL_MEM_MALLOC_HUGE_FIRST);
         aclrtMalloc(&dInfo, sizeof(int32_t), ACL_MEM_MALLOC_HUGE_FIRST);
-        // 把 A 拷到 dA ...
-
-        // 调用 aclsolverSgeqrf
-        auto ret = aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(dA), lda,
-                                   reinterpret_cast<float *>(dTau), reinterpret_cast<float *>(dWork), Lwork,
-                                   reinterpret_cast<int *>(dInfo));
-        CHECK_RET(ret == ACLSOLVER_STATUS_SUCCESS, LOG_PRINT("aclsolverSgeqrf failed. ERROR: %d\n", ret); return ret);
-        aclrtSynchronizeStream(stream);
+        const float hostA[] = {3.0f, 4.0f, 4.0f, -3.0f};
+        int32_t status = aclrtMemcpy(dA, sizeof(hostA), hostA, sizeof(hostA), ACL_MEMCPY_HOST_TO_DEVICE);
+        if (status == ACL_SUCCESS)
+        {
+            status = aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(dA), lda,
+                                     reinterpret_cast<float *>(dTau), reinterpret_cast<float *>(dWork), Lwork,
+                                     reinterpret_cast<int *>(dInfo));
+            if (status == ACLSOLVER_STATUS_SUCCESS)
+            {
+                status = aclrtSynchronizeStream(stream);
+            }
+        }
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("Sgeqrf example failed. ERROR: %d\n", status);
+        }
 
         aclrtFree(dA); aclrtFree(dTau); aclrtFree(dWork); aclrtFree(dInfo);
 
@@ -229,6 +230,6 @@
         aclrtResetDevice(deviceId);
         aclFinalize();
 
-        return 0;
+        return status;
     }
     ```
