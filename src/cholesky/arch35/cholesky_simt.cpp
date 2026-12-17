@@ -25,6 +25,14 @@ __aicore__ __attribute__((always_inline)) inline int64_t Diagonal(int ld, int i)
 {
     return int64_t(i) * (int64_t(ld) + 1);
 }
+__aicore__ __attribute__((always_inline)) inline float DivideByDiagonal(float x, float d)
+{
+    // A zero diagonal cannot belong to a successful Cholesky factor.
+    if (d == 0.f) return __builtin_nanf("");
+    // Scale a subnormal numerator before SIMT division.
+    const bool scale = x != 0.f && fabsf(x) < 0x1p-126f;
+    return scale ? ((x * 0x1p24f) / d) * 0x1p-24f : x / d;
+}
 __global__ __launch_bounds__(1024) void InfoKernel(int *info, int value, int count, float **aArray, float **bArray,
                                                    int batchCount)
 {
@@ -88,9 +96,7 @@ __global__ __launch_bounds__(512) void SmallFactorKernel(float *aSingle, float *
             {
                 float x = p[Offset(lda, upper, i, k)];
                 for (int t = 0; t < k; ++t) x = fmaf(-p[Offset(lda, upper, i, t)], p[Offset(lda, upper, k, t)], x);
-                // Scale a subnormal numerator before SIMT division.
-                const bool scale = x != 0.f && fabsf(x) < 0x1p-126f;
-                p[Offset(lda, upper, i, k)] = scale ? ((x * 0x1p24f) / d) * 0x1p-24f : x / d;
+                p[Offset(lda, upper, i, k)] = DivideByDiagonal(x, d);
             }
         }
         info[q] = failure;
@@ -111,13 +117,13 @@ __global__ __launch_bounds__(128) void SolveKernel(float *aSingle, float **aArra
         {
             float x = pb[i];
             for (int j = 0; j < i; ++j) x = fmaf(-pa[Offset(lda, upper, i, j)], pb[j], x);
-            pb[i] = x / pa[Diagonal(lda, i)];
+            pb[i] = DivideByDiagonal(x, pa[Diagonal(lda, i)]);
         }
         for (int i = n - 1; i >= 0; --i)
         {
             float x = pb[i];
             for (int j = i + 1; j < n; ++j) x = fmaf(-pa[Offset(lda, upper, j, i)], pb[j], x);
-            pb[i] = x / pa[Diagonal(lda, i)];
+            pb[i] = DivideByDiagonal(x, pa[Diagonal(lda, i)]);
         }
     }
 }

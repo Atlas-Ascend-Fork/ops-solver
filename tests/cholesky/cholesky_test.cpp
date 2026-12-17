@@ -218,6 +218,52 @@ void VerifyInverse(const std::vector<float> &inverse, bool upper)
             }
     }
 }
+void RunSmallRhsSolve(aclsolverHandle_t handle, aclrtStream stream, bool upper, int n, int first)
+{
+    const auto uplo = upper ? ACLSOLVER_FILL_MODE_UPPER : ACLSOLVER_FILL_MODE_LOWER;
+    // The selected block is 2^-80 * [[1, 1/2], [1/2, 5/4]]. Only the intermediate numerator is subnormal.
+    std::vector<float> matrix(n * n, 0.f), rhs(n, 0.f), expected(n, 0.f);
+    for (int i = 0; i < n; ++i) matrix[i * (n + 1)] = 0x1p-80f;
+    const int offset = first * (n + 1);
+    matrix[offset + 1] = 0x1p-81f;
+    matrix[offset + n] = 0x1p-81f;
+    matrix[offset + n + 1] = 0x1.4p-80f;
+    rhs[first] = 0x1p-126f;
+    expected[first] = 0x1.4p-46f;
+    expected[first + 1] = -0x1p-47f;
+    Device<float> a(matrix.size()), b(n), otherA(matrix.size()), otherB(n);
+    Device<int> info(2);
+    auto sync = [&]()
+    {
+        Check(aclrtSynchronizeStream(stream));
+        Require(info.Get()[0] == 0);
+    };
+    a.Put(matrix);
+    int lwork = 0;
+    Check(aclsolverSpotrf_bufferSize(handle, uplo, n, a.data, n, &lwork));
+    Device<float> work(lwork);
+    Check(aclsolverSpotrf(handle, uplo, n, a.data, n, work.data, lwork, info.data));
+    sync();
+    b.Put(rhs);
+    Check(aclsolverSpotrs(handle, uplo, n, 1, a.data, n, b.data, n, info.data));
+    sync();
+    Require(b.Get() == expected);
+
+    Device<float *> arrayA(2), arrayB(2);
+    otherA.Put(a.Get());
+    b.Put(rhs);
+    rhs[first] = -rhs[first];
+    otherB.Put(rhs);
+    arrayA.Put({a.data, otherA.data});
+    arrayB.Put({b.data, otherB.data});
+    Check(aclsolverSpotrsBatched(handle, uplo, n, 1, arrayA.data, n, arrayB.data, n, info.data, 2));
+    sync();
+    Require(b.Get() == expected);
+    expected[first] = -expected[first];
+    expected[first + 1] = -expected[first + 1];
+    Require(otherB.Get() == expected);
+}
+
 void RunSubnormalFactor(aclsolverHandle_t handle, aclrtStream stream, bool upper)
 {
     const auto uplo = upper ? ACLSOLVER_FILL_MODE_UPPER : ACLSOLVER_FILL_MODE_LOWER;
@@ -690,7 +736,11 @@ void RunPanelRegressions(aclsolverHandle_t handle, aclrtStream stream)
     RunMultiRowComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_LOWER);
     RunMultiRowComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_UPPER);
     for (bool upper : {false, true})
+    {
         RunSubnormalFactor(handle, stream, upper);
+        for (int n : {2, 9, 129}) RunSmallRhsSolve(handle, stream, upper, n, 0);
+        RunSmallRhsSolve(handle, stream, upper, 130, 128);
+    }
 }
 
 int main(int argc, char **argv)

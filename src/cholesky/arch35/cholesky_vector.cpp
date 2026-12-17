@@ -66,6 +66,22 @@ __simd_callee__ void UpdateTriSegment(__ubuf__ float *tri, RegF &values, RegF &s
     Select(values, solved, values, pivot);
 }
 
+template <typename FloatReg, typename VectorMask>
+__simd_callee__ void DivideByDiagonal(FloatReg &column, FloatReg &diag, VectorMask &active)
+{
+    using namespace AscendC::MicroAPI;
+    // Keep a subnormal numerator from being flushed by vector division.
+    MaskReg subnormal;
+    RegTensor<float> magnitude, scaled;
+    Abs(magnitude, column, active);
+    Compares<float, AscendC::CMPMODE::LT>(subnormal, magnitude, 0x1p-126f, active);
+    Muls(scaled, column, 0x1p24f, subnormal);
+    Select(column, scaled, column, subnormal);
+    Div(column, column, diag, active);
+    Muls(scaled, column, 0x1p-24f, subnormal);
+    Select(column, scaled, column, subnormal);
+}
+
 // The complete RHS stays in registers throughout a triangular solve.
 template <bool Reverse, bool TransposedTri, bool AccumulateDot = false>
 __simd_vf__ void VectorTriSolve(__ubuf__ float *rhs, __ubuf__ float *tri, uint32_t width, uint32_t pitch)
@@ -103,7 +119,7 @@ __simd_vf__ void VectorTriSolve(__ubuf__ float *rhs, __ubuf__ float *tri, uint32
                 Gather(sum, dot1, selected);
             Sub(solved, solved, sum, all);
         }
-        Div(solved, solved, diagonal, all);
+        DivideByDiagonal(solved, diagonal, all);
         UpdateTriSegment<Reverse, TransposedTri, AccumulateDot>(tri, values0, solved, dot0, lanes, width, pitch, k, 0);
         if (width > 64)
             UpdateTriSegment<Reverse, TransposedTri, AccumulateDot>(tri, values1, solved, dot1, lanes, width, pitch, k,
@@ -151,22 +167,6 @@ __simd_callee__ void SqrtPivot(FloatReg &diag, VectorMask &active)
     Sqrt(diag, diag, active);
     Muls(scaled, diag, 0x1p-12f, subnormal);
     Select(diag, scaled, diag, subnormal);
-}
-
-template <typename FloatReg, typename VectorMask>
-__simd_callee__ void DivideFactorColumn(FloatReg &column, FloatReg &diag, VectorMask &active)
-{
-    using namespace AscendC::MicroAPI;
-    // Keep a subnormal numerator from being flushed by vector division.
-    MaskReg subnormal;
-    RegTensor<float> magnitude, scaled;
-    Abs(magnitude, column, active);
-    Compares<float, AscendC::CMPMODE::LT>(subnormal, magnitude, 0x1p-126f, active);
-    Muls(scaled, column, 0x1p24f, subnormal);
-    Select(column, scaled, column, subnormal);
-    Div(column, column, diag, active);
-    Muls(scaled, column, 0x1p-24f, subnormal);
-    Select(column, scaled, column, subnormal);
 }
 
 template <bool Transposed, typename FloatReg, typename IndexReg, typename VectorMask>
@@ -220,7 +220,7 @@ __simd_vf__ void PanelFactor(__ubuf__ float *tile, __ubuf__ int32_t *status, uin
         else
             Gather(column, tile + k, indices, active);
         SqrtPivot(diag, active);
-        DivideFactorColumn(column, diag, active);
+        DivideByDiagonal(column, diag, active);
         MaskReg pivot;
         Compares<int32_t, AscendC::CMPMODE::EQ>(pivot, (RegTensor<int32_t> &)indices, int32_t(k * VECTOR_PITCH),
                                                 active);
@@ -328,7 +328,7 @@ __simd_callee__ void PanelFactorPivot(__ubuf__ float *tile, Index &indices, Fail
     else
         Gather(column, tile + k, indices, active);
     SqrtPivot(diag, active);
-    DivideFactorColumn(column, diag, active);
+    DivideByDiagonal(column, diag, active);
     MaskReg pivotMask;
     Compares<int32_t, AscendC::CMPMODE::EQ>(pivotMask, lanes, int32_t(k), active);
     Select(column, diag, column, pivotMask);
@@ -633,7 +633,7 @@ __simd_callee__ void FactorGroupColumn(__ubuf__ float *tile, RegI &bases, RegI &
     }
     Add(offsets, offsets, bases, full);
     Gather(column, tile, (RegTensor<uint32_t> &)offsets, active);
-    DivideFactorColumn(column, diagonal, active);
+    DivideByDiagonal(column, diagonal, active);
     // Store sqrt(a_kk) directly, rather than rounding a_kk / sqrt(a_kk) again.
     MaskReg pivot;
     Compares<int32_t, AscendC::CMPMODE::EQ>(pivot, rows, int32_t(k), active);
@@ -992,7 +992,7 @@ __simd_callee__ void SolveFourRhsPivots(__ubuf__ float *columns, __ubuf__ float 
         uint32_t step = base + lane, j = Reverse ? 63 - step : step;
         LoadAlign(x, columns + j * ColumnPitch + r);
         LoadAlign<float, LoadDist::DIST_BRC_B32>(alpha, tri + j * (TriPitch + 1));
-        Div(x, x, alpha, mask);
+        DivideByDiagonal(x, alpha, mask);
         StoreAlign(columns + j * ColumnPitch + r, x, mask);
         for (uint32_t nextLane = lane + 1; nextLane < 4; ++nextLane)
         {
@@ -1094,7 +1094,7 @@ __simd_vf__ void PanelRhsSolveColumnsSerial(__ubuf__ float *columns, __ubuf__ fl
             MaskReg mask = UpdateMask<float>(activeRows);
             LoadAlign(x, columns + j * ColumnPitch + r);
             LoadAlign<float, LoadDist::DIST_BRC_B32>(alpha, tri + j * TriPitch + j);
-            Div(x, x, alpha, mask);
+            DivideByDiagonal(x, alpha, mask);
             StoreAlign(columns + j * ColumnPitch + r, x, mask);
             for (uint32_t next = step + 1; next < width; ++next)
             {
