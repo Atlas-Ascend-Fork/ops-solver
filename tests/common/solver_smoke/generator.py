@@ -85,10 +85,14 @@ def generate_cli_case(op, golden, case, data_dir):
     """Write the declared inputs and golden references for one CLI-profile case."""
     owner = f"{op}/{case['name']}"
     rng = np.random.default_rng(case.get("seed", 0))
-    arrays = golden.gen_inputs(case, rng)
+    arrays = dict(golden.gen_inputs(case, rng))
     for name, operand in case["inputs"].items():
         if name not in arrays:
             raise ValueError(f"{owner}: golden.gen_inputs omitted input {name!r}")
+        # Reference calculations must start from the values the binary reads.
+        arrays[name] = np.asarray(
+            arrays[name], dtype=numpy_dtype(operand["dtype"], f"{owner}.{name}")
+        )
         file = case_decl.operand_file(operand, f"{owner}.inputs.{name}")
         _check_shape(arrays[name], operand, case, f"{owner}.inputs.{name}")
         write_matrix(

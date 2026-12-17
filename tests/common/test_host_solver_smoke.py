@@ -872,6 +872,26 @@ def test_runner_arch_skip_is_not_a_failure(tmp_path):
     assert results and all(record["passed"] for record in results)
 
 
+def test_reference_uses_stored_input_dtype(tmp_path):
+    source = """
+import numpy as np
+
+
+def gen_inputs(case, rng):
+    return {"A": np.full((case["n"], case["n"]), 1.0 + 2.0**-26)}
+
+
+def golden(case, inputs):
+    return {"A_std.bin": inputs["A"] - 1.0}
+"""
+    repo = tmp_path / "repo"
+    write_suite(repo / "tests/fakeop", cli_document(), source)
+    runner.run_suite(repo, "fakeop", repo / "build", skip_run=True)
+    stored = np.fromfile(repo / DATA / "input/A_gm.bin", dtype=np.float32)
+    reference = np.fromfile(repo / DATA / "golden/A_std.bin", dtype=np.float32)
+    np.testing.assert_array_equal(reference, stored - 1.0)
+
+
 def test_runner_accepts_explicit_arch_label(tmp_path):
     repo = _fake_repository(
         tmp_path, cli_document(requires_arch=["arch22"]), STUB_COPY_GOLDEN
