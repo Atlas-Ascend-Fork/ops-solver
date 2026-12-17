@@ -180,6 +180,7 @@ def run_binary(binary, argv, cwd, timeout):
             cwd=str(cwd),
             capture_output=True,
             text=True,
+            errors="backslashreplace",
             timeout=timeout,
             check=False,
         )

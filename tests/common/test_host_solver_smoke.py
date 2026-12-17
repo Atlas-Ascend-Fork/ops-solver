@@ -798,6 +798,19 @@ def test_runner_keeps_results_when_case_output_is_missing(tmp_path):
     assert "A_gm.bin" in rows[1]["detail"]
 
 
+@pytest.mark.parametrize("status", [0, 7])
+def test_runner_keeps_exit_status_with_invalid_log_bytes(tmp_path, status):
+    code = (
+        r"import sys; sys.stdout.buffer.write(b'out\xff'); "
+        r"sys.stderr.buffer.write(b'err\xfe'); "
+        f"sys.exit({status})"
+    )
+    passed, detail, _ = runner.run_binary(sys.executable, ["-c", code], tmp_path, 10)
+    assert passed == (status == 0)
+    assert detail.startswith(f"exit={status} ")
+    assert "out" in detail and "err" in detail
+
+
 def test_runner_reports_missing_binary_as_failure(tmp_path):
     repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
     (repo / "build/tests/fakeop/fakeop_test").unlink()
