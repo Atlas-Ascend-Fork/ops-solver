@@ -220,7 +220,8 @@ def test_cgeqrf_host_guards_and_async_cleanup_contract():
     for direction in ("HOST_TO_DEVICE", "DEVICE_TO_HOST"):
         copy_call = text.split("aclrtMemcpy2dAsync(")
         assert any(
-            f"ACL_MEMCPY_{direction}, stream),\n                syncAndCleanup());" in call
+            f"ACL_MEMCPY_{direction}, stream),\n                syncAndCleanup());"
+            in call
             for call in copy_call[1:]
         )
 

@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from common.cpp_source import CASES_RUNNER_TAIL, compile_driver
+
 ROOT = Path(__file__).resolve().parents[3]
 HEADER = ROOT / "src/cgetrs/kernel/trsm_column_ops.hpp"
 
@@ -116,7 +118,8 @@ inline void Brcb(const LocalTensor<T>&, const LocalTensor<T>&, int, const BrcbRe
 }  // namespace AscendC
 """
 
-DRIVER = r"""
+DRIVER = (
+    r"""
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -222,13 +225,9 @@ int main() {
         {inf, inf, 1.0f, 2.0f, 0, "both_inf_nan"},
         {inf, 1.0f, 1.0f, 2.0f, 0, "single_inf_zero"},
     };
-    int failures = 0;
-    for (const auto& tc : cases) {
-        failures += CheckCase(tc);
-    }
-    return failures == 0 ? 0 : 1;
-}
 """
+    + CASES_RUNNER_TAIL
+)
 
 
 @pytest.mark.parametrize("optimization", ("-O0", "-O2"))
@@ -242,12 +241,7 @@ def test_trsm_scale_diag_row_reciprocal_range(optimization, tmp_path):
     driver.write_text(DRIVER, encoding="utf-8")
     binary = tmp_path / "cgetrs_diag_test"
 
-    compiled = subprocess.run(
-        [compiler, "-std=c++17", optimization, "-I", str(tmp_path), "-I", str(ROOT), str(driver), "-o", str(binary)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    compiled = compile_driver(compiler, driver, binary, optimization, (tmp_path, ROOT))
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)

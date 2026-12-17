@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from common.cpp_source import compile_driver
+
 ROOT = Path(__file__).resolve().parents[3]
 DMA_HEADER = ROOT / "src/utils/complex_solver_dma.hpp"
 
@@ -583,7 +585,11 @@ def extract_function_block(text: str, signature_prefix: str) -> str:
     sig_pos = text.index(signature_prefix)
     line_start = text.rfind("\n", 0, sig_pos) + 1
     prev_end = text.rfind("\n", 0, max(line_start - 1, 0)) + 1
-    start = prev_end if text[prev_end:line_start].strip().startswith("template") else line_start
+    start = (
+        prev_end
+        if text[prev_end:line_start].strip().startswith("template")
+        else line_start
+    )
     brace = text.index("{", sig_pos)
     depth = 0
     for idx in range(brace, len(text)):
@@ -600,16 +606,39 @@ def extract_function_block(text: str, signature_prefix: str) -> str:
 
 def _adapt_host_stage(block: str, old_expr: str, new_expr: str) -> str:
     """Replace UB phyAddr constructor calls for 64-bit Host execution."""
-    return block.replace(old_expr, new_expr).replace(old_expr.replace("\n", "\r\n"), new_expr)
+    return block.replace(old_expr, new_expr).replace(
+        old_expr.replace("\n", "\r\n"), new_expr
+    )
+
+
+def _read_source(rel_path):
+    """Read a production source file as UTF-8 text."""
+    return (ROOT / rel_path).read_text(encoding="utf-8")
+
+
+def _extract_cached_permute_load(cgetri_blocked):
+    """Extract CachedPermuteMatrix and adapt its VECCALC stage for 64-bit Host."""
+    cached_full = extract_function_block(
+        cgetri_blocked, "__aicore__ inline void CachedPermuteMatrix("
+    )
+    cut_marker = "AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);"
+    cut_end = cached_full.index(cut_marker) + len(cut_marker)
+    return _adapt_host_stage(
+        cached_full[:cut_end] + "\n}",
+        "AscendC::LocalTensor<float> stage(AscendC::TPosition::VECCALC,\n"
+        "                                      static_cast<uint32_t>(reinterpret_cast<uintptr_t>(memory)),\n"
+        "                                      COMPLEX_SOLVER_LU_VECTOR_BYTES / sizeof(float));",
+        "AscendC::LocalTensor<float> stage(memory, COMPLEX_SOLVER_LU_VECTOR_BYTES / sizeof(float));",
+    )
 
 
 def _extract_production_blocks() -> dict[str, str]:
     """Read and extract all 7 Complex LU strided DMA call sites from production files."""
-    cgetri_blocked = (ROOT / "src/cgetri/cgetri_blocked_kernel.cpp").read_text(encoding="utf-8")
-    cube = (ROOT / "src/utils/complex_solver_cube.cpp").read_text(encoding="utf-8")
-    diag = (ROOT / "src/utils/complex_solver_diagonal_vector.hpp").read_text(encoding="utf-8")
-    tri = (ROOT / "src/utils/complex_solver_lu_triangle.hpp").read_text(encoding="utf-8")
-    lu_vec = (ROOT / "src/utils/complex_solver_lu_vector.hpp").read_text(encoding="utf-8")
+    cgetri_blocked = _read_source("src/cgetri/cgetri_blocked_kernel.cpp")
+    cube = _read_source("src/utils/complex_solver_cube.cpp")
+    diag = _read_source("src/utils/complex_solver_diagonal_vector.hpp")
+    tri = _read_source("src/utils/complex_solver_lu_triangle.hpp")
+    lu_vec = _read_source("src/utils/complex_solver_lu_vector.hpp")
 
     old_cube_stage = (
         "AscendC::LocalTensor<float> stage(AscendC::TPosition::VECIN,\n"
@@ -618,20 +647,14 @@ def _extract_production_blocks() -> dict[str, str]:
         "                                          STAGE_FLOATS);"
     )
     write_cube = _adapt_host_stage(
-        extract_function_block(cube, "static __aicore__ inline void WriteCubeResult(ComplexSolverShape shape"),
+        extract_function_block(
+            cube,
+            "static __aicore__ inline void WriteCubeResult(ComplexSolverShape shape",
+        ),
         old_cube_stage,
         "AscendC::LocalTensor<float> stage(storage + STAGE_OFFSET, STAGE_FLOATS);",
     )
-    cached_full = extract_function_block(cgetri_blocked, "__aicore__ inline void CachedPermuteMatrix(")
-    cut_marker = "AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);"
-    cut_end = cached_full.index(cut_marker) + len(cut_marker)
-    cached_load = _adapt_host_stage(
-        cached_full[:cut_end] + "\n}",
-        "AscendC::LocalTensor<float> stage(AscendC::TPosition::VECCALC,\n"
-        "                                      static_cast<uint32_t>(reinterpret_cast<uintptr_t>(memory)),\n"
-        "                                      COMPLEX_SOLVER_LU_VECTOR_BYTES / sizeof(float));",
-        "AscendC::LocalTensor<float> stage(memory, COMPLEX_SOLVER_LU_VECTOR_BYTES / sizeof(float));",
-    )
+    cached_load = _extract_cached_permute_load(cgetri_blocked)
     lu_vec_pos = lu_vec.index("class Inverse")
     lu_tri_pos = tri.index("class Inverse")
     lu_vec_tail = lu_vec[lu_vec_pos:]
@@ -639,11 +662,15 @@ def _extract_production_blocks() -> dict[str, str]:
     load_sig = "__aicore__ inline void Load(ComplexSolverShape shape"
     store_sig = "__aicore__ inline void StoreInverseTile(ComplexSolverShape shape"
     return {
-        "diag_transfer": extract_function_block(diag, "__aicore__ inline void Transfer(A::LocalTensor<float> stage"),
+        "diag_transfer": extract_function_block(
+            diag, "__aicore__ inline void Transfer(A::LocalTensor<float> stage"
+        ),
         "store_inverse_tile": extract_function_block(lu_vec, store_sig),
         "lu_vec_inverse_load": extract_function_block(lu_vec_tail, load_sig),
         "lu_tri_inverse_load": extract_function_block(lu_tri_tail, load_sig),
-        "copy_cube_panel": extract_function_block(cube, "static __aicore__ inline void CopyCubePanel("),
+        "copy_cube_panel": extract_function_block(
+            cube, "static __aicore__ inline void CopyCubePanel("
+        ),
         "write_cube_result": write_cube,
         "cached_permute_load": cached_load,
     }
@@ -651,7 +678,9 @@ def _extract_production_blocks() -> dict[str, str]:
 
 def build_extracted_sources() -> str:
     """Assemble the standalone Host C++ driver source containing all extracted sites."""
-    dma_include = '#include "src/utils/complex_solver_dma.hpp"\n' if DMA_HEADER.is_file() else ""
+    dma_include = (
+        '#include "src/utils/complex_solver_dma.hpp"\n' if DMA_HEADER.is_file() else ""
+    )
     blocks = _extract_production_blocks()
     return HARNESS_PREAMBLE + "\n" + dma_include + WRAPPERS_TEMPLATE.format(**blocks)
 
@@ -667,12 +696,7 @@ def test_complex_lu_16bit_dma_stride_fallback(optimization, tmp_path):
     driver.write_text(build_extracted_sources() + DRIVER_MAIN, encoding="utf-8")
     binary = tmp_path / "complex_lu_dma_test"
 
-    compiled = subprocess.run(
-        [compiler, "-std=c++17", optimization, "-I", str(tmp_path), "-I", str(ROOT), str(driver), "-o", str(binary)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    compiled = compile_driver(compiler, driver, binary, optimization, (tmp_path, ROOT))
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)

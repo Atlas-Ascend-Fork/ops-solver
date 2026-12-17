@@ -14,6 +14,8 @@ import subprocess
 
 import pytest
 
+from common.cpp_source import compile_driver
+
 
 ROOT = Path(__file__).resolve().parents[3]
 HEADER = ROOT / "src/sgeqrf/kernel/householder.hpp"
@@ -181,12 +183,7 @@ def test_sgeqrf_larfg_scaled_overflow_and_subnormal(optimization, tmp_path):
     driver.write_text(DRIVER, encoding="utf-8")
     binary = tmp_path / "sgeqrf_larfg_test"
 
-    compiled = subprocess.run(
-        [compiler, "-std=c++17", optimization, "-I", str(ROOT), str(driver), "-o", str(binary)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    compiled = compile_driver(compiler, driver, binary, optimization, (ROOT,))
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)

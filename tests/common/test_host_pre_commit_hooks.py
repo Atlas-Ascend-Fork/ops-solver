@@ -169,7 +169,9 @@ def test_readme_count_anchor_guard_runs_when_cholesky_cmake_changes():
     for hook in runners:
         if hook.get("files") and re.search(hook["files"], path):
             triggering.append(hook["id"])
-    assert triggering, f"改动 {path} 不会触发任何运行 test_host_pre_commit_hooks.py 的 hook"
+    assert triggering, (
+        f"改动 {path} 不会触发任何运行 test_host_pre_commit_hooks.py 的 hook"
+    )
 
 
 # 运行测试的 hook → 该测试以字符串字面量引用的 src/ 源文件所在测试
@@ -387,16 +389,26 @@ def test_readme_guard_hooks_anchor_the_documents_they_guard():
 # 于是只改这些测试或其夹具时，运行对应测试的 hook 都不会被触发。窄锚点 hook 补齐锚点，
 # 本用例固化该行为：每个被迁移的输入都必须被某个运行其测试的 hook 锚定。
 UT_MIGRATION_ANCHOR_CASES = (
-    ("tests/sgels/ut/test_host_sgels_accuracy_verdict.py",
-     "tests/sgels/ut/sgels_accuracy/acl/acl.h"),
-    ("tests/complex_solver/ut/test_host_complex_divide_range.py",
-     "tests/complex_solver/ut/test_host_complex_divide_range.py"),
-    ("tests/complex_solver/ut/test_host_complex_divide_range.py",
-     "tests/complex_solver/ut/complex_divide_range.cpp"),
-    ("tests/complex_solver/ut/test_host_complex_pivot_range.py",
-     "tests/complex_solver/ut/test_host_complex_pivot_range.py"),
-    ("tests/complex_solver/ut/test_host_complex_pivot_range.py",
-     "tests/complex_solver/ut/complex_pivot_range.cpp"),
+    (
+        "tests/sgels/ut/test_host_sgels_accuracy_verdict.py",
+        "tests/sgels/ut/sgels_accuracy/acl/acl.h",
+    ),
+    (
+        "tests/complex_solver/ut/test_host_complex_divide_range.py",
+        "tests/complex_solver/ut/test_host_complex_divide_range.py",
+    ),
+    (
+        "tests/complex_solver/ut/test_host_complex_divide_range.py",
+        "tests/complex_solver/ut/complex_divide_range.cpp",
+    ),
+    (
+        "tests/complex_solver/ut/test_host_complex_pivot_range.py",
+        "tests/complex_solver/ut/test_host_complex_pivot_range.py",
+    ),
+    (
+        "tests/complex_solver/ut/test_host_complex_pivot_range.py",
+        "tests/complex_solver/ut/complex_pivot_range.cpp",
+    ),
 )
 
 

@@ -446,7 +446,9 @@ def _makeself_fetch_probe(cmake_binaries, tmp_path, explicit=None):
     ]
     if explicit is not None:
         command.append("-DFETCHCONTENT_SOURCE_DIR_MAKESELF=" + str(explicit))
-    run = subprocess.run(command, cwd=tmp_path, capture_output=True, text=True, check=False)
+    run = subprocess.run(
+        command, cwd=tmp_path, capture_output=True, text=True, check=False
+    )
     return run, out.read_text(encoding="utf-8") if out.exists() else None
 
 

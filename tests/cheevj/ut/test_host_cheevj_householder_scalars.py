@@ -13,10 +13,13 @@ from pathlib import Path
 
 import pytest
 
+from common.cpp_source import CASES_RUNNER_TAIL, compile_driver
+
 ROOT = Path(__file__).resolve().parents[3]
 INC = ROOT / "src/cheevj/kernel/cheevj_householder_common.inc"
 
-DRIVER = r"""
+DRIVER = (
+    r"""
 #include <cmath>
 #include <complex>
 #include <cstdio>
@@ -139,13 +142,9 @@ int main() {
         {1.0f, 0.0f, qnan, "nan_tail_propagates"},
         {qnan, 0.0f, 1.0f, "nan_alpha_propagates"},
     };
-    int failures = 0;
-    for (const auto& tc : cases) {
-        failures += CheckCase(tc);
-    }
-    return failures == 0 ? 0 : 1;
-}
 """
+    + CASES_RUNNER_TAIL
+)
 
 
 @pytest.mark.parametrize("optimization", ("-O0", "-O2"))
@@ -158,12 +157,7 @@ def test_cheevj_compute_reflector_scalars_range(optimization, tmp_path):
     driver.write_text(DRIVER, encoding="utf-8")
     binary = tmp_path / "cheevj_hh_scalars_test"
 
-    compiled = subprocess.run(
-        [compiler, "-std=c++17", optimization, "-I", str(ROOT), str(driver), "-o", str(binary)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    compiled = compile_driver(compiler, driver, binary, optimization, (ROOT,))
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)

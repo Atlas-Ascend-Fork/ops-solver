@@ -14,21 +14,11 @@ import subprocess
 
 import pytest
 
+from common.cpp_source import compile_driver, extract_block
+
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "src/cpotrf/arch35/cholesky_factor.cpp"
-
-
-def _extract_block(text, signature):
-    start = text.index(signature)
-    brace_open = text.index("{", start)
-    depth = 0
-    for idx in range(brace_open, len(text)):
-        ch = text[idx]
-        depth += (ch == "{") - (ch == "}")
-        if depth == 0:
-            return text[start:idx + 1]
-    raise AssertionError(f"unterminated block for {signature}")
 
 
 def _build_host_source():
@@ -41,9 +31,15 @@ def _build_host_source():
         "template <int WIDTH, int VF_THREADS>\n"
         "__simt_vf__ __aicore__ __launch_bounds__(VF_THREADS) void FactorDiagonalVF("
     )
-    small_fn = _extract_block(text, small_sig)
-    diag_vf = _extract_block(text, diag_sig)
-    for marker in ("__simt_callee__ ", "__simt_vf__ ", "__aicore__ ", "__launch_bounds__(VF_THREADS) ", "__gm__ "):
+    small_fn = extract_block(text, small_sig)
+    diag_vf = extract_block(text, diag_sig)
+    for marker in (
+        "__simt_callee__ ",
+        "__simt_vf__ ",
+        "__aicore__ ",
+        "__launch_bounds__(VF_THREADS) ",
+        "__gm__ ",
+    ):
         small_fn = small_fn.replace(marker, "")
         diag_vf = diag_vf.replace(marker, "")
     return small_fn + "\n\n" + diag_vf
@@ -184,7 +180,7 @@ int main() {
 def test_simd_pivot_predicates_use_gt_not_le():
     text = SOURCE.read_text(encoding="utf-8")
     for fn_name in ("WholeNormalizeColumn(", "FactorLowerVF("):
-        block = _extract_block(text, fn_name)
+        block = extract_block(text, fn_name)
         assert "CMPMODE::GT>(positive, pivot, 0.0f" in block
         assert "Not(bad, positive" in block
         assert "CMPMODE::LE>(bad, pivot, 0.0f" not in block
@@ -197,15 +193,12 @@ def test_cpotrf_nan_pivot_guard(optimization, tmp_path):
     assert compiler is not None, "a C++17 host compiler is required"
 
     driver = tmp_path / "driver.cpp"
-    driver.write_text(DRIVER_HEAD + _build_host_source() + DRIVER_TAIL, encoding="utf-8")
+    driver.write_text(
+        DRIVER_HEAD + _build_host_source() + DRIVER_TAIL, encoding="utf-8"
+    )
     binary = tmp_path / "cpotrf_nan_pivot_test"
 
-    compiled = subprocess.run(
-        [compiler, "-std=c++17", optimization, str(driver), "-o", str(binary)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    compiled = compile_driver(compiler, driver, binary, optimization)
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)

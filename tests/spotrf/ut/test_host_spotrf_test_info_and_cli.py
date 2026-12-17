@@ -14,7 +14,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "tests/spotrf/spotrf_test.cpp"
@@ -112,16 +111,20 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char, const int64_t m, 
 """
 
 
+def _write_stub_file(root: Path, rel_path: str, content: str) -> None:
+    """Create parent directories and write a C++ stub file for the probe build."""
+    path = root / rel_path
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(content, encoding="utf-8")
+
+
 def build_spotrf_binary(tmp_path: Path) -> Path:
     compiler = shutil.which("clang++") or shutil.which("g++") or shutil.which("c++")
     assert compiler is not None, "a C++17 host compiler is required"
 
-    (tmp_path / "acl").mkdir(exist_ok=True)
-    (tmp_path / "acl/acl.h").write_text(ACL_STUB_HEADER, encoding="utf-8")
-    (tmp_path / "kernel_tiling").mkdir(exist_ok=True)
-    (tmp_path / "kernel_tiling/kernel_tiling.h").write_text("#pragma once\n", encoding="utf-8")
-    (tmp_path / "tiling/platform").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "tiling/platform/platform_ascendc.h").write_text("#pragma once\n", encoding="utf-8")
+    _write_stub_file(tmp_path, "acl/acl.h", ACL_STUB_HEADER)
+    _write_stub_file(tmp_path, "kernel_tiling/kernel_tiling.h", "#pragma once\n")
+    _write_stub_file(tmp_path, "tiling/platform/platform_ascendc.h", "#pragma once\n")
     stub_cpp = tmp_path / "stub.cpp"
     stub_cpp.write_text(STUB_IMPL, encoding="utf-8")
 
@@ -129,8 +132,14 @@ def build_spotrf_binary(tmp_path: Path) -> Path:
     copied_src = tmp_path / "spotrf_test.cpp"
     text = (
         SOURCE.read_text(encoding="utf-8")
-        .replace('"../utils/test_utils.h"', f'"{(ROOT / "tests/utils/test_utils.h").as_posix()}"')
-        .replace('"../utils/acl_runtime_guard.h"', f'"{(ROOT / "tests/utils/acl_runtime_guard.h").as_posix()}"')
+        .replace(
+            '"../utils/test_utils.h"',
+            f'"{(ROOT / "tests/utils/test_utils.h").as_posix()}"',
+        )
+        .replace(
+            '"../utils/acl_runtime_guard.h"',
+            f'"{(ROOT / "tests/utils/acl_runtime_guard.h").as_posix()}"',
+        )
     )
     copied_src.write_text(text, encoding="utf-8")
 
@@ -186,7 +195,9 @@ def test_spotrf_rejects_nonzero_info_and_preserves_unwritten_zero(tmp_path):
             check=False,
         )
         output = run.stdout + run.stderr
-        assert run.returncode != 0, f"info={info_mode} unexpectedly succeeded:\n{output}"
+        assert run.returncode != 0, (
+            f"info={info_mode} unexpectedly succeeded:\n{output}"
+        )
         assert not out_file.exists(), f"info={info_mode} wrote invalid A_gm.bin"
 
     # A2/A3 aclsolverSpotrf preserves caller-initialized *info=0 without writing; must succeed cleanly.

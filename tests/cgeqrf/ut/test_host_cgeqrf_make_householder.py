@@ -14,6 +14,8 @@ import subprocess
 
 import pytest
 
+from common.cpp_source import compile_driver
+
 
 ROOT = Path(__file__).resolve().parents[3]
 HEADER = ROOT / "src/cgeqrf/kernel/householder_vec.hpp"
@@ -169,15 +171,12 @@ def test_cgeqrf_make_householder_range(optimization, tmp_path):
     assert compiler is not None, "a C++17 host compiler is required"
 
     driver = tmp_path / "driver.cpp"
-    driver.write_text(DRIVER_HEAD + _build_host_source() + DRIVER_TAIL, encoding="utf-8")
+    driver.write_text(
+        DRIVER_HEAD + _build_host_source() + DRIVER_TAIL, encoding="utf-8"
+    )
     binary = tmp_path / "cgeqrf_hh_test"
 
-    compiled = subprocess.run(
-        [compiler, "-std=c++17", optimization, str(driver), "-o", str(binary)],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    compiled = compile_driver(compiler, driver, binary, optimization)
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
