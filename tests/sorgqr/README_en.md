@@ -92,7 +92,7 @@ cmake -S . -B build -DSOC_VERSION=Ascend950PR_9579 \
 cmake --build build -j16
 ```
 
-> When `CATLASS_HOME` is not set, the build automatically obtains the CATLASS header files of the fixed commit (see the preceding table); only when `CATLASS_HOME` is explicitly set (it must contain `include/catlass`) will that directory be used instead.
+> Setting `CATLASS_HOME` gives its `include` directory priority when compiling but does not replace the CATLASS fetch step. For a standard offline Ascend 950 build, [cache the pinned archive](../cholesky/README_en.md#environment-and-dependencies) before configuring CMake, even if `CATLASS_HOME` points to a local checkout containing `include/catlass`.
 
 ### 4. Official file sample
 
