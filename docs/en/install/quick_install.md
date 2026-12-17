@@ -136,7 +136,15 @@ Prepare the preceding dependencies by the following steps:
 
 2. Install the dependencies.
 
-    Use a package manager (such as apt or yum) to install the preceding basic dependencies based on the system in use. For the third-party Python library list, see `requirements.txt` in the source code root directory, and run `pip3 install -r requirements.txt` in the source code root directory to install them; you can also directly run `bash install_deps.sh` to install both the system dependencies and Python dependencies.
+    Use a package manager (such as apt or yum) to install the preceding basic dependencies based on the system in use. If the system Python is managed by the distribution (such as Ubuntu 24.04 or Debian 12), create and activate a virtual environment in the source code root directory first; if the system lacks the `venv` module, install the distribution's `python3-venv` package first.
+
+    ```bash
+    python3 -m venv .venv
+    source .venv/bin/activate
+    python3 -m pip install -r requirements.txt
+    ```
+
+    For the third-party Python library list, see `requirements.txt` in the source code root directory. Run the subsequent build and sample commands in the same activated virtual environment. To install both the system build dependencies and the Python dependencies with `bash install_deps.sh`, activate the virtual environment before running the script.
 
 > **Note**: `${arch}` indicates the CPU architecture (such as `aarch64` and `x86_64`); `${install_path}` indicates the CANN installation path, and the root user installs it in `/usr/local/Ascend` by default. Replace these two variables in the following commands with actual values.
 

@@ -64,7 +64,7 @@ ARCH=$(uname -m)
 
 To uninstall, use the `--uninstall` parameter of the same run package. The default path behavior is consistent with installation (`/usr/local/Ascend` for the root user and `~/Ascend` for a non-root user). No parameter is required when it is used together with the preceding installation example:
 ```bash
-./build_out/cann-950-ops-solver_9.0.0_linux-x86_64.run --uninstall --quiet
+./build_out/cann-950-ops-solver_9.0.0_linux-${ARCH}.run --uninstall --quiet
 ```
 Only when `--install-path=<path>` is explicitly specified during installation does uninstallation need the same path (for example, `--install-path=/opt/MyAscend`). Otherwise, uninstallation cannot find the manifest of this package in the default path.
 Uninstallation removes only the header files (`cann_ops_solver*.h`), the `libops_solver*.so` / `libcholesky_simt*.so` library files, and the `share/info/ops_solver` metadata (version.info, install.sh, help.info) installed by this package. It does not affect the CANN toolkit or drivers.
@@ -72,8 +72,19 @@ Uninstallation removes only the header files (`cann_ops_solver*.h`), the `libops
 After installation, user projects consume the artifacts in the following layout (using the default path as an example):
 
 - Header files: `/usr/local/Ascend/cann/include/cann_ops_solver.h` and `cann_ops_solver_common.h` (add `-I/usr/local/Ascend/cann/include` during compilation);
-- Library files: `/usr/local/Ascend/cann/lib64/libops_solver.so` (a 950 build additionally has the `libcholesky_simt.so` runtime dependency in the same directory as the main library; add `-L/usr/local/Ascend/cann/lib64 -lops_solver` when linking);
+- Library files: `/usr/local/Ascend/cann/lib64/libops_solver.so` (a 950 build additionally has `libcholesky_simt.so` in the same directory as the main library; the main library depends on it via `DT_NEEDED`, and per secure-compilation requirements it carries no RPATH/RUNPATH);
 - Runtime library search: `export LD_LIBRARY_PATH=/usr/local/Ascend/cann/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` (or use rpath).
+
+Linking with only `-L/usr/local/Ascend/cann/lib64 -lops_solver` fails under GNU ld: GNU ld does not search the `-L` directories for the main library's indirect dependencies (verified with binutils 2.42), reporting
+`libcholesky_simt.so, needed by libops_solver.so, not found` and `undefined reference to Cholesky::...`.
+You must additionally use `-Wl,-rpath-link` to point at the installation directory and the CANN `lib64` (the `libascendcl.so` / `libruntime.so` etc. that the main library depends on are also there); `ASCEND_HOME_PATH` is the CANN installation directory:
+
+```bash
+g++ -std=c++17 sample.cpp \
+    -I/usr/local/Ascend/cann/include -I"${ASCEND_HOME_PATH}/include" \
+    -L/usr/local/Ascend/cann/lib64 -L"${ASCEND_HOME_PATH}/lib64" -lops_solver -lascendcl \
+    -Wl,-rpath-link,/usr/local/Ascend/cann/lib64:"${ASCEND_HOME_PATH}/lib64"
+```
 
 ### 3. Quick Verification: Run the Operator Sample
 
