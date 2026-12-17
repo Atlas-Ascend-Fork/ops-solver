@@ -159,7 +159,7 @@ All operator categories and the operator list provided by the project are as fol
     <td>solver</td>
     <td><a href="./en/cpotri.md">cpotri</a></td>
     <td>✓</td><td>✓</td><td>AI Core</td>
-    <td>Computes the inverse of the selected triangle using the complex Cholesky factor.</td>
+    <td>Uses the complex Cholesky factor to compute the selected triangle of the inverse of the original matrix in place.</td>
   </tr>
   <tr>
     <td>solver</td>

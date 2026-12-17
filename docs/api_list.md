@@ -159,7 +159,7 @@
     <td>solver</td>
     <td><a href="./zh/cpotri.md">cpotri</a></td>
     <td>✓</td><td>✓</td><td>AI Core</td>
-    <td>利用复数 Cholesky 因子计算所选三角的逆矩阵。</td>
+    <td>利用复数 Cholesky 因子求原矩阵的逆，并原地写回逆矩阵的所选三角部分。</td>
   </tr>
   <tr>
     <td>solver</td>
