@@ -403,11 +403,8 @@ def _plain_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def _validate_accuracy_block(block, owner):
-    """Validate one accuracy declaration (strategy is checked by the resolver)."""
-    if not isinstance(block, dict):
-        raise ValueError(f"{owner}: accuracy must be an object")
-    for key in ("rtol", "atol", "residual_limit"):
+def _validate_accuracy_thresholds(block, owner, keys):
+    for key in keys:
         value = block.get(key)
         if value is None:
             continue
@@ -415,34 +412,40 @@ def _validate_accuracy_block(block, owner):
             raise ValueError(f"{owner}: accuracy.{key} must be finite")
         if not _plain_number(value) or value < 0:
             raise ValueError(f"{owner}: accuracy.{key} must be a non-negative number")
+
+
+def _validate_accuracy_block(block, owner):
+    """Validate one accuracy declaration (strategy is checked by the resolver)."""
+    if not isinstance(block, dict):
+        raise ValueError(f"{owner}: accuracy must be an object")
+    _validate_accuracy_thresholds(block, owner, ("rtol", "atol", "residual_limit"))
     rate = block.get("mismatch_rate")
     if rate is None:
         pass
     elif not _plain_number(rate) or not 0.0 <= rate <= 1.0:
         raise ValueError(f"{owner}: accuracy.mismatch_rate must be within [0, 1]")
-    for key in (
-        "dqrt01_factor",
-        "dqrt01_floor",
-        "dqrt01_cap",
-        "ulp_factor",
-        "hard_limit_floor",
-        "ortho_tol",
-        "eps",
-        "unitary_factor",
-        "unitary_floor",
-        "multiply_factor",
-        "multiply_floor",
-        "max_cols",
-        "eigen_atol",
-        "eigen_rtol",
-        "sort_atol",
-        "residual_tol",
-    ):
-        value = block.get(key)
-        if value is None:
-            continue
-        if not _plain_number(value) or value < 0:
-            raise ValueError(f"{owner}: accuracy.{key} must be a non-negative number")
+    _validate_accuracy_thresholds(
+        block,
+        owner,
+        (
+            "dqrt01_factor",
+            "dqrt01_floor",
+            "dqrt01_cap",
+            "ulp_factor",
+            "hard_limit_floor",
+            "ortho_tol",
+            "eps",
+            "unitary_factor",
+            "unitary_floor",
+            "multiply_factor",
+            "multiply_floor",
+            "max_cols",
+            "eigen_atol",
+            "eigen_rtol",
+            "sort_atol",
+            "residual_tol",
+        ),
+    )
     if "diagonal_positive" in block and not isinstance(
         block["diagonal_positive"], bool
     ):

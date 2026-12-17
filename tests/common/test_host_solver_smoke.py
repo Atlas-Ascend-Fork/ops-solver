@@ -153,7 +153,9 @@ def golden(case, inputs):
 """
 
 
-@pytest.mark.parametrize("key", ["rtol", "atol", "residual_limit"])
+@pytest.mark.parametrize(
+    "key", ["rtol", "atol", "residual_limit", "eigen_rtol", "ortho_tol"]
+)
 def test_load_rejects_overflowing_threshold(tmp_path, key):
     document = cli_document()
     document["cases"][0]["outputs"]["A"]["accuracy"][key] = "threshold"
