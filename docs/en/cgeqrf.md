@@ -265,8 +265,9 @@ then synchronizes the stream corresponding to the handle, and copies the 4-byte 
 so the invocation is not fully asynchronous; the main computation is still dispatched on the same stream, and API return does not mean the main computation is complete.
 Empty problem and parameter rejection paths do not perform this scan.
 
-The scan adds read overhead related to the number of valid input elements; leading-dimension padding and the
-implicit diagonal/upper triangle of reflectors are not valid inputs. For large matrices, evaluate both the proportion of the scan kernel and the full invocation duration.
+The scan reads the entire `m × n` matrix A, including its diagonal and upper triangle.
+It skips leading-dimension padding.
+For large matrices, evaluate both the proportion of the scan kernel and the full invocation duration.
 Kernel performance statistics should include the check kernel; counting only the main computation underestimates the cost. Kernel duration does not include
 the full overhead of Host waiting and D2H readback, so end-to-end latency cannot be claimed to be the same based on it.
 Currently, no switch is provided to skip the check, so as to maintain the error return contract for non-finite inputs.
