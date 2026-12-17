@@ -181,6 +181,7 @@ Both entries return `aclsolverStatus_t`:
         aclsolverHandle_t handle = nullptr;
         void *dA = nullptr, *dTau = nullptr, *dGeqrfWork = nullptr, *dWork = nullptr, *dInfo = nullptr;
         int32_t factorInfo = 0;
+        int32_t qInfo = 0;
         int32_t status = ACL_SUCCESS;
         int m = 4, n = 4, k = 4;
         int lda = m;
@@ -310,7 +311,23 @@ Both entries return `aclsolverStatus_t`:
             LOG_PRINT("aclsolverSorgqr failed. ERROR: %d\n", status);
             goto cleanup;
         }
-        (void)aclrtSynchronizeStream(stream);
+        status = aclrtSynchronizeStream(stream);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("aclrtSynchronizeStream failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        status = aclrtMemcpy(&qInfo, sizeof(qInfo), dInfo, sizeof(qInfo), ACL_MEMCPY_DEVICE_TO_HOST);
+        if (status != ACL_SUCCESS)
+        {
+            LOG_PRINT("Copy Q info failed. ERROR: %d\n", status);
+            goto cleanup;
+        }
+        if (qInfo != 0)
+        {
+            LOG_PRINT("aclsolverSorgqr failed. info: %d\n", qInfo);
+            status = qInfo;
+        }
 
     cleanup:
         // Centralized release: release the device buffers and handle first, then destroy the stream (consistent with the cpotrf.md example)
