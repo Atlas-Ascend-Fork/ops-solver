@@ -2,6 +2,10 @@
 
 The Test phase of the PR pipeline executes Host UT and NPU smoke in parallel. The timeouts below start counting when each script launches its bounded command; dependency preparation, change-list download and log archiving add to the pipeline duration on top of them.
 
+## Gate division
+
+Checks are split across three layers: `.pre-commit-config.yaml` keeps only commit-quality hooks (formatting, spelling, and open-source compliance) (#1545); Host test regressions run in full under the HostUT gate of this stage; operator function and accuracy regressions run incrementally under the PreSmoke gate according to the PR changed-file list. The Host test hooks formerly hooked into pre-commit were slimmed away with #1545; those tests run only through HostUT/PreSmoke and must not flow back into pre-commit (guarded by `tests/common/test_host_pre_commit_hooks.py`).
+
 ## Host UT
 
 - workflow: `.gitcode/workflows/ut_action.yml`.

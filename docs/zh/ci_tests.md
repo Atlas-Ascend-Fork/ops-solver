@@ -2,6 +2,10 @@
 
 PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。下文的超时从各脚本启动受限命令时开始计时。依赖准备、变更清单下载和日志归档等步骤还会增加流水线耗时。
 
+## 门禁分工
+
+检查分三层：`.pre-commit-config.yaml` 仅保留代码格式、拼写与开源合规等提交质量钩子（#1545）；Host 测试回归由本阶段 HostUT 门禁全量运行；算子功能与精度回归由 PreSmoke 门禁按 PR 变更清单增量运行。原挂接在 pre-commit 的 Host 测试钩子已随 #1545 精简，相关测试一律经 HostUT/PreSmoke 执行，不得回流 pre-commit（由 `tests/common/test_host_pre_commit_hooks.py` 守卫）。
+
 ## Host UT
 
 - workflow：`.gitcode/workflows/ut_action.yml`。
