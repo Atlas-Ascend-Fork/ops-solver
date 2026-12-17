@@ -494,7 +494,6 @@ def run_suite(
         stub = Path(simulate_dir) / suite.binary.format(op=op)
         if not stub.is_file():
             raise FileNotFoundError(f"simulated test executable is missing: {stub}")
-        stub.chmod(0o755)
         binary = stub.resolve()
         staging = _stage_data(op, data_dir, assets_dir)
         data_dir = staging / "tests" / op / "assets" / "data"
@@ -506,6 +505,12 @@ def run_suite(
     else:
         generator.clear_output(data_dir)
     try:
+        if simulate_dir and not skip_run and not os.access(binary, os.X_OK):
+            # 仅给临时副本补执行权限，保留调用者提供的桩文件。
+            staged_binary = staging / binary.name
+            shutil.copyfile(binary, staged_binary)
+            staged_binary.chmod(0o700)
+            binary = staged_binary
         if suite.profile == case_decl.FIXTURE_PROFILE:
             # File indices are local to this run. Seeds follow the declaration order.
             positions = {case["name"]: i for i, case in enumerate(suite.cases)}

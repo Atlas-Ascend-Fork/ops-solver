@@ -748,6 +748,17 @@ def _run_fake_suite(repo, tmp_path, stub_body):
     )
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+@pytest.mark.parametrize("mode", [0o700, 0o600])
+def test_simulate_preserves_stub_mode(tmp_path, mode):
+    repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
+    (repo / "build/tests/fakeop/fakeop_test").chmod(mode)
+    results = _run_fake_suite(repo, tmp_path, STUB_COPY_GOLDEN)
+    assert [record["passed"] for record in results] == [True]
+    stub = tmp_path / "simulate/fakeop_test"
+    assert stub.stat().st_mode & 0o777 == mode
+
+
 def test_simulate_without_generated_data(tmp_path):
     repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
     assets = repo / "tests/fakeop/assets"
