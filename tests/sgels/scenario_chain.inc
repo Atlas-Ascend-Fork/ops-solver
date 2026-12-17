@@ -59,8 +59,9 @@ struct ChainCtx
     }
 };
 
-/// 查五个接口的 workspace 并把设备缓冲都分好
-void ChainSetup(aclsolverHandle_t handle, int m, int n, size_t aElems, size_t bElems, ChainCtx *cx)
+/// 查五个接口的 workspace 并把设备缓冲都分好。
+/// 任一询问/分配失败都打印环节、释放全部缓冲（ChainCtx::Free 对空指针安全）并返回 false。
+bool ChainSetup(aclsolverHandle_t handle, int m, int n, size_t aElems, size_t bElems, ChainCtx *cx)
 {
     cx->m = m;
     cx->n = n;
@@ -69,29 +70,38 @@ void ChainSetup(aclsolverHandle_t handle, int m, int n, size_t aElems, size_t bE
     cx->ldx = n;
     cx->kT = std::min(n, 256);
     cx->ldt = cx->kT;
-    (void)aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, cx->lda, &cx->lwG);
-    (void)aclsolverSorgqr_bufferSize(handle, m, n, n, nullptr, cx->lda, nullptr, &cx->lwQ);
-    (void)aclsolverSormqr_bufferSize(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, cx->nrhs, n, nullptr, cx->lda,
-                                     nullptr, nullptr, cx->ldb, &cx->lwM);
     size_t xlH = 0;
-    (void)aclsolverXlarft_bufferSize(handle, nullptr, ACLSOLVER_DIRECT_FORWARD, ACLSOLVER_STOREV_COLUMNWISE, n,
-                                     cx->kT, ACLSOLVER_R_32F, nullptr, cx->lda, ACLSOLVER_R_32F, nullptr,
-                                     ACLSOLVER_R_32F, nullptr, cx->ldt, ACLSOLVER_R_32F, &cx->xlB, &xlH);
-    (void)aclsolverSSgels_bufferSize(handle, m, n, cx->nrhs, nullptr, cx->lda, nullptr, cx->ldb, nullptr, cx->ldx,
-                                     nullptr, &cx->glB);
-    cx->dA.Alloc(aElems * sizeof(float));
-    cx->dA2.Alloc(aElems * sizeof(float));
-    cx->dTau.Alloc(static_cast<size_t>(n) * sizeof(float));
-    cx->dB.Alloc(bElems * sizeof(float));
-    cx->dX.Alloc(static_cast<size_t>(cx->ldx) * cx->nrhs * sizeof(float));
-    cx->dT.Alloc(static_cast<size_t>(cx->ldt) * cx->kT * sizeof(float));
+    if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, cx->lda, &cx->lwG) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSorgqr_bufferSize(handle, m, n, n, nullptr, cx->lda, nullptr, &cx->lwQ) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSormqr_bufferSize(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, cx->nrhs, n, nullptr, cx->lda,
+                                   nullptr, nullptr, cx->ldb, &cx->lwM) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSSgels_bufferSize(handle, m, n, cx->nrhs, nullptr, cx->lda, nullptr, cx->ldb, nullptr, cx->ldx,
+                                   nullptr, &cx->glB) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverXlarft_bufferSize(handle, nullptr, ACLSOLVER_DIRECT_FORWARD, ACLSOLVER_STOREV_COLUMNWISE, n,
+                                   cx->kT, ACLSOLVER_R_32F, nullptr, cx->lda, ACLSOLVER_R_32F, nullptr,
+                                   ACLSOLVER_R_32F, nullptr, cx->ldt, ACLSOLVER_R_32F, &cx->xlB, &xlH) !=
+            ACLSOLVER_STATUS_SUCCESS)
+    {
+        printf("  场景5 workspace 询问失败\n");
+        cx->Free();
+        return false;
+    }
     // ★ 连在一起的调用不能共用一块 workspace：它们在流上重叠，后一个会把前一个的
     //   中间结果冲掉。这里给 SSgels 单独一块，其余三个共用另一块（它们之间有数据依赖、
     //   天然串行：geqrf 写 A/tau -> ormqr 读 -> xlarft 读 -> orgqr 读写 A）。
-    cx->dWs.Alloc(
-        std::max(static_cast<size_t>(std::max(std::max(cx->lwG, cx->lwQ), cx->lwM)) * sizeof(float), cx->xlB));
-    cx->dWs2.Alloc(cx->glB);
-    cx->dInfo.Alloc(sizeof(int32_t));
+    if (!cx->dA.Alloc(aElems * sizeof(float)) || !cx->dA2.Alloc(aElems * sizeof(float)) ||
+        !cx->dTau.Alloc(static_cast<size_t>(n) * sizeof(float)) || !cx->dB.Alloc(bElems * sizeof(float)) ||
+        !cx->dX.Alloc(static_cast<size_t>(cx->ldx) * cx->nrhs * sizeof(float)) ||
+        !cx->dT.Alloc(static_cast<size_t>(cx->ldt) * cx->kT * sizeof(float)) ||
+        !cx->dWs.Alloc(std::max(static_cast<size_t>(std::max(std::max(cx->lwG, cx->lwQ), cx->lwM)) * sizeof(float),
+                                cx->xlB)) ||
+        !cx->dWs2.Alloc(cx->glB) || !cx->dInfo.Alloc(sizeof(int32_t)))
+    {
+        printf("  场景5 设备内存分配失败\n");
+        cx->Free();
+        return false;
+    }
+    return true;
 }
 
 /// 一趟：五个接口一口气下发、**中间一次同步都没有**，然后把 A / T / X 拼起来带回
@@ -173,7 +183,10 @@ bool ScenNoSyncChain(aclsolverHandle_t handle, aclrtStream stream, int m, int n,
     std::vector<float> B0(static_cast<size_t>(m) * cx.nrhs);
     FillMatrix(A0, 0xC4A10000u, 0);
     FillMatrix(B0, 0xC4A10001u, 1);
-    ChainSetup(handle, m, n, A0.size(), B0.size(), &cx);
+    if (!ChainSetup(handle, m, n, A0.size(), B0.size(), &cx))
+    {
+        return false;
+    }
 
     std::vector<float> ref;
     std::vector<float> got;
@@ -232,16 +245,27 @@ bool GeqrfOnStream(aclsolverHandle_t handle, aclrtStream s, int idx, int m, int 
 }
 
 /// 问出 geqrf 的 workspace 大小，再把 A / tau / ws / info 四块设备内存一次开好，
-/// 返回 workspace 的元素数。场景 6 与场景 7 要的是同一组（只有填充的随机种子不同）。
+/// 返回 workspace 的元素数；失败返回 -1 并释放已分配缓冲（Free 对空指针安全）。
+/// 场景 6 与场景 7 要的是同一组（只有填充的随机种子不同）。
 int AllocGeqrfSet(aclsolverHandle_t handle, int m, int n, int lda, size_t aElems, Dev *dA, Dev *dTau, Dev *dWs,
                   Dev *dInfo)
 {
     int lwG = 0;
-    (void)aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &lwG);
-    dA->Alloc(aElems * sizeof(float));
-    dTau->Alloc(static_cast<size_t>(n) * sizeof(float));
-    dWs->Alloc(static_cast<size_t>(lwG) * sizeof(float));
-    dInfo->Alloc(sizeof(int32_t));
+    if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &lwG) != ACLSOLVER_STATUS_SUCCESS)
+    {
+        printf("  AllocGeqrfSet bufferSize 失败\n");
+        return -1;
+    }
+    if (!dA->Alloc(aElems * sizeof(float)) || !dTau->Alloc(static_cast<size_t>(n) * sizeof(float)) ||
+        !dWs->Alloc(static_cast<size_t>(lwG) * sizeof(float)) || !dInfo->Alloc(sizeof(int32_t)))
+    {
+        printf("  AllocGeqrfSet 设备内存分配失败\n");
+        dA->Free();
+        dTau->Free();
+        dWs->Free();
+        dInfo->Free();
+        return -1;
+    }
     return lwG;
 }
 
@@ -265,14 +289,17 @@ bool ScenStreams(aclsolverHandle_t handle, aclrtStream original, int m, int n)
     Dev dInfo;
     const int lwG = AllocGeqrfSet(handle, m, n, lda, A0.size(), &dA, &dTau, &dWs, &dInfo);
     std::vector<float> out[2];
-    bool ok = true;
+    bool ok = lwG >= 0;
+    if (!ok)
+    {
+        printf("  场景6 缓冲分配失败\n");
+    }
     aclrtStream streams[2] = {s1, s2};
-    for (int i = 0; i < 2; ++i)
+    for (int i = 0; ok && i < 2; ++i)
     {
         if (!GeqrfOnStream(handle, streams[i], i, m, n, lda, lwG, dA, dTau, dWs, dInfo, A0, &out[i]))
         {
             ok = false;
-            break;
         }
     }
     if (ok && out[0] != out[1])
@@ -344,7 +371,11 @@ bool ScenDeterminism(aclsolverHandle_t handle, aclrtStream stream, int m, int n,
     const int lwG = AllocGeqrfSet(handle, m, n, lda, A0.size(), &dA, &dTau, &dWs, &dInfo);
     std::vector<float> ref;
     std::vector<float> got;
-    bool ok = true;
+    bool ok = lwG >= 0;
+    if (!ok)
+    {
+        printf("  场景7 缓冲分配失败\n");
+    }
     bool canFree = true;
     for (int rep = 0; rep < reps && ok; ++rep)
     {

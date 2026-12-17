@@ -410,6 +410,13 @@ def test_compare_cholesky_residual_accepts_and_rejects():
     noise[np.triu_indices(12, 1)] = 1e6
     passed_noise, _ = compare.cholesky_residual(a, noise, "lower")
     assert passed_noise, "outside the selected triangle must be ignored"
+    # issue #1167 边界样例：A=[[1,1],[1,5]] 的下三角因子右下角加 22 个 FP32 ULP，
+    # 旧的"半矩阵截断口径"（已随冒烟迁移移除）会越限，完整对称矩阵口径必须通过
+    edge_a = np.array([[1.0, 1.0], [1.0, 5.0]], dtype=np.float32)
+    edge_l = np.array([[1.0, 0.0], [1.0, 2.0]], dtype=np.float32)
+    edge_l[1, 1] += np.float32(22) * np.spacing(np.float32(2.0))
+    passed_edge, detail_edge = compare.cholesky_residual(edge_a, edge_l, "lower")
+    assert passed_edge, detail_edge
 
 
 @pytest.mark.parametrize("strategy", ["relative", "absolute"])

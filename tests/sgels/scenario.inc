@@ -37,9 +37,10 @@ constexpr double kScenTol = 60.0;
 struct Dev
 {
     uint8_t *p = nullptr;
-    void Alloc(size_t bytes)
+    bool Alloc(size_t bytes)
     {
-        (void)aclrtMalloc(reinterpret_cast<void **>(&p), std::max<size_t>(bytes, 1), ACL_MEM_MALLOC_HUGE_FIRST);
+        return aclrtMalloc(reinterpret_cast<void **>(&p), std::max<size_t>(bytes, 1), ACL_MEM_MALLOC_HUGE_FIRST) ==
+               ACL_SUCCESS;
     }
     void Free()
     {
@@ -118,91 +119,160 @@ double QrBackResidual(int m, int n, int lda, const std::vector<float> &Q, const 
     return SafeDiv(back, static_cast<double>(m) * normA * kEpsF32);
 }
 
+/// 场景 1 的设备段：workspace 询问、分配、拷入、geqrf、orgqr、拷出。
+/// 任一步失败都打印环节、释放全部缓冲并返回 false（freeAll 对未分配的空指针安全）。
+bool RestoreQOnDevice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int lda,
+                      const std::vector<float> &A0, std::vector<float> *fac, std::vector<float> *Q, int32_t *info)
+{
+    int lwG = 0;
+    int lwQ = 0;
+    Dev dA;
+    Dev dTau;
+    Dev dWs;
+    Dev dInfo;
+    auto freeAll = [&]() {
+        dA.Free();
+        dTau.Free();
+        dWs.Free();
+        dInfo.Free();
+    };
+    if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &lwG) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSorgqr_bufferSize(handle, m, n, n, nullptr, lda, nullptr, &lwQ) != ACLSOLVER_STATUS_SUCCESS ||
+        !dA.Alloc(A0.size() * sizeof(float)) || !dTau.Alloc(static_cast<size_t>(n) * sizeof(float)) ||
+        !dWs.Alloc(static_cast<size_t>(std::max(lwG, lwQ)) * sizeof(float)) || !dInfo.Alloc(sizeof(int32_t)) ||
+        aclrtMemcpy(dA.p, A0.size() * sizeof(float), A0.data(), A0.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("  场景1 workspace 询问、设备内存分配或输入拷贝失败\n");
+        freeAll();
+        return false;
+    }
+    if (aclsolverSgeqrf(handle, m, n, dA.F(), lda, dTau.F(), dWs.F(), lwG, dInfo.I()) != ACLSOLVER_STATUS_SUCCESS ||
+        aclrtSynchronizeStream(stream) != ACL_SUCCESS ||
+        aclrtMemcpy(fac->data(), fac->size() * sizeof(float), dA.p, fac->size() * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        printf("  场景1 geqrf 执行或因子拷回失败\n");
+        freeAll();
+        return false;
+    }
+    if (aclsolverSorgqr(handle, m, n, n, dA.F(), lda, dTau.F(), dWs.F(), lwQ, dInfo.I()) != ACLSOLVER_STATUS_SUCCESS ||
+        aclrtSynchronizeStream(stream) != ACL_SUCCESS ||
+        aclrtMemcpy(Q->data(), Q->size() * sizeof(float), dA.p, Q->size() * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+        aclrtMemcpy(info, sizeof(*info), dInfo.p, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        printf("  场景1 orgqr 执行或结果拷回失败\n");
+        freeAll();
+        return false;
+    }
+    return true;
+}
+
 /// 场景 1：geqrf + orgqr 还原 Q —— 同时验 Q 的正交性与 Q*R == A
 bool ScenRestoreQ(aclsolverHandle_t handle, aclrtStream stream, int m, int n)
 {
     const int lda = m;
     std::vector<float> A0(static_cast<size_t>(lda) * n);
     FillMatrix(A0, 0x51C10000u, 0);
-    int lwG = 0;
-    int lwQ = 0;
-    (void)aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &lwG);
-    (void)aclsolverSorgqr_bufferSize(handle, m, n, n, nullptr, lda, nullptr, &lwQ);
-    Dev dA;
-    Dev dTau;
-    Dev dWs;
-    Dev dInfo;
-    dA.Alloc(A0.size() * sizeof(float));
-    dTau.Alloc(static_cast<size_t>(n) * sizeof(float));
-    dWs.Alloc(static_cast<size_t>(std::max(lwG, lwQ)) * sizeof(float));
-    dInfo.Alloc(sizeof(int32_t));
-    (void)aclrtMemcpy(dA.p, A0.size() * sizeof(float), A0.data(), A0.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
-    const aclsolverStatus_t s1 = aclsolverSgeqrf(handle, m, n, dA.F(), lda, dTau.F(), dWs.F(), lwG, dInfo.I());
-    (void)aclrtSynchronizeStream(stream);
     std::vector<float> fac(A0.size(), 0.0f);
-    (void)aclrtMemcpy(fac.data(), fac.size() * sizeof(float), dA.p, fac.size() * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
-    const aclsolverStatus_t s2 = aclsolverSorgqr(handle, m, n, n, dA.F(), lda, dTau.F(), dWs.F(), lwQ, dInfo.I());
-    (void)aclrtSynchronizeStream(stream);
     std::vector<float> Q(A0.size(), 0.0f);
-    (void)aclrtMemcpy(Q.data(), Q.size() * sizeof(float), dA.p, Q.size() * sizeof(float), ACL_MEMCPY_DEVICE_TO_HOST);
     int32_t info = -1;
-    (void)aclrtMemcpy(&info, sizeof(info), dInfo.p, sizeof(info), ACL_MEMCPY_DEVICE_TO_HOST);
-    dA.Free();
-    dTau.Free();
-    dWs.Free();
-    dInfo.Free();
+    if (!RestoreQOnDevice(handle, stream, m, n, lda, A0, &fac, &Q, &info))
+    {
+        return false;
+    }
 
     const double orth = OrthResidual(m, n, lda, Q);
     const double back = QrBackResidual(m, n, lda, Q, fac, A0);
 
-    const bool ok = (s1 == ACLSOLVER_STATUS_SUCCESS) && (s2 == ACLSOLVER_STATUS_SUCCESS) && (info == 0) &&
-                    (orth <= kScenTol) && (back <= kScenTol);
+    const bool ok = (info == 0) && (orth <= kScenTol) && (back <= kScenTol);
     printf("  场景1 geqrf+orgqr 还原 Q (m=%d n=%d): ||I-Q^TQ||/(m eps)=%.2f  ||QR-A||/(m||A||eps)=%.2f  %s\n", m, n,
            orth, back, ok ? "PASS" : "FAIL");
     return ok;
 }
 
-/// 场景 2 的设备段：geqrf -> ormqr(Q^T) -> ormqr(Q)，把回来的 C 与 devInfo 带出
-void RoundTripOnDevice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int nrhs, int lda, int ldc,
+/// 场景 2 设备段的准备：workspace 询问、分配、A/C 拷入。
+/// 任一步失败都打印环节、释放全部缓冲并返回 false。
+bool RoundTripAllocAndUpload(aclsolverHandle_t handle, int m, int n, int nrhs, int lda, int ldc,
+                             const std::vector<float> &A0, const std::vector<float> &C0, int *lwG, int *lwM,
+                             Dev *dA, Dev *dTau, Dev *dC, Dev *dWs, Dev *dInfo)
+{
+    auto freeAll = [&]() {
+        dA->Free();
+        dTau->Free();
+        dC->Free();
+        dWs->Free();
+        dInfo->Free();
+    };
+    if (aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, lwG) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSormqr_bufferSize(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n, nullptr, lda, nullptr,
+                                  nullptr, ldc, lwM) != ACLSOLVER_STATUS_SUCCESS ||
+        !dA->Alloc(A0.size() * sizeof(float)) || !dTau->Alloc(static_cast<size_t>(n) * sizeof(float)) ||
+        !dC->Alloc(C0.size() * sizeof(float)) ||
+        !dWs->Alloc(static_cast<size_t>(std::max(*lwG, *lwM)) * sizeof(float)) || !dInfo->Alloc(sizeof(int32_t)))
+    {
+        printf("  场景2 workspace 询问或设备内存分配失败\n");
+        freeAll();
+        return false;
+    }
+    if (aclrtMemcpy(dA->p, A0.size() * sizeof(float), A0.data(), A0.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+        aclrtMemcpy(dC->p, C0.size() * sizeof(float), C0.data(), C0.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        printf("  场景2 输入拷贝失败\n");
+        freeAll();
+        return false;
+    }
+    return true;
+}
+
+/// 场景 2 的设备段：geqrf -> ormqr(Q^T) -> ormqr(Q)，把回来的 C 与 devInfo 带出。
+/// 任一步失败都打印环节、释放全部缓冲并返回 false（调用方据此直接判失败）。
+bool RoundTripOnDevice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int nrhs, int lda, int ldc,
                        const std::vector<float> &A0, const std::vector<float> &C0, std::vector<float> *C1,
                        int32_t *info)
 {
     int lwG = 0;
     int lwM = 0;
-    (void)aclsolverSgeqrf_bufferSize(handle, m, n, nullptr, lda, &lwG);
-    (void)aclsolverSormqr_bufferSize(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n, nullptr, lda, nullptr,
-                                     nullptr, ldc, &lwM);
     Dev dA;
     Dev dTau;
     Dev dC;
     Dev dWs;
     Dev dInfo;
-    dA.Alloc(A0.size() * sizeof(float));
-    dTau.Alloc(static_cast<size_t>(n) * sizeof(float));
-    dC.Alloc(C0.size() * sizeof(float));
-    dWs.Alloc(static_cast<size_t>(std::max(lwG, lwM)) * sizeof(float));
-    dInfo.Alloc(sizeof(int32_t));
-    (void)aclrtMemcpy(dA.p, A0.size() * sizeof(float), A0.data(), A0.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
-    (void)aclrtMemcpy(dC.p, C0.size() * sizeof(float), C0.data(), C0.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
-    (void)aclsolverSgeqrf(handle, m, n, dA.F(), lda, dTau.F(), dWs.F(), lwG, dInfo.I());
-    (void)aclsolverSormqr(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n, dA.F(), lda, dTau.F(), dC.F(),
-                          ldc, dWs.F(), lwM, dInfo.I());
-    (void)aclsolverSormqr(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_N, m, nrhs, n, dA.F(), lda, dTau.F(), dC.F(),
-                          ldc, dWs.F(), lwM, dInfo.I());
-    (void)aclrtSynchronizeStream(stream);
+    auto freeAll = [&]() {
+        dA.Free();
+        dTau.Free();
+        dC.Free();
+        dWs.Free();
+        dInfo.Free();
+    };
+    if (!RoundTripAllocAndUpload(handle, m, n, nrhs, lda, ldc, A0, C0, &lwG, &lwM, &dA, &dTau, &dC, &dWs, &dInfo))
+    {
+        return false;
+    }
+    if (aclsolverSgeqrf(handle, m, n, dA.F(), lda, dTau.F(), dWs.F(), lwG, dInfo.I()) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSormqr(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_T, m, nrhs, n, dA.F(), lda, dTau.F(), dC.F(), ldc,
+                        dWs.F(), lwM, dInfo.I()) != ACLSOLVER_STATUS_SUCCESS ||
+        aclsolverSormqr(handle, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_N, m, nrhs, n, dA.F(), lda, dTau.F(), dC.F(), ldc,
+                        dWs.F(), lwM, dInfo.I()) != ACLSOLVER_STATUS_SUCCESS ||
+        aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+    {
+        printf("  场景2 geqrf/ormqr 执行失败\n");
+        freeAll();
+        return false;
+    }
     C1->assign(C0.size(), 0.0f);
-    (void)aclrtMemcpy(C1->data(), C1->size() * sizeof(float), dC.p, C1->size() * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
-    (void)aclrtMemcpy(info, sizeof(*info), dInfo.p, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST);
-    dA.Free();
-    dTau.Free();
-    dC.Free();
-    dWs.Free();
-    dInfo.Free();
+    if (aclrtMemcpy(C1->data(), C1->size() * sizeof(float), dC.p, C1->size() * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
+        aclrtMemcpy(info, sizeof(*info), dInfo.p, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        printf("  场景2 结果拷回失败\n");
+        freeAll();
+        return false;
+    }
+    return true;
 }
 
 /// 场景 2：geqrf + ormqr 往返 —— 先 Q^T C 再 Q (Q^T C)，应回到 C
@@ -216,7 +286,10 @@ bool ScenOrmqrRoundTrip(aclsolverHandle_t handle, aclrtStream stream, int m, int
     FillMatrix(C0, 0x7e510001u, 1);
     std::vector<float> C1;
     int32_t info = -1;
-    RoundTripOnDevice(handle, stream, m, n, nrhs, lda, ldc, A0, C0, &C1, &info);
+    if (!RoundTripOnDevice(handle, stream, m, n, nrhs, lda, ldc, A0, C0, &C1, &info))
+    {
+        return false;
+    }
 
     const double normC = Norm1(m, nrhs, ldc, C0);
     const double diff = SafeDiv(ColMaxAbsDiff(m, nrhs, ldc, C1, C0),
@@ -259,48 +332,52 @@ void XlarftMakeVTau(int n, int k, int ldv, bool backward, std::vector<float> *Vh
     }
 }
 
-/// 下发一次 Xlarft，把 T 带回 host。失败时已打印原因。
+/// 下发一次 Xlarft，把 T 带回 host。任一步失败都打印环节、释放全部缓冲并返回 false。
 bool XlarftCallDevice(aclsolverHandle_t handle, aclrtStream stream, int n, int k, int ldv, int ldt, bool backward,
                       const std::vector<float> &Vh, const std::vector<float> &tauH, std::vector<float> *Th)
 {
     const aclsolverDirectMode_t direct = backward ? ACLSOLVER_DIRECT_BACKWARD : ACLSOLVER_DIRECT_FORWARD;
     size_t devB = 0;
     size_t hostB = 0;
-    if (aclsolverXlarft_bufferSize(handle, nullptr, direct, ACLSOLVER_STOREV_COLUMNWISE, n, k, ACLSOLVER_R_32F,
-                                   nullptr, ldv, ACLSOLVER_R_32F, nullptr, ACLSOLVER_R_32F, nullptr, ldt,
-                                   ACLSOLVER_R_32F, &devB, &hostB)
-        != ACLSOLVER_STATUS_SUCCESS)
-    {
-        printf("  场景3 bufferSize 失败\n");
-        return false;
-    }
     Dev dV;
     Dev dTau;
     Dev dT;
     Dev dWs;
-    dV.Alloc(Vh.size() * sizeof(float));
-    dTau.Alloc(tauH.size() * sizeof(float));
-    dT.Alloc(static_cast<size_t>(ldt) * k * sizeof(float));
-    dWs.Alloc(devB);
-    (void)aclrtMemcpy(dV.p, Vh.size() * sizeof(float), Vh.data(), Vh.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
-    (void)aclrtMemcpy(dTau.p, tauH.size() * sizeof(float), tauH.data(), tauH.size() * sizeof(float),
-                      ACL_MEMCPY_HOST_TO_DEVICE);
-    const aclsolverStatus_t st =
-        aclsolverXlarft(handle, nullptr, direct, ACLSOLVER_STOREV_COLUMNWISE, n, k, ACLSOLVER_R_32F, dV.p, ldv,
-                        ACLSOLVER_R_32F, dTau.p, ACLSOLVER_R_32F, dT.p, ldt, ACLSOLVER_R_32F, dWs.p, devB, nullptr,
-                        0);
-    (void)aclrtSynchronizeStream(stream);
-    Th->assign(static_cast<size_t>(ldt) * k, 0.0f);
-    (void)aclrtMemcpy(Th->data(), Th->size() * sizeof(float), dT.p, Th->size() * sizeof(float),
-                      ACL_MEMCPY_DEVICE_TO_HOST);
-    dV.Free();
-    dTau.Free();
-    dT.Free();
-    dWs.Free();
-    if (st != ACLSOLVER_STATUS_SUCCESS)
+    auto freeAll = [&]() {
+        dV.Free();
+        dTau.Free();
+        dT.Free();
+        dWs.Free();
+    };
+    if (aclsolverXlarft_bufferSize(handle, nullptr, direct, ACLSOLVER_STOREV_COLUMNWISE, n, k, ACLSOLVER_R_32F,
+                                   nullptr, ldv, ACLSOLVER_R_32F, nullptr, ACLSOLVER_R_32F, nullptr, ldt,
+                                   ACLSOLVER_R_32F, &devB, &hostB) != ACLSOLVER_STATUS_SUCCESS ||
+        !dV.Alloc(Vh.size() * sizeof(float)) || !dTau.Alloc(tauH.size() * sizeof(float)) ||
+        !dT.Alloc(static_cast<size_t>(ldt) * k * sizeof(float)) || !dWs.Alloc(devB) ||
+        aclrtMemcpy(dV.p, Vh.size() * sizeof(float), Vh.data(), Vh.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS ||
+        aclrtMemcpy(dTau.p, tauH.size() * sizeof(float), tauH.data(), tauH.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
     {
-        printf("  场景3 status=%d\n", (int)st);
+        printf("  场景3 workspace 询问、设备内存分配或输入拷贝失败\n");
+        freeAll();
+        return false;
+    }
+    if (aclsolverXlarft(handle, nullptr, direct, ACLSOLVER_STOREV_COLUMNWISE, n, k, ACLSOLVER_R_32F, dV.p, ldv,
+                        ACLSOLVER_R_32F, dTau.p, ACLSOLVER_R_32F, dT.p, ldt, ACLSOLVER_R_32F, dWs.p, devB, nullptr,
+                        0) != ACLSOLVER_STATUS_SUCCESS ||
+        aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+    {
+        printf("  场景3 xlarft 执行失败\n");
+        freeAll();
+        return false;
+    }
+    Th->assign(static_cast<size_t>(ldt) * k, 0.0f);
+    if (aclrtMemcpy(Th->data(), Th->size() * sizeof(float), dT.p, Th->size() * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        printf("  场景3 结果拷回失败\n");
+        freeAll();
         return false;
     }
     return true;

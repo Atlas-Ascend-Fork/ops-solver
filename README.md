@@ -7,6 +7,26 @@
 ## 🚀概述
 ops-solver 是基于昇腾NPU芯片的高级数值求解算子库，提供包括矩阵分解、矩阵求逆、特征值计算、特征向量计算、线性方程组求解等功能。
 
+## ⚡快速开始
+
+前置条件：
+
+- 已按[环境部署](docs/zh/install/quick_install.md)完成 NPU 驱动安装，并安装与源码配套的 CANN Toolkit（已验证版本见下方[版本配套](#版本配套)表格；公网用户从 [CANN 官网下载中心](https://www.hiascend.com/cann/download)选择对应软件包）。
+- host 侧构建依赖（Python/GCC/CMake 等）可用仓库根目录的 `install_deps.sh` 一次装齐，详见[环境准备](#️环境准备)。
+- 部分算子当前仅支持特定硬件（如 complex_qr 系列仅 Ascend 950 系列），各算子的 SoC 覆盖以 `docs/QUICKSTART.md` 的「各 SoC 的算子覆盖概览」为准。
+
+以 `cmatinv_batched` 算子为例，最小验证流程如下（输入矩阵、测试数据生成与结果校验均由测试工程自动完成）：
+
+```bash
+# 1. 编译 Solver 库与算子测试工程（成功后 run 包生成于 build_out 目录）
+bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched
+
+# 2. 编译并运行算子样例：自动生成 3x3 输入矩阵、调用 aclsolverCmatinvBatched 求逆并校验
+bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
+```
+
+预期输出包含 step 1 的数据生成提示、step 3 的 `[Success]`/`[PASS]` 结论，以及 `--run` 结束时的 `Passed / Failed / Skipped` 汇总（Passed 为 0 则环境有问题，对照[快速入门](docs/QUICKSTART.md)排查）。在用户工程中调用算子的完整示例见[快速入门](docs/QUICKSTART.md)。
+
 ## 📌版本配套
 
 当前仓库已验证通过的社区版 CANN Toolkit 如下：

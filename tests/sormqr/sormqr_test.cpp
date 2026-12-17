@@ -647,7 +647,7 @@ int RunFileCase(int argc, char **argv)
              QrFileCase::WriteOutputVector(root + "/output/tau.bin", tau, k) &&
              QrFileCase::WriteOutputMatrix(root + "/output/Q_gm.bin", Q, nq, nq);
     }
-    TeardownAcl(handle, stream);
+    TeardownAcl(handle, stream, deviceId);
     return ok ? 0 : 1;
 }
 

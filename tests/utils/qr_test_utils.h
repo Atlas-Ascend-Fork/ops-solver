@@ -247,11 +247,12 @@ inline double OrthColumnSum(int m, int n, int lda, const std::vector<float>& Q, 
 /// 测试 main 的固定开头：建流 / 建 handle、把计数清零，再跑"参数校验"这一节。
 /// 设备或 handle 建不起来时返回 false，调用方直接退出。
 template <class BadParams>
-bool BeginTests(aclrtStream* stream, aclsolverHandle_t* handle, int* pass, int* total, BadParams&& badParams)
+bool BeginTests(aclrtStream* stream, aclsolverHandle_t* handle, int* pass, int* total, BadParams&& badParams,
+                int deviceId = 0)
 {
     *pass = 0;
     *total = 0;
-    if (!InitAcl(stream, handle))
+    if (!InitAcl(stream, handle, deviceId))
     {
         return false;
     }
@@ -261,11 +262,11 @@ bool BeginTests(aclrtStream* stream, aclsolverHandle_t* handle, int* pass, int* 
 }
 
 /// 释放 handle / stream / device。每个测试的每条退出路径都要走一遍。
-inline void TeardownAcl(aclsolverHandle_t handle, aclrtStream stream)
+inline void TeardownAcl(aclsolverHandle_t handle, aclrtStream stream, int deviceId = 0)
 {
     (void)aclsolverDestroy(handle);
     (void)aclrtDestroyStream(stream);
-    (void)aclrtResetDevice(0);
+    (void)aclrtResetDevice(deviceId);
     (void)aclFinalize();
 }
 
