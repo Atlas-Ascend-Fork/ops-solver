@@ -469,7 +469,7 @@ def test_suite_without_data_scripts_is_build_only(tmp_path):
     assert not (tmp_path / "execution.log").exists()
 
 
-@pytest.mark.parametrize("contents", ["", "\n \r\n\t\n"])
+@pytest.mark.parametrize("contents", ["", "\n \r\n\t\n", "\ufeff", "\ufeff \t\r\n"])
 def test_empty_pr_filelist_fails_instead_of_passing(tmp_path, contents):
     make_smoke_repository(tmp_path)
     filelist = tmp_path / "changes.txt"

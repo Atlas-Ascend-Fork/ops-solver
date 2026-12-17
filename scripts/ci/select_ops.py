@@ -174,6 +174,8 @@ def main() -> int:
     args = parser.parse_args()
     try:
         paths = args.filelist.read_text(encoding="utf-8-sig").splitlines()
+        if not any(path.strip() for path in paths):
+            parser.exit(2, f"[ERROR] PR changed-file list is empty: {args.filelist}\n")
         selected, reason = select_ops(paths, discover_ops(args.root))
     except (OSError, ValueError) as error:
         parser.exit(1, f"[ERROR] {error}\n")
