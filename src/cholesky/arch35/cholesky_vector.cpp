@@ -138,6 +138,37 @@ __simd_callee__ void CheckPanelPivot(FloatReg &diag, IntReg &failure, VectorMask
     And(healthy, healthy, unfinished, full);
 }
 
+template <typename FloatReg, typename VectorMask>
+__simd_callee__ void SqrtPivot(FloatReg &diag, VectorMask &active)
+{
+    using namespace AscendC::MicroAPI;
+    // Normalize positive subnormal pivots before taking their square root.
+    MaskReg subnormal;
+    RegTensor<float> scaled;
+    Compares<float, AscendC::CMPMODE::LT>(subnormal, diag, 0x1p-126f, active);
+    Muls(scaled, diag, 0x1p24f, subnormal);
+    Select(diag, scaled, diag, subnormal);
+    Sqrt(diag, diag, active);
+    Muls(scaled, diag, 0x1p-12f, subnormal);
+    Select(diag, scaled, diag, subnormal);
+}
+
+template <typename FloatReg, typename VectorMask>
+__simd_callee__ void DivideFactorColumn(FloatReg &column, FloatReg &diag, VectorMask &active)
+{
+    using namespace AscendC::MicroAPI;
+    // Keep a subnormal numerator from being flushed by vector division.
+    MaskReg subnormal;
+    RegTensor<float> magnitude, scaled;
+    Abs(magnitude, column, active);
+    Compares<float, AscendC::CMPMODE::LT>(subnormal, magnitude, 0x1p-126f, active);
+    Muls(scaled, column, 0x1p24f, subnormal);
+    Select(column, scaled, column, subnormal);
+    Div(column, column, diag, active);
+    Muls(scaled, column, 0x1p-24f, subnormal);
+    Select(column, scaled, column, subnormal);
+}
+
 template <bool Transposed, typename FloatReg, typename IndexReg, typename VectorMask>
 __simd_callee__ void UpdatePanelColumn(__ubuf__ float *tile, FloatReg &column, IndexReg &indices, VectorMask &stored,
                                        uint32_t k, uint32_t j)
@@ -188,8 +219,8 @@ __simd_vf__ void PanelFactor(__ubuf__ float *tile, __ubuf__ int32_t *status, uin
             LoadAlign(column, tile + k * VECTOR_PITCH);
         else
             Gather(column, tile + k, indices, active);
-        Sqrt(diag, diag, active);
-        Div(column, column, diag, active);
+        SqrtPivot(diag, active);
+        DivideFactorColumn(column, diag, active);
         MaskReg pivot;
         Compares<int32_t, AscendC::CMPMODE::EQ>(pivot, (RegTensor<int32_t> &)indices, int32_t(k * VECTOR_PITCH),
                                                 active);
@@ -296,8 +327,8 @@ __simd_callee__ void PanelFactorPivot(__ubuf__ float *tile, Index &indices, Fail
         LoadAlign(column, tile + k * VECTOR_PITCH);
     else
         Gather(column, tile + k, indices, active);
-    Sqrt(diag, diag, active);
-    Div(column, column, diag, active);
+    SqrtPivot(diag, active);
+    DivideFactorColumn(column, diag, active);
     MaskReg pivotMask;
     Compares<int32_t, AscendC::CMPMODE::EQ>(pivotMask, lanes, int32_t(k), active);
     Select(column, diag, column, pivotMask);
@@ -602,7 +633,7 @@ __simd_callee__ void FactorGroupColumn(__ubuf__ float *tile, RegI &bases, RegI &
     }
     Add(offsets, offsets, bases, full);
     Gather(column, tile, (RegTensor<uint32_t> &)offsets, active);
-    Div(column, column, diagonal, active);
+    DivideFactorColumn(column, diagonal, active);
     // Store sqrt(a_kk) directly, rather than rounding a_kk / sqrt(a_kk) again.
     MaskReg pivot;
     Compares<int32_t, AscendC::CMPMODE::EQ>(pivot, rows, int32_t(k), active);
@@ -724,7 +755,7 @@ __simd_callee__ void FactorGroupPivot(__ubuf__ float *tile, IntReg &bases, IntRe
     Duplicate(candidate, int32_t(k + 1));
     Select(failure, candidate, failure, bad);
     pending = healthy;
-    Sqrt(diagonal, diagonal, healthy);
+    SqrtPivot(diagonal, healthy);
     And(bounded0, healthy, within0, full);
     And(bounded1, healthy, within1, full);
     FactorGroupColumn<Transposed, UbPitch>(tile, bases, rows0, bounded0, diagonal, column0, width, k);
@@ -1865,7 +1896,8 @@ __global__ __vector__ void UpdateVectorKernel(GM_ADDR wAddr, GM_ADDR pAddr, int 
     using namespace AscendC;
     TPipe pipe;
     TBuf<TPosition::VECCALC> buffer;
-    pipe.InitBuffer(buffer, 2U * static_cast<size_t>(TRANSFER_TILE) * static_cast<size_t>(TRANSFER_TILE) * sizeof(float));
+    pipe.InitBuffer(buffer,
+                    2U * static_cast<size_t>(TRANSFER_TILE) * static_cast<size_t>(TRANSFER_TILE) * sizeof(float));
     LocalTensor<float> x = buffer.Get<float>();
     LocalTensor<float> y = x[TRANSFER_TILE * TRANSFER_TILE];
     GlobalTensor<float> w, p;

@@ -218,6 +218,50 @@ void VerifyInverse(const std::vector<float> &inverse, bool upper)
             }
     }
 }
+void RunSubnormalFactor(aclsolverHandle_t handle, aclrtStream stream, bool upper)
+{
+    const auto uplo = upper ? ACLSOLVER_FILL_MODE_UPPER : ACLSOLVER_FILL_MODE_LOWER;
+    const int row = upper ? 0 : 1;
+    const int col = upper ? 1 : 0;
+    for (int n : {1, 8, 9, 65, 129})
+    {
+        const int ld = n + 3;
+        const float diagonal = n == 1 ? std::numeric_limits<float>::denorm_min() : 0x1p-142f;
+        const float offDiagonal = -diagonal * 0.25f;
+        std::vector<float> input(ld * n, 0.f);
+        for (int i = 0; i < n; ++i) input[i * (ld + 1)] = diagonal;
+        const int selectedIndex = row + col * ld;
+        const int ignoredIndex = col + row * ld;
+        if (n > 1)
+        {
+            input[selectedIndex] = offDiagonal;
+            input[ignoredIndex] = SAMPLE_PADDING;
+        }
+
+        Device<float> matrix(input.size());
+        matrix.Put(input);
+        int lwork = 0;
+        Check(aclsolverSpotrf_bufferSize(handle, uplo, n, matrix.data, ld, &lwork));
+        Device<float> work(lwork);
+        Device<int> info(1);
+        Check(aclsolverSpotrf(handle, uplo, n, matrix.data, ld, work.data, lwork, info.data));
+        Check(aclrtSynchronizeStream(stream));
+        Require(info.Get()[0] == 0);
+
+        const auto factor = matrix.Get();
+        const double root = std::sqrt(static_cast<double>(diagonal));
+        if (!(root > 0.0)) throw std::runtime_error("expected a positive Cholesky reference root");
+        const double below = offDiagonal / root;
+        const double next = std::sqrt(static_cast<double>(diagonal) - below * below);
+        for (int i = 0; i < n; ++i) Require(std::abs(factor[i * (ld + 1)] - (i == 1 ? next : root)) <= root * 2e-6);
+        if (n > 1)
+        {
+            Require(std::abs(factor[selectedIndex] - below) <= root * 2e-6);
+            Require(factor[ignoredIndex] == SAMPLE_PADDING);
+        }
+    }
+}
+
 void RunBenchmarkList(const char *path)
 {
     std::ifstream list(path);
@@ -639,6 +683,16 @@ void RunSingleInfoSpan(aclsolverHandle_t handle, aclrtStream stream)
     RequireDeviceInfoEmptyProblem(handle, stream);
 }
 
+void RunPanelRegressions(aclsolverHandle_t handle, aclrtStream stream)
+{
+    RunLargeComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_LOWER);
+    RunLargeComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_UPPER);
+    RunMultiRowComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_LOWER);
+    RunMultiRowComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_UPPER);
+    for (bool upper : {false, true})
+        RunSubnormalFactor(handle, stream, upper);
+}
+
 int main(int argc, char **argv)
 {
     try
@@ -667,10 +721,7 @@ int main(int argc, char **argv)
         Require(stream == returned);
         Run(handle, stream, false, argc == 1);
         Run(handle, stream, true, argc == 1);
-        RunLargeComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_LOWER);
-        RunLargeComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_UPPER);
-        RunMultiRowComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_LOWER);
-        RunMultiRowComplexRhs(handle, stream, ACLSOLVER_FILL_MODE_UPPER);
+        RunPanelRegressions(handle, stream);
         RunBatchedShortInfo(handle, stream);
         RunBatchedSolveErrorContract(handle, stream);
         RunSingleInfoSpan(handle, stream);

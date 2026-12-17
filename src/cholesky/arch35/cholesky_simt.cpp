@@ -74,17 +74,23 @@ __global__ __launch_bounds__(512) void SmallFactorKernel(float *aSingle, float *
                 failure = k + 1;
                 break;
             }
+            // Keep a subnormal pivot in the normal range for SIMT sqrtf and its refinement.
+            const bool subnormal = d < 0x1p-126f;
+            const float pivot = subnormal ? d * 0x1p24f : d;
             // SIMT sqrtf may differ by one ulp. Refine with the FMA residual
             // before storing the FP32 pivot used by both triangular solves.
-            float root = sqrtf(d);
-            float correction = fmaf(-root, root, d);
-            d = fmaf(correction, 0.5f / root, root);
+            const float root = sqrtf(pivot);
+            const float correction = fmaf(-root, root, pivot);
+            const float refined = fmaf(correction, 0.5f / root, root);
+            d = subnormal ? refined * 0x1p-12f : refined;
             p[Diagonal(lda, k)] = d;
             for (int i = k + 1; i < n; ++i)
             {
                 float x = p[Offset(lda, upper, i, k)];
                 for (int t = 0; t < k; ++t) x = fmaf(-p[Offset(lda, upper, i, t)], p[Offset(lda, upper, k, t)], x);
-                p[Offset(lda, upper, i, k)] = x / d;
+                // Scale a subnormal numerator before SIMT division.
+                const bool scale = x != 0.f && fabsf(x) < 0x1p-126f;
+                p[Offset(lda, upper, i, k)] = scale ? ((x * 0x1p24f) / d) * 0x1p-24f : x / d;
             }
         }
         info[q] = failure;
