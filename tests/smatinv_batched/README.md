@@ -176,7 +176,7 @@ Solver SmatinvBatched算子实现。
 
 ### 官方文件样例
 
-批量直接求逆冒烟用例已迁入声明式框架（`st/cases.json` + `st/golden.py`：3x3 双矩阵、16x16 双矩阵），`build.sh --run` 与 CI 冒烟都会经由公共 runner 生成数据（`tests/smatinv_batched/assets/data/`）、执行 `--files` 模式并以 `inverse_residual` 判据（逐 batch `A@Ainv≈I`、`np.isclose(rtol=atol=5e-3)`、超差占比 ≤ `1e-4`、整块全零逆输出硬失败）判定；随后仍保留无参数 basic 二次执行，覆盖奇异/极小尺寸/行间隙等边界守卫。SmatinvBatched 是直接求逆入口（接口内部完成LU分解与求逆），文件用例不做设备侧预分解。手动运行（在仓库根目录）：
+批量直接求逆冒烟用例已迁入声明式框架（`st/cases.json` + `st/golden.py`：3x3 双矩阵、16x16 双矩阵），`build.sh --run` 与 CI 冒烟都会经由公共 runner 生成数据（`tests/smatinv_batched/assets/data/`）、执行 `--files` 模式并以 `inverse_residual` 判据（逐 batch `A@Ainv≈I`、`np.isclose(rtol=atol=5e-3)`、**每个批次矩阵**的超差占比 ≤ `1e-4`（预算按单个矩阵独立判定，#1245）、整块全零逆输出硬失败）判定；随后仍保留无参数 basic 二次执行，覆盖奇异/极小尺寸/行间隙等边界守卫。SmatinvBatched 是直接求逆入口（接口内部完成LU分解与求逆），文件用例不做设备侧预分解。手动运行（在仓库根目录）：
 
 ```bash
 python3 tests/common/solver_smoke/runner.py --op smatinv_batched --build build --soc ascend950

@@ -182,7 +182,7 @@ To link the fixed operator library at another location, replace `OPS_SOLVER_LIBR
 
 ### Official file sample
 
-The batched inverse smoke cases have been migrated to the declared framework (`st/cases.json` + `st/golden.py`: two 48x48 matrices and three 16x16 matrices, covering the blocked and non-blocked paths). Both `build.sh --run` and the CI smoke run generate the data (`tests/sgetri_batched/assets/data/`) through the common runner, execute the `--files` mode, and judge with the `inverse_residual` strategy (per-batch `A@Ainv≈I`, `np.isclose(rtol=atol=5e-3)`, mismatch ratio ≤ `1e-4`, an all-zero inverse block is a hard failure). The no-argument basic-mode second execution is kept afterwards for the singular / tiny-size / leading-dimension-gap boundary guards. Manual run (from the repository root):
+The batched inverse smoke cases have been migrated to the declared framework (`st/cases.json` + `st/golden.py`: two 48x48 matrices and three 16x16 matrices, covering the blocked and non-blocked paths). Both `build.sh --run` and the CI smoke run generate the data (`tests/sgetri_batched/assets/data/`) through the common runner, execute the `--files` mode, and judge with the `inverse_residual` strategy (per-batch `A@Ainv≈I`, `np.isclose(rtol=atol=5e-3)`, the out-of-tolerance proportion of **each batch matrix** within `1e-4` (the budget applies per matrix independently, #1245), an all-zero inverse block is a hard failure). The no-argument basic-mode second execution is kept afterwards for the singular / tiny-size / leading-dimension-gap boundary guards. Manual run (from the repository root):
 
 ```bash
 python3 tests/common/solver_smoke/runner.py --op sgetri_batched --build build --soc ascend950

@@ -16,9 +16,10 @@ Solver Cgetrs operator implementation.
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── cgetrs_test.cpp     // Operator invocation sample
-│   └── data                // Test data directory
-│       ├── gen_data.py     // Test data generation script
-│       └── verify_result.py // Result verification script
+│   ├── st                  // Declared smoke cases directory
+│   │   ├── cases.json      // Case parameters + accuracy declaration
+│   │   └── golden.py       // Numeric construction and CPU reference
+│   └── ut                  // Host unit tests (test_host_*.py)
 ```
 
 ## Operator Description

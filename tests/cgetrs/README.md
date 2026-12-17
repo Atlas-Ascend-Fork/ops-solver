@@ -16,9 +16,10 @@ Solver Cgetrs算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cgetrs_test.cpp     // 算子调用样例
-│   └── data                // 测试数据目录
-│       ├── gen_data.py     // 生成测试数据脚本
-│       └── verify_result.py // 验证结果脚本
+│   ├── st                  // 声明式冒烟用例目录
+│   │   ├── cases.json      // 用例参数 + accuracy 精度声明
+│   │   └── golden.py       // 数值构造与 CPU 参考
+│   └── ut                  // Host 单元测试（test_host_*.py）
 ```
 
 ## 算子描述

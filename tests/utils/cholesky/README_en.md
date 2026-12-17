@@ -8,7 +8,7 @@ Using the CANN matched by the repository, after installing NumPy and SciPy, exec
 bash build.sh --soc=ascend950 --ops=cpotrf_950,cpotrs,cpotri,cpotrf_batched,cpotrs_batched --run
 ```
 
-`build.sh` runs in the order of `test/<op>/data/gen_data.py`, `<op>_test`, and `data/verify_result.py`.
+The smoke cases of the five listed operators have been migrated to the declarative framework: `build.sh --run` runs them through `tests/common/solver_smoke/runner.py`, which generates data into `assets/data/` from each operator's `st/cases.json` + `st/golden.py`, executes `<op>_test`, and validates per the accuracy declaration; the `data/` script stage no longer exists.
 `cpotrf_950` is the standard test entry of the 950 C API; `cpotrf` retains the sample of the mainline A2/A3 C++ API.
 When switching APIs, the invocation parameters, Host/Device addresses, and row/column-major order must be adjusted at the same time. See the [Cpotrf API description](../../../docs/en/cpotrf.md) for the specific differences.
 The five APIs total 265 tests, covering LOWER/UPPER, non-whole-block dimensions, valid lda/ldb padding, empty problems,

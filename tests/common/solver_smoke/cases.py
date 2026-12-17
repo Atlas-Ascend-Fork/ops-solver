@@ -48,9 +48,11 @@ runner / compare 共用，避免各处解析口径漂移。
 - ``pivot``：主元范围判据——输出的每个 one-based 主元须落在 ``[i+1, rows]``
   （rows 取自 ``input`` 矩阵行数）；需要 ``input`` 操作数名。
 - ``inverse_residual``：求逆后向判据——``input`` 与逆输出逐 batch 相乘（加宽累加后
-  回落存储 dtype）与单位阵逐元素 ``isclose(rtol, atol)`` 比对，超差占比须
-  ``<= mismatch_rate``；非有限输入/输出/乘积与整块全零逆输出均直接判负，不计入
-  占比预算；需要 ``input`` 操作数名。shape 支持 3 元 ``[batch, rows, columns]``。
+  回落存储 dtype）与单位阵逐元素 ``isclose(rtol, atol)`` 比对，``mismatch_rate``
+  预算按单个矩阵独立判定（#1245）：任一批次矩阵超差占比超预算即整体判负，detail
+  的 ``mismatch_batch`` 指出失败批次，整体占比仅作信息输出；非有限输入/输出/乘积
+  与整块全零逆输出均直接判负，不计入占比预算；需要 ``input`` 操作数名。shape
+  支持 3 元 ``[batch, rows, columns]``。
 - ``qr_residual``：QR 后向判据——用设备紧凑因子与 ``aux`` 声明的 tau 经 LAPACK
   orgqr/ungqr 构造 Q。float32 对应 sgeqrf 的 SQRT01 单门：
   ``||R - Q^T A||_1 / (m·‖A‖₁·eps) <= max(5·ratio_cpu, 0.1)``，无 cap；

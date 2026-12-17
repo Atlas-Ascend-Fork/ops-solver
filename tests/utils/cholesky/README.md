@@ -8,7 +8,7 @@
 bash build.sh --soc=ascend950 --ops=cpotrf_950,cpotrs,cpotri,cpotrf_batched,cpotrs_batched --run
 ```
 
-`build.sh` 按 `tests/<op>/data/gen_data.py`、`<op>_test`、`data/verify_result.py` 的顺序运行。
+上述五个算子的冒烟用例已迁入声明式框架：`build.sh --run` 经由 `tests/common/solver_smoke/runner.py` 按各算子 `st/cases.json` + `st/golden.py` 生成数据到 `assets/data/`、执行 `<op>_test` 并按 cases.json 的 accuracy 声明判定，不再存在 `data/` 脚本段。
 `cpotrf_950` 是 950 C API 的标准测试入口；`cpotrf` 保留主线 A2/A3 C++ 接口的样例。
 切换接口时需同时调整调用参数、Host/Device 地址及行列主序，具体区别见 [Cpotrf 接口说明](../../../docs/zh/cpotrf.md)。
 五个接口共 265 条测试，覆盖 LOWER/UPPER、非整块维度、合法 lda/ldb padding、空问题、
