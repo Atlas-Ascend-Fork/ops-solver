@@ -19,7 +19,7 @@ bool ProbesReconstruct(const std::vector<Complex>& probeValues, const std::vecto
             const size_t offset = static_cast<size_t>(probe * n + col);
             errorSquared += std::norm(reconstructed[offset] - probeValues[offset]);
         }
-        if (std::sqrt(errorSquared) > tolerance)
+        if (!std::isfinite(errorSquared) || std::sqrt(errorSquared) > tolerance)
         {
             return false;
         }
@@ -60,6 +60,27 @@ bool HasTightEigenvalueCluster(const float* eigenvalues, int64_t n)
     return false;
 }
 
+bool SubtractPreviousProjection(std::vector<Complex>* vectors, int64_t n, int64_t previous, int64_t column)
+{
+    std::complex<double> dot(0.0, 0.0);
+    for (int64_t row = 0; row < n; ++row)
+    {
+        dot += std::conj(static_cast<std::complex<double>>((*vectors)[static_cast<size_t>(row + previous * n)])) *
+               static_cast<std::complex<double>>((*vectors)[static_cast<size_t>(row + column * n)]);
+    }
+    if (!std::isfinite(dot.real()) || !std::isfinite(dot.imag()))
+    {
+        return false;
+    }
+    const Complex coefficient(static_cast<float>(dot.real()), static_cast<float>(dot.imag()));
+    for (int64_t row = 0; row < n; ++row)
+    {
+        (*vectors)[static_cast<size_t>(row + column * n)] -=
+            coefficient * (*vectors)[static_cast<size_t>(row + previous * n)];
+    }
+    return true;
+}
+
 bool OrthonormalizeCluster(std::vector<Complex>* vectors, int64_t n, int64_t clusterBegin, int64_t clusterEnd)
 {
     constexpr double minimumNorm = 1.0e-10;
@@ -69,18 +90,9 @@ bool OrthonormalizeCluster(std::vector<Complex>* vectors, int64_t n, int64_t clu
         {
             for (int64_t previous = clusterBegin; previous < column; ++previous)
             {
-                std::complex<double> dot(0.0, 0.0);
-                for (int64_t row = 0; row < n; ++row)
+                if (!SubtractPreviousProjection(vectors, n, previous, column))
                 {
-                    dot += std::conj(
-                               static_cast<std::complex<double>>((*vectors)[static_cast<size_t>(row + previous * n)])) *
-                           static_cast<std::complex<double>>((*vectors)[static_cast<size_t>(row + column * n)]);
-                }
-                const Complex coefficient(static_cast<float>(dot.real()), static_cast<float>(dot.imag()));
-                for (int64_t row = 0; row < n; ++row)
-                {
-                    (*vectors)[static_cast<size_t>(row + column * n)] -=
-                        coefficient * (*vectors)[static_cast<size_t>(row + previous * n)];
+                    return false;
                 }
             }
         }
@@ -91,11 +103,15 @@ bool OrthonormalizeCluster(std::vector<Complex>* vectors, int64_t n, int64_t clu
             normSquared +=
                 std::norm(static_cast<std::complex<double>>((*vectors)[static_cast<size_t>(row + column * n)]));
         }
-        if (normSquared <= minimumNorm)
+        if (!std::isfinite(normSquared) || normSquared <= minimumNorm)
         {
             return false;
         }
         const float inverseNorm = static_cast<float>(1.0 / std::sqrt(normSquared));
+        if (!std::isfinite(inverseNorm) || inverseNorm == 0.0f)
+        {
+            return false;
+        }
         for (int64_t row = 0; row < n; ++row)
         {
             (*vectors)[static_cast<size_t>(row + column * n)] *= inverseNorm;
@@ -110,6 +126,10 @@ bool OrthonormalizeEigenvalueClusters(std::vector<Complex>* vectors, int64_t n, 
     double spectralScale = 1.0;
     for (int64_t index = 0; index < n; ++index)
     {
+        if (!std::isfinite(eigenvalues[index]))
+        {
+            return false;
+        }
         spectralScale = std::max(spectralScale, std::abs(static_cast<double>(eigenvalues[index])));
     }
     int64_t clusterBegin = 0;
