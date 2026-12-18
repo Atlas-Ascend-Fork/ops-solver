@@ -103,11 +103,26 @@ class Runtime:
             raise first_error
 
     def close(self):
-        self.free_all()
-        check(self.lib.aclsolverDestroy(self.handle))
-        check(self.acl.aclrtDestroyStream(self.stream))
-        check(self.acl.aclrtResetDevice(self.device))
-        check(self.acl.aclFinalize())
+        handle, self.handle = self.handle, None
+        stream, self.stream = self.stream, None
+        device, self.device = self.device, None
+        steps = [self.free_all]
+        if handle is not None:
+            steps.append(lambda: check(self.lib.aclsolverDestroy(handle)))
+        if stream is not None:
+            steps.append(lambda: check(self.acl.aclrtDestroyStream(stream)))
+        if device is not None:
+            steps.append(lambda: check(self.acl.aclrtResetDevice(device)))
+            steps.append(lambda: check(self.acl.aclFinalize()))
+        first_error = None
+        for step in steps:
+            try:
+                step()
+            except Exception as err:
+                if first_error is None:
+                    first_error = err
+        if first_error is not None:
+            raise first_error
 
     def run(self, name, args, byte_workspace=False):
         length = ct.c_size_t() if byte_workspace else ct.c_int()
