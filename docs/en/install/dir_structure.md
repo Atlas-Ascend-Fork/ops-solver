@@ -49,8 +49,10 @@ The full directory hierarchy of the project is described as follows:
 │   └── ${op_name}
 │       ├── CMakeLists.txt
 │       ├── ${test_entry}.cpp                           # Executable test source file
-│       ├── test_host_*.py                              # Optional, Host regression of this operator
-│       ├── data                                        # Optional, data generation/verification scripts
+│       ├── st/                                         # Declared smoke: cases.json + golden.py (migrated operators)
+│       ├── ut/                                         # Host unit tests: test_host_*.py and build/fixture assets
+│       ├── assets/cases/                               # Full sweep/perf case lists, copied to the binary's default data path (migrated operators)
+│       ├── data                                        # Optional, legacy data generation/verification scripts (unmigrated operators)
 │       └── README.md                                   # Optional, test description of this operator
 ├── examples                                            # Reserved example directory
 ├── CMakeLists.txt                                      # Project entry: ops_solver library, installation rules, optional tests, and packaging

@@ -49,8 +49,10 @@
 │   └── ${op_name}
 │       ├── CMakeLists.txt
 │       ├── ${test_entry}.cpp                           # 可执行测试源文件
-│       ├── test_host_*.py                              # 可选，本算子的 Host 回归
-│       ├── data                                        # 可选，生成/校验数据脚本
+│       ├── st/                                         # 声明式冒烟：cases.json + golden.py（已迁移算子）
+│       ├── ut/                                         # Host 单元测试：test_host_*.py 及编译/夹具资产
+│       ├── assets/cases/                               # 全量 sweep/perf 用例清单，随二进制复制到默认数据路径（已迁移算子）
+│       ├── data                                        # 可选，旧式生成/校验数据脚本（未迁移算子）
 │       └── README.md                                   # 可选，本算子测试说明
 ├── examples                                            # 预留示例目录
 ├── CMakeLists.txt                                      # 工程入口：ops_solver 库、安装规则、可选测试与打包

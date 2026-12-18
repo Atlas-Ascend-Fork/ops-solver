@@ -2,7 +2,7 @@
 
 > Note:
 >
-> - **Operator directory**: the directory name is the lowercase underscore form of the operator name. Each directory contains all deliverables of the operator, including the code implementation, examples, documents, and so on. For the directory introduction, see [Project Directory](./en/install/dir_structure.md).
+> - **Operator directory**: all operator names use the lowercase underscore form; deliverables are split by type — source code under `src/<operator directory>/`, tests under `tests/<operator directory>/`, and description documents under `docs/en/<operator directory>.md`. The root `examples/` is a reserved sample directory (currently empty). For the directory introduction, see [Project Directory](./en/install/dir_structure.md).
 > - **Hardware unit for operator execution**: the execution unit is subject to the table and the description of each operator. Cheevj includes AI Core and Host CPU numerical computation branches. For details about AI Core, see "Concepts, Principles, and Terms > Hardware Architecture and Data Processing Principles" in [Ascend C Operator Development](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC).
 > - **Operator API list**: to facilitate operator invocation, CANN provides a set of C APIs for executing operators, prefixed with aclsolver. The API style refers to cuSolver.
 
