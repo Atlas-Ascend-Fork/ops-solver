@@ -12,8 +12,18 @@ set -euo pipefail
 CACHE=${SOLVER_MAKESELF_CACHE:-${TMPDIR:-/tmp}/ops-solver-makeself}
 URL=https://gitcode.com/cann-src-third-party/makeself/releases/download/release-2.5.0-patch1.0/makeself-release-2.5.0-patch1.tar.gz
 SHA256=bfa730a5763cdb267904a130e02b2e48e464986909c0733ff1c96495f620369a
-mkdir -p "${CACHE}"
 ARCHIVE="${CACHE}/makeself-release-2.5.0-patch1.tar.gz"
+mkdir -p "${CACHE}"
+# 对齐 cpack hook：非空、无 makeself 标记、且无预期归档的目录不是缓存，拒绝写入以防污染；
+# 「仅剩预期归档、尚未解压出标记」是本脚本 mv 后、tar 前被中断留下的合法中间态，必须放行，
+# 以便后续 archive_matches_digest 命中时跳过下载、重新解压即可自愈（否则会陷入每轮退出 1 的死锁，#1523）。
+if [ -n "$(ls -A "${CACHE}")" ] \
+    && [ ! -f "${CACHE}/makeself.sh" ] \
+    && [ ! -f "${CACHE}/makeself-header.sh" ] \
+    && [ ! -f "${ARCHIVE}" ]; then
+    echo "ERROR ${CACHE} is not a makeself cache; point SOLVER_MAKESELF_CACHE at an empty directory" >&2
+    exit 1
+fi
 
 archive_matches_digest() {
     [ -f "${ARCHIVE}" ] || return 1
