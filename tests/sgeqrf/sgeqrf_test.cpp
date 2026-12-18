@@ -587,17 +587,47 @@ bool RunBadParams(aclsolverHandle_t handle, aclrtStream stream)
 /// 见 tests/sgels 场景 5（五接口一口气下发、中间零同步，3 形状 × 3 趟逐位一致）
 /// 与本仓 sormqr_test 的 chain 模式（不同步 vs 中间同步，结果逐位相同、耗时一致）。
 /// 同步版的墙钟只作为优化指南针；验收口径仍是 msprof 的 Task Duration。
-bool GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int lda, int Lwork,
-                      const Buffers &buf, int iters)
+struct GeqrfPerfInput
 {
-    auto once = [&]()
+    const Buffers &buffers;
+    const std::vector<float> &host;
+};
+
+template <typename Launch>
+bool GeqrfPerfSingleLaunch(const GeqrfPerfInput &input, Launch launch, double *elapsed)
+{
+    const size_t bytes = input.host.size() * sizeof(float);
+    if (aclrtMemcpy(input.buffers.A, bytes, input.host.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
     {
+        fprintf(stderr, "PERF: input restore failed\n");
+        return false;
+    }
+    const auto start = std::chrono::steady_clock::now();
+    if (!launch())
+    {
+        return false;
+    }
+    if (elapsed != nullptr)
+    {
+        *elapsed += std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+    }
+    return true;
+}
+
+bool GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int lda, int Lwork,
+                      const GeqrfPerfInput &input, int iters)
+{
+    auto launch = [&]()
+    {
+        const auto &buf = input.buffers;
         return aclsolverSgeqrf(handle, m, n, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<float *>(buf.tau),
-                               reinterpret_cast<float *>(buf.ws), Lwork, reinterpret_cast<int *>(buf.info));
+                               reinterpret_cast<float *>(buf.ws), Lwork,
+                               reinterpret_cast<int *>(buf.info)) == ACLSOLVER_STATUS_SUCCESS &&
+               aclrtSynchronizeStream(stream) == ACL_SUCCESS;
     };
     for (int i = 0; i < 3; ++i)
     {
-        if (once() != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+        if (!GeqrfPerfSingleLaunch(input, launch, nullptr))
         {
             printf("PERF m=%d n=%d lda=%d warmup failed\n", m, n, lda);
             return false;
@@ -606,17 +636,16 @@ bool GeqrfPerfMeasure(aclsolverHandle_t handle, aclrtStream stream, int m, int n
     double best = 1e30, sum = 0.0;
     for (int rep = 0; rep < 3; ++rep)
     {
-        const auto t0 = std::chrono::steady_clock::now();
+        double elapsed = 0.0;
         for (int i = 0; i < iters; ++i)
         {
-            if (once() != ACLSOLVER_STATUS_SUCCESS || aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+            if (!GeqrfPerfSingleLaunch(input, launch, &elapsed))
             {
                 printf("PERF m=%d n=%d lda=%d iter failed\n", m, n, lda);
                 return false;
             }
         }
-        const auto t1 = std::chrono::steady_clock::now();
-        const double us = SafeDiv(std::chrono::duration<double, std::micro>(t1 - t0).count(), iters);
+        const double us = SafeDiv(elapsed, iters);
         best = std::min(best, us);
         sum += us;
     }
@@ -656,16 +685,7 @@ int RunPerf(int m, int n, int lda, int iters)
         TeardownAcl(handle, stream);
         return 1;
     }
-    if (aclrtMemcpy(buf.A, Ah.size() * sizeof(float), Ah.data(), Ah.size() * sizeof(float),
-                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
-    {
-        printf("aclrtMemcpy 失败\n");
-        buf.Free();
-        TeardownAcl(handle, stream);
-        return 1;
-    }
-
-    const bool perfOk = GeqrfPerfMeasure(handle, stream, m, n, lda, Lwork, buf, iters);
+    const bool perfOk = GeqrfPerfMeasure(handle, stream, m, n, lda, Lwork, {buf, Ah}, iters);
 
     buf.Free();
     TeardownAcl(handle, stream);
@@ -820,8 +840,8 @@ int RunPerfSweep(aclsolverHandle_t handle, aclrtStream stream, const char *path,
             worstN = n;
         }
     }
-    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d\n",
-           pass, total, worstRatio, worstM, worstN);
+    printf("\n性能扫描：%d / %d PASS（判据 >= 0.35x GPU）；最差 %5.2fx 于 m=%d n=%d\n", pass, total, worstRatio, worstM,
+           worstN);
     printf("无基线 %d 例；清单格式错误 %d 例；执行失败 %d 例\n", noBase, malformed, failed);
     // 与 sweep 模式（ForEachCaseRow 对没有可用行的清单判失败）及 sgels/sormqr 的
     // perfsweep 口径对齐：有格式错误行、跑不动的行、或一行都没判成，都不得返回 0
