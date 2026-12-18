@@ -773,8 +773,8 @@ extern "C"
      * @param workspaceInBytesOnHost Output host workspace size in bytes. Always 0.
      * @return ACLSOLVER_STATUS_SUCCESS on success, ACLSOLVER_STATUS_INVALID_VALUE on an invalid
      *         argument, ACLSOLVER_STATUS_NOT_SUPPORTED when the data types are not all FLOAT32
-     *         or when n > 4096 / k > 256 (same kernel limits as aclsolverXlarft, enforced here
-     *         before the workspace size derivation to keep both entries consistent).
+     *         or when n > 4096 / k > 256 for non-empty problems (same kernel limits as aclsolverXlarft, enforced here
+     *         before workspace size derivation; valid empty problems return success with zero sizes).
      */
     aclsolverStatus_t aclsolverXlarft_bufferSize(aclsolverHandle_t handle, aclsolverParams_t params,
                                                  aclsolverDirectMode_t direct, aclsolverStorevMode_t storev, int64_t n,
@@ -800,7 +800,7 @@ extern "C"
      * @param params Must be nullptr: this implementation ships no parameter object.
      * @param direct Order in which the reflectors are applied.
      * @param storev Must be ACLSOLVER_STOREV_COLUMNWISE.
-     * @param n Order of the block reflector; must satisfy n >= k >= 0 and n <= 4096.
+     * @param n Order of the block reflector; must satisfy n >= k >= 0; n <= 4096 is required only when k > 0.
      * @param k Number of elementary reflectors; must satisfy 0 <= k <= min(n, 256).
      * @param dataTypeV Element type of V; must be ACLSOLVER_R_32F.
      * @param V Input reflector vectors in column-major storage.

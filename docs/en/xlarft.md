@@ -113,7 +113,7 @@ This API is an auxiliary API of the QR factorization family — it constructs th
     <tr>
         <td align="center">n</td>
         <td align="center">Input</td>
-        <td align="left">The order of the block reflector, which must satisfy n >= k >= 0 and n <= 4096</td>
+        <td align="left">The order of the block reflector, which must satisfy n >= k >= 0; non-empty problems (k > 0) also require n <= 4096</td>
     </tr>
     <tr>
         <td align="center">k</td>
@@ -191,7 +191,7 @@ Both entries return `aclsolverStatus_t`; this API **has no devInfo output**, and
 | `ACLSOLVER_STATUS_SUCCESS` | The query returns the workspace size or T generation has been submitted |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | Main entry only: the handle is nullptr |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (non-null params, invalid direct/storev values, n<0/k<0/n<k, insufficient ldv/ldt or exceeding INT32_MAX; the main entry additionally includes null bufferOnDevice or insufficient workspace); the main entry additionally includes a handle not bound to a stream |
-| `ACLSOLVER_STATUS_NOT_SUPPORTED` | n > 4096 or k > 256 (same convention for both entries, with an early exit before size derivation; the execution entry returns SUCCESS first for the empty problems n==0 or k==0, so this value is not returned when k==0 and n>4096); any of dataTypeV/dataTypeTau/dataTypeT/computeType not being ACLSOLVER_R_32F (same convention for both entries, rejected by the parameter validation CheckArgs) |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | n > 4096 or k > 256 (same convention for both entries, with an early exit before size derivation; both entries return SUCCESS first for empty problems n==0 or k==0 when the other arguments are valid, so this value is not returned when k==0 and n>4096); any of dataTypeV/dataTypeTau/dataTypeT/computeType not being ACLSOLVER_R_32F (same convention for both entries, rejected by the parameter validation CheckArgs) |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | Main entry only: platform information acquisition fails, the AIC core count is 0, or it is insufficient to hold the rows of T |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch |
 
