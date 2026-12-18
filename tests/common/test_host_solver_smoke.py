@@ -454,6 +454,19 @@ def test_resolve_accuracy_fills_dtype_defaults():
     assert resolved["rtol"] == 1e-2  # 操作数层最优先
 
 
+def test_case_argv_override_must_be_a_list(tmp_path):
+    document = cli_document(argv=["{device}", "{n}"])
+    case = document["cases"][0]
+    for override, expected in ((None, ["3", "4"]), ([], []), (["{n}"], ["4"])):
+        if override is not None:
+            case["argv"] = override
+        suite = case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+        assert runner.build_argv(suite, suite.cases[0], 3) == expected
+    case["argv"] = None
+    with pytest.raises(ValueError, match="argv must be a list"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_build_argv_renders_scalars_and_rejects_injection():
     suite = case_decl.Suite(profile="cli", cases=[], argv=("{device}", "{n}", "{uplo}"))
     case = {"name": "x", "n": 16, "uplo": "L"}

@@ -389,7 +389,7 @@ def _validate_case(case, position, profile, source, suite_accuracy):
     if not isinstance(case.get("smoke", True), bool):
         raise ValueError(f"{source}: case {name!r} smoke must be a boolean")
     argv = case.get("argv")
-    if argv is not None and (
+    if "argv" in case and (
         not isinstance(argv, list) or not all(isinstance(token, str) for token in argv)
     ):
         raise ValueError(f"{source}: case {name!r} argv must be a list of strings")
