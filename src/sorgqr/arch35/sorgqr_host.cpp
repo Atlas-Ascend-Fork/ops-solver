@@ -180,25 +180,40 @@ aclsolverStatus_t aclsolverSorgqr_bufferSize(aclsolverHandle_t handle, int m, in
     return ACLSOLVER_STATUS_SUCCESS;
 }
 
-aclsolverStatus_t aclsolverSorgqr(aclsolverHandle_t handle, int m, int n, int k, float *A, int lda, const float *tau,
-                                  float *work, int lwork, int *devInfo)
+static aclsolverStatus_t CheckSorgqrEntry(aclsolverHandle_t handle, int32_t m, int32_t n, int32_t k, int32_t lda,
+                                          int32_t *devInfo)
 {
     SOLVER_ECHECK(devInfo != nullptr, "aclsolverSorgqr invalid param 9: devInfo is nullptr.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     SOLVER_ECHECK(handle != nullptr, "aclsolverSorgqr: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
-
-    const int32_t mi = static_cast<int32_t>(m);
-    const int32_t ni = static_cast<int32_t>(n);
-    const int32_t ki = static_cast<int32_t>(k);
-    const int32_t ldai = static_cast<int32_t>(lda);
+    // devInfo 按 CANN/算子 API 契约必须为 Device 指针（无法向非法 devInfo 写回，故 DeviceSpan 失败直接返回
+    // INVALID_VALUE）；提前在首次 WriteInfoSync 之前校验，避免对 Host/越界/未对齐/跨卡指针执行 H2D 拷贝。
+    const auto stInfo = ComplexSolver::DeviceSpan(devInfo, sizeof(int32_t), alignof(int32_t), "aclsolverSorgqr", 9);
+    SOLVER_ECHECK(stInfo == ACLSOLVER_STATUS_SUCCESS, "aclsolverSorgqr invalid param 9: devInfo must be a Device ptr.",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
 
     int32_t badIdx = 0;
-    if (CheckShape(mi, ni, ki, ldai, &badIdx) != ACLSOLVER_STATUS_SUCCESS)
+    if (CheckShape(m, n, k, lda, &badIdx) != ACLSOLVER_STATUS_SUCCESS)
     {
         (void)WriteInfoSync(devInfo, -badIdx);
         SOLVER_ECHECK(false,
                       "aclsolverSorgqr invalid param: 需满足 m >= 0、0 <= n <= m、0 <= k <= n、lda >= max(1, m)。",
                       ACLSOLVER_STATUS_INVALID_VALUE);
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+
+aclsolverStatus_t aclsolverSorgqr(aclsolverHandle_t handle, int m, int n, int k, float *A, int lda, const float *tau,
+                                  float *work, int lwork, int *devInfo)
+{
+    const int32_t mi = static_cast<int32_t>(m);
+    const int32_t ni = static_cast<int32_t>(n);
+    const int32_t ki = static_cast<int32_t>(k);
+    const int32_t ldai = static_cast<int32_t>(lda);
+    const aclsolverStatus_t stEntry = CheckSorgqrEntry(handle, mi, ni, ki, ldai, devInfo);
+    if (stEntry != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return stEntry;
     }
 
     // 空问题（m == 0 或 n == 0）按成功返回、不下发 kernel。
