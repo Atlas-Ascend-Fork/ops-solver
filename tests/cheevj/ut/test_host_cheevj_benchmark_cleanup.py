@@ -6,7 +6,9 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""cheevj_benchmark 提前退出时资源释放的 Host 回归：测试程序在 Host 编译，算子与运行时打桩。"""
+"""cheevj_benchmark 的 Host 回归：提前退出时的资源释放，以及空/多字符
+jobz/uplo 选项的拒绝。测试程序在 Host 编译，算子与运行时打桩。
+"""
 
 from pathlib import Path
 import shutil
@@ -200,3 +202,23 @@ def test_success_path_keeps_summary_and_releases_runtime(
     assert "[SUMMARY]" in output
     solver_calls = ["aclsolverCheevj"] * (warmup + repeat)
     assert names == SETUP_CALLS + solver_calls + RELEASE_CALLS, output
+
+
+# !1498 回归：空与多字符 jobz/uplo 必须在任何 ACL/句柄申请之前以 Usage + 退出码 2
+# 拒绝，绝不静默强转成合法值按错误配置执行；单字符小写仍归一化为大写并正常跑完，
+# 顺带锁住归一化行为不被顺手删掉。
+def test_empty_or_multichar_options_are_rejected_before_runtime_setup(
+    cheevj_benchmark, tmp_path
+):
+    """空与多字符 jobz/uplo 一律以 Usage + 退出码 2 拒绝，运行时调用列表为空。"""
+    for bad_jobz, bad_uplo in (("", "L"), ("VECTOR", "L"), ("V", "Upper")):
+        arguments = ["0", "4", bad_jobz, bad_uplo, "0", "1"]
+        code, output, names = run(cheevj_benchmark, tmp_path, arguments)
+        assert code == 2, output
+        assert "Usage:" in output, output
+        assert names == [], output
+    write_input(tmp_path, 4)
+    arguments = ["0", "4", "v", "u", "0", "1"]
+    code, output, names = run(cheevj_benchmark, tmp_path, arguments)
+    assert code == 0, output
+    assert "[SUMMARY]" in output, output
