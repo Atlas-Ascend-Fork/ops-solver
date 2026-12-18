@@ -59,11 +59,11 @@ struct BenchmarkConfig
     size_t matrixBytes = 0;
 };
 
-char NormalizeOption(const char *arg, char defaultValue)
+char NormalizeOption(const char *arg)
 {
-    if (arg == nullptr || arg[0] == '\0')
+    if (arg == nullptr || arg[0] == '\0' || arg[1] != '\0')
     {
-        return defaultValue;
+        return '\0';
     }
     return static_cast<char>(std::toupper(static_cast<unsigned char>(arg[0])));
 }
@@ -119,8 +119,8 @@ bool ParseArguments(int32_t argc, char *argv[], BenchmarkConfig *config)
         return false;
     }
     config->deviceId = static_cast<int32_t>(deviceValue);
-    config->jobz = NormalizeOption(argv[3], 'V');
-    config->uplo = NormalizeOption(argv[4], 'L');
+    config->jobz = NormalizeOption(argv[3]);
+    config->uplo = NormalizeOption(argv[4]);
     if ((config->jobz != 'V' && config->jobz != 'N') || (config->uplo != 'L' && config->uplo != 'U'))
     {
         return false;
