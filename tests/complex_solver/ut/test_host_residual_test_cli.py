@@ -357,3 +357,57 @@ def test_timing_releases_created_events_on_setup_failure(failed_at, expected_fre
     with pytest.raises(RuntimeError, match="event: status=42"):
         runtime.time_interval(unexpected_invocation, unexpected_invocation, 1)
     assert allocated == destroyed == expected_freed
+
+
+def test_release_frees_all_allocations_when_sync_or_free_fails():
+    calls = []
+
+    def fake_free(pointer):
+        calls.append(("free", pointer.value))
+        return 7 if pointer.value == 20 else 0
+
+    runtime = object.__new__(RESIDUAL.Runtime)
+    runtime.acl = SimpleNamespace(
+        aclrtSynchronizeStream=lambda _s: (calls.append(("sync",)), 5)[1],
+        aclrtFree=fake_free,
+    )
+    runtime.stream = c_void_p(1)
+    runtime.allocations = [c_void_p(10), c_void_p(20)]
+
+    with pytest.raises(RuntimeError, match="synchronize: status=5"):
+        runtime.release()
+    assert calls == [("sync",), ("free", 20), ("free", 10)]
+    assert runtime.allocations == []
+
+
+def test_close_completes_teardown_when_release_fails():
+    calls = []
+    runtime = object.__new__(RESIDUAL.Runtime)
+    runtime.acl = SimpleNamespace(
+        aclrtSynchronizeStream=lambda _s: (calls.append("sync"), 5)[1],
+        aclrtFree=lambda p: (calls.append(f"free:{p.value}"), 0)[1],
+        aclrtDestroyStream=lambda _s: (calls.append("destroy_stream"), 0)[1],
+        aclrtResetDevice=lambda _d: (calls.append("reset_device"), 0)[1],
+        aclFinalize=lambda: (calls.append("finalize"), 0)[1],
+    )
+    runtime.solver = SimpleNamespace(
+        aclsolverDestroy=lambda _h: (calls.append("destroy_handle"), 0)[1],
+    )
+    runtime.stream = c_void_p(1)
+    runtime.handle = c_void_p(2)
+    runtime.allocations = [c_void_p(10), c_void_p(20)]
+
+    with pytest.raises(RuntimeError, match="synchronize: status=5"):
+        runtime.close()
+    assert calls == [
+        "sync",
+        "free:20",
+        "free:10",
+        "destroy_handle",
+        "destroy_stream",
+        "reset_device",
+        "finalize",
+    ]
+    assert runtime.allocations == []
+    assert runtime.handle is None
+    assert runtime.stream is None

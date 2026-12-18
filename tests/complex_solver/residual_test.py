@@ -138,17 +138,55 @@ class Runtime:
         return array
 
     def release(self):
-        self.sync()
-        for pointer in reversed(self.allocations):
-            check(self.acl.aclrtFree(pointer), "Device free")
-        self.allocations.clear()
+        first_error = None
+        try:
+            if self.stream:
+                self.sync()
+        except RuntimeError as error:
+            first_error = error
+        while self.allocations:
+            pointer = self.allocations.pop()
+            try:
+                check(self.acl.aclrtFree(pointer), "Device free")
+            except RuntimeError as error:
+                if first_error is None:
+                    first_error = error
+        if first_error is not None:
+            raise first_error
 
     def close(self):
-        self.release()
-        check(self.solver.aclsolverDestroy(self.handle), "destroy handle")
-        check(self.acl.aclrtDestroyStream(self.stream), "destroy stream")
-        check(self.acl.aclrtResetDevice(0), "reset Device")
-        check(self.acl.aclFinalize(), "aclFinalize")
+        first_error = None
+        try:
+            self.release()
+        except RuntimeError as error:
+            first_error = error
+        if self.handle:
+            handle = self.handle
+            self.handle = None
+            try:
+                check(self.solver.aclsolverDestroy(handle), "destroy handle")
+            except RuntimeError as error:
+                if first_error is None:
+                    first_error = error
+        if self.stream:
+            stream = self.stream
+            self.stream = None
+            try:
+                check(self.acl.aclrtDestroyStream(stream), "destroy stream")
+            except RuntimeError as error:
+                if first_error is None:
+                    first_error = error
+        for action, name in (
+            (lambda: self.acl.aclrtResetDevice(0), "reset Device"),
+            (self.acl.aclFinalize, "aclFinalize"),
+        ):
+            try:
+                check(action(), name)
+            except RuntimeError as error:
+                if first_error is None:
+                    first_error = error
+        if first_error is not None:
+            raise first_error
 
     def time_interval(self, invoke, reset, iterations):
         start, end = PTR(), PTR()
