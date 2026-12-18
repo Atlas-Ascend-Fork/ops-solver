@@ -23,7 +23,9 @@ pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归�
 """
 
 import importlib.util
+import os
 import re
+import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -206,6 +208,77 @@ def test_makeself_pin_matches_fetch_cmake():
     )
     assert script_digest.group(1) == digest.group(1), (
         "prepare_makeself.sh 的 makeself SHA256 与 makeself-fetch.cmake 不一致"
+    )
+
+
+# prepare_makeself.sh 缓存守卫（!1425/#1523）的四态判据：空目录、只剩单个标记、
+# 仅剩预期归档（mv 后 tar 前的合法中间态）都放行到下载阶段；非空且无任何标记/
+# 归档的目录是污染目标，必须拒绝。下载用 PATH 桩拦截：只记录被调用、不真正下载，
+# 因此整个判据矩阵可离线确定性复跑。
+MAKESELF_STUB_EXIT = 97
+
+
+# 执行prepare_makeself.sh的逐字节临时副本：仓内原文件无可执行位，直接跑需经解释器
+# 字面量；副本经自身shebang（#!/bin/bash）由内核加载，命令行只含副本的绝对路径，
+# 守卫判据逻辑与原文件完全一致。
+def _makeself_state_run(tmp_path, name, populate):
+    """按给定形态准备缓存目录并运行 prepare_makeself.sh，返回 (cache, marker, run)。"""
+    cache = tmp_path / name / "cache"
+    cache.mkdir(parents=True)
+    populate(cache)
+    bin_dir = tmp_path / name / "bin"
+    bin_dir.mkdir()
+    script = tmp_path / name / "prepare_makeself.sh"
+    script.write_bytes(PREPARE_MAKESELF.read_bytes())
+    script.chmod(0o755)
+    marker = tmp_path / name / "curl_called"
+    stub = bin_dir / "curl"
+    stub.write_text(
+        f'#!/bin/sh\ntouch "{marker}"\nexit {MAKESELF_STUB_EXIT}\n', encoding="utf-8"
+    )
+    stub.chmod(0o755)
+    env = dict(os.environ)
+    env["PATH"] = str(bin_dir) + os.pathsep + env.get("PATH", "")
+    env["SOLVER_MAKESELF_CACHE"] = str(cache)
+    run = subprocess.run(
+        [str(script)],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        env=env,
+    )
+    return cache, marker, run
+
+
+def test_prepare_makeself_cache_guard_state_matrix(tmp_path):
+    """缓存四态守卫：杂物目录拒绝且内容原样保留；空/单标记/仅剩归档放行到下载。"""
+    cache, marker, run = _makeself_state_run(tmp_path, "empty", lambda c: None)
+    assert "is not a makeself cache" not in run.stderr, run.stderr
+    assert marker.exists(), "空目录应放行到下载阶段"
+
+    def junk(c):
+        (c / "important.txt").write_text("keep", encoding="utf-8")
+
+    cache, marker, run = _makeself_state_run(tmp_path, "junk", junk)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert "is not a makeself cache" in run.stderr, run.stderr
+    assert sorted(p.name for p in cache.iterdir()) == ["important.txt"]
+    assert not marker.exists(), "被拒绝的目录不应触发下载"
+
+    def partial(c):
+        (c / "makeself.sh").write_text("#!/bin/sh\n", encoding="utf-8")
+
+    cache, marker, run = _makeself_state_run(tmp_path, "partial", partial)
+    assert "is not a makeself cache" not in run.stderr, run.stderr
+    assert marker.exists(), "含单标记的部分缓存应放行（重新下载自愈）"
+
+    def archive_only(c):
+        (c / "makeself-release-2.5.0-patch1.tar.gz").write_bytes(b"not a real archive")
+
+    cache, marker, run = _makeself_state_run(tmp_path, "archive_only", archive_only)
+    assert "is not a makeself cache" not in run.stderr, run.stderr
+    assert marker.exists(), (
+        "仅剩预期归档的中间态必须放行（#1523 否则会每轮退出 1 死锁）"
     )
 
 
