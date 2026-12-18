@@ -22,24 +22,77 @@ __aicore__ inline void Sync()
     WaitFlag<Event>(id);
 }
 
+struct CopyLayout
+{
+    uint32_t aligned;
+    uint32_t blockBytes;
+    uint32_t gmStride;
+    uint32_t ubStride;
+    bool strided;
+};
+
+__aicore__ inline CopyLayout BuildCopyLayout(uint32_t blocks, uint32_t width, uint64_t gmPitch, uint32_t ubPitch)
+{
+    const uint32_t aligned = (width + 7U) / 8U * 8U;
+    const uint32_t blockBytes = width * static_cast<uint32_t>(sizeof(float));
+    const uint64_t gmGapBytes = (gmPitch - width) * static_cast<uint64_t>(sizeof(float));
+    const uint32_t ubGapBlocks = (ubPitch - aligned) / 8U;
+    const bool strided = blocks == 1U || (blocks <= 0xffffU && gmGapBytes <= 0xffffULL && ubGapBlocks <= 0xffffU);
+    return {
+        aligned,
+        blockBytes,
+        (strided && blocks > 1U) ? static_cast<uint32_t>(gmGapBytes) : 0U,
+        (strided && blocks > 1U) ? ubGapBlocks : 0U,
+        strided,
+    };
+}
+
 // Strides use bytes on GM and 32-byte blocks on UB in Normal padding mode.
 __aicore__ inline void Read(LocalTensor<float> dst, GlobalTensor<float> src, uint64_t offset, uint32_t blocks,
                             uint32_t width, uint64_t gmPitch, uint32_t ubPitch)
 {
-    uint32_t aligned = (width + 7) / 8 * 8;
-    DataCopyExtParams params(static_cast<uint16_t>(blocks), static_cast<size_t>(width) * sizeof(float),
-                             (gmPitch - width) * sizeof(float), (ubPitch - aligned) / 8, 0);
-    DataCopyPadExtParams<float> padding{true, 0, static_cast<uint8_t>(aligned - width), 0.0f};
-    DataCopyPad(dst, src[offset], params, padding);
+    if (blocks == 0U || width == 0U)
+    {
+        return;
+    }
+    const CopyLayout layout = BuildCopyLayout(blocks, width, gmPitch, ubPitch);
+    const DataCopyPadExtParams<float> padding{true, 0, static_cast<uint8_t>(layout.aligned - width), 0.0f};
+    if (layout.strided)
+    {
+        DataCopyExtParams params(static_cast<uint16_t>(blocks), layout.blockBytes,
+                                 layout.gmStride, layout.ubStride, 0U);
+        DataCopyPad(dst, src[offset], params, padding);
+        return;
+    }
+    const DataCopyExtParams single(1U, layout.blockBytes, 0U, 0U, 0U);
+    for (uint32_t b = 0U; b < blocks; ++b)
+    {
+        DataCopyPad(dst[static_cast<size_t>(b) * ubPitch], src[offset + static_cast<uint64_t>(b) * gmPitch],
+                    single, padding);
+    }
 }
 
 __aicore__ inline void Write(GlobalTensor<float> dst, uint64_t offset, LocalTensor<float> src, uint32_t blocks,
                              uint32_t width, uint64_t gmPitch, uint32_t ubPitch)
 {
-    uint32_t aligned = (width + 7) / 8 * 8;
-    DataCopyExtParams params(static_cast<uint16_t>(blocks), width * sizeof(float), (ubPitch - aligned) / 8,
-                             (gmPitch - width) * sizeof(float), 0);
-    DataCopyPad(dst[offset], src, params);
+    if (blocks == 0U || width == 0U)
+    {
+        return;
+    }
+    const CopyLayout layout = BuildCopyLayout(blocks, width, gmPitch, ubPitch);
+    if (layout.strided)
+    {
+        DataCopyExtParams params(static_cast<uint16_t>(blocks), layout.blockBytes,
+                                 layout.ubStride, layout.gmStride, 0U);
+        DataCopyPad(dst[offset], src, params);
+        return;
+    }
+    const DataCopyExtParams single(1U, layout.blockBytes, 0U, 0U, 0U);
+    for (uint32_t b = 0U; b < blocks; ++b)
+    {
+        DataCopyPad(dst[offset + static_cast<uint64_t>(b) * gmPitch], src[static_cast<size_t>(b) * ubPitch],
+                    single);
+    }
 }
 
 }  // namespace ComplexQrTransfer

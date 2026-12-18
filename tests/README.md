@@ -128,6 +128,10 @@ tests/<op>/
 | tests/sorgqr/ut/test_host_sorgqr_cli_mode.py | sorgqr_test 命令行模式与 sweep/perfsweep 参数个数守卫（#1555）：未知模式、空模式与超额位置参数在 InitAcl 前以退出码 2 拒绝；无参默认流程、--files、sweep（<=5 参）与 perfsweep（<=4 参）正常分发（逐字抽取 main 编译执行，需 Host g++，缺失自动 skip） | HostUT | tests/sorgqr/sorgqr_test.cpp、测试自身 |
 | tests/cpotrf/ut/test_host_cpotrf_cli_validation.py | cpotrf_test 命令行参数个数与范围守卫（#1556）：保留 perf 性能模式同时拒绝多余位置参数、负数 deviceId、非正数 N 与非法整数并提前退出；合法 [deviceId, N] 在完整输入下正常完成正反上下三角分解并退出 0（模块级编译一次 cpotrf 桩程序，需 Host g++，缺失自动 skip） | HostUT | tests/cpotrf/cpotrf_test.cpp、tests/common/cli_test_program.py、tests/common/cli_acl_stub.h、测试自身 |
 
+| tests/common/complex_qr/test_host_complex_qr_dma_stride.py | ComplexQrTransfer::Read/Write 超出 16 位 DataCopyExtParams stride 或 blockCount 时降级逐块搬运防回绕回归 | HostUT | src/utils/complex_qr/arch35/complex_qr_transfer.h、测试自身 |
+| tests/common/complex_qr/test_host_complex_qr_divide_range.py | ComplexQr::Divide 独立双端 2 的幂预缩放 Smith 除法（#1516）：对分子与分母分别执行无舍入误差的 2 的幂缩放到正常区间后再除，防止大分子小分母溢出并保持不等次正规分母精度（在 Host 编译头文件验证，需 g++，缺失自动 skip） | HostUT | src/utils/complex_qr/arch35/complex_qr_device_helpers.h、测试自身 |
+| tests/ccgels/ut/test_host_ccgels_solve_panel_divide.py | ccgels SolvePanel 复数除法 Smith 预缩放（#1547）：对分子与分母分别按 2 的幂（0.25 / 2^64）独立预缩放，防止大分子小分母溢出为 Inf 并避免不等次正规分母精度退化（逐字抽取 PrescaleComplexPair 与 DividePanelEntry 在 Host 编译执行，需 g++，缺失自动 skip） | HostUT | src/ccgels/arch35/ccgels_kernel.cpp、测试自身 |
+
 上表「PreSmoke 选择锚」列列出各测试判定对象涉及的仓库资产：这些路径的变更会经
 `scripts/ci/select_ops.py` 触发对应算子（或全量）的 PreSmoke 设备冒烟，从而在 PR 阶段
 回归算子功能与精度；Host 判定逻辑本身则由 HostUT 门禁全量运行。选择规则见

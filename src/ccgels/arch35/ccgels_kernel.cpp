@@ -108,6 +108,59 @@ __simd_callee__ inline void UpdateSolvedColumn(__ubuf__ float* values, __ubuf__ 
     }
 }
 
+template <typename Float, typename Mask>
+__simd_callee__ inline void PrescaleComplexPair(Float& r, Float& i, Float& factor, float highBound, Mask& full)
+{
+    Float arAbs, aiAbs, mag, unit, shrink, grow;
+    Reg::Abs(arAbs, r, full);
+    Reg::Abs(aiAbs, i, full);
+    Reg::Max(mag, arAbs, aiAbs, full);
+    Reg::Duplicate(unit, 1.0f);
+    Reg::Duplicate(shrink, 0.25f);
+    Reg::Duplicate(grow, 18446744073709551616.0f);
+    Reg::MaskReg over, positive, underRaw, under;
+    Reg::Compares<float, CMPMODE::GT>(over, mag, highBound, full);
+    Reg::Compares<float, CMPMODE::GT>(positive, mag, 0.0f, full);
+    Reg::Compares<float, CMPMODE::LT>(underRaw, mag, 7.88860905e-31f, full);
+    Reg::And(under, positive, underRaw, full);
+    Reg::Select(factor, shrink, unit, over);
+    Reg::Select(factor, grow, factor, under);
+    Reg::Mul(r, r, factor, full);
+    Reg::Mul(i, i, factor, full);
+}
+
+template <typename Float, typename Mask>
+__simd_callee__ inline void DividePanelEntry(Float& ar, Float& ai, Float& br, Float& bi, Float& xr, Float& xi,
+                                             Mask& full)
+{
+    Float sA, sB, postScale, abr, abi, big, small, ratio, denom;
+    Float arS, aiS, prod1, prod2, candR, candI;
+    PrescaleComplexPair(ar, ai, sA, 4.25352959e37f, full);
+    PrescaleComplexPair(br, bi, sB, 8.50705917e37f, full);
+    Reg::Div(postScale, sB, sA, full);
+    Reg::Abs(abr, br, full);
+    Reg::Abs(abi, bi, full);
+    Reg::MaskReg realDom;
+    Reg::Compare<float, CMPMODE::GE>(realDom, abr, abi, full);
+    Reg::Select(big, br, bi, realDom);
+    Reg::Select(small, bi, br, realDom);
+    Reg::Div(ratio, small, big, full);
+    Reg::Mul(prod1, small, ratio, full);
+    Reg::Add(denom, big, prod1, full);
+    Reg::Div(arS, ar, denom, full);
+    Reg::Div(aiS, ai, denom, full);
+    Reg::Mul(prod1, aiS, ratio, full);
+    Reg::Mul(prod2, arS, ratio, full);
+    Reg::Add(xr, arS, prod1, full);
+    Reg::Sub(xi, aiS, prod2, full);
+    Reg::Add(candR, prod2, aiS, full);
+    Reg::Sub(candI, prod1, arS, full);
+    Reg::Select(xr, xr, candR, realDom);
+    Reg::Select(xi, xi, candI, realDom);
+    Reg::Mul(xr, xr, postScale, full);
+    Reg::Mul(xi, xi, postScale, full);
+}
+
 __simd_vf__ inline void SolvePanel(__ubuf__ float* matrix, __ubuf__ float* rhs, uint32_t stride, uint32_t firstColumn,
                                    uint32_t columns)
 {
@@ -125,30 +178,12 @@ __simd_vf__ inline void SolvePanel(__ubuf__ float* matrix, __ubuf__ float* rhs, 
         const uint32_t localColumn = columns - 1 - step;
         const uint32_t column = firstColumn + localColumn;
         auto values = matrix + 2 * localColumn * stride;
-        Reg::RegTensor<float> br, bi, ar, ai, scale, temp, other, denominator, xr, xi;
+        Reg::RegTensor<float> br, bi, ar, ai, xr, xi;
         Reg::Gather(br, values + 2 * column, zeros, full);
         Reg::Gather(bi, values + 2 * column + 1, zeros, full);
         Reg::Gather(ar, rhs + 2 * column, zeros, full);
         Reg::Gather(ai, rhs + 2 * column + 1, zeros, full);
-        // Match the scaled complex division used by the original solver.
-        Reg::Abs(scale, br, full);
-        Reg::Abs(temp, bi, full);
-        Reg::Max(scale, scale, temp, full);
-        Reg::Div(br, br, scale, full);
-        Reg::Div(bi, bi, scale, full);
-        Reg::Div(ar, ar, scale, full);
-        Reg::Div(ai, ai, scale, full);
-        Reg::Mul(denominator, br, br, full);
-        Reg::Mul(temp, bi, bi, full);
-        Reg::Add(denominator, denominator, temp, full);
-        Reg::Mul(xr, ar, br, full);
-        Reg::Mul(temp, ai, bi, full);
-        Reg::Add(xr, xr, temp, full);
-        Reg::Div(xr, xr, denominator, full);
-        Reg::Mul(xi, ai, br, full);
-        Reg::Mul(temp, ar, bi, full);
-        Reg::Sub(xi, xi, temp, full);
-        Reg::Div(xi, xi, denominator, full);
+        DividePanelEntry(ar, ai, br, bi, xr, xi, full);
         Reg::Scatter(solution + 2 * column, xr, zeros, firstLane);
         Reg::Scatter(solution + 2 * column + 1, xi, zeros, firstLane);
         UpdateSolvedColumn(values, rhs, column, offsets, xr, xi);
