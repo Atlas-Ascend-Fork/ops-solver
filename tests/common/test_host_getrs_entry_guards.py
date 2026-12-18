@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parents[2]
 DRIVER = r"""
 #include "src/OPERATOR/OPERATOR_host.cpp"
 unsigned g_cores = 2; static int g_kernels = 0, g_token = 0, g_streamFailure = 0;
+alignas(16) static char g_info_raw[16];  // 场景 17 取其奇数偏移地址构造非对齐 info
 void OPERATOR_kernel_do(int, int, int, int, int, int, uint8_t*, uint8_t*, uint8_t*, uint8_t*,
                        uint8_t*, uint8_t*COMPLEX_ARGUMENT, uint32_t, void*) { ++g_kernels; }
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t, aclrtStream* stream) {
@@ -32,7 +33,7 @@ extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t, aclrtStream* 
 int main() {
     static VALUE_TYPE g_a[1 << 15], g_b[1 << 15]; static int32_t g_pivots[8193];
     for (int i = 0; i < 8193; ++i) g_pivots[i] = 1;
-    for (int mode = 0; mode < 17; ++mode) {
+    for (int mode = 0; mode < 18; ++mode) {
         g_kernels = 0; g_streamFailure = 0; g_cores = 2; const int before = allocations;
         int64_t n = 2, nrhs = 2, lda = 2, ldb = 2, trans = 0;
         VALUE_TYPE* a = g_a; int32_t* ipiv = g_pivots, info = -99, *infoPtr = &info;  // 场景 1 / 12~14 重新赋值
@@ -46,6 +47,7 @@ int main() {
         if (mode == 10) ipiv[1] = 0; if (mode == 11) ipiv[1] = 3;  // ipiv 元素 < 1 / > n
         if (mode == 12) a = nullptr; if (mode == 13) ipiv = nullptr; if (mode == 14) infoPtr = nullptr;  // 空指针
         if (mode == 15) g_cores = 0; if (mode == 16) g_streamFailure = 107;  // 核数为 0；流查询失败
+        if (mode == 17) infoPtr = reinterpret_cast<int32_t*>(g_info_raw + 1);
         const int status = API(&g_kernels, trans, n, nrhs, a, lda, ipiv, g_b, ldb, infoPtr);
         g_pivots[1] = 1; std::printf("RESULT %d %d %d %d %d\n", mode, status, allocations - before, g_kernels, info);
     }
@@ -92,16 +94,17 @@ def getrs_guards(request, tmp_path_factory):
 # 场景 → 期望的 RESULT 字段。0：正向对照；1~4：n / nrhs 超 8192、lda<n、ldb<nrhs；5 / 6：lda - n / ldb - nrhs 超行间隙
 # （cgetrs 8191、sgetrs 16383）；7：nrhs>4096 时 cgetrs 的 ldb - nrhs 须 <= 4095（sgetrs 照常执行）；8 / 9：trans=2 仅
 # cgetrs 合法、trans=3 均非法；10~14：ipiv 元素越界回写 -4、A / ipiv / info 为空；15：核数为 0；16：流查询失败原样透传。
+# 17：info 指向奇数偏移地址（非 int32 对齐）按参数错误拒绝，不回写、不分配（sgetrs / cgetrs 同口径的对齐校验）。
 REJECT = "1 0 0 -99|"
-TAIL = "1 0 0 -4|1 0 0 -4|" + REJECT * 3 + "2 0 0 -99|107 0 0 -99"
+TAIL = "1 0 0 -4|1 0 0 -4|" + REJECT * 3 + "2 0 0 -99|107 0 0 -99|1 0 0 -99"
 GETRS_EXPECTED = {
     "sgetrs": "0 6 1 0|" + REJECT * 6 + "0 6 1 0|" + REJECT * 2 + TAIL,
     "cgetrs": "0 8 1 0|" + REJECT * 7 + "0 8 1 0|" + REJECT + TAIL,
 }
 
 
-@pytest.mark.parametrize("mode", range(17))
+@pytest.mark.parametrize("mode", range(18))
 def test_getrs_entry_guards(getrs_guards, mode):
-    # 守卫被回退时：越界形状 / 非法 trans / 越界 ipiv 不再被拒而直接上传下发，空指针被解引用，核数 0 / 流查询失败被吞。
+    # 守卫被回退时：越界形状 / 非法 trans / 越界 ipiv / 非对齐 info 不再被拒而直接上传下发，空指针被解引用，核数 0 / 流查询失败被吞。
     results, expected = getrs_guards
     assert results.get(mode) == expected.get(mode)

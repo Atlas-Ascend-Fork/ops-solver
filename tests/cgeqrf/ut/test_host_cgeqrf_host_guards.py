@@ -168,6 +168,12 @@ int main(int argc, char** argv) {
         assert(aclsolverCgeqrf(&handle, 4, 4, a.data(), 4, tau.data(),
                                &info) != 0);
         assert(g_sync_calls == 2 && g_unsafe_frees == 0 && !g_live.empty());
+    } else if (std::strcmp(mode, "lda_overflow") == 0) {
+        // n * lda * sizeof(complex64) 超 int64：m=1、n=4、lda=2^60；旧式只单独查 lda 上界
+        ResetState(nullptr, 0, 0);
+        assert(aclsolverCgeqrf(&handle, 1, 4, a.data(), int64_t(1) << 60, tau.data(),
+                               &info) == ACL_ERROR_INVALID_PARAM);
+        assert(g_malloc_calls == 0);
     } else {
         return 2;
     }
@@ -235,8 +241,9 @@ def test_cgeqrf_host_guards_and_async_cleanup_contract():
         "h2d_2d_sync_fail",
         "h2d_2d_sync_ok",
         "d2h_2d_sync_fail",
+        "lda_overflow",
     ],
 )
 def test_cgeqrf_host_guard_and_cleanup_execution(cgeqrf_binary, mode):
-    """拒绝 Device 指针入参，并在 2D 异步拷贝失败时先同步流、同步失败时滞留防 UAF。"""
+    """拒绝 Device 指针入参与 n·lda 字节间距溢出，并在 2D 异步拷贝失败时先同步流、同步失败时滞留防 UAF。"""
     subprocess.run([cgeqrf_binary, mode], check=True)

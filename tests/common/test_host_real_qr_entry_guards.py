@@ -42,6 +42,7 @@ QR_DRIVER = r"""#include "cann_ops_solver.h"
 #include <cstdio>
 static float g_a[1 << 14], g_tau[64], g_c[1 << 12], g_w[1 << 20];
 static int g_info[2] = {-99, -99}, g_kernels = 0, g_h;
+static int g_host_info = -99;  // ge 11 / gq 9：devInfo 为 Host 指针
 bool IsTestDeviceBuffer(const void* p) {
     return p == g_a || p == g_tau || p == g_c || p == g_w || p == g_info;
 }
@@ -52,19 +53,22 @@ void sormqr_kernel_do(U, void*, G, G, G, G, G, I, I, I, I, I, I, I, U, U, L, L, 
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = h; return {}; }
 #define PRINT(op) std::printf("RESULT " #op " %d %d %d %d %d\n", mode, int(st), g_info[0], got, g_kernels)
 int main() {
-    for (int mode = 0; mode < 11; ++mode) {
+    for (int mode = 0; mode < 12; ++mode) {
         g_kernels = 0; g_info[0] = -99; aclsolverHandle_t h = &g_h; aclsolverStatus_t st; float* tau = g_tau;
         int m = 8, n = 4, lda = 8, lwork = 1 << 20, got = -7; int* lw = &got; int* info = g_info;
         if (mode == 0) lda = 3; if (mode == 1) lw = nullptr; if (mode == 2 || mode == 6) m = lda = 8193;
         if (mode == 4) n = 0; if (mode == 5) info = nullptr; if (mode == 7) lwork = 1; if (mode == 10) h = nullptr;
-        if (mode == 8) tau = nullptr; if (mode < 5) st = aclsolverSgeqrf_bufferSize(h, m, n, g_a, lda, lw);
+        if (mode == 8) tau = nullptr;
+        if (mode == 11) { info = &g_host_info; n = 0; }  // 空问题 + Host devInfo
+        if (mode < 5) st = aclsolverSgeqrf_bufferSize(h, m, n, g_a, lda, lw);
         else st = aclsolverSgeqrf(h, m, n, g_a, lda, tau, g_w, lwork, info); PRINT(ge);
     }
-    for (int mode = 0; mode < 9; ++mode) {
+    for (int mode = 0; mode < 10; ++mode) {
         g_kernels = 0; g_info[0] = -99; aclsolverStatus_t st;
         int m = 8, n = 4, k = 2, lda = 8, lwork = 1 << 20, got = -7; int* lw = &got; int* info = g_info;
         if (mode == 0) m = 4, n = 5; if (mode == 1) lw = nullptr; if (mode == 2) m = lda = 4097;
         if (mode == 4) k = 5; if (mode == 5) lda = 3; if (mode == 6) lwork = 1; if (mode == 8) n = k = 0;
+        if (mode == 9) { info = &g_host_info; n = k = 0; }  // 空问题 + Host devInfo
         if (mode < 4) st = aclsolverSorgqr_bufferSize(&g_h, m, n, k, g_a, lda, g_tau, lw);
         else st = aclsolverSorgqr(&g_h, m, n, k, g_a, lda, g_tau, g_w, lwork, info); PRINT(gq);
     }
@@ -83,9 +87,10 @@ int main() {
 QR_GXX = ["-Iinclude", "-Wl,--unresolved-symbols=ignore-all"]
 QR_CASES = (
     "ge 0 3 -99 -7 0|ge 1 3 -99 -7 0|ge 2 7 -99 -7 0|ge 3 0 -99 4608 0|ge 4 0 -99 0 0|ge 5 3 -99 -7 0|"
-    "ge 6 7 -1 -7 0|ge 7 3 -7 -7 0|ge 8 3 -5 -7 0|ge 9 0 -99 -7 1|ge 10 9 -99 -7 0|"
+    "ge 6 7 -1 -7 0|ge 7 3 -7 -7 0|ge 8 3 -5 -7 0|ge 9 0 -99 -7 1|"
+    "ge 10 9 -99 -7 0|ge 11 3 -99 -7 0|"
     "gq 0 3 -99 -7 0|gq 1 3 -99 -7 0|gq 2 7 -99 -7 0|gq 3 0 -99 17024 0|gq 4 3 -3 -7 0|gq 5 3 -5 -7 0|"
-    "gq 6 3 -8 -7 0|gq 7 0 -99 -7 1|gq 8 0 0 -7 0|"
+    "gq 6 3 -8 -7 0|gq 7 0 -99 -7 1|gq 8 0 0 -7 0|gq 9 3 -99 -7 0|"
     "mq 0 3 -99 -7 0|mq 1 3 -99 -7 0|mq 2 0 -99 0 0|mq 3 0 -99 -7 1|mq 4 3 -2 -7 0|mq 5 3 -5 -7 0|"
     "mq 6 3 -7 -7 0|mq 7 3 -10 -7 0|mq 8 3 -12 -7 0|mq 9 0 0 -7 0"
 )
