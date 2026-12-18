@@ -44,19 +44,26 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(256) inline void UpdateLargePivotVf(__ubuf__
 
 __aicore__ inline void ComplexRecipSafe(float dr, float di, float& invR, float& invI)
 {
+    if (dr != dr || di != di)
+    {
+        invR = dr + di;
+        invI = dr + di;
+        return;
+    }
     const float adr = (dr >= 0.0f) ? dr : -dr;
     const float adi = (di >= 0.0f) ? di : -di;
     const float s = (adr >= adi) ? adr : adi;
-    if (!(s > 0.0f)) {
+    if (s == 0.0f || s > 0x1.fffffep127f)
+    {
         invR = 0.0f;
         invI = 0.0f;
         return;
     }
     const float r = dr / s;
     const float i = di / s;
-    const float denom = s * (r * r + i * i);
-    invR = r / denom;
-    invI = -i / denom;
+    const float normSq = r * r + i * i;
+    invR = (r / normSq) / s;
+    invI = (-i / normSq) / s;
 }
 
 #if __NPU_ARCH__ == 3510
@@ -375,7 +382,7 @@ class State {
         const float ai = di < 0.0f ? -di : di;
         const float scale = ar > ai ? ar : ai;
         // The reciprocal or its denominator can overflow even for a bounded multiplier.
-        if (scale < 0x1p-126f || scale >= 0x1p126f)
+        if (!(scale >= 0x1p-126f && scale < 0x1p126f) || dr != dr || di != di)
         {
             PipeBarrier<PIPE_ALL>();
             asc_vf_call<DivideExtremeColumnVf>(dim3{128, 1, 1},
