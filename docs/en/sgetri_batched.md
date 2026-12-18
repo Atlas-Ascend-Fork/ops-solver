@@ -82,7 +82,7 @@ This real Device API completed self-verification on Ascend 950PR and the matchin
     <tr>
         <td align="center">lda</td>
         <td align="center">Input</td>
-        <td align="left">The stride between the start elements of two adjacent columns of each input matrix, lda≥max(1,n)</td>
+        <td align="left">The stride between the start elements of two adjacent columns of each input matrix, lda≥max(1,n); when n&gt;32, lda-n≤16383 is also required</td>
     </tr>
     <tr>
         <td align="center">PivotArray</td>
@@ -97,7 +97,7 @@ This real Device API completed self-verification on Ascend 950PR and the matchin
     <tr>
         <td align="center">ldc</td>
         <td align="center">Input</td>
-        <td align="left">The stride between the start elements of two adjacent columns of each output matrix, ldc≥max(1,n)</td>
+        <td align="left">The stride between the start elements of two adjacent columns of each output matrix, ldc≥max(1,n); when n&gt;32, ldc-n≤16383 is also required</td>
     </tr>
     <tr>
         <td align="center">infoArray</td>

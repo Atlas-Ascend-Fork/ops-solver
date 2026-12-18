@@ -100,7 +100,7 @@
     <tr>
         <td align="center">lda</td>
         <td align="center">输入</td>
-        <td align="left">相邻两列起始元素的步长，以FLOAT32元素计，lda≥max(1,n)</td>
+        <td align="left">相邻两列起始元素的步长，以FLOAT32元素计，lda≥max(1,n)；n&gt;32 时还须 lda-n≤16383，超限时两个入口返回 ACLSOLVER_STATUS_INVALID_VALUE，执行入口在 devInfo 可写时置 -3</td>
     </tr>
     <tr>
         <td align="center">devIpiv</td>

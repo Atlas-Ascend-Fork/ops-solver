@@ -100,7 +100,7 @@ The input factors come from the [Sgetrf LU factorization](sgetrf.md) (the Device
     <tr>
         <td align="center">lda</td>
         <td align="center">Input</td>
-        <td align="left">The stride between the start elements of two adjacent columns, counted in FLOAT32 elements, lda≥max(1,n)</td>
+        <td align="left">The stride between the start elements of two adjacent columns, counted in FLOAT32 elements, lda≥max(1,n); when n&gt;32, lda-n≤16383 is also required. Both entries return ACLSOLVER_STATUS_INVALID_VALUE on violation; the execution entry sets writable devInfo to -3</td>
     </tr>
     <tr>
         <td align="center">devIpiv</td>

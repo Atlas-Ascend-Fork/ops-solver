@@ -82,7 +82,7 @@
     <tr>
         <td align="center">lda</td>
         <td align="center">输入</td>
-        <td align="left">每个输入矩阵相邻两列起始元素的步长，lda≥max(1,n)</td>
+        <td align="left">每个输入矩阵相邻两列起始元素的步长，lda≥max(1,n)；n&gt;32 时还须 lda-n≤16383</td>
     </tr>
     <tr>
         <td align="center">PivotArray</td>
@@ -97,7 +97,7 @@
     <tr>
         <td align="center">ldc</td>
         <td align="center">输入</td>
-        <td align="left">每个输出矩阵相邻两列起始元素的步长，ldc≥max(1,n)</td>
+        <td align="left">每个输出矩阵相邻两列起始元素的步长，ldc≥max(1,n)；n&gt;32 时还须 ldc-n≤16383</td>
     </tr>
     <tr>
         <td align="center">infoArray</td>
