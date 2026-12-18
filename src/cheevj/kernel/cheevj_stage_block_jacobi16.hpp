@@ -63,6 +63,8 @@ constexpr int CHEEVJ_STAGE_PANEL_MIN_N = 256;
 constexpr int CHEEVJ_STAGE_PANEL_N_ALIGN = 64;
 constexpr float CHEEVJ_STAGE_BLOCK_JACOBI16_REL_TOL = 1.0e-7f;
 constexpr float CHEEVJ_STAGE_BLOCK_JACOBI16_MIN_PIVOT = 1.0e-20f;
+constexpr float CHEEVJ_STAGE_BLOCK_JACOBI16_MAX_FINITE = 3.402823466e38f;
+constexpr float CHEEVJ_STAGE_BLOCK_JACOBI16_LARGE_TAU = 1.0e18f;
 
 struct CheevjStageComplex32
 {
@@ -81,10 +83,31 @@ __aicore__ inline CheevjStageComplex32 MakeStageComplex(float real, float imag)
 
 __aicore__ inline float StageAbsFloat(float value) { return value >= 0.0f ? value : -value; }
 
-__aicore__ inline float StageMaxFloat(float lhs, float rhs) { return lhs > rhs ? lhs : rhs; }
+__aicore__ inline bool StageIsFinite(float value)
+{
+    return value == value && value >= -CHEEVJ_STAGE_BLOCK_JACOBI16_MAX_FINITE &&
+           value <= CHEEVJ_STAGE_BLOCK_JACOBI16_MAX_FINITE;
+}
+
+__aicore__ inline float StageMaxFloat(float lhs, float rhs)
+{
+    if (lhs != lhs)
+    {
+        return lhs;
+    }
+    if (rhs != rhs)
+    {
+        return rhs;
+    }
+    return lhs > rhs ? lhs : rhs;
+}
 
 __aicore__ inline float StageSqrtApprox(float value)
 {
+    if (value != value || value > CHEEVJ_STAGE_BLOCK_JACOBI16_MAX_FINITE)
+    {
+        return value;
+    }
     if (value <= 0.0f)
     {
         return 0.0f;
@@ -101,7 +124,65 @@ __aicore__ inline float StageSqrtApprox(float value)
 
 __aicore__ inline float StageComplexAbs(CheevjStageComplex32 value)
 {
-    return StageSqrtApprox(value.real * value.real + value.imag * value.imag);
+    const float ar = StageAbsFloat(value.real);
+    const float ai = StageAbsFloat(value.imag);
+    const float maxAbs = StageMaxFloat(ar, ai);
+    if (maxAbs != maxAbs || maxAbs > CHEEVJ_STAGE_BLOCK_JACOBI16_MAX_FINITE)
+    {
+        return maxAbs;
+    }
+    if (maxAbs == 0.0f)
+    {
+        return 0.0f;
+    }
+    const float sr = value.real / maxAbs;
+    const float si = value.imag / maxAbs;
+    return maxAbs * StageSqrtApprox(sr * sr + si * si);
+}
+
+__aicore__ inline bool ComputeStageJacobiRotation(float app, float aqq, CheevjStageComplex32 apq, float tolerance,
+                                                  float &absPq, float &t, float &c, CheevjStageComplex32 &s)
+{
+    absPq = StageComplexAbs(apq);
+    const float maxAbs = StageMaxFloat(StageAbsFloat(apq.real), StageAbsFloat(apq.imag));
+    if (!StageIsFinite(app) || !StageIsFinite(aqq) || !StageIsFinite(maxAbs) || !StageIsFinite(absPq))
+    {
+        return false;
+    }
+    if (absPq <= tolerance || absPq <= CHEEVJ_STAGE_BLOCK_JACOBI16_MIN_PIVOT || !(maxAbs > 0.0f))
+    {
+        return false;
+    }
+    const float sr = apq.real / maxAbs;
+    const float si = apq.imag / maxAbs;
+    const float hypotScaled = StageSqrtApprox(sr * sr + si * si);
+    const float diagScale = StageMaxFloat(StageAbsFloat(app), StageMaxFloat(StageAbsFloat(aqq), maxAbs));
+    if (!(hypotScaled > 0.0f) || !(diagScale > 0.0f))
+    {
+        return false;
+    }
+    const float unitR = sr / hypotScaled;
+    const float unitI = si / hypotScaled;
+    const float halfDiff = 0.5f * (aqq / diagScale - app / diagScale);
+    const float scaledAbs = (maxAbs / diagScale) * hypotScaled;
+    if (halfDiff != 0.0f && !(scaledAbs > 0.0f))
+    {
+        t = 0.0f;
+        c = 1.0f;
+        s = MakeStageComplex(0.0f, 0.0f);
+        return true;
+    }
+    const float tau = halfDiff == 0.0f ? 0.0f : (scaledAbs > 0.0f ? halfDiff / scaledAbs : 0.0f);
+    const float signTau = tau >= 0.0f ? 1.0f : -1.0f;
+    const float absTau = StageAbsFloat(tau);
+    const float tDenom = absTau > CHEEVJ_STAGE_BLOCK_JACOBI16_LARGE_TAU ? (2.0f * absTau)
+                                                                      : (absTau + StageSqrtApprox(1.0f + tau * tau));
+    t = tDenom > 0.0f ? (signTau / tDenom) : 0.0f;
+    const float cDenom = StageSqrtApprox(1.0f + t * t);
+    c = cDenom > 0.0f ? (1.0f / cDenom) : 1.0f;
+    const float tc = t * c;
+    s = MakeStageComplex(unitR * tc, unitI * tc);
+    return true;
 }
 
 __aicore__ inline int StageMod(int value, int divisor)

@@ -122,22 +122,19 @@
                                         static_cast<uint32_t>((planar.layout.strideN - 1) * sizeof(float)), 0};
 #elif defined(CHEEVJ_JACOBI_COMMON_SECTION) && CHEEVJ_JACOBI_COMMON_SECTION == 8
                     const CheevjStageComplex32 apq = GetLocalComplex(blockReal, blockImag, p, q);
-                    const float absPq = StageComplexAbs(apq);
+                    const float app = blockReal.GetValue(LocalOffset(p, p));
+                    const float aqq = blockReal.GetValue(LocalOffset(q, q));
+                    float absPq = 0.0f;
+                    float t = 0.0f;
+                    float c = 1.0f;
+                    CheevjStageComplex32 s = MakeStageComplex(0.0f, 0.0f);
+                    const bool shouldRotate =
+                        ComputeStageJacobiRotation(app, aqq, apq, tolerance, absPq, t, c, s);
                     maxOffDiagonal = StageMaxFloat(maxOffDiagonal, absPq);
-                    if (absPq <= tolerance || absPq <= CHEEVJ_STAGE_BLOCK_JACOBI16_MIN_PIVOT)
+                    if (!shouldRotate)
                     {
                         continue;
                     }
-
-                    const float app = blockReal.GetValue(LocalOffset(p, p));
-                    const float aqq = blockReal.GetValue(LocalOffset(q, q));
-                    const float tau = (aqq - app) / (2.0f * absPq);
-                    const float signTau = tau >= 0.0f ? 1.0f : -1.0f;
-                    const float absTau = StageAbsFloat(tau);
-                    const float t = signTau / (absTau + StageSqrtApprox(1.0f + tau * tau));
-                    const float c = 1.0f / StageSqrtApprox(1.0f + t * t);
-                    const float scale = absPq > 0.0f ? t * c / absPq : 0.0f;
-                    const CheevjStageComplex32 s = MakeStageComplex(apq.real * scale, apq.imag * scale);
 
                     ApplyLocalMatrixRotation(blockReal, blockImag, localDim, p, q, app, aqq, absPq, t, c, s);
                     RotateLocalColumns(unitaryReal, unitaryImag, localDim, p, q, c, s.real, s.imag);

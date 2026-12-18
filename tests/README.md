@@ -25,6 +25,7 @@ tests/<op>/
 | tests/common/test_host_ci_ut_timeout.py | run_host_ut.sh 对 UT_TIMEOUT_SECONDS 零值、超范围整数与前导零十进制值的校验（#1225）：超范围不绕过守卫继续执行，退出码 2 | HostUT | scripts/ci/run_host_ut.sh、测试自身 |
 | tests/cheevj/ut/test_host_cheevj_2x2_vector_host.py | cheevj host 数值块（2x2 向量差分） | HostUT | src/cheevj/cheevj_host.cpp、测试自身 |
 | tests/cheevj/ut/test_host_cheevj_householder_scalars.py | cheevj Householder 反射标量计算 ComputeReflectorScalars 零列/NaN/Inf 与极大极小值缩放防上/下溢 Host 回归 | HostUT | src/cheevj/kernel/cheevj_householder_common.inc、cheevj_householder_n1024_impl_part2.inc、测试自身 |
+| tests/cheevj/ut/test_host_cheevj_stage16.py | cheevj stage block Jacobi16 的归一化复数模长 StageComplexAbs、StageSqrtApprox(+Inf)、StageMaxFloat NaN 传播与 ComputeStageJacobiRotation 防溢出/下溢 Host 回归 | HostUT | src/cheevj/kernel/cheevj_stage_block_jacobi16.hpp、cheevj_jacobi_common.inc、测试自身 |
 | tests/cholesky/ut/test_host_cholesky_entry.py | 实数 Cholesky 入口的参数和工作区 | HostUT | 对应 Host 实现、测试自身 |
 | tests/cheevj/ut/test_host_cheevj_host_buffer_guard.py | aclsolverCheevj 的 A / W / info 是 Host 缓冲：任一指针指向 Device 内存时入口按参数错误拒绝，不在 Host 侧解引用（含 n=0 时回写 info 之前；逐字抽取入口与参数校验函数在 Host 编译，需要 Host g++，环境缺失自动 skip） | HostUT | src/cheevj/cheevj_host.cpp、src/utils/pivot_check.h、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_gen_data.py | cgeqrf 声明套件 st/golden.py 的零列注入至少保留一列非零：n=1 不再生成全零矩阵、zero_ratio=1 保留一列、默认比例恰一列（#854）；并校验 st/cases.json 复现 legacy 默认尺寸 | HostUT | tests/cgeqrf/st/golden.py、tests/cgeqrf/st/cases.json、测试自身 |
