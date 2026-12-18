@@ -22,7 +22,9 @@
 #include <acl/acl.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <chrono>
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -408,17 +410,18 @@ inline double RowDouble(const std::vector<double>& row, size_t idx, double def)
     return (idx < row.size()) ? row[idx] : def;
 }
 
-/// 取第 idx 个命令行参数当整数；缺省、非数字、或有尾随垃圾时都返回 def。
+/// 取第 idx 个命令行参数当整数；缺省、非数字、溢出或有尾随垃圾时都返回 def。
 /// 替掉 std::atoi —— 后者对非法输入返回 0 且无法与真的 "0" 区分。
 inline int ArgInt(int argc, char** argv, int idx, int def)
 {
-    if (idx >= argc || argv[idx] == nullptr)
+    if (idx < 0 || idx >= argc || argv == nullptr || argv[idx] == nullptr || argv[idx][0] == '\0')
     {
         return def;
     }
+    errno = 0;
     char* end = nullptr;
     const long v = std::strtol(argv[idx], &end, 10);
-    if (end == argv[idx] || (end != nullptr && *end != '\0'))
+    if (errno == ERANGE || end == argv[idx] || end == nullptr || *end != '\0' || v < INT_MIN || v > INT_MAX)
     {
         return def;
     }
