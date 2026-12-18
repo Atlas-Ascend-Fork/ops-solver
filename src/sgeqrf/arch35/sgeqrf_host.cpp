@@ -130,8 +130,12 @@ aclsolverStatus_t CheckShape(int32_t m, int32_t n, int32_t lda, int32_t *badIdx)
 /// 失败按既有 info 负参数序号口径回写 -idx 并返回 INVALID_VALUE，成功返回 SUCCESS。
 /// 抽成独立函数保持 aclsolverSgeqrf 的函数规模在阈值内（CodeCheck 超大函数规则）。
 aclsolverStatus_t CheckDeviceSpans(int32_t *devInfo, int32_t m, int32_t n, int32_t lda, const float *A,
-                                   const float *TAU, const float *Workspace, int64_t wsTotal)
+                                   const float *TAU, const float *Workspace, int Lwork, int64_t wsTotal)
 {
+    QR_PARAM_CHECK(wsTotal <= INT32_MAX, 7, "aclsolverSgeqrf: workspace 元素数超出 int32 范围。");
+    QR_PARAM_CHECK(Workspace != nullptr, 6, "aclsolverSgeqrf invalid param 6: Workspace is nullptr.");
+    QR_PARAM_CHECK(static_cast<int64_t>(Lwork) >= wsTotal, 7,
+                   "aclsolverSgeqrf invalid param 7: Lwork 小于 _bufferSize 返回的尺寸。");
     QR_PARAM_CHECK(QRDeviceSpan(devInfo, A, static_cast<uint64_t>(lda) * n * sizeof(float), alignof(float),
                                 "aclsolverSgeqrf", 3) == ACLSOLVER_STATUS_SUCCESS,
                    3, "aclsolverSgeqrf invalid param 3: A 必须是当前 Device 上的指针且范围充足。");
@@ -191,6 +195,12 @@ aclsolverStatus_t aclsolverSgeqrf(aclsolverHandle_t handle, int m, int n, float 
     SOLVER_ECHECK(devInfo != nullptr, "aclsolverSgeqrf invalid param 8: devInfo is nullptr.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     SOLVER_ECHECK(handle != nullptr, "aclsolverSgeqrf: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
+    // devInfo 按 CANN/算子 API 契约必须为 Device 指针（无法向非法 devInfo 写回，故 DeviceSpan 失败直接返回
+    // INVALID_VALUE）；提前在首次 WriteInfoSync 之前校验，避免对 Host/越界/未对齐/跨卡指针执行 H2D 拷贝。
+    SOLVER_ECHECK(ComplexSolver::DeviceSpan(devInfo, sizeof(int32_t), alignof(int32_t), "aclsolverSgeqrf", 8) ==
+                      ACLSOLVER_STATUS_SUCCESS,
+                  "aclsolverSgeqrf invalid param 8: devInfo 必须是当前 Device 上的指针。",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
 
     const int32_t mi = static_cast<int32_t>(m);
     const int32_t ni = static_cast<int32_t>(n);
@@ -226,15 +236,11 @@ aclsolverStatus_t aclsolverSgeqrf(aclsolverHandle_t handle, int m, int n, float 
     }
 
     const WsLayout ws = PlanWorkspace(mi, ni);
-    QR_PARAM_CHECK(ws.total <= INT32_MAX, 7, "aclsolverSgeqrf: workspace 元素数超出 int32 范围。");
-    QR_PARAM_CHECK(Workspace != nullptr, 6, "aclsolverSgeqrf invalid param 6: Workspace is nullptr.");
-    QR_PARAM_CHECK(static_cast<int64_t>(Lwork) >= ws.total, 7,
-                   "aclsolverSgeqrf invalid param 7: Lwork 小于 _bufferSize 返回的尺寸。");
 
-    // 设备指针归属与范围校验（issue #495，见下方 CheckDeviceSpans 说明）
-    SOLVER_ECHECK(CheckDeviceSpans(devInfo, mi, ni, ldai, A, TAU, Workspace, ws.total) == ACLSOLVER_STATUS_SUCCESS,
-                  "aclsolverSgeqrf: 设备指针归属/范围校验失败（详见上方日志与 devInfo）。",
-                  ACLSOLVER_STATUS_INVALID_VALUE);
+    // workspace 尺寸/空指针与设备指针归属、范围校验（issue #495，见上方 CheckDeviceSpans 说明）
+    SOLVER_ECHECK(
+        CheckDeviceSpans(devInfo, mi, ni, ldai, A, TAU, Workspace, Lwork, ws.total) == ACLSOLVER_STATUS_SUCCESS,
+        "aclsolverSgeqrf: workspace/设备指针校验失败（详见上方日志与 devInfo）。", ACLSOLVER_STATUS_INVALID_VALUE);
 
     aclrtStream stream = nullptr;
     // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，
