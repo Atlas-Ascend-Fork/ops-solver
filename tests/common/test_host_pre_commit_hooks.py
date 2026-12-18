@@ -10,7 +10,7 @@
 
 pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归由 CI 的 HostUT 门禁
 全量运行（scripts/ci/run_host_ut.sh），算子功能与精度回归由 PreSmoke 门禁增量运行
-（scripts/ci/run_smoke.sh + scripts/ci/select_ops.py）。本文件固化四条约定：
+（scripts/ci/run_smoke.sh + scripts/ci/select_ops.py）。本文件固化五条约定：
 
 1. 测试钩子不得回流 .pre-commit-config.yaml（#762/#909 的教训：钩子注册表越大越易
    腐化，且与 HostUT/PreSmoke 门禁完全重复）；
@@ -19,12 +19,15 @@ pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归�
 3. 原钩子锚定的算子功能/精度判定资产在 select_ops.py 规则下必然触发对应算子或全量
    冒烟，判定资产改动不会静默失去冒烟覆盖；
 4. OAT.xml 中理由含 PACO 的路径级豁免必须仍然成立：被豁免路径下仍须有文件携带
-   PACO/GPL 署名（防止实现整体重写后豁免腐化、目录静默脱离合规扫描）。
+   PACO/GPL 署名（防止实现整体重写后豁免腐化、目录静默脱离合规扫描）；
+5. OAT.xml 中全部路径级（filepath）豁免必须仍然匹配至少一个在库文件（防止目标
+   目录移动/改名/删除后豁免静默失效，产生合规扫描盲点或误报）。
 """
 
 import importlib.util
 import os
 import re
+import shutil
 import subprocess
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -330,6 +333,50 @@ def test_paco_exemptions_still_match_file_reality():
     assert not stale, (
         "OAT.xml 的 PACO 豁免已失实（恢复作者署名并登记 THIRD_PARTY，或移除豁免）："
         + "; ".join(stale)
+    )
+
+
+def _filepath_exemptions():
+    """OAT.xml 中全部路径级（filepath）豁免登记的正则原文。"""
+    config = ET.parse(OAT_CONFIG).getroot()
+    names = []
+    for item in config.iter("filteritem"):
+        if item.get("type") == "filepath" and item.get("name"):
+            names.append(item.get("name"))
+    return names
+
+
+def _tracked_repo_files():
+    out = subprocess.run(
+        [shutil.which("git"), "-C", str(ROOT), "ls-files"],
+        capture_output=True,
+        text=True,
+        check=True,
+    ).stdout
+    return out.splitlines()
+
+
+def test_every_filepath_exemption_still_matches_a_file():
+    """OAT.xml 的每条路径级豁免必须仍然匹配至少一个在库文件。
+
+    sgeqrf 教训（#1568）的推广：豁免随引入登记后，目标会被移动、改名或整体
+    重写。PACO 理由的豁免由上一条约定做署名核验；本条覆盖全部 filepath 豁免
+    ——包括已历两次目录迁移、靠人工同步路径的 solver_adapter.h 精确登记，与
+    data 用例表一类正则登记——目标失配即死条目，会让合规扫描产生盲点或误报，
+    必须在 HostUT 即时变红。
+    """
+    files = _tracked_repo_files()
+    stale = []
+    for pattern in _filepath_exemptions():
+        try:
+            matcher = re.compile(pattern)
+        except re.error:
+            stale.append(f"{pattern}: 正则非法")
+            continue
+        if not any(matcher.match(name) for name in files):
+            stale.append(f"{pattern}: 无匹配文件，豁免已失效，请同步或清理 OAT.xml")
+    assert not stale, (
+        "OAT.xml 存在失效的路径级豁免（目标已移动/改名/删除）：" + "; ".join(stale)
     )
 
 
