@@ -27,6 +27,7 @@
 #include "../utils/assert.h"
 #include "../utils/free_reset.h"
 #include "../utils/gm_addr.h"
+#include "../utils/pivot_check.h"
 #include "../utils/potrf_gemm_work.h"
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
@@ -348,7 +349,7 @@ aclError AllocCpotrfBuffers(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t a
 //   - kernel 下发失败：先等已入队任务落定，落定后释放；
 //   - 流同步失败：kernel 可能仍在读写这些缓冲，立即释放构成 use-after-free，
 //     故意滞留（有界泄漏优于 UAF），不做释放；
-//   - 同步成功后的回拷失败：内核已落定，立即释放安全。
+//   - 同步成功后的回拷失败：同步等在途任务与 DMA 落定后再释放；同步失败则滞留防 UAF。
 aclError LaunchCpotrf(CpotrfBuffers& buf, bool transpose, int64_t N, int64_t lda, uint32_t blockDim, aclrtStream stream)
 {
     CHECK_ACLRT(aclrtGetHardwareSyncAddr((void**)(&buf.sync)), SyncAndReleaseBuffers(buf, stream));
@@ -371,7 +372,7 @@ aclError LaunchCpotrf(CpotrfBuffers& buf, bool transpose, int64_t N, int64_t lda
     const size_t ldaBytes = 2U * static_cast<size_t>(lda) * sizeof(float);
     CHECK_ACLRT(aclrtMemcpy2dAsync(buf.aHost, ldaBytes, buf.aDevice, nBytes, nBytes, static_cast<size_t>(N),
                                    ACL_MEMCPY_DEVICE_TO_HOST, stream),
-                ReleaseCpotrfBuffers(buf));
+                SyncAndReleaseBuffers(buf, stream));
     CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
     return ACL_SUCCESS;
 }
@@ -388,6 +389,8 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
                   "aclsolverCpotrf invalid param: uplo != 'U'/'L', n out of [1, 8192], lda < n, lda > 16384, "
                   "or A, info is nullptr.",
                   ACL_ERROR_INVALID_PARAM);
+    SOLVER_ECHECK(!HasDeviceBuffer(A, info, nullptr, nullptr),
+                  "aclsolverCpotrf invalid param: A and info must be host pointers.", ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
     // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
     // getrs/cheevj 家族的修复口径一致（issue #326）；空流守卫对齐 cgeqrf 家族双段校验
