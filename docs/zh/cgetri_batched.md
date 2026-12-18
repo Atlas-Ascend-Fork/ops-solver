@@ -60,7 +60,7 @@ aclsolverStatus_t aclsolverCgetriBatched(
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | 非 Ascend950 SoC |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | 平台 AIV 核数查询失败，或 `DevicePointer`/`DeviceSpan` 的指针属性/区间**查询**失败（complex_solver_host.h:88/:116；批量入口对指针数组逐槽做元数据查询时的同类失败亦属此类） |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法，按 InvalidShape 位置码与写入范围分两档：batchSize 合法时（如 n 超限=-1、lda=-3、ldc=-6）Reject 的 count=batchSize，`ComplexSolverFillInfo` 将该负码写入**全部 batchSize 个槽位**；batchSize 本身非法（超限/负值=-8）时 ErrorInfoCount 返回 1，仅写 infoArray[0] |
-| `ACLSOLVER_STATUS_EXECUTION_FAILED` | kernel 下发后线程级错误；或校验阶段指针数组元数据的 D2H 拷贝/stream 同步失败（#672，complex_solver_host.h:293-306；此前误归 INTERNAL_ERROR） |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | kernel 下发后线程级错误；或校验阶段指针数组元数据的 D2H 拷贝/stream 同步失败（#672，complex_solver_host.h:293-306；此前误归 INTERNAL_ERROR）；或主元非空时 kernel 下发后的 info D2H 拷贝/stream 同步失败（CompleteGetri） |
 | `ACLSOLVER_STATUS_ALLOC_FAILED` | 内部 Host 元数据分配失败（`ReadPointerArrays` 的 aclrtMallocHost/:287、`CompleteGetri` 的 info 回读分配/:146/:150、`std::bad_alloc`/:410-414） |
 
 ## 调用步骤

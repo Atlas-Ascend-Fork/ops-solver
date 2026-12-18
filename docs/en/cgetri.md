@@ -68,7 +68,7 @@ Both entries return `aclsolverStatus_t`:
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | Non-Ascend950 SoC |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | The platform AIV core count query fails, or the pointer attribute/range **query** of `DevicePointer`/`DeviceSpan` fails (complex_solver_host.h:88/:116) |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (InvalidShape, invalid pivot writing devInfo=-4, and so on); the query entry does not write the status buffer |
-| `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch (LaunchStatus within CompleteGetri; `_bufferSize` only goes through Context and Reject, and does not dispatch the kernel) |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch, or failure of the info D2H copy/stream synchronization when pivots are non-null (CompleteGetri; `_bufferSize` only goes through Context and Reject, and does not dispatch the kernel) |
 | `ACLSOLVER_STATUS_ALLOC_FAILED` | Main entry only: allocation of the info metadata Host readback in CompleteGetri fails (aclrtMallocHost, complex_solver_host.h:141-175) |
 
 ## Invocation and Boundaries

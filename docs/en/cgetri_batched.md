@@ -60,7 +60,7 @@ The API returns `aclsolverStatus_t`:
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | Non-Ascend950 SoC |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | The platform AIV core count query fails, or the pointer attribute/range **query** of `DevicePointer`/`DeviceSpan` fails (complex_solver_host.h:88/:116; the same type of failure when the batched entry performs metadata queries slot by slot on the pointer array also falls into this category) |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters, divided into two levels by InvalidShape position code and write scope: when batchSize is valid (for example, n over limit=-1, lda=-3, ldc=-6), the count of Reject is batchSize, and `ComplexSolverFillInfo` writes the negative code into **all batchSize slots**; when batchSize itself is invalid (over-limit/negative=-8), ErrorInfoCount returns 1, and only infoArray[0] is written |
-| `ACLSOLVER_STATUS_EXECUTION_FAILED` | Thread-level error after kernel dispatch; or D2H copy/stream synchronization of the pointer array metadata in the validation phase fails (#672, complex_solver_host.h:293-306; previously misclassified as INTERNAL_ERROR) |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | Thread-level error after kernel dispatch; or D2H copy/stream synchronization of the pointer array metadata in the validation phase fails (#672, complex_solver_host.h:293-306; previously misclassified as INTERNAL_ERROR); or failure of the post-launch info D2H copy/stream synchronization when pivots are non-null (CompleteGetri) |
 | `ACLSOLVER_STATUS_ALLOC_FAILED` | Internal Host metadata allocation fails (aclrtMallocHost of `ReadPointerArrays`/:287, info readback allocation of `CompleteGetri`/:146/:150, `std::bad_alloc`/:410-414) |
 
 ## Invocation Steps
