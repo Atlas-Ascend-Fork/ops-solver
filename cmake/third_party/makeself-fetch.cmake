@@ -15,6 +15,10 @@ else()
     set(MAKESELF_PATH "${CANN_3RD_LIB_PATH}/makeself")
 endif()
 
+# CPack uses a different working directory from the configure step.
+get_filename_component(MAKESELF_PATH "${MAKESELF_PATH}" ABSOLUTE
+    BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+
 if (POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
 endif()

@@ -465,6 +465,20 @@ def test_offline_source_dir_is_honored(cmake_binaries, tmp_path):
     assert path == str(explicit)
 
 
+def test_relative_makeself_source_survives_cpack_directory_change(
+    cmake_binaries, tmp_path
+):
+    if cmake_binaries is None:
+        pytest.skip(CMAKE_BINARIES_MISSING)
+    explicit = tmp_path / "offline-makeself"
+    _write_makeself_scripts(explicit)
+
+    run, path = _makeself_fetch_probe(cmake_binaries, tmp_path, "../offline-makeself")
+
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert path == str(explicit)
+
+
 def test_default_falls_back_to_cann_third_party_dir(cmake_binaries, tmp_path):
     if cmake_binaries is None:
         pytest.skip(CMAKE_BINARIES_MISSING)
