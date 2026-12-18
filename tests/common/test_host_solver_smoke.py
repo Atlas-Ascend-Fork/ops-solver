@@ -1449,3 +1449,54 @@ def test_exhausted_deadline_records_all_cases(tmp_path, monkeypatch):
     assert not any(row["passed"] for row in rows)
     assert all("deadline 1s exhausted" in row["detail"] for row in rows[1:])
     assert generated == ["n4"]
+
+
+@pytest.mark.parametrize(
+    ("error_message", "expected_culprits"),
+    [
+        ("info: 2", {"case2"}),
+        ("invalid-argument operand changed: 2/A", {"case2"}),
+        (
+            "[Errno 2] No such file or directory: '/tmp/pytest-0/output/3-A.bin'",
+            {"case3"},
+        ),
+        (
+            "corrupted binary file /tmp/pytest-0/output/3-A.bin: expected 64 elements, got 32",
+            {"case3"},
+        ),
+        ("expected 64 elements, got 32", {"case0", "case1", "case2", "case3"}),
+    ],
+)
+def test_fixture_failure_attribution_ignores_non_case_numbers(
+    tmp_path, monkeypatch, error_message, expected_culprits
+):
+    selected = [{"name": f"case{i}"} for i in range(4)]
+    mapping = {case["name"]: i for i, case in enumerate(selected)}
+
+    class _FakeFixtures:
+        @staticmethod
+        def normalize_op_name(name):
+            return name
+
+        @staticmethod
+        def verify(data_dir, op):
+            raise RuntimeError(error_message)
+
+    binary = tmp_path / "spotrf_test"
+    binary.touch()
+    monkeypatch.setattr(runner, "load_fixtures", lambda: _FakeFixtures())
+    monkeypatch.setattr(
+        runner.generator, "generate_fixture_suite", lambda *args: mapping
+    )
+    monkeypatch.setattr(runner, "run_binary", lambda *args: (True, "ok", 0.0))
+
+    rows = runner.run_fixture_suite(
+        "spotrf", object(), selected, tmp_path, binary, 10, False, tmp_path
+    )
+    actual_culprits = {
+        row["case"]
+        for row in rows
+        if not row["detail"].startswith("aborted by earlier failure:")
+    }
+    assert actual_culprits == expected_culprits
+    assert all(not row["passed"] for row in rows)

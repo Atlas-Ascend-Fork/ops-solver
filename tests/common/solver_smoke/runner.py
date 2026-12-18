@@ -324,10 +324,18 @@ def compare_cli_case(op, case, data_dir, declared, suite=None):
 
 def _failure_candidates(message, mapping):
     """Map a fixtures error mentioning case ``<index>`` back to declared names."""
-    found = re.search(r"\b(\d+)\b", message or "")
-    if found is None:
-        return set(mapping)
-    return {name for name, index in mapping.items() if str(index) == found.group(1)}
+    text = message or ""
+    matched_indices = set()
+    suffix_match = re.search(r":\s*(\d+)(?:/[A-Za-z_]+)?\s*$", text)
+    if suffix_match is not None:
+        matched_indices.add(suffix_match.group(1))
+    matched_indices.update(
+        re.findall(r"(?:^|[/\\])(\d+)-[A-Za-z0-9_]+\.(?:bin|npz)\b", text)
+    )
+    candidates = {
+        name for name, index in mapping.items() if str(index) in matched_indices
+    }
+    return candidates or set(mapping)
 
 
 def run_fixture_suite(
