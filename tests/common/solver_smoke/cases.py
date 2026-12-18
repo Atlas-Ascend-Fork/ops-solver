@@ -560,13 +560,13 @@ def _validate_operands(case, name, source, suite_accuracy):
                 raise ValueError(
                     f"{source}: case {name!r} {scalar_key} must be one of {allowed}"
                 )
-        if strategy in TRIANGLE_STRATEGIES and spec.get("triangle") not in (
-            "lower",
-            "upper",
-        ):
-            raise ValueError(
-                f"{owner}: strategy {strategy} needs triangle 'lower' or 'upper'"
-            )
+        if spec.get("triangle") not in ("lower", "upper"):
+            if strategy in TRIANGLE_STRATEGIES:
+                raise ValueError(
+                    f"{owner}: strategy {strategy} needs triangle 'lower' or 'upper'"
+                )
+            if "triangle" in spec:
+                raise ValueError(f"{owner}: triangle must be 'lower' or 'upper'")
 
 
 def _validate_operand(spec, owner, operand_name):

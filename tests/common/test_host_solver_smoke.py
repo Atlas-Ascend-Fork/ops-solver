@@ -388,6 +388,34 @@ def test_requires_arch_gate(arch, supported):
     assert suite.supports_arch(arch) is supported
 
 
+@pytest.mark.parametrize("strategy", ["relative", "absolute", "inverse_residual"])
+def test_optional_triangle_must_select_a_known_region(tmp_path, strategy):
+    document = cli_document()
+    spec = document["cases"][0]["outputs"]["A"]
+    spec["accuracy"] = {"strategy": strategy}
+    spec["input"] = "A"
+    for fields in ({}, {"triangle": "lower"}, {"triangle": "upper"}):
+        spec.update(fields)
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+    spec["triangle"] = "lowre"
+    with pytest.raises(ValueError, match=r"case 'tiny' outputs\.A: triangle"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+@pytest.mark.parametrize("strategy", case_decl.TRIANGLE_STRATEGIES)
+def test_required_triangle_must_be_present_and_valid(tmp_path, strategy):
+    document = cli_document()
+    spec = document["cases"][0]["outputs"]["A"]
+    spec.update(accuracy={"strategy": strategy}, input="A")
+    for fields in ({}, {"triangle": "lowre"}):
+        spec.update(fields)
+        with pytest.raises(ValueError, match="needs triangle"):
+            case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+    for triangle in ("lower", "upper"):
+        spec["triangle"] = triangle
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_resolve_accuracy_fills_dtype_defaults():
     """策略显式声明、阈值缺省按 dtype 默认表：float32 relative 为 2**-13。"""
     resolved = case_decl.resolve_accuracy(
