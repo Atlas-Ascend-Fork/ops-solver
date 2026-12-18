@@ -80,7 +80,7 @@ Destroy 不能与任何其他线程访问同一 handle 重叠。不同 handle �
 
 返回值使用 aclsolverStatus_t，全集见[公共约定](cholesky.md#接口公共约定)。成功为 ACLSOLVER_STATUS_SUCCESS；句柄为空返回 ACLSOLVER_STATUS_NOT_INITIALIZED（复数族口径，区别于实数族的 HANDLE_IS_NULLPTR）；非 Ascend 950 构建返回 ACLSOLVER_STATUS_ARCH_MISMATCH；参数非法为 ACLSOLVER_STATUS_INVALID_VALUE；info 设备范围校验的指针属性/区间查询失败为 ACLSOLVER_STATUS_INTERNAL_ERROR（#670）；线程级启动错误为 ACLSOLVER_STATUS_EXECUTION_FAILED；内部工作区分配失败为 ACLSOLVER_STATUS_ALLOC_FAILED。失败路径提供主机 ERROR 日志。分配、初始化或执行失败时 info 未定义，不可用 info=0 判成功。
 
-先检查 host 返回状态；SUCCESS 且 stream 成功完成后，info=0 表示成功；非法参数且 handle、stream、info 有效时，负值为错误参数的一基位置，不计 handle。分解时正值为最早失败主子式索引；求逆时为第一个零实部对角索引；求解仅报告参数错误。
+先检查 host 返回状态；SUCCESS 且 stream 成功完成后，info=0 表示成功；非法参数且 handle、stream、info 有效时，负值为错误参数的一基位置，不计 handle。分解时正值为最早失败主子式索引；求逆时正值为首个非法对角元素的一基索引（实部非正、虚部非零或实部/虚部非有限）；求解仅报告参数错误。
 
 指针数组及非空矩阵必须是可访问的设备内存。空规模仍需合法枚举、尺寸、leading dimension 和可写 info；空批量允许矩阵指针数组为空。内部工作区按 handle、stream 复用；扩容时先同步该 stream 并释放旧块，再按不小于 2 倍旧容量重新分配（仅同步失败时旧块留待 handle 销毁回收）。
 
