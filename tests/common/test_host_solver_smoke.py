@@ -413,6 +413,25 @@ def test_build_argv_renders_scalars_and_rejects_injection():
         runner.build_argv(suite, hostile, 0)
 
 
+def test_factor_checks_reject_broadcast_input():
+    # Repeating the single column would produce an exact but unrelated reconstruction.
+    column = np.array([[4], [2]], dtype=np.float32)
+    lower = np.array([[2, 0], [1, 1]], dtype=np.float32)
+    assert not compare.cholesky_residual(column, lower, "lower")[0]
+    factors = np.array([[1, 1], [2, 0]], dtype=np.float32)
+    assert not compare.lu_residual(
+        factors, [1, 2], np.array([[1], [2]], dtype=np.float32), 0.0
+    )[0]
+
+
+def test_eigen_checks_require_a_complete_spectrum():
+    matrix = np.eye(2, dtype=np.complex64)
+    for count in (1, 2, 3):
+        values = np.ones(count, dtype=np.float32)
+        passed, _ = compare.eigen_residual(values, values, matrix, "lower")
+        assert passed == (count == 2)
+
+
 def test_compare_cholesky_residual_accepts_and_rejects():
     rng = np.random.default_rng(7)
     x = rng.standard_normal((12, 12)).astype(np.float32)

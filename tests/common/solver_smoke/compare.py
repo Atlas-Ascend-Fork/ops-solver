@@ -160,6 +160,11 @@ def elementwise_errors(actual, reference, mask):
 
 def cholesky_residual(original, factor, triangle, limit=16.0):
     """Backward-stable Cholesky gate restricted to the selected triangle."""
+    shape = np.shape(factor)
+    if len(shape) != 2 or shape[0] != shape[1] or np.shape(original) != shape:
+        return False, {
+            "reason": "Cholesky needs matching square input and factor matrices"
+        }
     epsilon = _EPSILON.get(np.asarray(factor).dtype.name)
     if epsilon is None:
         raise ValueError(f"unsupported comparison dtype {np.asarray(factor).dtype}")
@@ -240,6 +245,8 @@ def lu_residual(factors, pivots, original, rtol, mismatch_rate=0.0):
     work = _lu_work_dtype(factors)
     factor_view = np.asarray(factors)
     original_view = np.asarray(original)
+    if factor_view.ndim != 2 or original_view.shape != factor_view.shape:
+        return False, {"reason": "LU needs matching input and factor matrices"}
     rows, columns = factor_view.shape
     count = int(rows * columns)
     finite_ok = bool(np.isfinite(original_view).all()) and bool(
@@ -1044,6 +1051,12 @@ def eigen_residual(values, reference, original, triangle, vectors=None, accuracy
                 f"vs golden {golden_w.shape}",
             }
         )
+        return False, detail
+    expected = (output_w.size, output_w.size)
+    if np.shape(original) != expected or (
+        vectors is not None and np.shape(vectors) != expected
+    ):
+        detail["reason"] = f"input and eigenvector matrices must have shape {expected}"
         return False, detail
     matrix = reconstruct_hermitian(np.asarray(original), triangle)
 
