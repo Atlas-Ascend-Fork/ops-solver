@@ -120,3 +120,98 @@ def test_sgeqrf_single_perf_reloads_input_before_each_launch(
     cpp.write_text(PERF_STUBS + perf + PERF_DRIVER, encoding="utf-8")
     output = compile_and_run(tmp_path / "perf", ubsan_toolchain, "-std=c++17", str(cpp))
     assert "loads=9 launches=9 fresh=9" in output
+
+
+ARGINT_SOURCE = r"""
+#include <climits>
+#include <cstdio>
+
+#include "qr_test_utils.h"
+
+namespace {
+void Report(const char* name, int value)
+{
+    std::printf("CASE %s %d\n", name, value);
+    std::fflush(stdout);
+}
+}  // namespace
+
+int main()
+{
+    const int def = 99;
+    constexpr int kArgc = 12;
+    char* args[kArgc] = {const_cast<char*>("42"),
+                         const_cast<char*>("0"),
+                         const_cast<char*>("-7"),
+                         const_cast<char*>("2147483647"),
+                         const_cast<char*>("-2147483648"),
+                         const_cast<char*>("2147483648"),
+                         const_cast<char*>("-2147483649"),
+                         const_cast<char*>("999999999999999999999999999"),
+                         const_cast<char*>(""),
+                         const_cast<char*>("12x"),
+                         const_cast<char*>("abc"),
+                         nullptr};
+    Report("valid_positive", ArgInt(kArgc, args, 0, def));
+    Report("valid_zero", ArgInt(kArgc, args, 1, def));
+    Report("valid_negative", ArgInt(kArgc, args, 2, def));
+    Report("int_max", ArgInt(kArgc, args, 3, def));
+    Report("int_min", ArgInt(kArgc, args, 4, def));
+    Report("overflow_hi", ArgInt(kArgc, args, 5, def));
+    Report("overflow_lo", ArgInt(kArgc, args, 6, def));
+    Report("erange", ArgInt(kArgc, args, 7, def));
+    Report("empty", ArgInt(kArgc, args, 8, def));
+    Report("trailing_junk", ArgInt(kArgc, args, 9, def));
+    Report("no_digits", ArgInt(kArgc, args, 10, def));
+    Report("null_element", ArgInt(kArgc, args, 11, def));
+    Report("idx_past_end", ArgInt(kArgc, args, kArgc + 87, def));
+    Report("idx_negative", ArgInt(kArgc, args, -1, def));
+    Report("argv_null", ArgInt(kArgc, nullptr, 1, def));
+    return 0;
+}
+"""
+
+ARGINT_EXPECTED = {
+    "valid_positive": "42",
+    "valid_zero": "0",
+    "valid_negative": "-7",
+    "int_max": "2147483647",
+    "int_min": "-2147483648",
+    "overflow_hi": "99",
+    "overflow_lo": "99",
+    "erange": "99",
+    "empty": "99",
+    "trailing_junk": "99",
+    "no_digits": "99",
+    "null_element": "99",
+    "idx_past_end": "99",
+    "idx_negative": "99",
+    "argv_null": "99",
+}
+
+
+# ArgInt 回归细节：超出 int 范围（INT_MAX+1 / INT_MIN-1）、ERANGE 超长串、越界与负索引、
+# 空 argv、空元素、空串、尾随 junk、无数字一律回退默认值 99；范围内的合法整数原样返回。
+def test_argint_falls_back_on_overflow_bad_index_and_null_argv(
+    tmp_path, compile_and_run
+):
+    """ArgInt 边界回归：非法输入一律回退默认值，合法整数原样返回。"""
+    source = tmp_path / "argint.cpp"
+    source.write_text(ARGINT_SOURCE, encoding="utf-8")
+    compiler = shutil.which("g++") or shutil.which("c++")
+    assert compiler is not None, "Host C++17 compiler required"
+    output = compile_and_run(
+        tmp_path / "argint",
+        compiler,
+        "-std=c++17",
+        "-I" + str(FIXTURE),
+        "-I" + str(ROOT / "include"),
+        "-I" + str(ROOT / "tests/utils"),
+        str(source),
+    )
+    got = {}
+    for line in output.splitlines():
+        if line.startswith("CASE "):
+            name, value = line.split()[1:3]
+            got[name] = value
+    assert got == ARGINT_EXPECTED, f"unexpected ArgInt results: {got}"
