@@ -603,11 +603,23 @@ def _validate_unique(cases, source):
         signatures[signature] = case["name"]
 
 
+def _unique_fields(pairs, source):
+    fields = {}
+    for key, value in pairs:
+        if key in fields:
+            raise ValueError(f"{source}: duplicate JSON field {key!r}")
+        fields[key] = value
+    return fields
+
+
 def load(op_dir):
     """Return the validated :class:`Suite` declared under an operator test directory."""
     path = cases_path(op_dir)
-    document = json.loads(path.read_text(encoding="utf-8"))
     source = f"tests/{Path(op_dir).name}/{CASES_DIR}/{CASES_FILENAME}"
+    document = json.loads(
+        path.read_text(encoding="utf-8"),
+        object_pairs_hook=lambda pairs: _unique_fields(pairs, source),
+    )
     if not isinstance(document, dict):
         raise ValueError(f"{source}: top level must be an object")
     profile = document.get("profile")

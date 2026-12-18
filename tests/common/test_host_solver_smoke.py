@@ -176,6 +176,23 @@ def test_duplicate_parameters_ignore_explicit_default_smoke(tmp_path):
     case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
 
 
+@pytest.mark.parametrize("field", ["profile", "name", "rtol"])
+def test_load_rejects_duplicate_fields(tmp_path, field):
+    document = cli_document(accuracy={"strategy": "allclose", "rtol": 0.01})
+    write_suite(tmp_path, document, GOLDEN_STUB)
+    path = tmp_path / "st" / "cases.json"
+    marker = f'"{field}":'
+    raw = path.read_text(encoding="utf-8")
+    assert marker in raw
+    path.write_text(
+        raw.replace(marker, f"{marker} null, {marker}", 1), encoding="utf-8"
+    )
+    with pytest.raises(
+        ValueError, match=rf"cases.json: duplicate JSON field '{field}'"
+    ):
+        case_decl.load(tmp_path)
+
+
 def test_load_accepts_minimal_cli_suite(tmp_path):
     suite = case_decl.load(write_suite(tmp_path, cli_document(), GOLDEN_STUB))
     assert suite.profile == "cli"
