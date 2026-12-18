@@ -80,7 +80,7 @@ aclsolverStatus_t aclsolverCunmqr(
 - `m=0`、`n=0` 或 `k=0` 成功返回 info=0，不施加变换。维数、枚举和 leading dimension
   仍须合法；空问题允许矩阵指针为空，devInfo 必须可写。
 - 有效反射器、tau 和 C 必须为有限复数。非法参数或不足的 workspace 返回
-  `ACLSOLVER_STATUS_INVALID_VALUE`；T 的参数编号为 2，即 info=-2。
+  `ACLSOLVER_STATUS_INVALID_VALUE`；若因 trans 为 `ACLSOLVER_OP_T` 被拒绝，执行入口将可写的 `devInfo` 置为 -2（不计 handle，trans 为第 2 个参数）。
 - 空 handle 返回 `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR`。bufferSize 不读取 Device 数据；查询时 A、tau、C 不参与尺寸推导（既不读内容也不读地址），允许传 nullptr（两段式用法可在分配数据缓冲之前先查询工作区尺寸），执行入口的 A、tau、C 非空校验保持不变。
 - 使用调用方 stream；输入检查为返回非有限值错误需要同步，后续变换在同一 stream
   执行。读取结果或释放内存前应同步 stream。
