@@ -545,6 +545,10 @@ def _validate_operands(case, name, source, suite_accuracy):
                     "(file/dtype/shape) with the device sorgqr explicit Q"
                 )
             _validate_operand(unitary, f"{owner}.unitary_q", "unitary_q")
+            if unitary["file"] == spec["file"]:
+                raise ValueError(
+                    f"{owner}: unitary_q and the tested output need distinct files"
+                )
             if unitary.get("dtype") != spec.get("dtype"):
                 raise ValueError(
                     f"{owner}: unitary_q must use the tested output dtype "

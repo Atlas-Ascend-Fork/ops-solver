@@ -285,6 +285,28 @@ def test_load_rejects_duplicate_operand_files(tmp_path):
         case_decl.load(directory)
 
 
+def test_ormqr_reference_needs_a_separate_output(tmp_path):
+    document = cli_document()
+    case = document["cases"][0]
+    case.update(side="L", trans="N")
+    matrix = {"dtype": "float32", "shape": ["n", "n"]}
+    case["inputs"]["C"] = {**matrix, "file": "C.bin"}
+    result = {
+        **matrix,
+        "file": "result.bin",
+        "input": "C",
+        "factors": "A",
+        "aux": {"file": "tau.bin", "dtype": "float32", "shape": ["n"]},
+        "unitary_q": {**matrix, "file": "Q.bin"},
+        "accuracy": {"strategy": "ormqr_backward_residual"},
+    }
+    case["outputs"] = {"result": result}
+    case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+    result["unitary_q"]["file"] = result["file"]
+    with pytest.raises(ValueError, match="unitary_q"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_load_accepts_lu_strategy_declaration(tmp_path):
     """lu_residual（带 pivots 引用）与 pivot 策略是合法声明。"""
     suite = case_decl.load(write_suite(tmp_path, lu_document(), GOLDEN_STUB))
