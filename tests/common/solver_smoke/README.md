@@ -117,7 +117,9 @@ python3 tests/common/solver_smoke/runner.py --op spotrf --simulate /path/to/stub
 校验要点（`cases.py`）：名称唯一、参数签名不重复（`smoke: false` 不参与）、dtype 限于
 `complex64/float32/float64/int32`、文件名只能是平铺 `[A-Za-z0-9_.-]`、argv 渲染后
 必须是安全标量（防注入）、`requires_arch` ⊆ {arch20, arch22, arch35}、每个输出必须能
-解析出带 `strategy` 的 accuracy 块。
+解析出带 `strategy` 的 accuracy 块；accuracy 块只接受框架定义的键（拼写错误在加载期
+报错，不会静默回落默认阈值），阈值须为非负有限数（`1e309` 与超出 float 表示范围的
+JSON 整数同样在加载期拒绝）。
 
 ## 精度声明（accuracy）
 

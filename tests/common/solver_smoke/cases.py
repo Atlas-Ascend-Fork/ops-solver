@@ -138,6 +138,39 @@ AUX_STRATEGIES = ("qr_residual", "q_unitary_residual", "ormqr_backward_residual"
 FACTORS_STRATEGIES = ("ormqr_backward_residual",)
 # 用例标量参数（side/trans）由 runner 透传给判据，本表只约束 accuracy 块内的可选标量键。
 _CASE_SCALAR_KEYS = ("side", "trans")
+# accuracy 块允许的全部键（与 compare.py 的 accuracy.get 消费点一一对应）：未知/拼写
+# 错误键（如 rttol）在加载期拒绝，避免静默回落 dtype 默认阈值。
+ACCURACY_THRESHOLD_KEYS = (
+    "rtol",
+    "atol",
+    "residual_limit",
+    "dqrt01_factor",
+    "dqrt01_floor",
+    "dqrt01_cap",
+    "ulp_factor",
+    "hard_limit_floor",
+    "ortho_tol",
+    "eps",
+    "unitary_factor",
+    "unitary_floor",
+    "multiply_factor",
+    "multiply_floor",
+    "max_cols",
+    "eigen_atol",
+    "eigen_rtol",
+    "sort_atol",
+    "residual_tol",
+)
+ACCURACY_KEYS = frozenset(ACCURACY_THRESHOLD_KEYS) | frozenset(
+    {
+        "strategy",
+        "mismatch_rate",
+        "diagonal_positive",
+        "matrix_kind",
+        "side",
+        "trans",
+    }
+)
 # 可选内联辅助操作数的策略：eigen_residual 在 jobz=N（只求特征值）时不声明特征向量，
 # jobz=V 时以 'aux' 引用同输出的特征向量文件做残差与正交性判定。
 AUX_OPTIONAL_STRATEGIES = ("eigen_residual",)
@@ -414,40 +447,28 @@ def _validate_accuracy_thresholds(block, owner, keys):
             raise ValueError(f"{owner}: accuracy.{key} must be finite")
         if not _plain_number(value) or value < 0:
             raise ValueError(f"{owner}: accuracy.{key} must be a non-negative number")
+        if isinstance(value, int):
+            try:
+                finite = math.isfinite(float(value))
+            except OverflowError:
+                finite = False
+            if not finite:
+                raise ValueError(f"{owner}: accuracy.{key} must be finite")
 
 
 def _validate_accuracy_block(block, owner):
     """Validate one accuracy declaration (strategy is checked by the resolver)."""
     if not isinstance(block, dict):
         raise ValueError(f"{owner}: accuracy must be an object")
-    _validate_accuracy_thresholds(block, owner, ("rtol", "atol", "residual_limit"))
+    unknown = sorted(key for key in block if key not in ACCURACY_KEYS)
+    if unknown:
+        raise ValueError(f"{owner}: unknown accuracy key(s): {', '.join(unknown)}")
+    _validate_accuracy_thresholds(block, owner, ACCURACY_THRESHOLD_KEYS)
     rate = block.get("mismatch_rate")
     if rate is None:
         pass
     elif not _plain_number(rate) or not 0.0 <= rate <= 1.0:
         raise ValueError(f"{owner}: accuracy.mismatch_rate must be within [0, 1]")
-    _validate_accuracy_thresholds(
-        block,
-        owner,
-        (
-            "dqrt01_factor",
-            "dqrt01_floor",
-            "dqrt01_cap",
-            "ulp_factor",
-            "hard_limit_floor",
-            "ortho_tol",
-            "eps",
-            "unitary_factor",
-            "unitary_floor",
-            "multiply_factor",
-            "multiply_floor",
-            "max_cols",
-            "eigen_atol",
-            "eigen_rtol",
-            "sort_atol",
-            "residual_tol",
-        ),
-    )
     if "diagonal_positive" in block and not isinstance(
         block["diagonal_positive"], bool
     ):

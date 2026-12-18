@@ -166,6 +166,39 @@ def test_load_rejects_overflowing_threshold(tmp_path, key):
         case_decl.load(op_dir)
 
 
+@pytest.mark.parametrize(
+    "key", ["rtol", "atol", "residual_limit", "eigen_rtol", "ortho_tol"]
+)
+def test_load_rejects_unrepresentable_integer_threshold(tmp_path, key):
+    document = cli_document()
+    document["cases"][0]["outputs"]["A"]["accuracy"][key] = 10**400
+    op_dir = write_suite(tmp_path, document, GOLDEN_STUB)
+    with pytest.raises(ValueError, match=key):
+        case_decl.load(op_dir)
+
+
+@pytest.mark.parametrize("layer", ["suite", "case", "operand"])
+def test_load_rejects_unknown_accuracy_keys(tmp_path, layer):
+    document = cli_document()
+    accuracy = {"strategy": "relative", "rttol": 1e-6}
+    if layer == "suite":
+        document["accuracy"] = accuracy
+    elif layer == "case":
+        document["cases"][0]["accuracy"] = accuracy
+    else:
+        document["cases"][0]["outputs"]["A"]["accuracy"] = accuracy
+    op_dir = write_suite(tmp_path, document, GOLDEN_STUB)
+    with pytest.raises(ValueError, match=r"unknown accuracy key.*rttol"):
+        case_decl.load(op_dir)
+
+
+def test_resolve_accuracy_rejects_unknown_keys_directly():
+    with pytest.raises(ValueError, match=r"unknown accuracy key.*rttol"):
+        case_decl.resolve_accuracy(
+            {}, {"strategy": "relative", "rttol": 1e-6}, {}, "float32", "x"
+        )
+
+
 def test_duplicate_parameters_ignore_explicit_default_smoke(tmp_path):
     document = cli_document()
     cases = document["cases"]
@@ -226,8 +259,8 @@ def test_load_accepts_minimal_cli_suite(tmp_path):
             "needs a golden file",
         ),
         (
-            lambda d: d["cases"][0]["outputs"]["A"]["accuracy"].update(
-                strategy="residual", input="missing"
+            lambda d: d["cases"][0]["outputs"]["A"].update(
+                accuracy={"strategy": "residual"}, input="missing"
             ),
             "needs an existing input name",
         ),
@@ -248,11 +281,8 @@ def test_load_accepts_minimal_cli_suite(tmp_path):
             "mismatch_rate must be within",
         ),
         (
-            lambda d: (
-                d["cases"][0]["outputs"]["A"]["accuracy"].update(
-                    strategy="residual", triangle=None
-                )
-                or d["cases"][0]["outputs"]["A"].update(input="A")
+            lambda d: d["cases"][0]["outputs"]["A"].update(
+                accuracy={"strategy": "residual"}, input="A"
             ),
             "needs triangle",
         ),
@@ -445,7 +475,7 @@ def test_resolve_accuracy_fills_dtype_defaults():
     )
     assert resolved["rtol"] == pytest.approx(2.0**-13)
     resolved = case_decl.resolve_accuracy(
-        {"strategy": "relative", "rtol": 1e-4}, {"accuracy": {}}, {}, "complex64", "x"
+        {"strategy": "relative", "rtol": 1e-4}, {}, {}, "complex64", "x"
     )
     assert resolved["rtol"] == 1e-4  # 套件层覆盖 dtype 默认
     resolved = case_decl.resolve_accuracy(
