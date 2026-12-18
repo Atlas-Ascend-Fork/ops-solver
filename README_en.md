@@ -8,6 +8,26 @@
 
 ops-solver is an advanced numerical solver operator library based on Ascend NPU chips. It provides matrix factorization, matrix inversion, eigenvalue computation, eigenvector computation, and linear system solving.
 
+## ⚡Quick Start
+
+Prerequisites:
+
+- Complete the NPU driver installation following [Environment deployment](docs/en/install/quick_install.md), and install the CANN Toolkit matching the source code (for the verified versions see the [Version Compatibility](#version-compatibility) table below; public-network users can select the matching package from the [CANN official download center](https://www.hiascend.com/cann/download)).
+- The host-side build dependencies (Python/GCC/CMake, etc.) can be installed in one go with `install_deps.sh` in the repository root directory; see [Environment Preparation](#️environment-preparation) for details.
+- Some operators currently support only specific hardware (for example, the complex_qr series only supports the Ascend 950 series); for the SoC coverage of each operator, refer to "Operator Coverage Overview of Each SoC" in `docs/QUICKSTART_en.md`.
+
+Taking the `cmatinv_batched` operator as an example, the minimal verification flow is as follows (input matrix generation, test data generation, and result verification are all completed automatically by the test project):
+
+```bash
+# 1. Compile the Solver library and the operator test project (on success the run package is generated in the build_out directory)
+bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched
+
+# 2. Compile and run the operator sample: automatically generates a 3x3 input matrix, calls aclsolverCmatinvBatched to invert it, and verifies the result
+bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
+```
+
+The expected output contains the data-generation prompt of step 1, the `[Success]`/`[PASS]` conclusions of step 3, and the `Passed / Failed / Skipped` summary at the end of `--run` (if Passed is 0, there is a problem with the environment; troubleshoot against the [Quick Start](docs/QUICKSTART_en.md)). For complete examples of calling operators in user projects, see the [Quick Start](docs/QUICKSTART_en.md).
+
 ## 📌Version Compatibility
 
 The community CANN Toolkit versions verified against this repository are as follows:

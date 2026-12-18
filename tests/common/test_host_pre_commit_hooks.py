@@ -14,7 +14,8 @@ pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归�
 
 1. 测试钩子不得回流 .pre-commit-config.yaml（#762/#909 的教训：钩子注册表越大越易
    腐化，且与 HostUT/PreSmoke 门禁完全重复）；
-2. tests/README.md 登记行完整，全部 Host 测试归属 HostUT 门禁；
+2. tests/README.md 登记行完整，全部 Host 测试归属 HostUT 门禁，且英文镜像
+   tests/README_en.md 的登记面与中文权威表双向一致；
 3. 原钩子锚定的算子功能/精度判定资产在 select_ops.py 规则下必然触发对应算子或全量
    冒烟，判定资产改动不会静默失去冒烟覆盖；
 4. OAT.xml 中理由含 PACO 的路径级豁免必须仍然成立：被豁免路径下仍须有文件携带
@@ -31,6 +32,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 CONFIG = ROOT / ".pre-commit-config.yaml"
 README = ROOT / "tests" / "README.md"
+README_EN = ROOT / "tests" / "README_en.md"
 PREPARE_MAKESELF = ROOT / "scripts" / "ci" / "prepare_makeself.sh"
 FETCH_CMAKE = ROOT / "cmake" / "third_party" / "makeself-fetch.cmake"
 OAT_CONFIG = ROOT / "OAT.xml"
@@ -57,9 +59,9 @@ def _hooks():
     return [hook for repo in config.get("repos", []) for hook in repo.get("hooks", [])]
 
 
-def _readme_rows():
+def _readme_rows(readme=README):
     rows = {}
-    for line in README.read_text(encoding="utf-8").splitlines():
+    for line in readme.read_text(encoding="utf-8").splitlines():
         match = re.match(r"^\| (tests/[\w/]+/test_host_\w+\.py) \|(.*)\|$", line)
         if match:
             rows[match.group(1)] = match.group(2)
@@ -124,6 +126,46 @@ def test_readme_rows_belong_to_host_ut_gate():
     assert "pre-commit run" not in readme, (
         "tests/README.md 不再提供 pre-commit 单钩子运行示例（测试钩子已精简）"
     )
+
+
+def test_en_readme_rows_match_chinese_mirror():
+    # 英文镜像曾只追平格式、未追平登记行（一度缺 33 行）：新增测试只登记中文侧
+    # 会让英文读者漏检整套回归。此守卫把英文登记面钉在中文权威表上，双向漂移即红。
+    zh = _readme_rows()
+    en = _readme_rows(README_EN)
+    missing = sorted(set(zh) - set(en))
+    extra = sorted(set(en) - set(zh))
+    assert not missing and not extra, (
+        "tests/README_en.md 登记行与 tests/README.md 不一致："
+        f"英文缺失={missing}，英文多出={extra}"
+    )
+
+
+def test_en_readme_registers_every_host_test():
+    en = _readme_rows(README_EN)
+    missing = []
+    for name in _host_tests():
+        if name not in en:
+            missing.append(name)
+    assert not missing, f"tests/README_en.md 缺少登记行：{missing}"
+
+
+def test_en_readme_registered_rows_exist():
+    en = _readme_rows(README_EN)
+    stale = []
+    for name in en:
+        if not (ROOT / name).is_file():
+            stale.append(name)
+    assert not stale, f"tests/README_en.md 登记了不存在的测试文件：{stale}"
+
+
+def test_en_readme_rows_belong_to_host_ut_gate():
+    en = _readme_rows(README_EN)
+    offenders = []
+    for name, text in en.items():
+        if "| HostUT |" not in text:
+            offenders.append(name)
+    assert not offenders, f"tests/README_en.md 登记行的运行门禁列未标注 HostUT：{offenders}"
 
 
 def test_readme_full_run_covers_non_test_host_suites():
