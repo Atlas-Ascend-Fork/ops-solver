@@ -137,7 +137,7 @@
     <tr>
         <td align="center">B</td>
         <td align="center">输入/输出</td>
-        <td align="left">输入为右端项矩阵B，输出为求解结果矩阵X，位于Host内存（接口返回前将结果写回B）。<br>数据类型仅支持COMPLEX64，数据格式支持ND，shape为[n, nrhs]</td>
+        <td align="left">输入为右端项矩阵B，输出为求解结果矩阵X，位于Host内存（接口返回前将结果写回B）。<br>数据类型仅支持COMPLEX64，数据格式支持ND，shape为[n, nrhs]，按行主序存储，Host 缓冲区至少分配 n * ldb 个 COMPLEX64 元素</td>
     </tr>
     <tr>
         <td align="center">ldb</td>

@@ -137,7 +137,7 @@ The packed LU factors of this API must be provided on the Host side (row-major o
     <tr>
         <td align="center">B</td>
         <td align="center">Input/Output</td>
-        <td align="left">The input is the right-hand side matrix B, and the output is the solution matrix X, located in Host memory (the API writes the result back to B before returning).<br>Only the COMPLEX64 data type is supported, the ND data format is supported, and the shape is [n, nrhs]</td>
+        <td align="left">The input is the right-hand side matrix B, and the output is the solution matrix X, located in Host memory (the API writes the result back to B before returning).<br>Only the COMPLEX64 data type is supported, the ND data format is supported, and the shape is [n, nrhs] in row-major order; allocate at least n * ldb COMPLEX64 elements in Host memory</td>
     </tr>
     <tr>
         <td align="center">ldb</td>

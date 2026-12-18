@@ -132,7 +132,7 @@ The input of Sgetrs is the Host row-major LU factors and the corresponding pivot
     <tr>
         <td align="center">B</td>
         <td align="center">Input/Output</td>
-        <td align="left">The input is the right-hand side matrix B stored in row-major order, and the output is the solution matrix X; logical element B(r, c) is located at B[r * ldb + c]. Located in Host memory (the API writes the result back to B before returning).<br>Only the FLOAT32 data type is supported, the ND data format is supported, and the shape is [n, nrhs]</td>
+        <td align="left">The input is the right-hand side matrix B stored in row-major order, and the output is the solution matrix X; logical element B(r, c) is located at B[r * ldb + c]. Located in Host memory (the API writes the result back to B before returning).<br>Only the FLOAT32 data type is supported, the ND data format is supported, and the shape is [n, nrhs]; allocate at least n * ldb FLOAT32 elements in Host memory</td>
     </tr>
     <tr>
         <td align="center">ldb</td>

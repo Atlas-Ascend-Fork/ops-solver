@@ -1050,7 +1050,7 @@ extern "C"
      *             aclsolverSgetrf; every entry must lie in [1, n], otherwise the call
      *             is rejected before any Device work with info set to -4.
      * @param B Host buffer with the right-hand sides; overwritten with the solution X;
-     *          at least ldb * nrhs floats.
+     *          row-major; at least n * ldb floats.
      * @param ldb Leading dimension of B; ldb >= nrhs and ldb - nrhs <= 16383.
      * @param info Host output; set to 0 once the call completes successfully, set to -4
      *             when an ipiv entry is outside [1, n], and left unmodified when the
@@ -1080,7 +1080,7 @@ extern "C"
      *             aclsolverCgetrf; every entry must lie in [1, n], otherwise the call
      *             is rejected before any Device work with info set to -4.
      * @param B Host buffer with the right-hand sides; overwritten with the solution X;
-     *          at least ldb * nrhs complex elements.
+     *          row-major; at least n * ldb complex elements.
      * @param ldb Leading dimension of B; ldb >= nrhs, ldb - nrhs <= 8191, and
      *            ldb - nrhs <= 4095 when nrhs > 4096.
      * @param info Host output; set to 0 once the call completes successfully, set to -4
