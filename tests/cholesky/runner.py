@@ -49,6 +49,14 @@ def require(condition, message):
 
 
 class Solver:
+    _OP_NAMES = {
+        "spotrf": "Spotrf",
+        "spotrs": "Spotrs",
+        "spotri": "Spotri",
+        "spotrfbatched": "SpotrfBatched",
+        "spotrsbatched": "SpotrsBatched",
+    }
+
     def __init__(self, library):
         torch.npu.set_device(0)
         self.acl = C.CDLL("libascendcl.so", mode=C.RTLD_GLOBAL)
@@ -103,6 +111,16 @@ class Solver:
         result = raw[:, :, :n].transpose(0, 2, 1).copy()
         infos = info.cpu().numpy().copy()
         return (result if batched else result[0]), infos
+
+    @staticmethod
+    def _select_result_info(op, info):
+        if op == "spotrsbatched":
+            require(
+                np.all(info[1:].cpu().numpy() == -777),
+                "non-first info slots were written",
+            )
+            return info[:1]
+        return info
 
     def sync(self):
         self.check(self.acl.aclrtSynchronizeStream(self.stream))
@@ -174,7 +192,7 @@ class Solver:
         a = torch.from_numpy(storage.reshape(-1)).to("npu")
         initial = a.clone()
         info = torch.full(
-            (count if op == "spotrfbatched" else 1,),
+            (count if batched else 1,),
             -777,
             dtype=torch.int32,
             device="npu",
@@ -187,17 +205,7 @@ class Solver:
         b, bp, nrhs = self.rhs_buffers(b32, count, ld)
         workspace, lwork = self.workspace(op, upper, n, a, ld, workspace_fill)
         torch.npu.synchronize()
-        fn = getattr(
-            self.lib,
-            "aclsolver"
-            + {
-                "spotrf": "Spotrf",
-                "spotrs": "Spotrs",
-                "spotri": "Spotri",
-                "spotrfbatched": "SpotrfBatched",
-                "spotrsbatched": "SpotrsBatched",
-            }[op],
-        )
+        fn = getattr(self.lib, "aclsolver" + self._OP_NAMES[op])
 
         def invoke():
             if op in ("spotrf", "spotri"):
@@ -256,7 +264,10 @@ class Solver:
                 np.array_equal(a.cpu().numpy(), initial.cpu().numpy()),
                 "factor modified by solve",
             )
-        return self.read_result(output, info, count, columns, ld, n, batched)
+        # Batched solve needs space for all parameter-error slots, but a
+        # successful solve reports only the aggregate status in the first slot.
+        result_info = self._select_result_info(op, info)
+        return self.read_result(output, result_info, count, columns, ld, n, batched)
 
 
 def smoke_error(op, upper, inputs, x):

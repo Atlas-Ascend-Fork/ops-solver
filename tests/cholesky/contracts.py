@@ -35,10 +35,12 @@ def record_result(rows, name, body):
 
 
 def expect(solver, fn, arguments, negative=None, success=False):
-    info = torch.full((4,), -777, dtype=torch.int32, device="npu")
+    batched = fn.endswith("Batched")
+    slots = max(1, arguments[-1]) if batched else 1
+    info = torch.full((slots,), -777, dtype=torch.int32, device="npu")
     torch.npu.synchronize()
     call = [solver.handle] + list(arguments)
-    call[-1 if "Batched" not in fn else -2] = info.data_ptr()
+    call[-2 if batched else -1] = info.data_ptr()
     status = getattr(solver.lib, fn)(*call)
     require((status == 0) == success, f"status {status}")
     solver.sync()
@@ -200,10 +202,10 @@ def solve_pointers(solver, rng, n, upper):
     fa = torch.tensor(
         [factors[q].data_ptr() for q in order], dtype=torch.int64, device="npu"
     )
-    ba = torch.tensor(
+    rhs_addresses = torch.tensor(
         [right[q].data_ptr() for q in order], dtype=torch.int64, device="npu"
     )
-    info = torch.full((1,), -777, dtype=torch.int32, device="npu")
+    info = torch.full((count,), -777, dtype=torch.int32, device="npu")
     torch.npu.synchronize()
     solver.check(
         solver.lib.aclsolverSpotrsBatched(
@@ -213,14 +215,19 @@ def solve_pointers(solver, rng, n, upper):
             1,
             fa.data_ptr(),
             ld,
-            ba.data_ptr(),
+            rhs_addresses.data_ptr(),
             ld,
             info.data_ptr(),
             count,
         )
     )
     solver.sync()
-    require(info.cpu().item() == 0, "contract condition failed")
+    info_host = info.cpu().numpy()
+    require(info_host[0] == 0, "contract condition failed")
+    require(
+        np.all(info_host[1:] == -777),
+        "non-first info slots were written",
+    )
     verify_solve_pointers(order, right, references, factors, originals, n)
 
 
@@ -577,7 +584,7 @@ def null_solve_slots(solver, n, upper, missing_a, missing_b, count=7):
         bp[1] = 0
     aa = torch.tensor(ap, dtype=torch.int64, device="npu")
     ba = torch.tensor(bp, dtype=torch.int64, device="npu")
-    info = torch.full((1,), -777, dtype=torch.int32, device="npu")
+    info = torch.full((count,), -777, dtype=torch.int32, device="npu")
     torch.npu.synchronize()
     for _ in range(3):
         solver.check(
@@ -595,9 +602,14 @@ def null_solve_slots(solver, n, upper, missing_a, missing_b, count=7):
             )
         )
         solver.sync()
+        info_host = info.cpu().numpy()
         require(
-            info.cpu().item() == (-4 if missing_a else -6),
+            info_host[0] == (-4 if missing_a else -6),
             "non-deterministic scalar pointer error",
+        )
+        require(
+            np.all(info_host[1:] == -777),
+            "non-first info slots were written",
         )
         require(
             np.array_equal(rhs.cpu().numpy(), before),

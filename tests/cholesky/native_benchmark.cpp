@@ -282,7 +282,14 @@ void VerifyBenchmarkOutput(const Invocation &call, bool solve, const std::string
     size_t aElements = size_t(call.n) * call.ld, bElements = size_t(call.nrhs) * call.ld;
     std::vector<int> statuses(call.info.bytes / sizeof(int), -777);
     Status(aclrtMemcpy(statuses.data(), call.info.bytes, call.info.data, call.info.bytes, ACL_MEMCPY_DEVICE_TO_HOST));
-    Demand(std::all_of(statuses.begin(), statuses.end(), [](int x) { return x == 0; }), "nonzero benchmark info");
+    if (solve) {
+        Demand(!statuses.empty() && statuses[0] == 0, "nonzero benchmark info");
+        Demand(
+            std::all_of(statuses.begin() + 1, statuses.end(), [](int x) { return x == -777; }),
+            "non-first benchmark info slots were written");
+    } else {
+        Demand(std::all_of(statuses.begin(), statuses.end(), [](int x) { return x == 0; }), "nonzero benchmark info");
+    }
     Sample(solve ? call.b : call.a, solve ? bElements : aElements, 0, prefix + "-first.bin");
     Sample(solve ? call.b : call.a, solve ? bElements : aElements, call.batch - 1, prefix + "-last.bin");
     if (solve)
@@ -290,6 +297,25 @@ void VerifyBenchmarkOutput(const Invocation &call, bool solve, const std::string
         Sample(call.a, aElements, 0, "", &patternA);
         Sample(call.a, aElements, call.batch - 1, "", &patternA);
     }
+}
+void FillInt(Buffer& buffer, int value)
+{
+    std::vector<int> values(buffer.bytes / sizeof(int), value);
+    buffer.Put(values.data(), buffer.bytes);
+}
+int QueryLwork(
+    const Context& context, aclsolverFillMode_t uplo, int n, const Buffer& a, int ld, bool factor, bool solve,
+    bool batched)
+{
+    int lwork = 0;
+    if (!batched && !solve) {
+        if (factor) {
+            Status(aclsolverSpotrf_bufferSize(context.handle, uplo, n, static_cast<float*>(a.data), ld, &lwork));
+        } else {
+            Status(aclsolverSpotri_bufferSize(context.handle, uplo, n, static_cast<float*>(a.data), ld, &lwork));
+        }
+    }
+    return lwork;
 }
 }  // namespace
 
@@ -303,22 +329,15 @@ int RunNativeBenchmark(const char *configPath)
     auto uplo = upper ? ACLSOLVER_FILL_MODE_UPPER : ACLSOLVER_FILL_MODE_LOWER;
     size_t aElements = size_t(n) * ld, bElements = solve ? size_t(nrhs) * ld : 0;
     auto patternA = Read(inputA, aElements);
-    Buffer a0(aElements * batch * sizeof(float)), a(a0.bytes),
-        info(size_t(op == "spotrfbatched" ? batch : 1) * sizeof(int));
+    Buffer a0(aElements * batch * sizeof(float)), a(a0.bytes), info(size_t(batched ? batch : 1) * sizeof(int));
+    FillInt(info, -777);
     Initialize(a0, patternA, batch);
     Buffer b0(bElements * batch * sizeof(float)), b(b0.bytes);
     if (solve) Initialize(b0, Read(inputB, bElements), batch);
     Buffer arrayA(size_t(batch) * sizeof(uintptr_t)), arrayB(arrayA.bytes);
     Pointers(arrayA, a, aElements * sizeof(float), batch);
     if (solve) Pointers(arrayB, b, bElements * sizeof(float), batch);
-    int lwork = 0;
-    if (!batched && !solve)
-    {
-        if (factor)
-            Status(aclsolverSpotrf_bufferSize(context.handle, uplo, n, static_cast<float *>(a.data), ld, &lwork));
-        else
-            Status(aclsolverSpotri_bufferSize(context.handle, uplo, n, static_cast<float *>(a.data), ld, &lwork));
-    }
+    int lwork = QueryLwork(context, uplo, n, a, ld, factor, solve, batched);
     Buffer workspace(size_t(lwork) * sizeof(float));
     Observer observer;
     size_t free = 0, total = 0;
