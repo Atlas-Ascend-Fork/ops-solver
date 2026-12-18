@@ -223,3 +223,55 @@ def test_install_rejects_missing_public_header(package, header):
     assert result.returncode == 1, output
     assert f"Missing solver header: {header}" in output
     assert installed_files(target) == []
+
+
+@pytest.mark.parametrize("conflict", ["header", "metadata"])
+def test_install_conflict_preserves_previous_library(package, conflict):
+    entry, target = package
+    library = target / "cann" / FILES["library"]
+    library.parent.mkdir(parents=True)
+    library.write_bytes(b"old")
+    (target / "cann" / FILES[conflict]).mkdir(parents=True)
+
+    result = run(entry, target, "--install", "--quiet")
+    assert result.returncode == 1
+    assert library.read_bytes() == b"old"
+
+
+@pytest.mark.parametrize("conflict", ["directory", "nested_file", "nested_link"])
+def test_metadata_tree_conflict_preserves_library(package, conflict):
+    entry, target = package
+    library = target / "cann" / FILES["library"]
+    library.parent.mkdir(parents=True)
+    library.write_bytes(b"old")
+    source = entry.parent / "extra"
+    source.mkdir()
+    (source / ".version").write_bytes(b"new")
+    destination = target / "cann/share/info/ops_solver/extra"
+    destination.parent.mkdir(parents=True)
+    if conflict == "directory":
+        destination.write_bytes(b"file")
+    elif conflict == "nested_file":
+        (destination / ".version").mkdir(parents=True)
+    else:
+        destination.symlink_to(library.parent, target_is_directory=True)
+
+    result = run(entry, target, "--install", "--quiet")
+    assert result.returncode == 1
+    assert library.read_bytes() == b"old"
+    assert "destination" in result.stderr
+
+
+def test_metadata_directory_merge_preserves_unrelated_files(package):
+    entry, target = package
+    source = entry.parent / "extra"
+    source.mkdir()
+    (source / ".version").write_bytes(b"new")
+    destination = target / "cann/share/info/ops_solver/extra"
+    destination.mkdir(parents=True)
+    (destination / "keep").write_bytes(b"old")
+
+    result = run(entry, target, "--install", "--quiet")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (destination / ".version").read_bytes() == b"new"
+    assert (destination / "keep").read_bytes() == b"old"

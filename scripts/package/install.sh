@@ -196,6 +196,26 @@ restore_permissions() {
   DIRS_GRANTED_WRITE=()
 }
 
+check_destination() {
+  local source="$1" destination="$2" child
+  # cp -r copies symlinks as entries and merges existing directories.
+  if [ -d "${source}" ] && [ ! -L "${source}" ]; then
+    if [ -L "${destination}" ] || { [ -e "${destination}" ] && [ ! -d "${destination}" ]; }; then
+      logandprint "[ERROR]: Cannot merge directory into destination: ${destination}" >&2
+      return 1
+    fi
+    [ -d "${destination}" ] || return 0
+    for child in "${source}"/* "${source}"/.[!.]* "${source}"/..?*; do
+      [ -e "${child}" ] || [ -L "${child}" ] || continue
+      check_destination "${child}" "${destination}/${child##*/}" || return 1
+    done
+  elif [ -d "${destination}" ]; then
+    logandprint "[ERROR]: File destination is a directory: ${destination}" >&2
+    return 1
+  fi
+  return 0
+}
+
 do_install() {
   local target_dir
   target_dir=$(get_target_version_dir)
@@ -253,6 +273,25 @@ do_install() {
     real_include="$(readlink -f "${target_include}")"
   fi
 
+  # Expand the package entries once so the preflight and copy use the same list.
+  local f
+  local -a libraries=() headers=() metadata=()
+  for f in "${src_lib64}"/*.so; do
+    [ -f "$f" ] || continue
+    libraries+=("$f")
+    check_destination "$f" "${real_lib64}/${f##*/}" || return 1
+  done
+  for f in "${src_include}"/*.h; do
+    [ -f "$f" ] || continue
+    headers+=("$f")
+    check_destination "$f" "${real_include}/${f##*/}" || return 1
+  done
+  for f in "${src_info}"/*; do
+    [ -e "$f" ] || continue
+    metadata+=("$f")
+    check_destination "$f" "${target_info}/${f##*/}" || return 1
+  done
+
   # 临时授予写权限（参考 ops-nn 的 reset_mod_dirs 机制）
   grant_write_if_needed "${target_dir}"
   grant_write_if_needed "${real_lib64}"
@@ -263,33 +302,21 @@ do_install() {
 
   mkdir -p "${target_lib64}" "${target_include}" "${target_info}"
 
-  # 复制 .so 文件，若未找到则报错
-  so_count=0
-  for f in "${src_lib64}"/*.so; do
-    if [ -f "$f" ]; then
-      cp -f "$f" "${real_lib64}/"
-      so_count=$((so_count + 1))
-    fi
+  for f in "${libraries[@]}"; do
+    cp -f "$f" "${real_lib64}/"
   done
-
-  # 复制头文件
-  for f in "${src_include}"/*.h; do
-    [ -f "$f" ] && cp -f "$f" "${real_include}/"
+  for f in "${headers[@]}"; do
+    cp -f "$f" "${real_include}/"
   done
-
-  # 复制 version.info 等
-  if [ -d "${src_info}" ]; then
-    for f in "${src_info}"/*; do
-      [ -e "$f" ] || continue
-      cp -rf "$f" "${target_info}/"
-    done
-  fi
+  for f in "${metadata[@]}"; do
+    cp -rf "$f" "${target_info}/"
+  done
 
   # 恢复被临时修改的目录权限
   restore_permissions
 
   logandprint "[INFO]: ops_solver installed successfully to ${target_dir}"
-  logandprint "[INFO]: Libraries: ${target_lib64}/ (${so_count} .so files)"
+  logandprint "[INFO]: Libraries: ${target_lib64}/ (${#libraries[@]} .so files)"
   logandprint "[INFO]: Headers:   ${target_include}/"
 }
 
