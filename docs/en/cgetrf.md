@@ -43,7 +43,7 @@ aclsolverStatus_t aclsolverCgetrf(
 | --- | --- | --- |
 | `handle` | Host, input | The created solver handle, using the stream it has set |
 | `m`, `n` | Host, input | `0 ≤ m ≤ 4096`, `0 ≤ n ≤ 8192`; when over the limit, both entries return `ACLSOLVER_STATUS_INVALID_VALUE` (the execution entry additionally writes `devInfo` as -1/-2, and the query entry does not write the status buffer) |
-| `A` | Device, input/output | Column-major matrix, allocated with at least `lda * n` complex elements. The query entry `aclsolverCgetrf_bufferSize` does not read `A` (neither content nor address), and passing `nullptr` is allowed; the execution entry requires a valid Device pointer |
+| `A` | Device, input/output | Column-major matrix, allocated with at least `lda * n` complex elements. The query entry `aclsolverCgetrf_bufferSize` does not read `A` (neither content nor address), and passing `nullptr` is allowed; the execution entry requires a valid Device pointer when both m and n are positive; A may be nullptr when m == 0 or n == 0 |
 | `lda` | Host, input | `lda ≥ max(1, m)`, with column-tail padding supported |
 | `Lwork` | Host, query output | The number of complex elements of the workspace; the number of allocated bytes is `Lwork * sizeof(aclFloatComplex)` |
 | `Workspace` | Device, computation input | Allocated according to the query result; `nullptr` can be passed when the query result is 0 |
