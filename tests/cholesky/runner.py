@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import sys
+from contextlib import ExitStack
 from itertools import product
 from pathlib import Path
 
@@ -65,9 +66,13 @@ class Solver:
         ]
         self.acl.aclrtGetDeviceInfo.argtypes = [C.c_uint, Int32, C.POINTER(C.c_int64)]
         self.handle, self.stream = VoidPointer(), VoidPointer()
-        self.check(self.lib.aclsolverCreate(C.byref(self.handle)))
-        self.check(self.acl.aclrtCreateStream(C.byref(self.stream)))
-        self.check(self.lib.aclsolverSetStream(self.handle, self.stream))
+        with ExitStack() as rollback:
+            self.check(self.lib.aclsolverCreate(C.byref(self.handle)))
+            rollback.callback(self.lib.aclsolverDestroy, self.handle)
+            self.check(self.acl.aclrtCreateStream(C.byref(self.stream)))
+            rollback.callback(self.acl.aclrtDestroyStream, self.stream)
+            self.check(self.lib.aclsolverSetStream(self.handle, self.stream))
+            rollback.pop_all()  # Successful construction transfers ownership to close().
 
     @staticmethod
     def check(status):
