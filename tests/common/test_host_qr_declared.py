@@ -149,6 +149,53 @@ def test_ormqr_uses_device_q_and_matches_all_directions(side, trans):
     assert detail["multiply_ratio"] == pytest.approx(detail["multiply_ratio_cpu"])
 
 
+def test_unitary_rejects_overflow_in_cpu_reference():
+    factors = np.zeros((2, 1), dtype=np.float32)
+    tau = np.array([2e20], dtype=np.float32)
+    with np.errstate(over="ignore"):
+        passed, detail = compare.q_unitary_residual(
+            np.zeros_like(factors), tau, factors
+        )
+    assert not passed and not detail["finite"]
+
+
+def test_unitary_rejects_overflow_outside_sampled_columns():
+    factors = np.eye(10, dtype=np.float32)
+    q = factors.copy()
+    q[3, 3] = 2e20  # Only columns 0, 4 and 8 are sampled for the norm.
+    with np.errstate(over="ignore"):
+        passed, detail = compare.q_unitary_residual(
+            q, np.zeros(1, dtype=np.float32), factors, {"max_cols": 3}
+        )
+    assert not passed and not detail["finite"]
+
+
+def test_ormqr_rejects_overflow_in_denominator():
+    c = np.array([[1e308], [0.0]])
+    passed, detail = compare.ormqr_backward_residual(
+        np.zeros_like(c), np.zeros((2, 1)), np.zeros(1), c, "L", "N", np.eye(2)
+    )
+    assert not passed and not detail["finite"]
+
+
+def test_ormqr_rejects_overflow_in_cpu_reference():
+    # The first reflection applied to C stores -sqrt(2) * 2.7e38 in float32.
+    # The combined orthogonal transform splits it across two finite entries.
+    tail = np.sqrt(2.0) - 1.0
+    factors = np.zeros((3, 2), dtype=np.float32)
+    factors[1, 0] = factors[2, 1] = tail
+    tau = np.full(2, 2.0 / (1.0 + tail * tail), dtype=np.float32)
+    q = _explicit_q(factors, tau)
+    c = np.array([[0.0], [2.7e38], [2.7e38]], dtype=np.float32)
+    assert np.isfinite(q @ c).all()
+    with np.errstate(over="ignore", invalid="ignore"):
+        passed, detail = compare.ormqr_backward_residual(
+            np.zeros_like(c), factors, tau, c, "L", "N", q
+        )
+    assert not passed and not detail["finite"]
+    assert detail["reason"] == "non-finite CPU SQRT03 residual"
+
+
 def test_ormqr_rejects_bad_outputs_and_device_q():
     _source, qr, tau = _factors(6, 3)
     q = _explicit_q(qr, tau)

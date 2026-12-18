@@ -716,10 +716,15 @@ def _qrt02_ratio(q_matrix, eps, max_cols=0):
     )
     gram = q_matrix.T @ q_matrix
     residual = np.eye(columns, dtype=gram.dtype) - gram
+    # 抽样只影响范数估计，未抽样列中的溢出也必须判负。
+    if not np.isfinite(residual).all():
+        return float("inf"), step == 1
     worst = 0.0
     for col in range(0, columns, step):
         # 逐列绝对值求和 = 该列的 1-范数（与 OrthColumnSum 同构）
         col_sum = float(np.sum(np.abs(residual[:, col].astype(np.float64))))
+        if not np.isfinite(col_sum):
+            return float("inf"), step == 1
         worst = max(worst, col_sum)
     denominator = float(rows) * float(eps)
     ratio = (
@@ -776,6 +781,9 @@ def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
         detail["reason"] = "LAPACK sorgqr/dorgqr unavailable or failed to rebuild CPU Q"
         return False, detail
     ratio_cpu, _ = _qrt02_ratio(q_cpu, eps, max_cols)
+    if not np.isfinite(ratio) or not np.isfinite(ratio_cpu):
+        detail.update({"finite": False, "reason": "non-finite SQRT02 residual"})
+        return False, detail
     factor = float(accuracy.get("unitary_factor", 5.0))
     floor = float(accuracy.get("unitary_floor", 1.5))
     limit = max(factor * ratio_cpu, floor)
@@ -885,6 +893,9 @@ def ormqr_backward_residual(
         return False, detail
     eps = float(accuracy.get("eps", _QR_EPSILON.get(storage, 2.0**-24)))
     max_cols = int(accuracy.get("max_cols", 0) or 0)
+    if not np.isfinite(c0).all():
+        detail.update({"finite": False, "reason": "non-finite input C"})
+        return False, detail
     norm_c = _matrix_one_norm(c0)
     q_device = np.asarray(q_device)
     if q_device.shape != (nq, nq) or q_device.dtype != actual.dtype:
@@ -905,10 +916,16 @@ def ormqr_backward_residual(
     # SQRT03：列 1-范数最大值（max_cols>0 时等步长抽样，得真范数下界）
     step = ((n + max_cols - 1) // max_cols) if max_cols > 0 and n > max_cols else 1
     diff = (op2 - actual).astype(np.float64)
+    if not np.isfinite(diff).all():
+        detail.update({"finite": False, "reason": "non-finite SQRT03 residual"})
+        return False, detail
     worst = 0.0
     for col in range(0, n, step):
         worst = max(worst, float(np.sum(np.abs(diff[:, col]))))
     denominator = float(nq) * max(norm_c, 1e-30) * eps
+    if not np.isfinite(denominator):
+        detail.update({"finite": False, "reason": "non-finite SQRT03 denominator"})
+        return False, detail
     ratio = (
         worst / denominator
         if denominator != 0
@@ -917,10 +934,16 @@ def ormqr_backward_residual(
     # ratio_cpu：纯 CPU 链路 op1_cpu = 逐反射子施加，op2_cpu = 显式 Q 相乘
     op1_cpu = _householder_apply(fac, tau, side, trans, c0)
     diff_cpu = (op2_cpu - op1_cpu).astype(np.float64)
+    if not np.isfinite(diff_cpu).all():
+        detail.update({"finite": False, "reason": "non-finite CPU SQRT03 residual"})
+        return False, detail
     worst_cpu = 0.0
     for col in range(0, n, step):
         worst_cpu = max(worst_cpu, float(np.sum(np.abs(diff_cpu[:, col]))))
     ratio_cpu = worst_cpu / denominator if denominator != 0 else 0.0
+    if not np.isfinite(ratio) or not np.isfinite(ratio_cpu):
+        detail.update({"finite": False, "reason": "non-finite SQRT03 ratio"})
+        return False, detail
     factor = float(accuracy.get("multiply_factor", 5.0))
     floor = float(accuracy.get("multiply_floor", 0.1))
     limit = max(factor * ratio_cpu, floor)
