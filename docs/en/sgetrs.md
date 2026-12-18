@@ -162,8 +162,8 @@ The input of Sgetrs is the Host row-major LU factors and the corresponding pivot
 
 | Return | Meaning |
 | --- | --- |
-| `ACL_SUCCESS` | The invocation succeeds; `info` is written as 0, and -4 is written when `ipiv` is out of range |
-| `ACL_ERROR_INVALID_PARAM` | Parameters such as handle, trans, n, nrhs, lda, ldb, `ipiv`, or `info` are invalid; `info` is not modified except for `ipiv` out of range |
+| `ACL_SUCCESS` | The invocation succeeds; `info` is written as 0 |
+| `ACL_ERROR_INVALID_PARAM` | Parameters such as handle, trans, n, nrhs, lda, ldb, `ipiv`, or `info` are invalid; an out-of-range `ipiv` entry sets `info` to -4. Other invalid arguments leave `info` unchanged |
 | `ACL_ERROR_RT_FEATURE_NOT_SUPPORT` | The device AI Core core count query is 0 (not supported by the current environment) |
 
 ## Invocation Example
