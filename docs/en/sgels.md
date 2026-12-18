@@ -142,7 +142,7 @@ Internally implemented through [Sgeqrf factorization](sgeqrf.md) + [applying Q w
     <tr>
         <td align="center">dX</td>
         <td align="center">Output</td>
-        <td align="left">Least squares solution, with shape [n, nrhs], <strong>column-major order</strong><br>It must not be at the same address as dB or dA (returning -8 when at the same address)</td>
+        <td align="left">Least squares solution, with shape [n, nrhs], <strong>column-major order</strong><br>For non-empty problems its storage range must not overlap dB or dA (returns ACLSOLVER_STATUS_INVALID_VALUE; dinfo = -8)</td>
     </tr>
     <tr>
         <td align="center">lddx</td>
@@ -182,7 +182,7 @@ Internally implemented through [Sgeqrf factorization](sgeqrf.md) + [applying Q w
   - Only the overdetermined/square case <strong>m >= n</strong> is supported; m < n returns a parameter error.
   - When any of m, n, or nrhs is 0, lwork_bytes = 0, and the main entry writes dinfo = 0 and returns successfully.
   - The nrhs upper limit of 128 takes effect only for non-empty problems where m, n, and nrhs are all non-zero; valid empty problems are handled before this upper limit check in both entries.
-  - <strong>dX must not be at the same address as dB or dA</strong> (-8 is returned); dB is a read-only input and is internally copied into the workspace as a whole block first; when dX is at the same address as dA, the QR factors are overwritten.
+  - For non-empty problems, <strong>the storage range of dX must not overlap dB or dA</strong> (computed as ld times the column count; returns ACLSOLVER_STATUS_INVALID_VALUE, dinfo = -8); dB is a read-only input and is internally copied into the workspace as a whole block first; overlap with dA overwrites QR factors.
   - Internally implemented in three steps: aclsolverSgeqrf -> aclsolverSormqr(LEFT, OP_T) -> upper triangular back substitution, with the first two steps directly invoking the public APIs of this repository.
   - Internally, this API sequentially executes QR factorization, orthogonal transformation, and back substitution on the same stream, and reuses the stage temporary areas in the workspace. The caller must ensure that the workspace remains valid before the tasks in the stream complete, and avoid other unsynchronized streams accessing the area at the same time.
 

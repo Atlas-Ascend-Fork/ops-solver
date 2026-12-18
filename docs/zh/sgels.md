@@ -143,7 +143,7 @@
     <tr>
         <td align="center">dX</td>
         <td align="center">输出</td>
-        <td align="left">最小二乘解，shape 为 [n, nrhs]，<strong>列主序</strong><br>不得与 dB 或 dA 同址（同址返回 -8）</td>
+        <td align="left">最小二乘解，shape 为 [n, nrhs]，<strong>列主序</strong><br>非空问题中不得与 dB 或 dA 的存储区间重叠（返回 ACLSOLVER_STATUS_INVALID_VALUE；dinfo = -8）</td>
     </tr>
     <tr>
         <td align="center">lddx</td>
@@ -183,7 +183,7 @@
   - 仅支持超定/方阵情形 <strong>m >= n</strong>；m < n 返回参数错误。
   - m、n、nrhs 任一为 0 时 lwork_bytes = 0，主入口写 dinfo = 0 后返回成功。
   - 128 的 nrhs 上限仅对 m、n、nrhs 均非零的非空问题生效；合法空问题在两个入口中先于该上限检查处理。
-  - <strong>dX 与 dB、dA 均不得同址</strong>（会返回 -8）；dB 是只读输入，内部先整块拷入 workspace；dX 与 dA 同址会覆盖 QR 因子。
+  - 非空问题中，<strong>dX 与 dB、dA 的存储区间均不得重叠</strong>（按 ld×列数计算，返回 ACLSOLVER_STATUS_INVALID_VALUE，dinfo = -8）；dB 是只读输入，内部先整块拷入 workspace；dX 与 dA 重叠会覆盖 QR 因子。
   - 内部按 aclsolverSgeqrf -> aclsolverSormqr(LEFT, OP_T) -> 上三角回代三步实现，前两步直接调用本仓公开接口。
   - 本接口内部在同一条流上依次执行 QR 分解、正交变换和回代，并复用 workspace 中的阶段临时区域。调用方须保证 workspace 在流中任务完成前有效，并避免其他未同步的流同时访问该区域。
 
