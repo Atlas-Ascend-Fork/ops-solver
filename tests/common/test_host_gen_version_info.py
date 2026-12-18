@@ -105,6 +105,36 @@ def test_quickstart_run_package_examples_embed_current_version():
     )
 
 
+def test_rejects_invalid_compiler_version_line(tmp_path):
+    # 移植自原 tests/common/test_gen_version_info.sh：该脚本在全仓零引用、
+    # 没有任何门禁执行它，其独有断言（编译器元数据重复键/空值/纯空白值在
+    # 落盘前拒绝，且失败运行不创建、不改写 version.info）随脚本搁置而失效。
+    sdk = tmp_path / "sdk"
+    (sdk / "compiler").mkdir(parents=True)
+    compiler_info = sdk / "compiler" / "version.info"
+    compiler_info.write_text(
+        "Version=8.5\nSomething_Version=ignored\n", encoding="utf-8"
+    )
+    out = tmp_path / "out"
+    run = _run([str(sdk), str(out), "9.0"], tmp_path)
+    assert run.returncode == 0, run.stderr
+    generated = "Version=9.0\ncustom_opp_compiler_version=8.5\n"
+    assert (out / "version.info").read_text() == generated
+
+    for index, content in enumerate(
+        ("Version=8.5\nVersion=8.6\n", "Version=\n", "Version=   \n")
+    ):
+        compiler_info.write_text(content, encoding="utf-8")
+        fresh = tmp_path / f"fresh{index}"
+        run = _run([str(sdk), str(fresh), "9.0"], tmp_path)
+        assert run.returncode != 0, content
+        assert "Expected exactly one nonempty Version=" in run.stderr, content
+        assert not (fresh / "version.info").exists(), content
+        run = _run([str(sdk), str(out), "9.1"], tmp_path)
+        assert run.returncode != 0, content
+        assert (out / "version.info").read_text() == generated
+
+
 def test_rejects_invalid_package_version_line(tmp_path):
     out = tmp_path / "out"
     out.mkdir()
