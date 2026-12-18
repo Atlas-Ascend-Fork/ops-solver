@@ -33,6 +33,12 @@ if(NOT DEFINED ASCEND_INSTALL_DIR)
   endif()
 endif()
 
+# The version target runs in the build tree, but SDK paths refer to the source tree.
+if(NOT "${ASCEND_INSTALL_DIR}" STREQUAL "" AND NOT IS_ABSOLUTE "${ASCEND_INSTALL_DIR}")
+  get_filename_component(ASCEND_INSTALL_DIR "${ASCEND_INSTALL_DIR}" ABSOLUTE
+    BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()
+
 # 生成 version.info 到 build 目录，供 install 使用
 set(OPS_SOLVER_VERSION_INFO "${CMAKE_BINARY_DIR}/version.info")
 add_custom_target(gen_ops_solver_version_info ALL
