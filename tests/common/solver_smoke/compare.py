@@ -1144,7 +1144,7 @@ def gels_backward_residual(x_matrix, original, rhs, rhs_after, accuracy=None):
     finite = all(
         np.isfinite(value).all() for value in (actual, source, right, right_after)
     )
-    b_unchanged = bool(np.array_equal(right_after, right))
+    b_unchanged = right_after.tobytes() == right.tobytes()
     detail.update({"finite": bool(finite), "b_unchanged": b_unchanged})
     if not finite:
         detail["reason"] = "non-finite CCgels input, X or B output"

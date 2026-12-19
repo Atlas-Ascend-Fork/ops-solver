@@ -158,6 +158,15 @@ def test_ccgels_accepts_cpu_solution_and_rejects_perturbation(shape, kind):
     assert detail["gels_ratio"] > detail["gels_limit"]
 
 
+def test_ccgels_rejects_changed_sign_bit_in_b():
+    source = np.eye(2, dtype=np.complex64)
+    rhs = np.ones((2, 1), dtype=np.complex64)
+    changed = rhs.copy()
+    changed.imag[0, 0] = -0.0
+    passed, detail = compare.gels_backward_residual(rhs, source, rhs, changed)
+    assert not passed and not detail["b_unchanged"]
+
+
 def test_ccgels_rejects_modified_or_nonfinite_b_and_solution():
     source, rhs, solution = _gels_system(8, 5)
     changed_b = rhs.copy()
