@@ -83,7 +83,7 @@ The input reflectors come from the [Sgeqrf factorization](sgeqrf.md); for applyi
     <tr>
         <td align="center">m</td>
         <td align="center">Input</td>
-        <td align="left">Number of rows of Q, which must satisfy m >= 0 and m <= 4096 (ACLSOLVER_STATUS_NOT_SUPPORTED is returned when over the limit)</td>
+        <td align="left">Number of rows of Q, which must satisfy m >= 0; for non-empty problems (n > 0), m must be at most 4096 (ACLSOLVER_STATUS_NOT_SUPPORTED is returned when over the limit); empty problems (n = 0) are not subject to this limit and return successfully per the empty-problem note below</td>
     </tr>
     <tr>
         <td align="center">n</td>
@@ -123,7 +123,7 @@ The input reflectors come from the [Sgeqrf factorization](sgeqrf.md); for applyi
     <tr>
         <td align="center">devInfo</td>
         <td align="center">Output</td>
-        <td align="left">Device-side int32: 0 is written on success, and -i is written when the i-th parameter is invalid (handle is not counted)<br><strong>It cannot be nullptr</strong> (if null, ACLSOLVER_STATUS_INVALID_VALUE is returned, :185)</td>
+        <td align="left">Device-side int32: 0 is written on success, and -i is written when the i-th parameter is invalid (handle is not counted)<br><strong>It cannot be nullptr</strong> (if null, ACLSOLVER_STATUS_INVALID_VALUE is returned)</td>
     </tr>
     </table>
 
@@ -145,7 +145,7 @@ Both entries return `aclsolverStatus_t`:
 | `ACLSOLVER_STATUS_SUCCESS` | The query returns Lwork or Q generation has been submitted; it does not mean the asynchronous numerical computation necessarily succeeds (devInfo must be read after synchronization) |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | Main entry only: the handle is nullptr |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (nullptr `lwork`, `CheckShape` shape not satisfied, lwork less than the queried value, and so on; the main entry additionally writes `devInfo = -i`, and handle is not counted in the numbering); the main entry additionally includes a handle not bound to a stream |
-| `ACLSOLVER_STATUS_NOT_SUPPORTED` | m exceeds the current kernel upper limit ORGQR_MAX_ROWS (see the m parameter row, with the same convention for both entries) |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | For non-empty problems (n > 0), m exceeds the current kernel upper limit ORGQR_MAX_ROWS (see the m parameter row, with the same convention for both entries); empty problems never trigger this return value |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | Main entry only: platform resource query fails (core count is 0, and so on) |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch |
 | `ACLSOLVER_STATUS_MAPPING_ERROR` | Main entry only: WriteInfo fails to write the device info |

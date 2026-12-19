@@ -99,7 +99,7 @@
     <tr>
         <td align="center">m</td>
         <td align="center">输入</td>
-        <td align="left">矩阵 A 的行数，需满足 m >= 0；两个入口均受 UB 容量约束，当前配置支持 m <= 8192，m > 8192 时 `_bufferSize` 与执行接口同口径返回 ACLSOLVER_STATUS_NOT_SUPPORTED（执行接口另写 `devInfo = -1`）</td>
+        <td align="left">矩阵 A 的行数，需满足 m >= 0；两个入口均受 UB 容量约束，当前配置支持 m <= 8192；当 m、n 均非零且 m > 8192 时，`_bufferSize` 与执行接口同口径返回 ACLSOLVER_STATUS_NOT_SUPPORTED（执行接口另写 `devInfo = -1`）；空问题（m 或 n 为 0）不受该上限约束，按下方空问题约定直接返回成功</td>
     </tr>
     <tr>
         <td align="center">n</td>
@@ -134,7 +134,7 @@
     <tr>
         <td align="center">devInfo</td>
         <td align="center">输出</td>
-        <td align="left">device 侧 int32：成功写 0，第 i 个参数非法写 -i（handle 不计入）<br><strong>不可为 nullptr</strong>（为空返回 ACLSOLVER_STATUS_INVALID_VALUE，:189）</td>
+        <td align="left">device 侧 int32：成功写 0，第 i 个参数非法写 -i（handle 不计入）<br><strong>不可为 nullptr</strong>（为空返回 ACLSOLVER_STATUS_INVALID_VALUE）</td>
     </tr>
     </table>
 
@@ -155,14 +155,14 @@
 | 返回值 | 触发条件 |
 |---|---|
 | `ACLSOLVER_STATUS_SUCCESS` | 查询返回 Lwork 或分解已提交；不代表异步数值一定成功（devInfo 须同步后读取） |
-| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 仅主入口：handle 为 nullptr（:191） |
+| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 仅主入口：handle 为 nullptr |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（`devInfo` 为 nullptr、`CheckShape` 形状不满足等；主入口另写 `devInfo = -i`，handle 不计入编号）；主入口另含 handle 未绑定 stream |
-| `ACLSOLVER_STATUS_NOT_SUPPORTED` | m 超过当前 kernel 支持的行数上限（见 m 参数行，两入口同口径；主入口该分支先写 `devInfo = -1` 再返回，:221） |
-| `ACLSOLVER_STATUS_INTERNAL_ERROR` | 仅主入口：取平台信息失败（:246）或 AIC 核数为 0（:249） |
-| `ACLSOLVER_STATUS_MAPPING_ERROR` | 仅主入口：空问题路径写 `devInfo = 0` 失败（:209） |
-| `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误（:257 `aclrtPeekAtLastError`，该路径不写 devInfo） |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | m、n 均非零时 m 超过当前 kernel 支持的行数上限（见 m 参数行，两入口同口径；主入口该分支先写 `devInfo = -1` 再返回）；空问题不触发该返回值 |
+| `ACLSOLVER_STATUS_INTERNAL_ERROR` | 仅主入口：取平台信息失败或 AIC 核数为 0 |
+| `ACLSOLVER_STATUS_MAPPING_ERROR` | 仅主入口：空问题路径写 `devInfo = 0` 失败 |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误（`aclrtPeekAtLastError`，该路径不写 devInfo） |
 
-`_bufferSize` 显式 `(void)handle`（尺寸查询与 handle/stream 无关，:153），handle 为空仍可查询成功；其无 devInfo 参数，参数错误仅以返回码表达。
+`_bufferSize` 显式 `(void)handle`（尺寸查询与 handle/stream 无关），handle 为空仍可查询成功；其无 devInfo 参数，参数错误仅以返回码表达。
 
 ## 调用示例
 - 完整代码示例：[aclsolverSgeqrf示例](../../tests/sgeqrf/sgeqrf_test.cpp)

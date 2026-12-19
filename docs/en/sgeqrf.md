@@ -98,7 +98,7 @@ The factorization result (Householder reflectors of Q + R factor) can be used by
     <tr>
         <td align="center">m</td>
         <td align="center">Input</td>
-        <td align="left">Number of rows of matrix A, which must satisfy m >= 0; both entries are constrained by the UB capacity. The current configuration supports m <= 8192, and when m > 8192, `_bufferSize` and the execution API return ACLSOLVER_STATUS_NOT_SUPPORTED with the same convention (the execution API additionally writes `devInfo = -1`)</td>
+        <td align="left">Number of rows of matrix A, which must satisfy m >= 0; both entries are constrained by the UB capacity. The current configuration supports m <= 8192; when both m and n are non-zero and m > 8192, `_bufferSize` and the execution API return ACLSOLVER_STATUS_NOT_SUPPORTED with the same convention (the execution API additionally writes `devInfo = -1`); empty problems (either m or n equal to 0) are not subject to this limit and return successfully per the empty-problem note below</td>
     </tr>
     <tr>
         <td align="center">n</td>
@@ -133,7 +133,7 @@ The factorization result (Householder reflectors of Q + R factor) can be used by
     <tr>
         <td align="center">devInfo</td>
         <td align="center">Output</td>
-        <td align="left">Device-side int32: 0 is written on success, and -i is written when the i-th parameter is invalid (handle is not counted)<br><strong>It cannot be nullptr</strong> (if null, ACLSOLVER_STATUS_INVALID_VALUE is returned, :189)</td>
+        <td align="left">Device-side int32: 0 is written on success, and -i is written when the i-th parameter is invalid (handle is not counted)<br><strong>It cannot be nullptr</strong> (if null, ACLSOLVER_STATUS_INVALID_VALUE is returned)</td>
     </tr>
     </table>
 
@@ -154,14 +154,14 @@ Both entries return `aclsolverStatus_t`:
 | Return Value | Trigger Condition |
 |---|---|
 | `ACLSOLVER_STATUS_SUCCESS` | The query returns Lwork or the factorization has been submitted; it does not mean the asynchronous numerical computation necessarily succeeds (devInfo must be read after synchronization) |
-| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | Main entry only: the handle is nullptr (:191) |
+| `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | Main entry only: the handle is nullptr |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (nullptr `devInfo`, `CheckShape` shape not satisfied, and so on; the main entry additionally writes `devInfo = -i`, and handle is not counted in the numbering); the main entry additionally includes a handle not bound to a stream |
-| `ACLSOLVER_STATUS_NOT_SUPPORTED` | m exceeds the row count upper limit supported by the current kernel (see the m parameter row, with the same convention for both entries; the main entry writes `devInfo = -1` first in this branch before returning, :221) |
-| `ACLSOLVER_STATUS_INTERNAL_ERROR` | Main entry only: obtaining platform information fails (:246) or the AIC core count is 0 (:249) |
-| `ACLSOLVER_STATUS_MAPPING_ERROR` | Main entry only: writing `devInfo = 0` on the empty problem path fails (:209) |
-| `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch (:257 `aclrtPeekAtLastError`; this path does not write devInfo) |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | With both m and n non-zero, m exceeds the row count upper limit supported by the current kernel (see the m parameter row, with the same convention for both entries; the main entry writes `devInfo = -1` first in this branch before returning); empty problems never trigger this return value |
+| `ACLSOLVER_STATUS_INTERNAL_ERROR` | Main entry only: obtaining platform information fails or the AIC core count is 0 |
+| `ACLSOLVER_STATUS_MAPPING_ERROR` | Main entry only: writing `devInfo = 0` on the empty problem path fails |
+| `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch (`aclrtPeekAtLastError`; this path does not write devInfo) |
 
-`_bufferSize` explicitly casts `(void)handle` (the size query is unrelated to handle/stream, :153), and the query can still succeed when the handle is null; it has no devInfo parameter, and parameter errors are expressed only by the return code.
+`_bufferSize` explicitly casts `(void)handle` (the size query is unrelated to handle/stream), and the query can still succeed when the handle is null; it has no devInfo parameter, and parameter errors are expressed only by the return code.
 
 ## Invocation Example
 - Complete code example: [aclsolverSgeqrf example](../../tests/sgeqrf/sgeqrf_test.cpp)

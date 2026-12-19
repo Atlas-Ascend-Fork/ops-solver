@@ -175,7 +175,7 @@ Both entries return `aclsolverStatus_t`:
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (nullptr `lwork`, `CheckShape` shape not satisfied, lwork less than the queried value, and so on; the main entry additionally writes `devInfo = -i`, and handle is not counted in the numbering); the main entry additionally includes a handle not bound to a stream |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | Main entry only: platform resource query fails (core count is 0, and so on) |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch |
-| `ACLSOLVER_STATUS_NOT_SUPPORTED` | Same convention for both entries: `nq > 4096`, with an early exit before size derivation |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | Same convention for both entries: when m, n, and k are all non-zero and `nq > 4096`, with an early exit before size derivation (degenerate cases return successfully per the k parameter row note) |
 | `ACLSOLVER_STATUS_MAPPING_ERROR` | Main entry only: WriteInfo fails to write the device info |
 
 `_bufferSize` explicitly casts `(void)handle` (the size query is unrelated to handle/stream, sormqr_host.cpp:153), and the query can still succeed when the handle is null; it has no devInfo parameter, and parameter errors are expressed only by the return code.

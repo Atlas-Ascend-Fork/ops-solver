@@ -84,7 +84,7 @@
     <tr>
         <td align="center">m</td>
         <td align="center">输入</td>
-        <td align="left">Q 的行数，需满足 m >= 0 且 m <= 4096（超限返回 ACLSOLVER_STATUS_NOT_SUPPORTED）</td>
+        <td align="left">Q 的行数，需满足 m >= 0；非空问题（n > 0）时 m <= 4096（超限返回 ACLSOLVER_STATUS_NOT_SUPPORTED）；空问题（n = 0）不受该上限约束，按下方算子约束的空问题约定直接返回成功</td>
     </tr>
     <tr>
         <td align="center">n</td>
@@ -124,7 +124,7 @@
     <tr>
         <td align="center">devInfo</td>
         <td align="center">输出</td>
-        <td align="left">device 侧 int32：成功写 0，第 i 个参数非法写 -i（handle 不计入）<br><strong>不可为 nullptr</strong>（为空返回 ACLSOLVER_STATUS_INVALID_VALUE，:185）</td>
+        <td align="left">device 侧 int32：成功写 0，第 i 个参数非法写 -i（handle 不计入）<br><strong>不可为 nullptr</strong>（为空返回 ACLSOLVER_STATUS_INVALID_VALUE）</td>
     </tr>
     </table>
 
@@ -146,7 +146,7 @@
 | `ACLSOLVER_STATUS_SUCCESS` | 查询返回 Lwork 或 Q 生成已提交；不代表异步数值一定成功（devInfo 须同步后读取） |
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 仅主入口：handle 为 nullptr |
 | `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（`lwork` 为 nullptr、`CheckShape` 形状不满足、lwork 小于查询值等；主入口另写 `devInfo = -i`，handle 不计入编号）；主入口另含 handle 未绑定 stream |
-| `ACLSOLVER_STATUS_NOT_SUPPORTED` | m 超过当前 kernel 上限 ORGQR_MAX_ROWS（见 m 参数行，两入口同口径） |
+| `ACLSOLVER_STATUS_NOT_SUPPORTED` | 非空问题（n > 0）时 m 超过当前 kernel 上限 ORGQR_MAX_ROWS（见 m 参数行，两入口同口径）；空问题不触发该返回值 |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | 仅主入口：平台资源查询失败（核数为 0 等） |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误 |
 | `ACLSOLVER_STATUS_MAPPING_ERROR` | 仅主入口：WriteInfo 写 device info 失败 |
