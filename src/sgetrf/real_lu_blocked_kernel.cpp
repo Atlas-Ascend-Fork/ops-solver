@@ -126,7 +126,7 @@ __aicore__ inline void PanelMaximumIndices(LocalTensor<float> scratch, LocalTens
             MicroAPI::CompareScalar<float, CMPMODE::EQ>(equal, magnitude, best, valid);
             MicroAPI::CompareScalar<float, CMPMODE::GE>(active, index, firstIndex, valid);
             MicroAPI::MaskAnd(match, equal, active, valid);
-            MicroAPI::Duplicate<float>(missing, 8192.0f, valid);
+            MicroAPI::Duplicate<float>(missing, static_cast<float>(start + count), valid);
             MicroAPI::Select<float>(selected, index, missing, match);
             MicroAPI::StoreAlign<float>(output + offset, selected, valid);
             MicroAPI::Adds<float>(index, index, 64.0f, full);

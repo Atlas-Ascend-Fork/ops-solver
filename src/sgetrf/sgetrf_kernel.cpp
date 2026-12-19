@@ -16,6 +16,7 @@ using namespace RealLuKernel;
 extern "C" int real_lu_vector_cores();
 
 namespace {
+constexpr int FINITE_CHUNK_FLOATS = 8192;
 __aicore__ inline void PrepareFiniteMask(
     LocalTensor<float> scratch, LocalTensor<uint8_t> mask, int lda, int m, int chunk)
 {
@@ -31,25 +32,6 @@ __aicore__ inline void PrepareFiniteMask(
     Fence<HardEvent::S_V>();
     CompareScalar(mask, scratch, 0.5f, CMPMODE::GT, chunk);
     PipeBarrier<PIPE_V>();
-}
-__aicore__ inline int LoadFiniteColumn(
-    LocalTensor<float> raw, GlobalTensor<uint64_t> pointers, GM_ADDR input, bool arrays, int64_t job, int m, int n,
-    int lda)
-{
-    if (n == 0) {
-        return 0;
-    }
-    if (n < 0) {
-        return 0;
-    }
-    int index = job / n, column = job % n;
-    GlobalTensor<float> matrix;
-    uint64_t address = arrays ?
-                           pointers.GetValue(index) :
-                           reinterpret_cast<uint64_t>(input) + static_cast<uint64_t>(index) * lda * n * sizeof(float);
-    matrix.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(address));
-    Load(raw, matrix[static_cast<int64_t>(column) * lda], m);
-    return m;
 }
 __aicore__ inline bool NonFiniteChunk(
     LocalTensor<float> raw, LocalTensor<float> diff, LocalTensor<float> scratch, LocalTensor<float> sum,
@@ -69,17 +51,38 @@ __aicore__ inline bool NonFiniteChunk(
     float value = sum.GetValue(0);
     return value != value;
 }
-__aicore__ inline int LoadFiniteChunk(
-    LocalTensor<float> raw, GlobalTensor<float> a, GlobalTensor<uint64_t> pointers, GM_ADDR input, bool arrays,
-    bool linear, int64_t job, int64_t total, int chunk, int m, int n, int lda)
+__aicore__ inline bool ScanFiniteColumn(
+    LocalTensor<float> raw, LocalTensor<float> diff, LocalTensor<float> scratch, LocalTensor<float> sum,
+    LocalTensor<uint8_t> mask, GlobalTensor<uint64_t> pointers, GM_ADDR input, bool arrays, int64_t job,
+    int m, int n, int lda)
 {
-    if (linear) {
-        int64_t first = job * chunk;
-        int count = total - first < chunk ? total - first : chunk;
-        Load(raw, a[first], count);
-        return count;
+    if (n == 0) {
+        return false;
     }
-    return LoadFiniteColumn(raw, pointers, input, arrays, job, m, n, lda);
+    if (n < 0) {
+        return false;
+    }
+    int index = job / n, column = job % n;
+    GlobalTensor<float> matrix;
+    uint64_t pitchBytes = static_cast<uint64_t>(index) * lda * n * sizeof(float);
+    uint64_t address = arrays ? pointers.GetValue(index) : reinterpret_cast<uint64_t>(input) + pitchBytes;
+    matrix.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(address));
+    for (int row = 0; row < m; row += FINITE_CHUNK_FLOATS) {
+        int count = m - row < FINITE_CHUNK_FLOATS ? m - row : FINITE_CHUNK_FLOATS;
+        Load(raw, matrix[static_cast<int64_t>(column) * lda + row], count);
+        if (NonFiniteChunk(raw, diff, scratch, sum, mask, count, false)) {
+            return true;
+        }
+    }
+    return false;
+}
+__aicore__ inline int LoadLinearChunk(
+    LocalTensor<float> raw, GlobalTensor<float> a, int64_t job, int64_t total, int chunk)
+{
+    int64_t first = job * chunk;
+    int count = total - first < chunk ? total - first : chunk;
+    Load(raw, a[first], count);
+    return count;
 }
 __aicore__ inline void StoreFiniteResult(GM_ADDR flags, LocalTensor<int> scratch, int bad)
 {
@@ -101,9 +104,9 @@ __global__ __aicore__ void real_lu_finite_kernel(
     }
     TPipe pipe;
     TBuf<TPosition::VECCALC> rawBuf, diffBuf, scratchBuf, sumBuf, maskBuf;
-    pipe.InitBuffer(rawBuf, 8192 * sizeof(float));
-    pipe.InitBuffer(diffBuf, 8192 * sizeof(float));
-    pipe.InitBuffer(scratchBuf, 8192 * sizeof(float));
+    pipe.InitBuffer(rawBuf, FINITE_CHUNK_FLOATS * sizeof(float));
+    pipe.InitBuffer(diffBuf, FINITE_CHUNK_FLOATS * sizeof(float));
+    pipe.InitBuffer(scratchBuf, FINITE_CHUNK_FLOATS * sizeof(float));
     pipe.InitBuffer(sumBuf, 32);
     pipe.InitBuffer(maskBuf, 1024);
     auto raw = rawBuf.Get<float>(), diff = diffBuf.Get<float>(), scratch = scratchBuf.Get<float>();
@@ -113,9 +116,9 @@ __global__ __aicore__ void real_lu_finite_kernel(
     a.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(input));
     GlobalTensor<uint64_t> pointers;
     pointers.SetGlobalBuffer(reinterpret_cast<__gm__ uint64_t*>(input));
-    bool linear = !arrays && lda <= 8192;
-    int chunk = linear ? 8192 / lda * lda : m;
-    if (chunk <= 0) {
+    bool linear = !arrays && lda <= FINITE_CHUNK_FLOATS;
+    int chunk = linear ? FINITE_CHUNK_FLOATS / lda * lda : 0;
+    if (linear && chunk <= 0) {
         return;
     }
     if (linear) {
@@ -125,8 +128,14 @@ __global__ __aicore__ void real_lu_finite_kernel(
     int64_t jobs = linear ? (total + chunk - 1) / chunk : static_cast<int64_t>(batch) * n;
     int bad = 0;
     for (int64_t job = GetBlockIdx(); job < jobs; job += GetBlockNum()) {
-        int count = LoadFiniteChunk(raw, a, pointers, input, arrays, linear, job, total, chunk, m, n, lda);
-        if (NonFiniteChunk(raw, diff, scratch, sum, mask, count, linear && lda != m)) {
+        bool nonFinite = false;
+        if (linear) {
+            int count = LoadLinearChunk(raw, a, job, total, chunk);
+            nonFinite = NonFiniteChunk(raw, diff, scratch, sum, mask, count, lda != m);
+        } else {
+            nonFinite = ScanFiniteColumn(raw, diff, scratch, sum, mask, pointers, input, arrays, job, m, n, lda);
+        }
+        if (nonFinite) {
             bad = 1;
             break;
         }

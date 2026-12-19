@@ -93,15 +93,16 @@ aclsolverStatus_t aclsolverSgetriBatched(aclsolverHandle_t handle, int n, const 
     aclrtStream stream = nullptr;
     const aclsolverStatus_t guard = real_lu::GuardStream(handle, stream);
     if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
+    const int errorCount = (batchSize < 0 || batchSize > real_lu::MAX_BATCH) ? 1 : batchSize;
     int arg = real_lu::BatchedArgument(n, Aarray, lda, PivotArray, Carray, ldc, infoArray, batchSize, false);
     if (arg)
     {
-        return real_lu::Invalid(handle, infoArray, batchSize < 0 ? 1 : batchSize, arg);
+        return real_lu::Invalid(handle, infoArray, errorCount, arg);
     }
     if (batchSize > real_lu::MAX_BATCH)
     {
         // batchSize 健全性上限，口径与 cmatinv_batched 一致（issue #329）
-        return real_lu::Invalid(handle, infoArray, batchSize, 8);
+        return real_lu::Invalid(handle, infoArray, 1, 8);
     }
     if (batchSize == 0)
     {

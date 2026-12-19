@@ -132,7 +132,14 @@ class Ranges
         {
             return false;
         }
-        ranges[first] = first + length;
+        try
+        {
+            ranges[first] = first + length;
+        }
+        catch (const std::bad_alloc &)
+        {
+            // Memoization cache is best-effort; pointer range validity is already verified.
+        }
         return true;
     }
 

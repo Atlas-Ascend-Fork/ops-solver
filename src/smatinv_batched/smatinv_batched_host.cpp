@@ -17,15 +17,16 @@ aclsolverStatus_t aclsolverSmatinvBatched(aclsolverHandle_t handle, int n, const
     aclrtStream stream = nullptr;
     const aclsolverStatus_t guard = real_lu::GuardStream(handle, stream);
     if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
+    const int errorCount = (batchSize < 0 || batchSize > real_lu::MAX_BATCH) ? 1 : batchSize;
     int arg = real_lu::BatchedArgument(n, A, lda, nullptr, Ainv, lda_inv, info, batchSize, true);
     if (arg)
     {
-        return real_lu::Invalid(handle, info, batchSize < 0 ? 1 : batchSize, arg);
+        return real_lu::Invalid(handle, info, errorCount, arg);
     }
     if (batchSize > real_lu::MAX_BATCH)
     {
         // batchSize 健全性上限，口径与 cmatinv_batched 一致（issue #329）
-        return real_lu::Invalid(handle, info, batchSize, 7);
+        return real_lu::Invalid(handle, info, 1, 7);
     }
     if (batchSize == 0)
     {

@@ -156,9 +156,10 @@ __aicore__ inline void FactorLocalArgMaximum(LocalTensor<float> reduction, Local
         MicroAPI::MaskReg active, greater, replace, unordered, equal;
         auto full = MicroAPI::CreateMask<float>();
         auto scalar = MicroAPI::CreateMask<float, MicroAPI::MaskPattern::VL1>();
+        const float sentinel = static_cast<float>(rows);
         MicroAPI::Duplicate<float>(maximum, -1.0f, full);
-        MicroAPI::Duplicate<float>(missing, 8192.0f, full);
-        MicroAPI::Duplicate<float>(selected, 8192.0f, full);
+        MicroAPI::Duplicate<float>(missing, sentinel, full);
+        MicroAPI::Duplicate<float>(selected, sentinel, full);
         MicroAPI::Duplicate<float>(nanSeen, 0.0f, full);
         MicroAPI::Duplicate<float>(one, 1.0f, full);
         MicroAPI::Arange<float>(index, startIndex);
