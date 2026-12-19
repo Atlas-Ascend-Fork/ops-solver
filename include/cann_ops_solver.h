@@ -834,9 +834,9 @@ extern "C"
      * query the size before allocating them.
      *
      * @param handle Solver handle created by aclsolverCreate; must not be nullptr.
-     * @param m Number of rows of A; must satisfy m >= n >= 0, with m, n <= 4096
-     *          (GELS_MAX_DIM; both entries enforce it, exceeding returns INVALID_VALUE).
-     * @param n Number of columns of A; must be non-negative, n <= 4096.
+     * @param m Number of rows of A; must satisfy m >= n >= 0. Both entries enforce m, n <= 4096
+     *          for non-empty problems and return INVALID_VALUE if the limit is exceeded.
+     * @param n Number of columns of A; must be non-negative and at most 4096 for non-empty problems.
      * @param nrhs Number of right-hand sides; must be non-negative, and at most 128
      *             for non-empty problems (m, n and nrhs all non-zero).
      * @param dA Coefficient matrix. Not read by this query.
@@ -871,8 +871,8 @@ extern "C"
      *
      * @param handle Solver handle created by aclsolverCreate. The computation runs on the
      *               stream bound to the handle.
-     * @param m Number of rows of A; must satisfy m >= n >= 0 and m <= 4096.
-     * @param n Number of columns of A; must be non-negative and at most 4096.
+     * @param m Number of rows of A; must satisfy m >= n >= 0 and, for non-empty problems, m <= 4096.
+     * @param n Number of columns of A; must be non-negative and at most 4096 for non-empty problems.
      * @param nrhs Number of right-hand sides; must be non-negative, and at most 128
      *             for non-empty problems (m, n and nrhs all non-zero).
      * @param dA Input/output matrix in column-major storage; its contents are destroyed.

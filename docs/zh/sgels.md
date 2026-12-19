@@ -108,12 +108,12 @@
     <tr>
         <td align="center">m</td>
         <td align="center">输入</td>
-        <td align="left">A 的行数，需满足 m >= n >= 0 且 m <= 4096；超限时两个入口均返回 ACLSOLVER_STATUS_INVALID_VALUE</td>
+        <td align="left">A 的行数，需满足 m >= n >= 0；非空问题还需满足 m <= 4096，超限时两个入口均返回 ACLSOLVER_STATUS_INVALID_VALUE</td>
     </tr>
     <tr>
         <td align="center">n</td>
         <td align="center">输入</td>
-        <td align="left">A 的列数，需满足 n >= 0 且 n <= 4096；超限时两个入口均返回 ACLSOLVER_STATUS_INVALID_VALUE</td>
+        <td align="left">A 的列数，需满足 n >= 0；非空问题还需满足 n <= 4096，超限时两个入口均返回 ACLSOLVER_STATUS_INVALID_VALUE</td>
     </tr>
     <tr>
         <td align="center">nrhs</td>
@@ -182,7 +182,7 @@
   - **满列秩假设**：A 须满列秩（`rank(A)=n`）。实现不做秩亏检测；若 QR 得到的 R 存在精确零对角元，回代会按 IEEE 语义使受影响的 dX 列出现 Inf/NaN，dinfo 不报告秩亏。调用方需要自行检查 dX 的有限性。
   - 仅支持超定/方阵情形 <strong>m >= n</strong>；m < n 返回参数错误。
   - m、n、nrhs 任一为 0 时 lwork_bytes = 0，主入口写 dinfo = 0 后返回成功。
-  - 128 的 nrhs 上限仅对 m、n、nrhs 均非零的非空问题生效；合法空问题在两个入口中先于该上限检查处理。
+  - 两个入口仅在 m、n、nrhs 均非零时检查 m 和 n 的上限 4096 以及 nrhs 的上限 128。
   - 非空问题中，<strong>dX 与 dB、dA 的存储区间均不得重叠</strong>（按 ld×列数计算，返回 ACLSOLVER_STATUS_INVALID_VALUE，dinfo = -8）；dB 是只读输入，内部先整块拷入 workspace；dX 与 dA 重叠会覆盖 QR 因子。
   - 内部按 aclsolverSgeqrf -> aclsolverSormqr(LEFT, OP_T) -> 上三角回代三步实现，前两步直接调用本仓公开接口。
   - 本接口内部在同一条流上依次执行 QR 分解、正交变换和回代，并复用 workspace 中的阶段临时区域。调用方须保证 workspace 在流中任务完成前有效，并避免其他未同步的流同时访问该区域。

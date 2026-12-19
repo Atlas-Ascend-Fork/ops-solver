@@ -107,12 +107,12 @@ Internally implemented through [Sgeqrf factorization](sgeqrf.md) + [applying Q w
     <tr>
         <td align="center">m</td>
         <td align="center">Input</td>
-        <td align="left">Number of rows of A, which must satisfy m >= n >= 0 and m <= 4096; when over the limit, both entries return ACLSOLVER_STATUS_INVALID_VALUE</td>
+        <td align="left">Number of rows of A, which must satisfy m >= n >= 0 and, for non-empty problems, m <= 4096; when over the limit, both entries return ACLSOLVER_STATUS_INVALID_VALUE</td>
     </tr>
     <tr>
         <td align="center">n</td>
         <td align="center">Input</td>
-        <td align="left">Number of columns of A, which must satisfy n >= 0 and n <= 4096; when over the limit, both entries return ACLSOLVER_STATUS_INVALID_VALUE</td>
+        <td align="left">Number of columns of A, which must satisfy n >= 0 and, for non-empty problems, n <= 4096; when over the limit, both entries return ACLSOLVER_STATUS_INVALID_VALUE</td>
     </tr>
     <tr>
         <td align="center">nrhs</td>
@@ -181,7 +181,7 @@ Internally implemented through [Sgeqrf factorization](sgeqrf.md) + [applying Q w
   - **Full column rank assumption**: A must have full column rank (`rank(A)=n`). The implementation does not perform rank-deficiency detection; if the R obtained by QR contains an exactly zero diagonal element, back substitution produces Inf/NaN in the affected dX columns per IEEE semantics, and dinfo does not report rank deficiency. The caller needs to check the finiteness of dX by itself.
   - Only the overdetermined/square case <strong>m >= n</strong> is supported; m < n returns a parameter error.
   - When any of m, n, or nrhs is 0, lwork_bytes = 0, and the main entry writes dinfo = 0 and returns successfully.
-  - The nrhs upper limit of 128 takes effect only for non-empty problems where m, n, and nrhs are all non-zero; valid empty problems are handled before this upper limit check in both entries.
+  - Both entries apply the limits of 4096 for m and n and 128 for nrhs only when m, n, and nrhs are all non-zero.
   - For non-empty problems, <strong>the storage range of dX must not overlap dB or dA</strong> (computed as ld times the column count; returns ACLSOLVER_STATUS_INVALID_VALUE, dinfo = -8); dB is a read-only input and is internally copied into the workspace as a whole block first; overlap with dA overwrites QR factors.
   - Internally implemented in three steps: aclsolverSgeqrf -> aclsolverSormqr(LEFT, OP_T) -> upper triangular back substitution, with the first two steps directly invoking the public APIs of this repository.
   - Internally, this API sequentially executes QR factorization, orthogonal transformation, and back substitution on the same stream, and reuses the stage temporary areas in the workspace. The caller must ensure that the workspace remains valid before the tasks in the stream complete, and avoid other unsynchronized streams accessing the area at the same time.
