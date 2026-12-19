@@ -12,6 +12,7 @@ cpotrs/
 ├── CMakeLists.txt  # 测试目标构建配置（按 SOLVER_TEST_ARCH=arch35 门控）
 ├── cpotrs_test.cpp # CholeskyTest::Run 薄入口（fixture_runner 驱动全部用例）
 ├── st/             # 声明式冒烟用例：cases.json（参数 + accuracy 声明）+ golden.py（fixtures 规格）
+├── ut/             # Host 回归守卫（test_host_*.py）
 └── assets/data/    # runner 生成的 fixtures 数据（manifest 与逐用例输入/golden）
 ```
 

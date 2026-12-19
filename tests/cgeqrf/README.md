@@ -34,10 +34,13 @@ Solver Cgeqrf算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cgeqrf_test.cpp     // 算子调用样例
+│   ├── cgeqrf_adapter.cpp  // cgeqrf 适配宏定义（供 complex_qr/adapter_impl.h 展开）
 │   ├── run_tests.sh        // complex_qr 包运行器转交脚本
-│   └── st                  // 声明式冒烟套件（tests/common/solver_smoke）
-│       ├── cases.json      // 用例与 qr_residual 精度判据声明
-│       └── golden.py       // 输入数据构造（复现存量 gen_data，固定 seed=42）
+│   ├── test_cgeqrf.py      // run_package.sh 调用的设备端校验 CLI（避开 pytest 收集）
+│   ├── st                  // 声明式冒烟套件（tests/common/solver_smoke）
+│   │   ├── cases.json      // 用例与 qr_residual 精度判据声明
+│   │   └── golden.py       // 输入数据构造（复现存量 gen_data，固定 seed=42）
+│   └── ut                  // Host 回归守卫（test_host_*.py）
 ```
 
 ## 算子描述

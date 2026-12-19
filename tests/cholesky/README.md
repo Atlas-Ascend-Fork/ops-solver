@@ -43,9 +43,11 @@ cholesky/
 ├── test_lapack_residual.py # 残差计算与批量覆盖回归
 ├── test_data_verify.py     # data/verify_result.py 判定行为的 Host 回归
 ├── conftest.py             # 把本目录加入 sys.path，使同名模块可被测试直接 import
-└── data/
-    ├── gen_data.py
-    └── verify_result.py
+├── entry_test_support.py   # 以模拟 ACL 运行时编译复杂 Cholesky Host 入口的支撑模块
+├── data/
+│   ├── gen_data.py
+│   └── verify_result.py
+└── ut/                     # Host 回归守卫（test_host_*.py）
 ```
 
 ## 编译运行

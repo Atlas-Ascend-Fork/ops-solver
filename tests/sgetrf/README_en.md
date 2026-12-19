@@ -21,7 +21,12 @@ Use the CANN environment matched in the repository README; for the verification 
 │   ├── sgetrf_test.cpp              // Basic functionality and boundary tests
 │   ├── sgetrf_adapter.cpp           // Adaptation between the fixed protocol and the public Device API
 │   ├── solver_adapter.h            // Official fixed v2 protocol definition
+│   ├── real_lu_adapter_impl.h      // Real LU adapter implementation header (shared by inverse-family test projects)
+│   ├── real_lu_adapter_types.h     // Real LU adapter types header (shared by inverse-family test projects)
+│   ├── real_lu_test_common.h       // Real LU test common header (shared by inverse-family test projects)
+│   ├── real_lu_test_impl.h         // Real LU test implementation header (shared by inverse-family test projects)
 │   ├── sgetrf_subnormal_pivot_test.cpp // Subnormal pivot dedicated regression
+│   ├── ut                          // Host regression guards (test_host_*.py)
 │   └── data
 │       ├── gen_data.py             // Official sample input generation
 │       └── verify_result.py        // Official LU reconstruction and non-finite value verification

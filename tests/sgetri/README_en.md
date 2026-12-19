@@ -21,9 +21,10 @@ Use the CANN environment matched in the repository README; for the verification 
 │   ├── sgetri_test.cpp              // Basic functionality and boundary tests
 │   ├── sgetri_adapter.cpp           // Adaptation between the fixed protocol and the public Device API
 │   ├── solver_adapter.h            // Official fixed v2 protocol definition
-│   └── st                          // Declared smoke suite (tests/common/solver_smoke)
-│       ├── cases.json              // Case and accuracy verdict declarations
-│       └── golden.py               // CPU-side data construction (reproduces the legacy gen_data)
+│   ├── st                          // Declared smoke suite (tests/common/solver_smoke)
+│   │   ├── cases.json              // Case and accuracy verdict declarations
+│   │   └── golden.py               // CPU-side data construction (reproduces the legacy gen_data)
+│   └── ut                          // Host regression guards (test_host_*.py)
 ```
 
 The build artifacts are `sgetri_test` and `libsgetri_adapter.so`.

@@ -34,10 +34,13 @@ Solver Cgeqrf operator implementation.
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── cgeqrf_test.cpp     // Operator invocation sample
+│   ├── cgeqrf_adapter.cpp  // cgeqrf adapter macros (expanded by complex_qr/adapter_impl.h)
 │   ├── run_tests.sh        // complex_qr package runner transfer script
-│   └── st                  // Declared smoke suite (tests/common/solver_smoke)
-│       ├── cases.json      // Case and qr_residual accuracy declarations
-│       └── golden.py       // Input construction (reproduces the legacy gen_data, fixed seed=42)
+│   ├── test_cgeqrf.py      // Device-side check CLI invoked by run_package.sh (avoids pytest collection)
+│   ├── st                  // Declared smoke suite (tests/common/solver_smoke)
+│   │   ├── cases.json      // Case and qr_residual accuracy declarations
+│   │   └── golden.py       // Input construction (reproduces the legacy gen_data, fixed seed=42)
+│   └── ut                  // Host regression guards (test_host_*.py)
 ```
 
 ## Operator Description

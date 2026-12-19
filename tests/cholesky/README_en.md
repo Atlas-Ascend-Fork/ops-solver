@@ -43,9 +43,11 @@ cholesky/
 ├── test_lapack_residual.py # Residual computation and batched coverage regressions
 ├── test_data_verify.py     # Host regression of the verdict behavior of data/verify_result.py
 ├── conftest.py             # Adds this directory to sys.path, so same-named modules can be imported directly by tests
-└── data/
-    ├── gen_data.py
-    └── verify_result.py
+├── entry_test_support.py   # Support module compiling complex Cholesky Host entries against a simulated ACL runtime
+├── data/
+│   ├── gen_data.py
+│   └── verify_result.py
+└── ut/                     # Host regression guards (test_host_*.py)
 ```
 
 ## Compile and Run

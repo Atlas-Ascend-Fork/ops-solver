@@ -10,7 +10,7 @@
 
 pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归由 CI 的 HostUT 门禁
 全量运行（scripts/ci/run_host_ut.sh），算子功能与精度回归由 PreSmoke 门禁增量运行
-（scripts/ci/run_smoke.sh + scripts/ci/select_ops.py）。本文件固化六条约定：
+（scripts/ci/run_smoke.sh + scripts/ci/select_ops.py）。本文件固化七条约定：
 
 1. 测试钩子不得回流 .pre-commit-config.yaml（#762/#909 的教训：钩子注册表越大越易
    腐化，且与 HostUT/PreSmoke 门禁完全重复）；
@@ -23,7 +23,10 @@ pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归�
 5. OAT.xml 中全部路径级（filepath）豁免必须仍然匹配至少一个在库文件（防止目标
    目录移动/改名/删除后豁免静默失效，产生合规扫描盲点或误报）；
 6. tests/utils/README.md 与 README_en.md 的工具表必须登记目录内全部深度 1 共享
-   工具（防止中英双语清单与目录现实漂移，读者漏检在用工具及其消费方）。
+   工具（防止中英双语清单与目录现实漂移，读者漏检在用工具及其消费方）；
+7. tests/<op>/README.md 与 README_en.md 的目录树必须登记目录内全部深度 1 的
+   真实文件与子目录（防止 ut/ Host 回归守卫、适配头等测试资产新增后对读者
+   不可见）；assets/data/ 等嵌套路径允许预登记，按首段路径分量匹配。
 """
 
 import importlib.util
@@ -222,6 +225,122 @@ def test_utils_readmes_register_every_shared_tool():
             offenders.append(f"{readme.name} 未登记 {missing}")
     assert not offenders, (
         "tests/utils 工具清单与目录现实不一致（补登记行或清理目录）："
+        + "; ".join(offenders)
+    )
+
+
+OP_README_NAMES = ("README.md", "README_en.md")
+# utils/common 的清单面由约定 2/6 的登记守卫覆盖，不参与目录树核验。
+OP_README_TREE_EXCLUDED_DIRS = ("utils", "common")
+
+
+def _readme_tree_names(readme, root_name):
+    """README 首个目录树块中深度 1 条目登记的名称；无树返回 None。
+
+    根行若画成树行（├── <算子名>）即根目录自身，先行剔除；余下块内最小
+    缩进前缀即深度 1（兼容根行顶格与根行带 │ 前缀两种树写法），子级行
+    不参与、避免叶名与深度 1 同名造成漏报；嵌套路径条目（如
+    assets/data/）取首段路径分量，与「树允许预登记运行时生成目录」的
+    约定保持一致。
+    """
+    text = readme.read_text(encoding="utf-8")
+    for block in re.findall(r"```text\n(.*?)```", text, re.S):
+        if "──" not in block:
+            continue
+        rows = []
+        for line in block.splitlines():
+            match = re.match(r"([\s│]*)([├└]──)\s*(\S+)", line)
+            if not match:
+                continue
+            token = match.group(3).split("#")[0].split("//")[0]
+            token = token.rstrip("/").split("/")[0]
+            if token == root_name:
+                continue
+            rows.append((len(match.group(1)), token))
+        if not rows:
+            return set()
+        shallowest = min(prefix for prefix, _ in rows)
+        names = set()
+        for prefix, token in rows:
+            if prefix != shallowest:
+                continue
+            if token.startswith(("$", "{")) or "..." in token:
+                continue
+            names.add(token)
+        return names
+    return None
+
+
+def test_readme_tree_names_depth1_contract(tmp_path):
+    """解析契约：根行剔除、最小缩进即深度 1、注释剥离、嵌套路径取首段。"""
+    readme = tmp_path / "README.md"
+    readme.write_text(
+        "```text\n"
+        "op/\n"
+        "├── a.cpp  # 注释\n"
+        "├── assets/data/  # runner 生成\n"
+        "├── st/\n"
+        "│   └── cases.json\n"
+        "├── ...\n"
+        "└── ut/  # 守卫\n"
+        "```\n",
+        encoding="utf-8",
+    )
+    assert _readme_tree_names(readme, "op") == {"a.cpp", "assets", "st", "ut"}
+    rooted = tmp_path / "README_b.md"
+    rooted.write_text(
+        "```text\n"
+        "├── op\n"
+        "│   ├── a.cpp  // 注释\n"
+        "│   ├── st\n"
+        "│   │   └── cases.json\n"
+        "│   └── assets/data/\n"
+        "```\n",
+        encoding="utf-8",
+    )
+    assert _readme_tree_names(rooted, "op") == {"a.cpp", "st", "assets"}
+    plain = tmp_path / "plain.md"
+    plain.write_text("无目录树\n", encoding="utf-8")
+    assert _readme_tree_names(plain, "op") is None
+
+
+def _op_tree_unregistered(op_dir, readme):
+    """readme 目录树缺登的深度 1 真实条目清单；README 无目录树返回 None。"""
+    listed = _readme_tree_names(readme, op_dir.name)
+    if listed is None:
+        return None
+    unregistered = []
+    for entry in sorted(op_dir.iterdir()):
+        if entry.name == "__pycache__" or entry.name.startswith("README"):
+            continue
+        if entry.name not in listed:
+            unregistered.append(entry.name)
+    return unregistered
+
+
+def test_op_readme_trees_match_directory_reality():
+    """tests/<op>/README*.md 的目录树须登记目录内全部深度 1 真实条目。
+
+    目录树是读者了解测试工程构成的唯一导航；树与目录现实漂移意味着新增的
+    Host 回归守卫（ut/）、适配头等测试资产对读者不可见。本守卫把树钉在目录
+    现实上：新增深度 1 条目须同步登记中英两树，否则 HostUT 即时变红。
+    README 镜像自身与 __pycache__ 不参与核验；assets/data/ 等运行时生成
+    目录允许预登记（按首段路径分量匹配），只做「目录现实 → 树」单向核验。
+    """
+    offenders = []
+    for op_dir in sorted((ROOT / "tests").iterdir()):
+        if not op_dir.is_dir() or op_dir.name in OP_README_TREE_EXCLUDED_DIRS:
+            continue
+        for readme_name in OP_README_NAMES:
+            readme = op_dir / readme_name
+            if not readme.exists():
+                continue
+            missing = _op_tree_unregistered(op_dir, readme)
+            if missing:
+                rel = readme.relative_to(ROOT).as_posix()
+                offenders.append(f"{rel} 树未登记 {missing}")
+    assert not offenders, (
+        "算子测试 README 目录树与目录现实不一致（补登记行或清理目录）："
         + "; ".join(offenders)
     )
 

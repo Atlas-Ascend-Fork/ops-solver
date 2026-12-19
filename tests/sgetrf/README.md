@@ -21,7 +21,12 @@ Solver Sgetrf算子实现。
 │   ├── sgetrf_test.cpp              // 基础功能与边界测试
 │   ├── sgetrf_adapter.cpp           // 固定协议与公开Device接口之间的适配
 │   ├── solver_adapter.h            // 官方固定v2协议定义
+│   ├── real_lu_adapter_impl.h      // Real LU 适配实现头（求逆族测试工程共享）
+│   ├── real_lu_adapter_types.h     // Real LU 适配类型头（求逆族测试工程共享）
+│   ├── real_lu_test_common.h       // Real LU 测试公共头（求逆族测试工程共享）
+│   ├── real_lu_test_impl.h         // Real LU 测试实现头（求逆族测试工程共享）
 │   ├── sgetrf_subnormal_pivot_test.cpp // 次正规主元专项回归
+│   ├── ut                          // Host 回归守卫（test_host_*.py）
 │   └── data
 │       ├── gen_data.py             // 官方样例输入生成
 │       └── verify_result.py        // 官方LU重构与非有限值校验

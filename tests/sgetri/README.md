@@ -21,9 +21,10 @@ Solver Sgetri算子实现。
 │   ├── sgetri_test.cpp              // 基础功能与边界测试
 │   ├── sgetri_adapter.cpp           // 固定协议与公开Device接口之间的适配
 │   ├── solver_adapter.h            // 官方固定v2协议定义
-│   └── st                          // 声明式冒烟套件（tests/common/solver_smoke）
-│       ├── cases.json              // 用例与精度判据声明（含 basic 模式之外的文件用例）
-│       └── golden.py               // CPU 侧数据构造（复现存量 gen_data）
+│   ├── st                          // 声明式冒烟套件（tests/common/solver_smoke）
+│   │   ├── cases.json              // 用例与精度判据声明（含 basic 模式之外的文件用例）
+│   │   └── golden.py               // CPU 侧数据构造（复现存量 gen_data）
+│   └── ut                          // Host 回归守卫（test_host_*.py）
 ```
 
 构建产物为 `sgetri_test` 和 `libsgetri_adapter.so`。
