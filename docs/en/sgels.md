@@ -200,7 +200,7 @@ Both entries return `aclsolverStatus_t`:
 | `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (nullptr `dinfo`/`lwork_bytes`, `CheckShape` shape not satisfied, dX overlapping with dA/dB, insufficient workspace, and so on; the main entry additionally writes `dinfo = -i`, and handle is not counted in the numbering); the main entry additionally includes a handle not bound to a stream |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | Main entry only: platform resource query fails (AIC core count is 0, and so on) |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch |
-| `ACLSOLVER_STATUS_MAPPING_ERROR` | Main entry only: memory copy between Host/Device fails (`aclrtMemcpy` fails to copy `B`, or writing `dinfo` on the empty problem path fails) |
+| `ACLSOLVER_STATUS_MAPPING_ERROR` | Main entry only: `aclrtMemcpyAsync` fails to enqueue the device-to-device copy of `B` into the workspace, or `aclrtMemcpy` fails to write zero to `dinfo` for an empty problem |
 
 Different from the same-family sgeqrf/sorgqr/sormqr: `_bufferSize` also checks that the handle is non-null (sgels_host.cpp:163, whose internal PlanWorkspace passes through the sub-queries); it has no dinfo parameter, and parameter errors are expressed only by the return code.
 
