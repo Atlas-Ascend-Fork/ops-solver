@@ -12,26 +12,28 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 README = ROOT / "tests" / "cgeqrf" / "README.md"
+README_EN = ROOT / "tests" / "cgeqrf" / "README_en.md"
 RUN_TESTS = ROOT / "tests" / "cgeqrf" / "run_tests.sh"
 BUILD_SCRIPT = ROOT / "build.sh"
 SMOKE_SCRIPT = ROOT / "scripts" / "ci" / "smoke_suite.sh"
 
 
-def readme_text():
-    """返回 tests/cgeqrf/README.md 全文。"""
-    return README.read_text(encoding="utf-8")
+def readme_texts():
+    """中英两份 README 全文：运行行为说明须两侧一致，只核 zh 侧会放走 en 镜像漂移。"""
+    return [path.read_text(encoding="utf-8") for path in (README, README_EN)]
 
 
 def test_readme_documents_declared_suite():
     """README 须写明冒烟已迁到声明式套件（st/cases.json + qr_residual 判据）。"""
-    text = readme_text()
-    assert "st/cases.json" in text
-    assert "qr_residual" in text
+    for text in readme_texts():
+        assert "st/cases.json" in text
+        assert "qr_residual" in text
 
 
 def test_readme_keeps_the_complex_qr_package_runner():
     """README 的包运行器说明仍在：run_tests.sh 转交 complex_qr/run_package.sh。"""
-    assert "complex_qr/run_package.sh" in readme_text()
+    for text in readme_texts():
+        assert "complex_qr/run_package.sh" in text
     script = RUN_TESTS.read_text(encoding="utf-8")
     assert "complex_qr/run_package.sh" in script
     assert "cgeqrf_test" not in script

@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""docs/zh 返回值表中的源码行号引用守卫（issue #763）。"""
+"""docs/zh 与 docs/en 返回值表中的源码行号引用守卫（issue #763）。"""
 
 from pathlib import Path
 
@@ -15,6 +15,8 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 # (文档, 源文件, 引用首行, 期望子串)：子串须出现在引用行 ±TOLERANCE 行内，
 # 源码插入/删除导致引用漂移超出容差即红，提示维护者同步文档。
+# 文档一侧填 zh 原文；en 镜像携带同一组行号引用，由 _mirrored_docs 自动纳入，
+# 单侧漂移即红（en 侧曾长期无守卫，漂移不会被发现）。
 REFERENCES = [
     (
         "docs/zh/cgetrf.md",
@@ -134,15 +136,23 @@ def _reference_ids():
     return ids
 
 
+def _mirrored_docs(doc):
+    """zh 原文与其 en 镜像：行号引用两侧成对出现，只守卫单侧会放走另一侧的漂移。"""
+    mirror = "docs/en/" + Path(doc).relative_to("docs/zh").as_posix()
+    assert (ROOT / mirror).is_file(), f"{mirror} 缺失：带行号引用的文档须中英成对"
+    return doc, mirror
+
+
 @pytest.mark.parametrize(
     "doc, source, line, expected", REFERENCES, ids=_reference_ids()
 )
 def test_doc_line_reference_still_points_at_expected_code(doc, source, line, expected):
-    text = (ROOT / doc).read_text(encoding="utf-8")
     name = Path(source).name
-    assert name in text and f":{line}" in text, (
-        f"{doc} 不再引用 {name}:{line}，请同步 REFERENCES 表"
-    )
+    for target in _mirrored_docs(doc):
+        text = (ROOT / target).read_text(encoding="utf-8")
+        assert name in text and f":{line}" in text, (
+            f"{target} 不再引用 {name}:{line}，请同步 REFERENCES 表"
+        )
     lines = (ROOT / source).read_text(encoding="utf-8").splitlines()
     low = max(0, line - 1 - TOLERANCE)
     window = lines[low:line + TOLERANCE]  # fmt: off

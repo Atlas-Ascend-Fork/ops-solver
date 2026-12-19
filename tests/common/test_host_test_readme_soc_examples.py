@@ -36,12 +36,15 @@ def soc_matches_gate(gate, soc):
     return lowered.startswith("ascend910")
 
 
-def mismatched_run_examples():
-    """收集带 --run 且 --soc 与门控不一致的 build.sh 示例，返回 README:行号 说明列表。"""
+def mismatched_run_examples(readme_name):
+    """收集带 --run 且 --soc 与门控不一致的 build.sh 示例，返回 README:行号 说明列表。
+
+    中英两份 README 的示例集受同一门控约束，按文件名参数化后两侧分别核验。
+    """
     mismatches = []
     for cmake in sorted(TEST_DIR.glob("*/CMakeLists.txt")):
         op = cmake.parent.name
-        readme = TEST_DIR / op / "README.md"
+        readme = TEST_DIR / op / readme_name
         gate = gate_of(op)
         # --run 经 run_tests.sh 转到自带流程的目录不依赖 tests/<op>/<op>_test，不在此校验
         if gate is None or not readme.exists():
@@ -58,11 +61,12 @@ def mismatched_run_examples():
             if op not in ops.group(1).split(",") or soc_matches_gate(gate, soc_value):
                 continue
             mismatches.append(
-                f"tests/{op}/README.md:{number} 门控 {gate} 但示例 --soc={soc_value}"
+                f"tests/{op}/{readme_name}:{number} 门控 {gate} 但示例 --soc={soc_value}"
             )
     return mismatches
 
 
 def test_readme_run_examples_match_soc_gates():
-    """README 的 build.sh --run 示例须使用能生成该测试二进制的 SoC。"""
-    assert mismatched_run_examples() == []
+    """README（中英）的 build.sh --run 示例须使用能生成该测试二进制的 SoC。"""
+    for readme_name in ("README.md", "README_en.md"):
+        assert mismatched_run_examples(readme_name) == []

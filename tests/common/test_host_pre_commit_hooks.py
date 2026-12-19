@@ -133,10 +133,10 @@ def test_readme_rows_belong_to_host_ut_gate():
         (name, text) for name, text in rows.items() if "| HostUT |" not in text
     ]
     assert not offenders, f"登记行的运行门禁列未标注 HostUT：{offenders}"
-    readme = README.read_text(encoding="utf-8")
-    assert "pre-commit run" not in readme, (
-        "tests/README.md 不再提供 pre-commit 单钩子运行示例（测试钩子已精简）"
-    )
+    for readme in (README, README_EN):
+        assert "pre-commit run" not in readme.read_text(encoding="utf-8"), (
+            f"{readme.name} 不再提供 pre-commit 单钩子运行示例（测试钩子已精简）"
+        )
 
 
 def test_en_readme_rows_match_chinese_mirror():
@@ -361,6 +361,22 @@ def test_readme_full_run_covers_non_test_host_suites():
     )
     assert "--ignore=tests/cholesky/test_runtime_failures.py" in command, (
         "README 全量命令须显式排除唯一需要 torch_npu 的 pytest 套件：" + command
+    )
+
+
+def test_readme_en_full_run_command_matches_zh_constraints():
+    # en 镜像的全量命令须满足与 zh 相同的三条约束；只钉一侧会放走另一侧的漂移。
+    commands = []
+    for line in README_EN.read_text(encoding="utf-8").splitlines():
+        if line.startswith("env -u LD_LIBRARY_PATH python3 -m pytest"):
+            commands.append(line)
+    assert len(commands) == 1, f"README_en.md 应恰有一条全量命令，实际：{commands}"
+    command = commands[0]
+    assert "python_files=" not in command, (
+        "README_en.md 全量命令不得按 python_files 过滤：" + command
+    )
+    assert "--ignore=tests/cholesky/test_runtime_failures.py" in command, (
+        "README_en.md 全量命令须显式排除依赖 torch_npu 的套件：" + command
     )
 
 

@@ -20,6 +20,8 @@ import pytest
 
 FIXTURES_DIR = Path(__file__).resolve().parent
 README = FIXTURES_DIR / "README.md"
+# en 镜像携带同一计数句：只核 zh 侧会放走 en 侧的数字漂移
+README_EN = FIXTURES_DIR / "README_en.md"
 sys.path.insert(0, str(FIXTURES_DIR))
 import fixtures  # noqa: E402
 
@@ -33,6 +35,13 @@ def test_readme_case_count_matches_case_specs():
     actual = {op: len(list(fixtures.case_specs(op))) for op in FIVE_INTERFACES}
     assert int(match.group(1)) == sum(actual.values()), (
         f"README 声称 {match.group(1)} 条，实际 {sum(actual.values())} 条：{actual}"
+    )
+    match_en = re.search(
+        r"[Ff]ive APIs total (\d+) tests", README_EN.read_text(encoding="utf-8")
+    )
+    assert match_en, "README_en.md 缺少「The five APIs total N tests」计数句"
+    assert int(match_en.group(1)) == sum(actual.values()), (
+        f"README_en.md 声称 {match_en.group(1)} 条，实际 {sum(actual.values())} 条"
     )
 
 

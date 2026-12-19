@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""tests/cholesky/README.md 用例计数守卫（issue #760）。"""
+"""tests/cholesky/README.md 与 README_en.md 用例计数守卫（issue #760）。"""
 
 import re
 import shutil
@@ -16,6 +16,8 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 README = ROOT / "tests" / "cholesky" / "README.md"
+# 中英两份 README 的用例计数同受参数推导约束：只钉 zh 侧会放走 en 镜像的漂移
+README_EN = ROOT / "tests" / "cholesky" / "README_en.md"
 CMAKE = ROOT / "tests" / "cholesky" / "CMakeLists.txt"
 RUNNER = ROOT / "tests" / "cholesky" / "runner.py"
 # runner.py：每个 --sizes × (LOWER, UPPER) × 默认 5 个接口
@@ -48,6 +50,17 @@ def _readme_count(target):
     return int(count.group(1))
 
 
+def _readme_en_count(target):
+    """en 镜像行「N cases in total」的计数，与 zh 侧同受参数推导约束。"""
+    row = re.search(
+        rf"^\| `{target}` \|(.*)$", README_EN.read_text(encoding="utf-8"), re.M
+    )
+    assert row, f"README_en.md 缺少 {target} 行"
+    count = re.search(r"(\d+) cases in total", row.group(1))
+    assert count, f"README_en.md {target} 行缺少用例计数"
+    return int(count.group(1))
+
+
 @pytest.mark.parametrize(
     "target", ["cholesky_numerical_boundaries", "cholesky_numerical_large"]
 )
@@ -56,6 +69,9 @@ def test_runner_case_count_matches_readme(target):
     expected = _cmake_sizes(target) * UPLO_COUNT * _default_ops_count()
     assert _readme_count(target) == expected, (
         f"{target}: README 与 CMake/runner 参数推导不一致"
+    )
+    assert _readme_en_count(target) == expected, (
+        f"{target}: README_en.md 与 CMake/runner 参数推导不一致"
     )
 
 
@@ -83,6 +99,15 @@ def test_lapack_residual_count_matches_readme():
     assert f"{_chinese_numeral(total)}项" in row.group(1), (
         f"lapack residual 回归实际 {total} 项，README 行：「{row.group(1)[:60]}」"
     )
+    row_en = re.search(
+        r"^\| `cholesky_lapack_residual` \|(.*)$",
+        README_EN.read_text(encoding="utf-8"),
+        re.M,
+    )
+    assert row_en, "README_en.md 缺少 cholesky_lapack_residual 行"
+    assert _english_numeral(total) in row_en.group(1), (
+        f"lapack residual 回归实际 {total} 项，README_en.md 行：「{row_en.group(1)[:60]}」"
+    )
 
 
 def _chinese_numeral(count):
@@ -92,6 +117,20 @@ def _chinese_numeral(count):
     tens, ones = divmod(count, 10)
     head = "" if tens == 1 else digits[tens]
     return head + "十" + (digits[ones] if ones else "")
+
+
+def _english_numeral(count):
+    """README_en 使用的英文数词（Nine / Twenty-three），与 _chinese_numeral 对称。"""
+    words = (
+        "Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve "
+        "Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen "
+        "Twenty Thirty Forty Fifty Sixty Seventy Eighty Ninety"
+    ).split()
+    if count < 20:
+        return words[count]
+    tens, ones = divmod(count, 10)
+    head = words[18 + tens]
+    return head if ones == 0 else f"{head}-{words[ones].lower()}"
 
 
 def test_destroy_regression_count_matches_readme(
@@ -129,4 +168,13 @@ def test_destroy_regression_count_matches_readme(
     assert row, "README 缺少 cholesky_destroy_ownership 行"
     assert f"{_chinese_numeral(int(passed.group(1)))}项" in row.group(1), (
         f"destroy 回归实际 {passed.group(1)} 项，README 行：「{row.group(1)[:60]}」"
+    )
+    row_en = re.search(
+        r"^\| `cholesky_destroy_ownership` \|(.*)$",
+        README_EN.read_text(encoding="utf-8"),
+        re.M,
+    )
+    assert row_en, "README_en.md 缺少 cholesky_destroy_ownership 行"
+    assert _english_numeral(int(passed.group(1))) in row_en.group(1), (
+        f"destroy 回归实际 {passed.group(1)} 项，README_en.md 行：「{row_en.group(1)[:60]}」"
     )

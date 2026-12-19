@@ -284,12 +284,19 @@ def test_residual_verdict_is_scale_independent(scale, angle, expected):
 
 
 def test_readme_tolerance_table_lists_every_eigen_tolerance():
-    """README 容差表须列出 eigen_residual 的全部默认容差键（口径调整时同步更新）。"""
-    readme = (ROOT / "tests" / "cheevj" / "README.md").read_text(encoding="utf-8")
-    missing = [name for name in EIGEN_ACCURACY if f"`{name}`" not in readme]
-    assert EIGEN_ACCURACY and not missing, (
-        f"tests/cheevj/README.md 容差表缺少：{missing}"
-    )
+    """中英 README 容差表须各自列出 eigen_residual 的全部默认容差键（口径调整时同步更新）。"""
+    for readme_path in (
+        ROOT / "tests" / "cheevj" / "README.md",
+        ROOT / "tests" / "cheevj" / "README_en.md",
+    ):
+        readme = readme_path.read_text(encoding="utf-8")
+        missing = []
+        for name in EIGEN_ACCURACY:
+            if f"`{name}`" not in readme:
+                missing.append(name)
+        assert EIGEN_ACCURACY and not missing, (
+            f"tests/cheevj/{readme_path.name} 容差表缺少：{missing}"
+        )
 
 
 def test_eigenvalue_mismatch_alone_fails_the_verdict():

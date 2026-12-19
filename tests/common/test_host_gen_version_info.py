@@ -94,15 +94,24 @@ def test_quickstart_run_package_examples_embed_current_version():
         (ROOT / "cmake" / "version.cmake").read_text(),
     )
     assert version, "cmake/version.cmake 缺少 OPS_SOLVER_RUN_VERSION"
-    quickstart = (ROOT / "docs" / "QUICKSTART.md").read_text(encoding="utf-8")
-    examples = re.findall(
-        r"cann-\d+-ops-solver_[0-9.]+_linux-[a-z0-9_]+\.run", quickstart
-    )
-    assert examples, "QUICKSTART 缺少 run 包名示例"
-    stale = [name for name in examples if f"_{version.group(1)}_" not in name]
-    assert not stale, (
-        f"QUICKSTART 包名示例未跟随 OPS_SOLVER_RUN_VERSION={version.group(1)}：{stale}"
-    )
+    # 中英两份 QUICKSTART 的包名示例同随版本：只核 zh 侧会放走 en 镜像的过期示例
+    for quickstart in (
+        ROOT / "docs" / "QUICKSTART.md",
+        ROOT / "docs" / "QUICKSTART_en.md",
+    ):
+        text = quickstart.read_text(encoding="utf-8")
+        examples = re.findall(
+            r"cann-\d+-ops-solver_[0-9.]+_linux-[a-z0-9_]+\.run", text
+        )
+        assert examples, f"{quickstart.name} 缺少 run 包名示例"
+        stale = []
+        for name in examples:
+            if f"_{version.group(1)}_" not in name:
+                stale.append(name)
+        assert not stale, (
+            f"{quickstart.name} 包名示例未跟随 "
+            f"OPS_SOLVER_RUN_VERSION={version.group(1)}：{stale}"
+        )
 
 
 def test_rejects_invalid_compiler_version_line(tmp_path):
