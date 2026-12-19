@@ -11,16 +11,26 @@
 覆盖两条回写前置校验口径：空问题路径写 info[0] 前校验设备范围与 count > 0（既有）；
 非法参数错误路径按 BatchedErrorCount(count) 校验回写条数——count<0 只写 info[0] 亦按
 单槽校验，Host info 被拒且不下发设备写（issue #1333），count==0 无回写不校验。
+
+另覆盖 harness 侧批量 info 容量契约（#1150 回归守卫）：runner.py/contracts.py/
+native_benchmark.cpp 按 batchSize 分配、求解仅回传首槽且尾槽保持哨兵；三个
+harness 只在设备上运行，本节用例以打桩 torch/ACL 在 Host 钉住该契约。
 """
 
+import importlib.util
 import shutil
 import subprocess
+import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
+import numpy as np
 import pytest
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE = ROOT / "src" / "cholesky" / "arch35" / "cholesky_host.cpp"
+HARNESS_DIR = Path(__file__).resolve().parents[1]
+BENCHMARK_SOURCE = HARNESS_DIR / "native_benchmark.cpp"
 
 CHOLESKY_ACL_STUB = r"""#pragma once
 #include <cstdio>
@@ -231,3 +241,202 @@ def test_spotrs_batched_empty_info_guard(batched_info_guard_binary, mode, expect
 def test_batched_negative_count_info_guard(batched_info_guard_binary, mode, expected):
     """issue #1333：count<0 + Host info 拒绝且不下发设备写；设备 info 写 info[0] 与现状一致；count==0 无回写不校验。"""
     assert batched_info_guard_binary.get(mode) == expected
+
+
+# ---- harness 侧批量 info 容量契约（#1150 回归守卫，纯 Host 执行）----
+
+
+class HarnessTensor:
+    def __init__(self, data):
+        self.data = np.asarray(data)
+
+    def __getitem__(self, item):
+        return HarnessTensor(self.data[item])
+
+    def clone(self):
+        return HarnessTensor(self.data.copy())
+
+    def cpu(self):
+        return self
+
+    def data_ptr(self):
+        return id(self.data)
+
+    def numpy(self):
+        return self.data
+
+    def to(self, *args, **kwargs):
+        return self
+
+
+class HarnessTorch:
+    def __init__(self):
+        self.full_shapes = []
+        self.tensor_by_ptr = {}
+        self.int32 = "int32"
+        self.int64 = "int64"
+        self.npu = MagicMock()
+
+    @staticmethod
+    def from_numpy(array):
+        return HarnessTensor(array)
+
+    @staticmethod
+    def tensor(*args, **kwargs):
+        return MagicMock()
+
+    def full(self, shape, fill_value, **kwargs):
+        self.full_shapes.append(tuple(shape))
+        tensor = HarnessTensor(np.full(tuple(shape), fill_value, np.int64))
+        self.tensor_by_ptr[tensor.data_ptr()] = tensor
+        return tensor
+
+
+def load_harness_module(monkeypatch, torch_stub, name, filename):
+    """以打桩 torch 加载 harness 源文件（与 runner-init 守卫同一装载方式）。"""
+    monkeypatch.setitem(sys.modules, "torch", torch_stub)
+    monkeypatch.syspath_prepend(str(HARNESS_DIR))
+    spec = importlib.util.spec_from_file_location(name, HARNESS_DIR / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture
+def runner_harness(monkeypatch):
+    torch_stub = HarnessTorch()
+    module = load_harness_module(
+        monkeypatch, torch_stub, "cholesky_runner_capacity", "runner.py"
+    )
+    acl = MagicMock()
+    lib = MagicMock()
+    for name in module.SOLVER_ARGTYPES:
+        getattr(lib, name).return_value = 0
+    for name in ("aclrtCreateStream", "aclrtSynchronizeStream", "aclrtDestroyStream"):
+        getattr(acl, name).return_value = 0
+    monkeypatch.setattr(module.C, "CDLL", MagicMock(side_effect=[acl, lib]))
+    monkeypatch.setattr(module.C, "byref", module.C.pointer)
+    solver = module.Solver("test-library")
+    return module, solver, torch_stub
+
+
+def test_runner_batched_solve_allocates_full_info_for_batch(runner_harness):
+    """spotrsbatched：info 按 batchSize 分配，成功求解仅回传首槽。"""
+    _, solver, torch_stub = runner_harness
+    count, n, nrhs = 7, 5, 3
+    a32 = np.tile(np.eye(n, dtype=np.float32) * 3.0, (count, 1, 1))
+    b32 = np.ones((count, n, nrhs), dtype=np.float32)
+    torch_stub.full_shapes.clear()
+    _, info = solver.run("spotrsbatched", a32, b32, upper=False, padding=3)
+    assert torch_stub.full_shapes == [(count,)]
+    assert info.shape == (1,)
+
+
+def test_runner_batched_factor_returns_every_info_slot(runner_harness):
+    """spotrfbatched：info 按 batchSize 分配，分解逐槽回传各矩阵状态。"""
+    _, solver, torch_stub = runner_harness
+    count, n = 7, 5
+    a32 = np.tile(np.eye(n, dtype=np.float32) * 3.0, (count, 1, 1))
+    torch_stub.full_shapes.clear()
+    _, info = solver.run("spotrfbatched", a32, upper=False, padding=3)
+    assert torch_stub.full_shapes == [(count,)]
+    assert info.shape == (count,)
+
+
+def test_runner_scalar_ops_keep_single_info_slot(runner_harness):
+    """非批量接口保持单槽；参数错误回写也只覆盖首槽。"""
+    _, solver, torch_stub = runner_harness
+    n, nrhs = 5, 3
+    a32 = np.eye(n, dtype=np.float32) * 3.0
+    b32 = np.ones((n, nrhs), dtype=np.float32)
+    torch_stub.full_shapes.clear()
+    _, info = solver.run("spotrs", a32, b32, upper=False, padding=3)
+    assert torch_stub.full_shapes == [(1,)]
+    assert info.shape == (1,)
+
+
+def test_runner_batched_solve_enforces_first_info_slot(runner_harness):
+    """批量求解成功仅回传首槽；求解路径写尾槽（契约破坏）时经公共入口报错。"""
+    _, solver, torch_stub = runner_harness
+    count, n, nrhs = 3, 5, 1
+    a32 = np.tile(np.eye(n, dtype=np.float32) * 3.0, (count, 1, 1))
+    b32 = np.ones((count, n, nrhs), dtype=np.float32)
+
+    def solve(tail):
+        def call(*args):
+            torch_stub.tensor_by_ptr[args[-2]].data[1:] = tail
+            return 0
+
+        return call
+
+    solver.lib.aclsolverSpotrsBatched.side_effect = solve(-777)
+    _, info = solver.run("spotrsbatched", a32, b32, upper=False, padding=3)
+    assert info.shape == (1,)
+    solver.lib.aclsolverSpotrsBatched.side_effect = solve(5)
+    with pytest.raises(AssertionError, match="non-first info slots were written"):
+        solver.run("spotrsbatched", a32, b32, upper=False, padding=3)
+
+
+@pytest.fixture
+def contracts_harness(monkeypatch):
+    torch_stub = HarnessTorch()
+    module = load_harness_module(
+        monkeypatch, torch_stub, "cholesky_contracts_capacity", "contracts.py"
+    )
+    return module, torch_stub
+
+
+def make_expect_solver(torch_stub, written):
+    def make(info_index):
+        def call(*args):
+            tensor = torch_stub.tensor_by_ptr[args[info_index]]
+            tensor.data[0] = written
+            return 0 if written == 0 else written
+
+        return call
+
+    lib = MagicMock()
+    lib.aclsolverSpotrfBatched.side_effect = make(-2)
+    lib.aclsolverSpotrsBatched.side_effect = make(-2)
+    lib.aclsolverSpotrs.side_effect = make(-1)
+    solver = MagicMock()
+    solver.handle = "handle-token"
+    solver.lib = lib
+    return solver
+
+
+@pytest.mark.parametrize(
+    ("fn", "arguments", "success", "negative", "slots"),
+    [
+        ("aclsolverSpotrfBatched", [0, 17, 11, 17, None, 7], True, None, 7),
+        ("aclsolverSpotrfBatched", [0, 17, 11, 17, None, 17], True, None, 17),
+        ("aclsolverSpotrsBatched", [0, 17, 1, 11, 17, 22, 17, None, 7], True, None, 7),
+        (
+            "aclsolverSpotrsBatched",
+            [0, 17, 1, None, 17, None, 17, None, -1],
+            False,
+            -9,
+            1,
+        ),
+        ("aclsolverSpotrs", [0, 17, 1, 11, 17, 22, 17, None], True, None, 1),
+    ],
+)
+def test_expect_sizes_info_slots_by_call_shape(
+    contracts_harness, fn, arguments, success, negative, slots
+):
+    """expect 对批量接口按 batchSize 分配（count<0 维持单槽口径），非批量单槽。"""
+    module, torch_stub = contracts_harness
+    torch_stub.full_shapes.clear()
+    torch_stub.tensor_by_ptr.clear()
+    solver = make_expect_solver(torch_stub, 0 if success else negative)
+    module.expect(solver, fn, arguments, negative=negative, success=success)
+    assert torch_stub.full_shapes == [(slots,)]
+
+
+def test_native_benchmark_keeps_batched_info_contract():
+    """native_benchmark.cpp：批量 info 按 batch 分配、哨兵预填、求解仅查首槽。"""
+    text = BENCHMARK_SOURCE.read_text(encoding="utf-8")
+    normalized = " ".join(text.split())
+    assert "info(size_t(batched ? batch : 1) * sizeof(int));" in normalized
+    assert "FillInt(info, -777);" in normalized
+    assert '"non-first benchmark info slots were written"' in normalized
