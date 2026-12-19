@@ -1055,7 +1055,9 @@ extern "C"
      * @param info Host output; set to 0 once the call completes successfully, set to -4
      *             when an ipiv entry is outside [1, n], and left unmodified when the
      *             call is rejected for other invalid arguments.
-     * @return ACL_SUCCESS, or ACL_ERROR_INVALID_PARAM for invalid arguments.
+     * @return ACL_SUCCESS on success, ACL_ERROR_INVALID_PARAM for invalid arguments, or
+     *         ACL_ERROR_RT_FEATURE_NOT_SUPPORT if no AI cores are available. Stream queries and
+     *         runtime operations such as allocation, copies and synchronization propagate their errors.
      */
     aclError aclsolverSgetrs(aclsolverHandle_t handle, const uint64_t trans, const int64_t n, const int64_t nrhs,
                              float* A, const int64_t lda, int32_t* ipiv, float* B, const int64_t ldb, int32_t* info);
@@ -1086,7 +1088,9 @@ extern "C"
      * @param info Host output; set to 0 once the call completes successfully, set to -4
      *             when an ipiv entry is outside [1, n], and left unmodified when the
      *             call is rejected for other invalid arguments.
-     * @return ACL_SUCCESS, or ACL_ERROR_INVALID_PARAM for invalid arguments.
+     * @return ACL_SUCCESS on success, ACL_ERROR_INVALID_PARAM for invalid arguments, or
+     *         ACL_ERROR_RT_FEATURE_NOT_SUPPORT if no AI cores are available. Stream queries and
+     *         runtime operations such as allocation, copies and synchronization propagate their errors.
      */
     aclError aclsolverCgetrs(aclsolverHandle_t handle, const uint64_t trans, const int64_t n, const int64_t nrhs,
                              aclFloatComplex* A, const int64_t lda, int32_t* ipiv, aclFloatComplex* B,

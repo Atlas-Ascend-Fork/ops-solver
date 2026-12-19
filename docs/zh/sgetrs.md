@@ -165,6 +165,7 @@ Sgetrs 的输入为 Host 行主序 LU 因子和对应主元。仓内 Sgetrs 样�
 | `ACL_SUCCESS` | 调用成功；`info` 写入 0 |
 | `ACL_ERROR_INVALID_PARAM` | handle、trans、n、nrhs、lda、ldb、`ipiv` 或 `info` 等参数非法；`ipiv` 元素越界时写入 `info = -4`，其他参数被拒绝时不修改 `info` |
 | `ACL_ERROR_RT_FEATURE_NOT_SUPPORT` | 设备 AI Core 核数查询为 0（当前环境不支持） |
+| 其他错误码 | 流查询及 `aclrtMalloc`、`aclrtMemcpy`、`aclrtSynchronizeStream` 等运行时调用失败时，返回对应的错误码。 |
 
 ## 调用示例
 

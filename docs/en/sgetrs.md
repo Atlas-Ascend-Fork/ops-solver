@@ -165,6 +165,7 @@ The input of Sgetrs is the Host row-major LU factors and the corresponding pivot
 | `ACL_SUCCESS` | The invocation succeeds; `info` is written as 0 |
 | `ACL_ERROR_INVALID_PARAM` | Parameters such as handle, trans, n, nrhs, lda, ldb, `ipiv`, or `info` are invalid; an out-of-range `ipiv` entry sets `info` to -4. Other invalid arguments leave `info` unchanged |
 | `ACL_ERROR_RT_FEATURE_NOT_SUPPORT` | The device AI Core core count query is 0 (not supported by the current environment) |
+| Other error codes | Errors from stream queries and runtime calls such as `aclrtMalloc`, `aclrtMemcpy` and `aclrtSynchronizeStream` are propagated. |
 
 ## Invocation Example
 
