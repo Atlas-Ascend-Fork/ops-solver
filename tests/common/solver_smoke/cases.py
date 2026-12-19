@@ -499,6 +499,11 @@ def _validate_accuracy_block(block, owner):
             f"{owner}: accuracy.matrix_kind must be one of {sorted(MATRIX_KINDS)}, "
             f"got {kind!r}"
         )
+    for key, allowed in (("side", ("L", "R")), ("trans", ("N", "T", "C"))):
+        if key in block and block[key] not in allowed:
+            raise ValueError(
+                f"{owner}: accuracy.{key} must be one of {allowed}, got {block[key]!r}"
+            )
     return block
 
 

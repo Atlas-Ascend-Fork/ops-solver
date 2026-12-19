@@ -289,6 +289,14 @@ def test_load_accepts_minimal_cli_suite(tmp_path):
             ),
             "needs triangle",
         ),
+        (
+            lambda d: d["cases"][0]["outputs"]["A"]["accuracy"].update(side="X"),
+            "accuracy.side",
+        ),
+        (
+            lambda d: d["cases"][0]["outputs"]["A"]["accuracy"].update(trans="Z"),
+            "accuracy.trans",
+        ),
         (lambda d: d.update(deadline=0), "positive integer"),
         (lambda d: d.update(requires_arch="arch22"), "must be a list"),
         (lambda d: d.update(requires_arch=["ascend910"]), "must be a list"),
