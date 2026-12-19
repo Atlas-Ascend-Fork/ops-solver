@@ -227,6 +227,8 @@ def _pivot_permutation(pivots, rows, columns):
     判定失败并附原因，避免单个脏主元把整轮冒烟变成堆栈。
     """
     values = np.asarray(pivots).reshape(-1)
+    if not np.issubdtype(values.dtype, np.integer):
+        raise ValueError("pivot indices must have an integer dtype")
     order = min(rows, columns)
     if values.size != order:
         raise ValueError(f"invalid pivot count: {values.size}, expected {order}")
@@ -1375,6 +1377,12 @@ def pivot_range(pivots, original):
     values = np.asarray(pivots).reshape(-1)
     rows = int(np.shape(original)[0])
     detail = {"pivot_count": int(values.size), "pivot_rows": rows}
+    if not np.issubdtype(values.dtype, np.integer):
+        return False, {
+            **detail,
+            "reason": "pivot indices must have an integer dtype",
+            "pivots_valid": False,
+        }
     if values.size == 0:
         detail.update({"reason": "no pivots declared", "pivots_valid": False})
         return False, detail

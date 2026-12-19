@@ -858,6 +858,18 @@ def test_pivot_count_matches_lu_order(shape, count):
             assert "pivot count" in detail["reason"]
 
 
+@pytest.mark.parametrize("bad", [1.5, np.nan, np.inf, 1 + 1j])
+def test_pivot_indices_require_integer_storage(bad):
+    pivots = np.array([bad, 2])
+    matrix = np.eye(2, dtype=np.float32)
+    for passed, detail in (
+        compare.pivot_range(pivots, matrix),
+        compare.lu_residual(matrix, pivots, matrix, 1e-3),
+    ):
+        assert not passed
+        assert not detail["pivots_valid"]
+
+
 def test_compare_pivot_range_accepts_and_rejects():
     """one-based 主元逐位置必须落在 [i+1, rows]；越界 0/rows+1 均判败。"""
     original = np.ones((4, 4), dtype=np.float32)
