@@ -35,6 +35,7 @@ constexpr int CHEEVJ_TRIDIAG_INVERSE_WAVE_COLUMNS = CHEEVJ_TRIDIAG_INVERSE_COLUM
 constexpr int CHEEVJ_TRIDIAG_INVERSE_COEFFICIENT_BATCH = 8;
 constexpr float CHEEVJ_TRIDIAG_INVERSE_SHIFT_SCALE = 1.0e-5f;
 constexpr float CHEEVJ_TRIDIAG_INVERSE_PIVOT_BIAS = 1.0e-20f;
+constexpr float CHEEVJ_TRIDIAG_INVERSE_MAX_FINITE = 3.402823466e38f;
 
 class CheevjTridiagInverseIteration
 {
@@ -305,11 +306,45 @@ class CheevjTridiagInverseIteration
         BackSubstituteBatch(cPrime, work, temp, validColumns);
     }
 
+    __aicore__ inline void ScaleBatchByColumnMax(const AscendC::LocalTensor<float> &work,
+                                                 const AscendC::LocalTensor<float> &scale,
+                                                 const AscendC::LocalTensor<float> &temp, int validColumns)
+    {
+        AscendC::Duplicate(scale, 0.0f, validColumns);
+        AscendC::PipeBarrier<PIPE_V>();
+        for (int row = 0; row < matrixOrder; ++row)
+        {
+            const int rowOffset = row * CHEEVJ_TRIDIAG_INVERSE_COLUMNS;
+            AscendC::Abs(temp, work[rowOffset], validColumns);
+            AscendC::PipeBarrier<PIPE_V>();
+            AscendC::Max(scale, scale, temp, validColumns);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (int col = 0; col < validColumns; ++col)
+        {
+            const float value = scale.GetValue(col);
+            if (!(value > 0.0f && value <= CHEEVJ_TRIDIAG_INVERSE_MAX_FINITE))
+            {
+                scale.SetValue(col, 1.0f);
+            }
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (int row = 0; row < matrixOrder; ++row)
+        {
+            const int rowOffset = row * CHEEVJ_TRIDIAG_INVERSE_COLUMNS;
+            AscendC::Div(work[rowOffset], work[rowOffset], scale, validColumns);
+        }
+        AscendC::PipeBarrier<PIPE_V>();
+    }
+
     __aicore__ inline void NormalizeBatch(int validColumns)
     {
         auto work = workBuf.Get<float>();
+        auto scale = denominatorBuf.Get<float>();
         auto norm = normBuf.Get<float>();
         auto temp = tempBuf.Get<float>();
+        ScaleBatchByColumnMax(work, scale, temp, validColumns);
         AscendC::Duplicate(norm, 0.0f, validColumns);
         for (int row = 0; row < matrixOrder; ++row)
         {
@@ -320,7 +355,15 @@ class CheevjTridiagInverseIteration
             AscendC::PipeBarrier<PIPE_V>();
         }
         AscendC::Sqrt(norm, norm, validColumns);
-        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::PipeBarrier<PIPE_ALL>();
+        for (int col = 0; col < validColumns; ++col)
+        {
+            if (norm.GetValue(col) == 0.0f)
+            {
+                norm.SetValue(col, 1.0f);
+            }
+        }
+        AscendC::PipeBarrier<PIPE_ALL>();
         for (int row = 0; row < matrixOrder; ++row)
         {
             const int rowOffset = row * CHEEVJ_TRIDIAG_INVERSE_COLUMNS;
