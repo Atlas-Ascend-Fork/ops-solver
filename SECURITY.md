@@ -30,6 +30,11 @@
 |  依赖  | 不涉及  | cmake/third_party/catlass-fetch.cmake | https://raw.gitcode.com/cann/catlass/archive/refs/heads/ | 从gitcode下载CATLASS源码归档（固定提交），作用编译依赖 |
 |  依赖  | 不涉及  | install_deps.sh | https://apt.kitware.com/keys/kitware-archive-latest.asc | 下载Kitware apt源签名公钥，用于安装新版CMake |
 |  依赖  | 不涉及  | install_deps.sh | https://apt.kitware.com/ubuntu/ | Kitware apt软件源地址，用于安装新版CMake |
+|  依赖  | 不涉及  | .gitcode/workflows/ut_action.yml | https://pypi.tuna.tsinghua.edu.cn/simple | 清华PyPI镜像源地址，HostUT门禁经pip安装Python测试依赖 |
+|  依赖  | 不涉及  | .gitcode/workflows/ops-solver_action.yml、.gitcode/workflows/ut_action.yml、.gitcode/workflows/staticcheck_action.yml | swr.cn-north-4.myhuaweicloud.com | 华为云SWR镜像仓库地址，各门禁拉取CI运行容器镜像（ci_cann、static_check） |
+|  依赖  | 不涉及  | .gitcode/workflows/smoke_action.yml | swr.cn-south-1.myhuaweicloud.com | 华为云SWR镜像仓库地址，PreSmoke门禁拉取运行容器镜像（pre_smoke） |
+|  依赖  | 不涉及  | .gitcode/workflows/smoke_action.yml、.gitcode/workflows/staticcheck_action.yml | https://obs.cn-north-4.myhuaweicloud.com | 华为云OBS端点地址，门禁用作运行与检查日志上传 |
+
 ---
 
 ## 漏洞机制说明

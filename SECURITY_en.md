@@ -31,6 +31,11 @@ The public network address statement contained in the code of this project is as
 | Dependency | Not involved | cmake/third_party/catlass-fetch.cmake | https://raw.gitcode.com/cann/catlass/archive/refs/heads/ | Download the CATLASS source code archive (fixed commit) from gitcode as a compilation dependency |
 | Dependency | Not involved | install_deps.sh | https://apt.kitware.com/keys/kitware-archive-latest.asc | Download the Kitware apt source signature public key for installing the new version of CMake |
 | Dependency | Not involved | install_deps.sh | https://apt.kitware.com/ubuntu/ | Address of the Kitware apt software source for installing the new version of CMake |
+| Dependency | Not involved | .gitcode/workflows/ut_action.yml | https://pypi.tuna.tsinghua.edu.cn/simple | Tsinghua PyPI mirror address; the HostUT gate installs Python test dependencies via pip |
+| Dependency | Not involved | .gitcode/workflows/ops-solver_action.yml, .gitcode/workflows/ut_action.yml, .gitcode/workflows/staticcheck_action.yml | swr.cn-north-4.myhuaweicloud.com | Huawei Cloud SWR registry address; the gates pull CI container images (ci_cann, static_check) |
+| Dependency | Not involved | .gitcode/workflows/smoke_action.yml | swr.cn-south-1.myhuaweicloud.com | Huawei Cloud SWR registry address; the PreSmoke gate pulls its container image (pre_smoke) |
+| Dependency | Not involved | .gitcode/workflows/smoke_action.yml, .gitcode/workflows/staticcheck_action.yml | https://obs.cn-north-4.myhuaweicloud.com | Huawei Cloud OBS endpoint address; used by the gates to upload run and check logs |
+
 ---
 
 ## Vulnerability Mechanism Statement
