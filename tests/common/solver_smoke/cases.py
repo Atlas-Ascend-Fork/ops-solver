@@ -457,11 +457,21 @@ def _plain_number(value):
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
+# ``dqrt01_cap`` uses None to mean "no cap"; all other threshold keys must be numeric.
+NULLABLE_ACCURACY_THRESHOLD_KEYS = ("dqrt01_cap",)
+
+
 def _validate_accuracy_thresholds(block, owner, keys):
     for key in keys:
-        value = block.get(key)
-        if value is None:
+        if key not in block:
             continue
+        value = block[key]
+        if value is None:
+            if key in NULLABLE_ACCURACY_THRESHOLD_KEYS:
+                continue
+            raise ValueError(
+                f"{owner}: accuracy.{key} must be a non-negative number, got None"
+            )
         if isinstance(value, float) and not math.isfinite(value):
             raise ValueError(f"{owner}: accuracy.{key} must be finite")
         if not _plain_number(value) or value < 0:
@@ -483,11 +493,10 @@ def _validate_accuracy_block(block, owner):
     if unknown:
         raise ValueError(f"{owner}: unknown accuracy key(s): {', '.join(unknown)}")
     _validate_accuracy_thresholds(block, owner, ACCURACY_THRESHOLD_KEYS)
-    rate = block.get("mismatch_rate")
-    if rate is None:
-        pass
-    elif not _plain_number(rate) or not 0.0 <= rate <= 1.0:
-        raise ValueError(f"{owner}: accuracy.mismatch_rate must be within [0, 1]")
+    if "mismatch_rate" in block:
+        rate = block["mismatch_rate"]
+        if not _plain_number(rate) or not 0.0 <= rate <= 1.0:
+            raise ValueError(f"{owner}: accuracy.mismatch_rate must be within [0, 1]")
 
     if "diagonal_positive" in block and not isinstance(
         block["diagonal_positive"], bool

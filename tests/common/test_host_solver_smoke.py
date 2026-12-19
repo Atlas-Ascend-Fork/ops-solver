@@ -508,6 +508,21 @@ def test_required_triangle_must_be_present_and_valid(tmp_path, strategy):
         case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
 
 
+def test_accuracy_null_threshold_rejected_except_cap():
+    for key in ("rtol", "atol", "eps", "mismatch_rate"):
+        block = {"strategy": "relative", key: None}
+        with pytest.raises(ValueError, match=key):
+            case_decl.resolve_accuracy({}, {}, {"accuracy": block}, "float32", "x")
+    resolved = case_decl.resolve_accuracy(
+        {},
+        {},
+        {"accuracy": {"strategy": "qr_residual", "dqrt01_cap": None}},
+        "complex64",
+        "x",
+    )
+    assert resolved["dqrt01_cap"] is None
+
+
 def test_resolve_accuracy_fills_dtype_defaults():
     """策略显式声明、阈值缺省按 dtype 默认表：float32 relative 为 2**-13。"""
     resolved = case_decl.resolve_accuracy(
