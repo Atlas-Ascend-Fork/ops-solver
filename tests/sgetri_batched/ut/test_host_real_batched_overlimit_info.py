@@ -29,10 +29,12 @@ constexpr int ACL_MEM_MALLOC_NORMAL_ONLY = 1;
 constexpr int ACL_RT_THREAD_LEVEL = 0;
 constexpr int ACL_MEMCPY_DEVICE_TO_HOST = 1;
 constexpr int ACL_MEM_LOCATION_TYPE_DEVICE = 1;
+constexpr int ACL_MEM_LOCATION_TYPE_HOST = 0;
 struct aclrtMemLocation { int type; };
 struct aclrtPtrAttributes { aclrtMemLocation location; };
 inline const void* g_info_base = nullptr;
 inline size_t g_info_len = 0;
+inline const void* g_not_device = nullptr;
 inline aclError aclrtGetCurrentContext(aclrtContext* c) { *c = nullptr; return 0; }
 inline aclError aclrtMalloc(void**, size_t, int) { return 0; }
 inline aclError aclrtMallocHost(void**, size_t) { return 0; }
@@ -49,6 +51,10 @@ inline aclError aclrtRecordEvent(aclrtEvent, aclrtStream) { return 0; }
 inline aclError aclrtStreamWaitEvent(aclrtStream, aclrtEvent) { return 0; }
 inline aclError aclrtPeekAtLastError(int) { return 0; }
 inline aclError aclrtPointerGetAttributes(const void* p, aclrtPtrAttributes* a) {
+    if (p == g_not_device) {
+        a->location.type = ACL_MEM_LOCATION_TYPE_HOST;
+        return ACL_SUCCESS;
+    }
     (void)p;
     a->location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
     return ACL_SUCCESS;
@@ -142,9 +148,87 @@ int main() {
     assert(aclsolverSmatinvBatched(&h, -1, aArr, 2, cArr, 2, info, over) ==
            ACLSOLVER_STATUS_INVALID_VALUE);
     assert(g_fill_calls == 1 && g_last_count == 1 && info[0] == -1);
+
+    // 首槽非有效 Device 槽位（docs batchSize 行口径）：不写、仍返回 INVALID_VALUE
+    g_fill_calls = 0;
+    info[0] = -99;
+    g_not_device = info;
+    assert(aclsolverSgetriBatched(&h, 2, aArr, 2, nullptr, cArr, 2, info, over) ==
+           ACLSOLVER_STATUS_INVALID_VALUE);
+    assert(g_fill_calls == 0 && info[0] == -99);
+    g_not_device = nullptr;
+
+    g_fill_calls = 0;
+    info[0] = -99;
+    g_not_device = info;
+    assert(aclsolverSmatinvBatched(&h, 2, aArr, 2, cArr, 2, info, over) ==
+           ACLSOLVER_STATUS_INVALID_VALUE);
+    assert(g_fill_calls == 0 && info[0] == -99);
+    g_not_device = nullptr;
+
+    // info 为有效 Device 槽位但容量不足 count 个 int：同样不写（Invalid 的容量守卫）
+    g_fill_calls = 0;
+    info[0] = -99;
+    const size_t saved_len = g_info_len;
+    g_info_len = sizeof(int);
+    assert(aclsolverSgetriBatched(&h, -1, aArr, 2, nullptr, cArr, 2, info, 3) ==
+           ACLSOLVER_STATUS_INVALID_VALUE);
+    assert(g_fill_calls == 0 && info[0] == -99);
+    g_info_len = saved_len;
     return 0;
 }
 """
+
+
+# 9866d16 起 real LU 批量族超限/负值回写仅 info[0] 单槽（上方行为测试为证）；
+# 中英 docs 的 batchSize 参数行须保持同一口径，防止文档回退为旧的"超限写全部槽位"。
+OVERLIMIT_DOC_SYNC = [
+    ("docs/zh/sgetri_batched.md", "超限写全部", "仅写首槽"),
+    (
+        "docs/en/sgetri_batched.md",
+        "written to all batchSize slots",
+        "write only the first slot",
+    ),
+    ("docs/zh/smatinv_batched.md", "超限写全部", "仅写首槽"),
+    (
+        "docs/en/smatinv_batched.md",
+        "written to all batchSize slots",
+        "write only the first slot",
+    ),
+]
+
+
+def test_overlimit_write_scope_docs_match_single_slot():
+    """Docs must state single-slot write-back, never the stale all-slots claim."""
+    for rel, stale, required in OVERLIMIT_DOC_SYNC:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert stale not in text, f"{rel} still claims all-slot over-limit writes"
+        assert required in text, f"{rel} lacks single-slot over-limit wording"
+
+
+# 首槽非有效 Device 槽位分支：中英两版须同时写明"不写"与"仍返回 INVALID_VALUE"
+# （与 Invalid 实现的 Device/容量守卫一致），防止单侧回退或丢失返回码口径。
+DEVICE_SLOT_CLAUSE = [
+    ("docs/zh/sgetri_batched.md", "不写、仍返回 `ACLSOLVER_STATUS_INVALID_VALUE`"),
+    (
+        "docs/en/sgetri_batched.md",
+        "nothing is written and the call still returns "
+        "`ACLSOLVER_STATUS_INVALID_VALUE`",
+    ),
+    ("docs/zh/smatinv_batched.md", "不写、仍返回 `ACLSOLVER_STATUS_INVALID_VALUE`"),
+    (
+        "docs/en/smatinv_batched.md",
+        "nothing is written and the call still returns "
+        "`ACLSOLVER_STATUS_INVALID_VALUE`",
+    ),
+]
+
+
+def test_overlimit_device_slot_clause_symmetric():
+    """Both languages must pin the no-write branch and its INVALID_VALUE return."""
+    for rel, clause in DEVICE_SLOT_CLAUSE:
+        text = (ROOT / rel).read_text(encoding="utf-8")
+        assert clause in text, f"{rel} lacks the device-slot no-write/return clause"
 
 
 def test_real_batched_overlimit_writes_single_info(tmp_path):

@@ -88,7 +88,7 @@ replace the unchanged official package and its original verifier.
 
 ## Test ownership
 
-Each `tests/{cgeqrf,cungqr,cunmqr,ccgels}/test_<operator>.py` is an independent API regression.
+Independent API regressions live in `tests/cgeqrf/test_cgeqrf.py` and `tests/{cungqr,cunmqr,ccgels}/ut/independent_<operator>.py`.
 The Q and reflector fixtures for Cungqr/Cunmqr come from CPU LAPACK, not another NPU operator.
 This directory retains integrated QR reconstruction/application and least-squares checks,
 contracts, boundaries and memory guards; each is invoked by the standard test runner.

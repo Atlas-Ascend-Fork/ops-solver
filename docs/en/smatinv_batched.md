@@ -102,7 +102,7 @@ This real Device API completed self-verification on Ascend 950PR and the matchin
     <tr>
         <td align="center">batchSize</td>
         <td align="center">Input</td>
-        <td align="left">The number of matrices, a Host int, batchSize≥0 and ≤10000000; over-limit or negative values return `ACLSOLVER_STATUS_INVALID_VALUE` and write info = -7 (batchSize is the 7th non-handle parameter; over-limit values are written to all batchSize slots, and a negative batchSize writes only the first slot — the count is unknown so the array length cannot be determined); the actual capacity is still limited by the available device memory</td>
+        <td align="left">The number of matrices, a Host int, batchSize≥0 and ≤10000000; over-limit or negative values return `ACLSOLVER_STATUS_INVALID_VALUE` and write only the first slot of info = -7 (batchSize is the 7th non-handle parameter; over-limit and negative values both write only the first slot — the count is unknown so the array length cannot be determined, and an over-limit value must not trigger extra writes over the legitimate info buffer; if the first slot is not a valid Device slot, nothing is written and the call still returns `ACLSOLVER_STATUS_INVALID_VALUE`); the actual capacity is still limited by the available device memory</td>
     </tr>
     </table>
 
