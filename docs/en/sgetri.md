@@ -132,6 +132,7 @@ The input factors come from the [Sgetrf LU factorization](sgetrf.md) (the Device
   - For the aclsolverSgetri_bufferSize query with n>0, nullptr can be passed for A and the matrix content is not read; if a non-null A is passed, A must be located on the Device.
   - n=0 is an empty problem that does not access matrices: A, devIpiv, and Workspace can be nullptr, and Lwork=0 suffices; lda≥1 must still be satisfied, devInfo must be a valid Device INT32, and the API writes devInfo=0.
   - Valid matrix elements must be finite FLOAT32 numbers. A, pivots, and INFO must satisfy the alignment and capacity requirements of their respective types.
+  - The execution entry checks the non-empty ranges used by A, Workspace, devIpiv, and devInfo for pairwise overlap: any conflict returns ACLSOLVER_STATUS_INVALID_VALUE; a conflict involving devInfo does not write to devInfo, and other conflicts write -i into devInfo when it is safe to write back, where i is the argument number of the conflicting buffer.
   - INFO is a Device output; the return code reports the parameter, resource, or execution status. Synchronize the stream associated with the handle before reading INFO and numerical results, and check both the return code and INFO.
   - Some Device metadata and finite value validation synchronize the caller's stream; matrix numerical computation is executed on AI Core.
   - Inputs, outputs, pivots, pointer arrays, and workspace remain valid until computation completes; repeated serial invocations with the same input on the same stream remain bit-wise consistent.

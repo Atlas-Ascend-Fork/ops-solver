@@ -132,6 +132,7 @@
   - 对n>0的aclsolverSgetri_bufferSize查询，A可传nullptr且不会读取矩阵内容；若传入非空A，则A须位于Device。
   - n=0时为不访问矩阵的空问题：A、devIpiv和Workspace可为nullptr，Lwork=0即可；仍须满足lda≥1，devInfo必须是有效Device INT32，接口写入devInfo=0。
   - 有效矩阵元素要求为有限FLOAT32数；A、主元和INFO须满足各自类型的对齐与容量要求。
+  - 执行入口对A、Workspace、devIpiv和devInfo的非空使用区间执行两两重叠检查：发现冲突即返回ACLSOLVER_STATUS_INVALID_VALUE；冲突涉及devInfo时不回写devInfo，其余冲突在devInfo可安全写回时填入-i（i为冲突缓冲区的参数序号）。
   - INFO为Device输出；返回码报告参数、资源或执行状态。读取INFO及数值结果前同步handle关联的stream，并同时检查返回码和INFO。
   - 部分Device元数据和有限值校验会同步调用方stream；矩阵数值计算在AI Core执行。
   - 输入、输出、主元、指针数组和workspace在计算完成前保持有效；相同输入在同一stream串行重复调用时保持bit-wise一致。
