@@ -32,7 +32,11 @@ if [ -x "$build_dir/tests/complex_qr/complex_qr_arch_mismatch" ]; then
     exec "$build_dir/tests/complex_qr/complex_qr_arch_mismatch"
 fi
 if [ -z "$cases_root" ]; then
-    exec "$python_bin" "$test_dir/../$op/test_${op}.py" --library "$build_dir/libops_solver.so" --device "${NPU_DEVICE_ID:-0}"
+    independent="$test_dir/../$op/test_${op}.py"
+    if [ "$op" != cgeqrf ]; then
+        independent="$test_dir/../$op/ut/independent_${op}.py"
+    fi
+    exec "$python_bin" "$independent" --library "$build_dir/libops_solver.so" --device "${NPU_DEVICE_ID:-0}"
 fi
 report="$results/$package_op/accuracy.json"
 rm -f -- "$report"

@@ -1,0 +1,66 @@
+{
+  "profile": "cli",
+  "binary": "cunmqr_test",
+  "deadline": 260,
+  "requires_arch": ["arch35"],
+  "argv": ["--files", "{m}", "{n}", "{k}", "{side}", "{trans}", "{device}"],
+  "accuracy": {"strategy": "ormqr_backward_residual"},
+  "cases": [
+    {
+      "name": "cunmqr_left_n_16_8_4", "m": 16, "n": 8, "k": 4, "side": "L", "trans": "N", "seed": 20261211,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["m", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "complex64", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "complex64", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {"file": "C_gm.bin", "dtype": "complex64", "shape": ["m", "n"],
+          "input": "C", "factors": "A", "aux": {"file": "tau.bin", "dtype": "complex64", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "complex64", "shape": ["m", "m"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}}
+      }
+    },
+    {
+      "name": "cunmqr_left_c_16_8_4", "m": 16, "n": 8, "k": 4, "side": "L", "trans": "C", "seed": 20261212,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["m", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "complex64", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "complex64", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {"file": "C_gm.bin", "dtype": "complex64", "shape": ["m", "n"],
+          "input": "C", "factors": "A", "aux": {"file": "tau.bin", "dtype": "complex64", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "complex64", "shape": ["m", "m"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}}
+      }
+    },
+    {
+      "name": "cunmqr_right_n_8_16_4", "m": 8, "n": 16, "k": 4, "side": "R", "trans": "N", "seed": 20261213,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["n", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "complex64", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "complex64", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {"file": "C_gm.bin", "dtype": "complex64", "shape": ["m", "n"],
+          "input": "C", "factors": "A", "aux": {"file": "tau.bin", "dtype": "complex64", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "complex64", "shape": ["n", "n"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}}
+      }
+    },
+    {
+      "name": "cunmqr_right_c_8_16_4", "m": 8, "n": 16, "k": 4, "side": "R", "trans": "C", "seed": 20261214,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["n", "k"]},
+        "tau": {"file": "tau.bin", "dtype": "complex64", "shape": ["k"]},
+        "C": {"file": "C_gm.bin", "dtype": "complex64", "shape": ["m", "n"]}
+      },
+      "outputs": {
+        "op1": {"file": "C_gm.bin", "dtype": "complex64", "shape": ["m", "n"],
+          "input": "C", "factors": "A", "aux": {"file": "tau.bin", "dtype": "complex64", "shape": ["k"]},
+          "unitary_q": {"file": "Q_gm.bin", "dtype": "complex64", "shape": ["n", "n"]},
+          "accuracy": {"strategy": "ormqr_backward_residual"}}
+      }
+    }
+  ]
+}

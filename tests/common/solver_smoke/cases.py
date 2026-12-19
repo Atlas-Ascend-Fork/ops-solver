@@ -59,14 +59,18 @@ runner / compare 共用，避免各处解析口径漂移。
   complex64/complex128 保留 cgeqrf 的 DQRT01、重构（含 ULP 硬限）和正交性三门。
   复数 Householder 相位不唯一，不做 R / Householder / tau 的逐元素比对；
   需要 ``input`` 操作数名与 ``aux`` 声明。
-- ``q_unitary_residual``：sorgqr 的 SQRT02 单门，由 ``input`` 的 Householder
+- ``q_unitary_residual``：sorgqr/cungqr 的正交性门，由 ``input`` 的 Householder
   因子及 ``aux`` 的 tau 构造 CPU 参考，检验
-  ``||I - Q^T Q||_1 / (m·eps) <= max(5·ratio_cpu, 1.5)``；允许 k<n。
-- ``ormqr_backward_residual``：sormqr 的 SQRT03 单门。``input`` 是原 C，
-  ``factors`` 引用 Householder A，``aux`` 是 tau，``unitary_q`` 是设备 sorgqr
+  ``||I - Q^T Q||_1 / (m·eps) <= max(5·ratio_cpu, 1.5)``（复数用 Q^H）；允许 k<n。
+  复数还要求设备 Q 与相同反射子构造的 CPU Q 匹配，拒绝无关酉矩阵。
+- ``ormqr_backward_residual``：sormqr/cunmqr 的乘法后向门。``input`` 是原 C，
+  ``factors`` 引用 Householder A，``aux`` 是 tau，``unitary_q`` 是设备 sorgqr/cungqr
   从同一因子构造的显式 Q；按用例标量 ``side``/``trans`` 比较被测 op1 与设备
   Q 乘法 op2：``||op2-op1||_1/(nq·||C||_1·eps) <= max(5·ratio_cpu, 0.1)``。
-  CPU org2r 仅用于 ratio_cpu，设备 Q 不另作独立输出判定。
+  CPU orgqr/ungqr 仅用于 ratio_cpu，设备 Q 不另作独立输出判定。
+- ``gels_backward_residual``：ccgels 的后向判据。方阵逐右端项计算残差，超定问题
+  使用法方程残差；``rhs`` 引用原 B，``rhs_output`` 指向设备回读 B，必须逐位不变。
+  CPU cgels 仅用于 ratio_cpu。
 - ``eigen_residual``：Hermitian 特征分解判据（对应 cheevj 存量
   ``data/verify_result.py``）——四条硬判据同时成立才通过：升序
   ``diff(W) >= -sort_atol``、特征值逐元素 ``|W - golden| <= eigen_atol *
@@ -113,6 +117,7 @@ STRATEGIES = (
     "qr_residual",
     "q_unitary_residual",
     "ormqr_backward_residual",
+    "gels_backward_residual",
     "eigen_residual",
 )
 # 需要 CPU 参考文件的策略（residual 族只用输入做后向判据，无需 golden；
@@ -129,6 +134,7 @@ INPUT_STRATEGIES = (
     "qr_residual",
     "q_unitary_residual",
     "ormqr_backward_residual",
+    "gels_backward_residual",
     "eigen_residual",
 )
 # 必须内联声明辅助操作数（'aux'，如 QR 因子输出附带的 tau 向量）的策略。
@@ -160,6 +166,8 @@ ACCURACY_THRESHOLD_KEYS = (
     "eigen_rtol",
     "sort_atol",
     "residual_tol",
+    "gels_factor",
+    "gels_floor",
 )
 ACCURACY_KEYS = frozenset(ACCURACY_THRESHOLD_KEYS) | frozenset(
     {
@@ -251,6 +259,17 @@ DEFAULT_ACCURACY = {
             "residual_tol": 1e-2,
             "ortho_tol": 1e-2,
         },
+        "q_unitary_residual": {
+            "unitary_factor": 5.0,
+            "unitary_floor": 1.5,
+            "eps": 2.0**-24,
+        },
+        "ormqr_backward_residual": {
+            "multiply_factor": 5.0,
+            "multiply_floor": 0.1,
+            "eps": 2.0**-24,
+        },
+        "gels_backward_residual": {"eps": 2.0**-24},
     },
     "float64": {
         "relative": {"rtol": 2.0**-26, "mismatch_rate": 0.0},
@@ -469,6 +488,7 @@ def _validate_accuracy_block(block, owner):
         pass
     elif not _plain_number(rate) or not 0.0 <= rate <= 1.0:
         raise ValueError(f"{owner}: accuracy.mismatch_rate must be within [0, 1]")
+
     if "diagonal_positive" in block and not isinstance(
         block["diagonal_positive"], bool
     ):
@@ -551,6 +571,25 @@ def _validate_operands(case, name, source, suite_accuracy):
                 # 正交性判据不适用，只剩升序与特征值两条判据。
             else:
                 _validate_operand(aux, f"{owner}.aux", "aux")
+        if strategy == "gels_backward_residual":
+            rhs = spec.get("rhs")
+            rhs_spec = inputs.get(rhs) if rhs else None
+            if rhs_spec is None:
+                raise ValueError(f"{owner}: {strategy} needs an 'rhs' input reference")
+            rhs_output = spec.get("rhs_output")
+            if rhs_output is None:
+                raise ValueError(
+                    f"{owner}: {strategy} needs an explicit 'rhs_output' file"
+                )
+            check_filename(rhs_output, f"{owner}.rhs_output")
+            if rhs_output == spec["file"]:
+                raise ValueError(f"{owner}: rhs_output must differ from the X output")
+            if rhs_spec.get("dtype") != spec.get("dtype"):
+                raise ValueError(f"{owner}: rhs must use the tested dtype")
+            if inputs[spec["input"]].get("dtype") != spec.get("dtype"):
+                raise ValueError(
+                    f"{owner}: coefficient input must use the tested dtype"
+                )
         if strategy in FACTORS_STRATEGIES:
             if spec.get("factors") not in inputs:
                 raise ValueError(

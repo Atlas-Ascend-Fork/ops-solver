@@ -10,7 +10,7 @@ from pathlib import Path
 import numpy as np
 from scipy.linalg.lapack import cgeqrf, cungqr
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "common" / "complex_qr"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "common" / "complex_qr"))
 
 
 # 命名避开 pytest 收集（issue #470）：本文件是 run_package.sh 以

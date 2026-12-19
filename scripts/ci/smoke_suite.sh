@@ -59,18 +59,20 @@ for op in "$@"; do
                 fi
                 ;;
         esac
-        # cgeqrf is part of the complex_qr family: the declared qr_residual suite covers
-        # the file case, but the operator's own package runner (in-tree official suite,
-        # or the official task package when COMPLEX_QR_CASES_ROOT is set) stays in the
-        # smoke run as well, so the migrated declaration does not drop that coverage.
-        if [ "${op}" = cgeqrf ] && [ -f "tests/${op}/run_tests.sh" ]; then
-            if run_bounded bash "tests/${op}/run_tests.sh" "${ROOT_PATH}/build"; then
-                echo "[PASS] cgeqrf (complex_qr package runner)"
-            else
-                echo "[ERROR] cgeqrf: complex_qr package runner failed" >&2
-                exit 1
-            fi
-        fi
+        # The complex_qr package runner remains a second execution after every
+        # declared file suite, preserving the independent and official coverage.
+        case "${op}" in
+            cgeqrf|cungqr|cunmqr|ccgels)
+                if [ -f "tests/${op}/run_tests.sh" ]; then
+                    if run_bounded bash "tests/${op}/run_tests.sh" "${ROOT_PATH}/build"; then
+                        echo "[PASS] ${op} (complex_qr package runner)"
+                    else
+                        echo "[ERROR] ${op}: complex_qr package runner failed" >&2
+                        exit 1
+                    fi
+                fi
+                ;;
+        esac
         continue
     fi
 

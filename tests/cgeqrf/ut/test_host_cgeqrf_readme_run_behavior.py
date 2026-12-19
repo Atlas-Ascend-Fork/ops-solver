@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""cgeqrf README 与实际 --run 路由（声明式套件 + complex_qr 包运行器）保持一致。"""
+"""complex_qr 四件套 README 与实际 --run 路由保持一致。"""
 
 from pathlib import Path
 
@@ -38,18 +38,23 @@ def test_readme_keeps_the_complex_qr_package_runner():
 
 
 def test_build_script_runs_declared_suite_and_package_runner():
-    """build.sh --run 对 cgeqrf 先跑声明式 runner，再保留 complex_qr 包运行器。"""
+    """build.sh --run 对四件套先跑声明式 runner，再保留包运行器。"""
     script = BUILD_SCRIPT.read_text(encoding="utf-8")
     assert 'DECLARED_CASES="${BASE_PATH}/tests/${op}/st/cases.json"' in script
+    guard = (
+        '[[ "${op}" = "cgeqrf" || "${op}" = "cungqr" || '
+        '"${op}" = "cunmqr" || "${op}" = "ccgels" ]]'
+    )
     assert (
-        'if [ "${op}" = "cgeqrf" ] && [ -f "${BASE_PATH}/tests/${op}/run_tests.sh" ]; then'
+        f'if {guard} && [ -f "${{BASE_PATH}}/tests/${{op}}/run_tests.sh" ]; then'
         in script
     )
 
 
-def test_smoke_suite_keeps_cgeqrf_package_runner():
-    """smoke_suite.sh 的声明分支对 cgeqrf 仍二次执行 run_tests.sh。"""
+def test_smoke_suite_keeps_complex_qr_package_runners():
+    """smoke_suite.sh 的声明分支对四件套仍二次执行 run_tests.sh。"""
     script = SMOKE_SCRIPT.read_text(encoding="utf-8")
-    assert (
-        'if [ "${op}" = cgeqrf ] && [ -f "tests/${op}/run_tests.sh" ]; then' in script
-    )
+    assert 'case "${op}" in' in script
+    assert "cgeqrf|cungqr|cunmqr|ccgels)" in script
+    assert 'if [ -f "tests/${op}/run_tests.sh" ]; then' in script
+    assert "(complex_qr package runner)" in script

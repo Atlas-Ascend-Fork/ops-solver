@@ -6,13 +6,15 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-
-# 本算子的精度回归以 test_cungqr.py CLI 形态经 run_tests.sh/run_package.sh 执行，
-# 不产出 <op>_test 二进制：build.sh --run 依赖本 WARNING 文案把 op 记为 SKIPPED
-# 而非 "Test binary not found" FAILED（issue #490）。WARNING 必须无条件发射
-# （含 950），且不得 return()——下方 adapter include 还要在非 950 构造
-# <op>_arch_mismatch 目标供 run_tests.sh 消费。
-message(WARNING "cungqr tests require Ascend950, skipping on ${SOC_VERSION_LOWER}")
+if(SOLVER_TEST_ARCH AND NOT SOLVER_TEST_ARCH STREQUAL "arch35")
+    message(WARNING "cungqr tests require Ascend950, skipping on ${SOC_VERSION_LOWER}")
+else()
+    add_executable(cungqr_test cungqr_test.cpp)
+    target_include_directories(cungqr_test PRIVATE
+        ${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/tests/utils $ENV{LINUX_INCLUDE_PATH})
+    target_link_libraries(cungqr_test PRIVATE
+        ${OPS_SOLVER} ${ASCEND_CANN_PACKAGE_PATH}/lib64/libascendcl.so)
+endif()
 
 set(QR_ADAPTER_TARGET cungqr)
 include(${CMAKE_CURRENT_LIST_DIR}/../complex_qr/adapter.cmake)

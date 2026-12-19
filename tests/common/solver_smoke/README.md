@@ -95,13 +95,15 @@ python3 tests/common/solver_smoke/runner.py --op spotrf --simulate /path/to/stub
           "golden": "A_std.bin",      // relative / absolute 策略必填
           "input": "A",               // 后向判据的原输入；ormqr_backward_residual 中是原 C
           "factors": "V",             // ormqr_backward_residual 必填：引用 Householder A 输入
+          "rhs": "B",                 // gels_backward_residual 必填：原 B 输入
+          "rhs_output": "B_gm.bin",    // gels_backward_residual 必填：独立设备 B 回读文件，不得与 X 同名
           "triangle": "lower",        // residual 策略必填
           "pivots": "W",              // lu_residual 必填（引用 int32 主元输出）
           "aux": {"file": "tau.bin", "dtype": "complex64", "shape": [1, "k"]},
                                       // 内联辅助输出声明，从 output/ 读取：QR 三策略必填，
                                       // eigen_residual 可选（jobz=V 声明特征向量后追加残差/正交性判据）
           "unitary_q": {"file": "Q_gm.bin", "dtype": "float32", "shape": ["nq", "nq"]},
-                                      // ormqr_backward_residual 必填：设备 sorgqr 生成的显式 Q，
+                                      // ormqr_backward_residual 必填：设备 sorgqr/cungqr 生成的显式 Q，
                                       // 仅供 op2 构造，不作为独立输出再跑精度判据
           "accuracy": {               // 可选，操作数级判据，覆盖用例级
             "strategy": "residual",
@@ -135,8 +137,9 @@ JSON 整数同样在加载期拒绝）。
 | `pivot` | 主元范围：输出的每个 one-based 主元须落在 \[i+1, rows\]（rows 取 `input` 矩阵行数）；需 `input` | 无阈值（纯合法性判定） |
 | `inverse_residual` | 求逆后向判据：`input` 与逆输出逐 batch 相乘（加宽累加后回落存储 dtype，#703 溢出硬失败）与单位阵逐元素 \|Δ\| ≤ atol+rtol·\|ref\| 比对，超差占比 ≤ `mismatch_rate`；非有限输入/输出/乘积与整块全零逆输出（#703）硬失败，不计入占比；shape 支持 `[batch, rows, columns]`；需 `input` | float32/complex64/float64 `rtol=atol=5e-3`、`mismatch_rate=1e-4`（对齐存量 verify_utils） |
 | `qr_residual` | 经 LAPACK 由紧凑因子+`aux` 反射系数重建 Q；float32 仅执行 sgeqrf SQRT01：\|R−QᵀA\|₁/(m·\|A\|₁·eps) ≤ max(`dqrt01_factor`·ratio_cpu, `dqrt01_floor`)，无 cap；complex64/complex128 保留 cgeqrf 的 DQRT01、重构（含 ULP 硬限）和正交性三门；因子/tau 非有限硬失败；需 `input` 与 `aux` | float32 `eps=2^-24`、`dqrt01_factor=5`、`dqrt01_floor=0.1`、`dqrt01_cap=null`；complex64 `rtol=atol=2^-13`、`mismatch_rate=0.01`、`dqrt01_factor=10`、`dqrt01_floor=10`、`dqrt01_cap=30`、`ulp_factor=32`、`hard_limit_floor=1e-2`、`ortho_tol=1e-4` |
-| `q_unitary_residual` | sorgqr SQRT02：\|I−QᵀQ\|₁/(m·eps) ≤ max(`unitary_factor`·ratio_cpu, `unitary_floor`)；允许 k<n，tau 长度超过 min(m,n) 硬失败；需 Householder `input` 与 tau `aux` | float32 `eps=2^-24`、`unitary_factor=5`、`unitary_floor=1.5` |
-| `ormqr_backward_residual` | sormqr SQRT03：被测 op1 与**设备 sorgqr 显式 Q** 构造的 op2 比较，\|op2−op1\|₁/(nq·\|C\|₁·eps) ≤ max(`multiply_factor`·ratio_cpu, `multiply_floor`)；CPU org2r 只算 ratio_cpu；需原 C `input`、Householder A `factors`、tau `aux`、设备 Q `unitary_q` 及用例标量 `side`/`trans` | float32 `eps=2^-24`、`multiply_factor=5`、`multiply_floor=0.1` |
+| `q_unitary_residual` | sorgqr/cungqr SQRT02：\|I−QᵀQ\|₁/(m·eps) ≤ max(`unitary_factor`·ratio_cpu, `unitary_floor`)，复数用 Qᴴ；允许 k<n，tau 长度超过 min(m,n) 硬失败；复数 Q 额外与同反射子 CPU Q 比较（rtol=2e-4、atol=3e-5），拒绝无关酉矩阵；需 Householder `input` 与 tau `aux` | float32/complex64 `eps=2^-24`、`unitary_factor=5`、`unitary_floor=1.5` |
+| `ormqr_backward_residual` | sormqr/cunmqr SQRT03：被测 op1 与**设备 sorgqr/cungqr 显式 Q** 构造的 op2 比较，\|op2−op1\|₁/(nq·\|C\|₁·eps) ≤ max(`multiply_factor`·ratio_cpu, `multiply_floor`)；CPU org2r/ung2r 只算 ratio_cpu，复数 C 转置为共轭转置；需原 C `input`、Householder A `factors`、tau `aux`、设备 Q `unitary_q` 及用例标量 `side`/`trans` | float32/complex64 `eps=2^-24`、`multiply_factor=5`、`multiply_floor=0.1` |
+| `gels_backward_residual` | CCgels：方阵逐 RHS 后向残差取最大值，超定问题用法方程残差 \|(B−AX)ᴴA\|₁/(\|A\|₁·\|B\|₁·max(m,n,nrhs)·eps)；需 A `input`、原 B `rhs` 与独立设备 B 回读 `rhs_output`，B 逐位不变且文件名不得与 X 相同；CPU cgels 只算 ratio_cpu | complex64 `eps=2^-24`；方阵 `gels_factor=5`、`gels_floor=0.015`，超定 `gels_factor=10`、`gels_floor=0` |
 | `eigen_residual` | Hermitian 特征分解四判据（对应存量 cheevj verify 脚本）：升序 `diff(W) >= −sort_atol`；特征值逐元素 `\|W−golden\| <= eigen_atol·min(1, max\|golden\|) + eigen_rtol·\|golden\|`（绝对容差随整体量级缩放，#852）；声明 `aux`（特征向量 V）时追加后向残差 `\|\|A@V−V·diag(W)\|\|_F/\|\|A\|\|_F <= residual_tol`（零矩阵回落 1）与正交性 `max\|VᴴV−I\| <= ortho_tol`（#780）——`matrix_kind` 声明的结构由 `apply_hermitian` 逐条核验后才走快速路径；不声明 `aux`（如 jobz=N）只执行前两判据；非有限特征值/基直接判负；需 `input` 与 `golden`，`triangle` 重建完整矩阵 | float32/complex64/float64 `eigen_atol=eigen_rtol=5e-3`、`sort_atol=1e-5`、`residual_tol=ortho_tol=1e-2` |
 
 公共开关：
@@ -172,4 +175,5 @@ MERE/MARE 始终作为诊断输出在 JSONL 中记录。所有二进制读取走
 
 ```bash
 python -m pytest -q tests/common/test_host_solver_smoke.py tests/common/test_host_ci_smoke.py tests/common/test_host_qr_declared.py
+python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_declared.py tests/complex_qr/ut/test_host_complex_qr_file_case.py
 ```

@@ -257,6 +257,21 @@ def compare_cli_case(op, case, data_dir, declared, suite=None):
         original = None
         if spec.get("input"):
             original = _read_input(case, data_dir, owner, spec["input"])
+        if spec.get("rhs"):
+            rhs_name = spec.get("rhs")
+            params_rhs = _read_input(case, data_dir, owner, rhs_name)
+            rhs_spec = case.get("inputs", {}).get(rhs_name)
+            if rhs_spec is None:
+                raise ValueError(f"{owner}: refers to unknown RHS input {rhs_name!r}")
+            rhs_output = spec.get("rhs_output", rhs_spec.get("file"))
+            params_rhs_after = compare.read_matrix(
+                _declared_path(data_dir, "output", owner, rhs_output),
+                dtype,
+                operands.operand_shape(rhs_spec, case),
+            )
+        else:
+            params_rhs = None
+            params_rhs_after = None
         # QR 乘法后向（sormqr）需要第二份输入：Householder 因子 A（与 C 分列声明）。
         params = {}
         if spec.get("factors"):
@@ -315,6 +330,9 @@ def compare_cli_case(op, case, data_dir, declared, suite=None):
                 case_decl.storage_dtype(aux_spec["dtype"], aux_owner),
                 operands.operand_shape(aux_spec, case),
             )
+        if params_rhs is not None:
+            params["rhs"] = params_rhs
+            params["rhs_after"] = params_rhs_after
         passed, detail = compare.compare_operand(
             spec, actual, reference, original, accuracy, pivots, aux, params
         )

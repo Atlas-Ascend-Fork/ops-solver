@@ -1,0 +1,46 @@
+{
+  "profile": "cli",
+  "binary": "ccgels_test",
+  "deadline": 220,
+  "requires_arch": ["arch35"],
+  "argv": ["--files", "{m}", "{n}", "{nrhs}", "{device}"],
+  "accuracy": {"strategy": "gels_backward_residual"},
+  "cases": [
+    {
+      "name": "ccgels_square_16_rhs_3", "m": 16, "n": 16, "nrhs": 3, "seed": 20261221,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["m", "n"]},
+        "B": {"file": "B_gm.bin", "dtype": "complex64", "shape": ["m", "nrhs"]}
+      },
+      "outputs": {
+        "X": {"file": "X_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"],
+          "input": "A", "rhs": "B", "rhs_output": "B_gm.bin",
+          "accuracy": {"strategy": "gels_backward_residual"}}
+      }
+    },
+    {
+      "name": "ccgels_overdetermined_32_16_rhs_3", "m": 32, "n": 16, "nrhs": 3, "seed": 20261222,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["m", "n"]},
+        "B": {"file": "B_gm.bin", "dtype": "complex64", "shape": ["m", "nrhs"]}
+      },
+      "outputs": {
+        "X": {"file": "X_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"],
+          "input": "A", "rhs": "B", "rhs_output": "B_gm.bin",
+          "accuracy": {"strategy": "gels_backward_residual"}}
+      }
+    },
+    {
+      "name": "ccgels_overdetermined_65_33_rhs_1", "m": 65, "n": 33, "nrhs": 1, "seed": 20261223,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["m", "n"]},
+        "B": {"file": "B_gm.bin", "dtype": "complex64", "shape": ["m", "nrhs"]}
+      },
+      "outputs": {
+        "X": {"file": "X_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"],
+          "input": "A", "rhs": "B", "rhs_output": "B_gm.bin",
+          "accuracy": {"strategy": "gels_backward_residual"}}
+      }
+    }
+  ]
+}

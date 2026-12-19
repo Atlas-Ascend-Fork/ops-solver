@@ -51,6 +51,9 @@ DECLARED_OPS = (
     "sgetri_batched",
     "smatinv_batched",
     "cgeqrf",
+    "cungqr",
+    "cunmqr",
+    "ccgels",
     "sgeqrf",
     "sorgqr",
     "sormqr",
@@ -828,24 +831,25 @@ def _bash():
     return shutil.which("bash") or pytest.skip("bash is required")
 
 
-def _stage_fake_repository(repo, document, stub_body):
+def _stage_fake_repository(repo, document, stub_body, op="fakeop"):
     """Materialise the framework copy plus one fake declared operator in ``repo``.
 
     runner 端到端用例与 smoke_suite.sh 路由用例需要同一个最小仓库（框架副本 +
-    tests/fakeop 声明 + 桩测试可执行文件），差异只在仓库根的位置，因此收敛到
-    这一处构造，避免两份逐行副本彼此漂移。
+    算子声明 + 桩测试可执行文件），差异只在仓库根与算子名，因此收敛到这一处构造，
+    避免实数/复数 QR 路由用例保留两份逐行副本而彼此漂移。
     """
     (repo / "tests/utils").mkdir(parents=True)
     shutil.copytree(FRAMEWORK, repo / "tests/common/solver_smoke")
     shutil.copy2(
         ROOT / "tests/utils/verify_utils.py", repo / "tests/utils/verify_utils.py"
     )
-    write_suite(repo / "tests/fakeop", document, GOLDEN_STUB)
-    (repo / "tests/fakeop/assets/data").mkdir(parents=True)
+    operator_dir = repo / "tests" / op
+    write_suite(operator_dir, document, GOLDEN_STUB)
+    (operator_dir / "assets/data").mkdir(parents=True)
     (repo / "tests/common/__init__.py").touch()
-    binary = repo / "build/tests/fakeop"
+    binary = repo / "build/tests" / op
     binary.mkdir(parents=True)
-    script = binary / "fakeop_test"
+    script = binary / f"{op}_test"
     script.write_text(stub_body, encoding="utf-8")
     script.chmod(0o700)
     return repo
@@ -857,16 +861,20 @@ def _fake_repository(tmp_path, document, stub_body):
 
 
 DATA = "tests/fakeop/assets/data"
-STUB_COPY_GOLDEN = (
-    "#!/bin/sh\n"
-    f"mkdir -p {DATA}/output\n"
-    f"cp {DATA}/golden/A_std.bin {DATA}/output/A_gm.bin\n"
-)
-STUB_COPY_INPUT = (
-    "#!/bin/sh\n"
-    f"mkdir -p {DATA}/output\n"
-    f"cp {DATA}/input/A_gm.bin {DATA}/output/A_gm.bin\n"
-)
+
+
+def _copy_operand_stub(op, source):
+    data = f"tests/{op}/assets/data"
+    filename = "A_std.bin" if source == "golden" else "A_gm.bin"
+    return (
+        "#!/bin/sh\n"
+        f"mkdir -p {data}/output\n"
+        f"cp {data}/{source}/{filename} {data}/output/A_gm.bin\n"
+    )
+
+
+STUB_COPY_GOLDEN = _copy_operand_stub("fakeop", "golden")
+STUB_COPY_INPUT = _copy_operand_stub("fakeop", "input")
 
 
 @pytest.mark.parametrize("group", ["inputs", "outputs"])
@@ -1330,89 +1338,40 @@ def test_smoke_suite_keeps_sgetri_basic_mode(tmp_path):
 @pytest.mark.parametrize("op", ["sgeqrf", "sorgqr", "sormqr"])
 def test_smoke_suite_keeps_real_qr_basic_mode(tmp_path, op):
     """实数 QR 声明样例跑完后，仍恰好无参数执行一次空形状/参数边界自检。"""
-    repo = tmp_path / "repo"
+    stub = _copy_operand_stub(op, "golden") + (
+        'if [ "$#" -eq 0 ]; then printf "basic\\n" >> execution.log; fi\n'
+    )
+    repo = _stage_fake_repository(tmp_path / "repo", cli_document(), stub, op=op)
     scripts = repo / "scripts/ci"
     scripts.mkdir(parents=True)
     shutil.copy2(ROOT / "scripts/ci/smoke_suite.sh", scripts / "smoke_suite.sh")
-    (repo / "tests/utils").mkdir(parents=True)
-    shutil.copytree(FRAMEWORK, repo / "tests/common/solver_smoke")
-    shutil.copy2(
-        ROOT / "tests/utils/verify_utils.py", repo / "tests/utils/verify_utils.py"
-    )
-    (repo / "tests/common/__init__.py").touch()
-    write_suite(repo / f"tests/{op}", cli_document(), GOLDEN_STUB)
-    stub = (
-        "#!/bin/sh\n"
-        f"mkdir -p tests/{op}/assets/data/output\n"
-        f"cp tests/{op}/assets/data/golden/A_std.bin tests/{op}/assets/data/output/A_gm.bin\n"
-        'if [ "$#" -eq 0 ]; then printf "basic\\n" >> execution.log; fi\n'
-    )
-    binary = repo / f"build/tests/{op}"
-    binary.mkdir(parents=True)
-    (binary / f"{op}_test").write_text(stub, encoding="utf-8")
-    (binary / f"{op}_test").chmod(0o755)
     (repo / "build.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
     (scripts / "run_smoke.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
-    env = {
-        "SOC_VERSION": "ascend950pr",
-        "DEVICE_ID": "0",
-        "PYTHON_BIN": sys.executable,
-        "SMOKE_TEST_TIMEOUT_SECONDS": "20",
-        "PATH": "/usr/bin:/bin",
-    }
-    completed = subprocess.run(
-        ["bash", "scripts/ci/smoke_suite.sh", op],
-        cwd=repo,
-        env=env,
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    completed = _run_declared_smoke(repo, op)
     assert completed.returncode == 0, completed.stdout + completed.stderr
     assert f"[PASS] {op}" in completed.stdout
     assert f"[PASS] {op} (basic functionality and boundaries)" in completed.stdout
     assert (repo / "execution.log").read_text().splitlines() == ["basic"]
 
 
-def test_smoke_suite_keeps_cgeqrf_package_runner(tmp_path):
-    """cgeqrf 声明套件跑完后，smoke_suite.sh 仍要二次执行 complex_qr 包运行器。
-
-    cgeqrf 属 complex_qr 四件套：st/cases.json 的 qr_residual 套件只覆盖文件样例，
-    算子自身的 run_tests.sh（转交 tests/complex_qr/run_package.sh）承载官方任务包
-    回归，声明式迁移不得削减这部分既有覆盖，因此路由层在声明分支内为 cgeqrf 保留
-    一次包运行器执行。
-    """
-    repo = tmp_path / "repo"
+@pytest.mark.parametrize("op", ["cgeqrf", "cungqr", "cunmqr", "ccgels"])
+def test_smoke_suite_keeps_complex_qr_package_runner(tmp_path, op):
+    """四件套声明样例跑完后，仍恰好执行一次既有 complex_qr 包运行器。"""
+    repo = _stage_fake_repository(
+        tmp_path / "repo", cli_document(), _copy_operand_stub(op, "golden"), op=op
+    )
     scripts = repo / "scripts/ci"
     scripts.mkdir(parents=True)
     shutil.copy2(ROOT / "scripts/ci/smoke_suite.sh", scripts / "smoke_suite.sh")
-    (repo / "tests/utils").mkdir(parents=True)
-    shutil.copytree(FRAMEWORK, repo / "tests/common/solver_smoke")
-    shutil.copy2(
-        ROOT / "tests/utils/verify_utils.py", repo / "tests/utils/verify_utils.py"
-    )
-    (repo / "tests/common/__init__.py").touch()
-    write_suite(repo / "tests/cgeqrf", cli_document(), GOLDEN_STUB)
-    stub = (
-        "#!/bin/sh\n"
-        "mkdir -p tests/cgeqrf/assets/data/output\n"
-        "cp tests/cgeqrf/assets/data/golden/A_std.bin "
-        "tests/cgeqrf/assets/data/output/A_gm.bin\n"
-    )
-    binary = repo / "build/tests/cgeqrf"
-    binary.mkdir(parents=True)
-    (binary / "cgeqrf_test").write_text(stub, encoding="utf-8")
-    (binary / "cgeqrf_test").chmod(0o700)
-    (repo / "tests/cgeqrf/run_tests.sh").write_text(
+    (repo / f"tests/{op}/run_tests.sh").write_text(
         "#!/bin/sh\nprintf 'package\\n' >> package.log\n", encoding="utf-8"
     )
     (repo / "build.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
     (scripts / "run_smoke.sh").write_text("#!/bin/bash\nexit 0\n", encoding="utf-8")
-    completed = _run_declared_smoke(repo, "cgeqrf")
+    completed = _run_declared_smoke(repo, op)
     assert completed.returncode == 0, completed.stdout + completed.stderr
-    assert "[PASS] cgeqrf" in completed.stdout
-    assert "[PASS] cgeqrf (complex_qr package runner)" in completed.stdout
+    assert f"[PASS] {op}" in completed.stdout
+    assert f"[PASS] {op} (complex_qr package runner)" in completed.stdout
     # 包运行器恰好执行一次（声明分支的二次执行，不是 run_tests.sh 主分支）。
     assert (repo / "package.log").read_text().splitlines() == ["package"]
 

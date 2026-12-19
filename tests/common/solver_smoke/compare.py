@@ -30,14 +30,19 @@
   逐元素比对。实数（批次 6 sgeqrf，对应 ``tests/sgeqrf/sgeqrf_test.cpp`` 的 SQRT01）——
   **只判单门** ``ratio <= max(5·ratio_cpu, 0.1)`` 且**不封顶**，重构与正交性两道门不适用
   （legacy 未要求，迁移不新增判据）。
-- ``q_unitary_residual``：显式 Q 的正交性判据（批次 6 sorgqr，对应 legacy SQRT02）——
-  ``||I - QᵀQ||₁ / (m·eps) <= max(5·ratio_cpu, 1.5)``，分母固定取行数 m；``ratio_cpu`` 用
-  同一份因子与 ``aux``（tau）经 LAPACK org2r 现场重建的 CPU Q 实测，不写死常数。
-- ``ormqr_backward_residual``：乘法后向判据（批次 6 sormqr，对应 legacy SQRT03）——
+- ``q_unitary_residual``：显式 Q 的正交性判据（批次 6 sorgqr、批次 7 cungqr，对应 SQRT02）——
+  ``||I - QᵀQ||₁ / (m·eps) <= max(5·ratio_cpu, 1.5)``，复数使用 Qᴴ，分母固定取行数 m；
+  ``ratio_cpu`` 用同一份因子与 ``aux``（tau）经 LAPACK org2r/ung2r 现场重建的 CPU Q 实测。
+  复数 Q 还须与同反射子 CPU Q 匹配（rtol=2e-4、atol=3e-5），拒绝无关酉矩阵。
+- ``ormqr_backward_residual``：乘法后向判据（批次 6 sormqr、批次 7 cunmqr，对应 SQRT03）——
   ``ratio = ||op2 - op1||₁ / (nq·‖C‖₁·eps) <= max(5·ratio_cpu, 0.1)``。op1 为被测设备输出，
-  op2 由**同一测试二进制内设备 sorgqr 生成的显式 Q**（内联 ``unitary_q`` 辅助操作数）与
-  C 相乘；``ratio_cpu`` 为纯 CPU 链路（逐反射子施加 vs CPU org2r + 矩阵乘）的实测值。
-  ``side``/``trans`` 取用例标量，``factors`` 引用第二份输入（Householder 因子 A）。
+  op2 由**同一测试二进制内设备 sorgqr/cungqr 生成的显式 Q**（内联 ``unitary_q`` 辅助操作数）与
+  C 相乘，复数 trans=C 使用共轭转置；``ratio_cpu`` 为纯 CPU 链路（逐反射子施加 vs CPU
+  org2r/ung2r + 矩阵乘）的实测值。``side``/``trans`` 取用例标量，``factors`` 引用第二份输入
+  （Householder 因子 A）。
+- ``gels_backward_residual``：CCgels 后向判据（批次 7）——方阵逐 RHS 取最大残差，超定问题
+  使用法方程残差；``input`` 引用 A，``rhs`` 引用原 B，``rhs_output`` 是独立回读的设备 B
+  文件且不得与 X 同名，B 必须逐位不变。CPU cgels 只用于计算 ratio_cpu。
 
 ``diagonal_positive``（relative/residual 默认开启）要求 Cholesky 因子对角元为正
 实数。逐元素 MERE/MARE 始终作为诊断输出；声明 ``max_mere`` / ``max_mare`` 时参与
@@ -67,6 +72,7 @@ STRATEGY_NAMES = (
     "qr_residual",
     "q_unitary_residual",
     "ormqr_backward_residual",
+    "gels_backward_residual",
     "eigen_residual",
 )
 TRIANGLES = {"lower": np.tril, "upper": np.triu}
@@ -701,6 +707,15 @@ def _qr_verdict(source, q_matrix, upper, eps, accuracy, detail, real_mode):
     return not failing, detail
 
 
+def _unitary_gram(q_matrix):
+    """Return Q.T@Q for real Q and Q.H@Q for complex Q."""
+    return (
+        q_matrix.conj().T @ q_matrix
+        if np.iscomplexobj(q_matrix)
+        else q_matrix.T @ q_matrix
+    )
+
+
 def _qrt02_ratio(q_matrix, eps, max_cols=0):
     """``||I - Q^T Q||_1 / (m * eps)`` —— SQRT02（legacy sorgqr Sqrt02 逐字口径）。
 
@@ -714,7 +729,7 @@ def _qrt02_ratio(q_matrix, eps, max_cols=0):
         if max_cols > 0 and columns > max_cols
         else 1
     )
-    gram = q_matrix.T @ q_matrix
+    gram = _unitary_gram(q_matrix)
     residual = np.eye(columns, dtype=gram.dtype) - gram
     # 抽样只影响范数估计，未抽样列中的溢出也必须判负。
     if not np.isfinite(residual).all():
@@ -751,9 +766,9 @@ def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
     fac = np.asarray(factors)
     tau = np.asarray(aux, dtype=actual.dtype).reshape(-1)
     storage = actual.dtype.name
-    if storage not in ("float32", "float64"):
+    if storage not in _ULP_REAL:
         raise ValueError(
-            f"q_unitary_residual expects float32/float64 Q, got {storage!r}"
+            f"q_unitary_residual expects a real/complex Q, got {storage!r}"
         )
     rows, columns = actual.shape
     k = int(tau.size)
@@ -797,18 +812,83 @@ def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
             "exact": exact,
         }
     )
+    reflector_match = True
+    if np.iscomplexobj(actual):
+        # A unitary matrix unrelated to the supplied reflectors must not pass.
+        reflector_match = bool(
+            np.allclose(actual, q_cpu, rtol=2e-4, atol=3e-5, equal_nan=False)
+        )
+    passed = bool(ratio <= limit) and reflector_match
+    detail.update({"same_reflectors": reflector_match})
     if not passed:
-        detail["reason"] = "q_unitary_residual gate exceeded: sqrt02"
+        detail["reason"] = (
+            "q_unitary_residual gate exceeded: sqrt02"
+            if ratio > limit
+            else "Q output does not match the supplied complex reflectors"
+        )
     return passed, detail
 
 
-def _householder_apply(factors, tau, side, trans, c_matrix):
-    """Apply k Householder reflectors to C in float32/float64（legacy OrmqrCpu 逐字口径）。
+def _complex_householder_apply(factors, tau, side, trans, c_matrix):
+    """Apply complex Householder reflectors with LAPACK, including conjugation."""
+    lapack = _lapack_module()
+    if lapack is None or trans not in ("N", "C"):
+        return None
+    storage = np.asarray(factors).dtype.name
+    provider_name = "cunmqr" if storage == "complex64" else "zunmqr"
+    try:
+        provider = getattr(lapack, provider_name)
+        args = (
+            b"L" if side == "L" else b"R",
+            b"N" if trans == "N" else b"C",
+            np.asfortranarray(factors),
+            np.ascontiguousarray(tau),
+            np.asfortranarray(c_matrix),
+        )
+        _result, work, info = provider(*args, -1)
+        if info != 0:
+            return None
+        result, _work, info = provider(*args, int(work[0].real))
+    except (AttributeError, TypeError, ValueError):
+        return None
+    return result if info == 0 else None
+
+
+def _apply_reflector_left(c, v, i, ti, nq):
+    """左乘单反射子（legacy 口径）：每列 w = C[i, :] + v[1:]·C[i+1:, :]，
+    C[i:, col] -= ti*w*v。"""
+    n_cols = c.shape[1]
+    tail = i + 1
+    for col in range(n_cols):
+        w = float(c[i, col]) + float(v[1:] @ c[tail:nq, col])
+        f = ti * w
+        c[i, col] -= f
+        c[tail:nq, col] -= f * v[1:]
+
+
+def _apply_reflector_right(c, fac, i, ti, nq):
+    """右乘单反射子（legacy 口径）：每行 w = C[:, i] + Σ_{c=i+1} v_c·C[:, c]，
+    C[:, i] -= ti*w；C[:, c] -= ti*w*v_c。"""
+    n_rows = c.shape[0]
+    for row in range(n_rows):
+        w = float(c[row, i])
+        for cc in range(i + 1, nq):
+            w += float(fac[cc, i]) * float(c[row, cc])
+        f = ti * w
+        c[row, i] -= f
+        for cc in range(i + 1, nq):
+            c[row, cc] -= f * float(fac[cc, i])
+
+
+def apply_householder_reflectors(factors, tau, side, trans, c_matrix):
+    """Apply k Householder reflectors to C（legacy OrmqrCpu 逐字口径）。
 
     side="L": op(Q)*C（C 为 m x n，Q 为 m 阶）；side="R": C*op(Q)（Q 为 n 阶）。
     trans="N" 施加 Q，否则施加 Q^T。左乘时 trans→forward，右乘时相反（legacy 口径）。
     返回新矩阵，不修改入参。
     """
+    if np.iscomplexobj(c_matrix) or np.iscomplexobj(factors):
+        return _complex_householder_apply(factors, tau, side, trans, c_matrix)
     c = np.array(c_matrix, copy=True)
     m, n = c.shape
     is_left = side == "L"
@@ -825,22 +905,9 @@ def _householder_apply(factors, tau, side, trans, c_matrix):
         v = np.ones(nq - i, dtype=c.dtype)
         v[1:] = fac[i + 1 : nq, i]
         if is_left:
-            # 每列: w = C[i, :] + v[1:] . C[i+1:, :]; C[i:, c] -= ti*w*v
-            for col in range(n):
-                w = float(c[i, col]) + float(v[1:] @ c[i + 1 : nq, col])
-                f = ti * w
-                c[i, col] -= f
-                c[i + 1 : nq, col] -= f * v[1:]
+            _apply_reflector_left(c, v, i, ti, nq)
         else:
-            # 每行: w = C[:, i] + sum_{c=i+1} v_c * C[:, c]; C[:, i] -= ti*w; C[:, c] -= ti*w*v_c
-            for row in range(m):
-                w = float(c[row, i])
-                for cc in range(i + 1, nq):
-                    w += float(fac[cc, i]) * float(c[row, cc])
-                f = ti * w
-                c[row, i] -= f
-                for cc in range(i + 1, nq):
-                    c[row, cc] -= f * float(fac[cc, i])
+            _apply_reflector_right(c, fac, i, ti, nq)
     return c
 
 
@@ -872,9 +939,9 @@ def ormqr_backward_residual(
     tau = np.asarray(aux, dtype=actual.dtype).reshape(-1)
     fac = np.asarray(factors)
     storage = actual.dtype.name
-    if storage not in ("float32", "float64"):
+    if storage not in _ULP_REAL:
         raise ValueError(
-            f"ormqr_backward_residual expects float32/float64, got {storage!r}"
+            f"ormqr_backward_residual expects a real/complex dtype, got {storage!r}"
         )
     is_left = side == "L"
     m, n = actual.shape
@@ -909,9 +976,9 @@ def ormqr_backward_residual(
         detail["reason"] = "LAPACK orgqr failed to rebuild CPU reference Q"
         return False, detail
     # 被测 op2 使用设备 Q；ratio_cpu 的 op2 则使用同数据的 CPU org2r Q。
-    q_op = q_device.T if trans != "N" else q_device
+    q_op = _adjoint(q_device) if trans != "N" else q_device
     op2 = (q_op @ c0) if is_left else (c0 @ q_op)
-    q_op_cpu = q_matrix.T if trans != "N" else q_matrix
+    q_op_cpu = _adjoint(q_matrix) if trans != "N" else q_matrix
     op2_cpu = (q_op_cpu @ c0) if is_left else (c0 @ q_op_cpu)
     # SQRT03：列 1-范数最大值（max_cols>0 时等步长抽样，得真范数下界）
     step = ((n + max_cols - 1) // max_cols) if max_cols > 0 and n > max_cols else 1
@@ -921,7 +988,7 @@ def ormqr_backward_residual(
         return False, detail
     worst = 0.0
     for col in range(0, n, step):
-        worst = max(worst, float(np.sum(np.abs(diff[:, col]))))
+        worst = max(worst, float(np.sum(np.abs(diff[:, col]), dtype=np.float64)))
     denominator = float(nq) * max(norm_c, 1e-30) * eps
     if not np.isfinite(denominator):
         detail.update({"finite": False, "reason": "non-finite SQRT03 denominator"})
@@ -932,14 +999,19 @@ def ormqr_backward_residual(
         else (0.0 if worst == 0 else float("inf"))
     )
     # ratio_cpu：纯 CPU 链路 op1_cpu = 逐反射子施加，op2_cpu = 显式 Q 相乘
-    op1_cpu = _householder_apply(fac, tau, side, trans, c0)
+    op1_cpu = apply_householder_reflectors(fac, tau, side, trans, c0)
+    if op1_cpu is None:
+        detail["reason"] = "LAPACK unmqr failed to rebuild CPU reference output"
+        return False, detail
     diff_cpu = (op2_cpu - op1_cpu).astype(np.float64)
     if not np.isfinite(diff_cpu).all():
         detail.update({"finite": False, "reason": "non-finite CPU SQRT03 residual"})
         return False, detail
     worst_cpu = 0.0
     for col in range(0, n, step):
-        worst_cpu = max(worst_cpu, float(np.sum(np.abs(diff_cpu[:, col]))))
+        worst_cpu = max(
+            worst_cpu, float(np.sum(np.abs(diff_cpu[:, col]), dtype=np.float64))
+        )
     ratio_cpu = worst_cpu / denominator if denominator != 0 else 0.0
     if not np.isfinite(ratio) or not np.isfinite(ratio_cpu):
         detail.update({"finite": False, "reason": "non-finite SQRT03 ratio"})
@@ -959,6 +1031,135 @@ def ormqr_backward_residual(
     )
     if not passed:
         detail["reason"] = "ormqr_backward_residual gate exceeded: sqrt03"
+    return passed, detail
+
+
+def _gels_safe_ratio(numerator, denominator):
+    """Return a finite-safe backward ratio without hiding an overflow."""
+    if not np.isfinite(numerator) or not np.isfinite(denominator):
+        return float("inf")
+    if denominator == 0:
+        return 0.0 if numerator == 0 else float("inf")
+    return float(numerator / denominator)
+
+
+def _gels_backward_ratio(solution, source, right, eps):
+    """Compute the official square/normal-equation ratio for one solution."""
+    m, n = source.shape
+    a64 = source.astype(np.complex128)
+    b64 = right.astype(np.complex128)
+    x64 = np.asarray(solution).astype(np.complex128)
+    residual = b64 - a64 @ x64
+    if m == n:
+        ratios = []
+        for column in range(right.shape[1]):
+            numerator = _matrix_one_norm(residual[:, [column]])
+            denominator = (
+                m * _matrix_one_norm(a64) * _matrix_one_norm(x64[:, [column]]) * eps
+            )
+            ratios.append(_gels_safe_ratio(numerator, denominator))
+        return max(ratios, default=0.0)
+    numerator = _matrix_one_norm(residual.conj().T @ a64)
+    denominator = (
+        _matrix_one_norm(a64) * _matrix_one_norm(b64) * max(m, n, right.shape[1]) * eps
+    )
+    return _gels_safe_ratio(numerator, denominator)
+
+
+def _gels_lapack_reference(storage, source, right, detail):
+    """Run LAPACK cgels/zgels on (source, right)，返回 CPU 最小二乘解（前 n 行）。
+
+    LAPACK 不可用或求解失败时填 ``detail["reason"]`` 并返回 None。
+    """
+    lapack = _lapack_module()
+    if lapack is None:
+        detail["reason"] = "LAPACK cgels unavailable"
+        return None
+    provider_name = "cgels" if storage == "complex64" else "zgels"
+    reference = None
+    try:
+        provider = getattr(lapack, provider_name)
+        _b_ref, reference, info = provider(
+            np.asfortranarray(source), np.asfortranarray(right)
+        )
+    except (AttributeError, TypeError, ValueError):
+        reference = None
+    if reference is None or info != 0:
+        detail["reason"] = "LAPACK cgels failed to rebuild the CPU reference"
+        return None
+    return reference
+
+
+def _gels_gate_detail(actual, source, right, reference, accuracy):
+    """计算方阵/超定两档的后向残差与阈值，返回 (passed, detail 增量)。
+
+    方阵取逐列后向残差最大值，超定取法方程残差；阈值 ``max(factor*ratio_cpu,
+    floor)``，factor/floor 可被 accuracy 覆盖（方阵 5.0/0.015，超定 10.0/0.0）。
+    """
+    n = source.shape[1]
+    eps = float(accuracy.get("eps", _QR_EPSILON.get(source.dtype.name, 2.0**-24)))
+    ratio = _gels_backward_ratio(actual, source, right, eps)
+    ratio_cpu = _gels_backward_ratio(reference[:n], source, right, eps)
+    square = source.shape[0] == n
+    factor = float(accuracy.get("gels_factor", 5.0 if square else 10.0))
+    floor = float(accuracy.get("gels_floor", 0.015 if square else 0.0))
+    limit = max(factor * ratio_cpu, floor)
+    detail = {
+        "gels_kind": "square" if square else "overdetermined",
+        "gels_ratio": ratio,
+        "gels_ratio_cpu": ratio_cpu,
+        "gels_limit": limit,
+    }
+    return bool(ratio <= limit), detail
+
+
+def gels_backward_residual(x_matrix, original, rhs, rhs_after, accuracy=None):
+    """CCgels backward gate, preserving the official square/least-squares split.
+
+    Square systems use the largest per-column backward residual. Overdetermined
+    systems use the normal-equation residual. The device B output must remain
+    bit-identical to its input; the CPU cgels result is used only for ratio_cpu.
+    """
+    accuracy = dict(accuracy or {})
+    actual = np.asarray(x_matrix)
+    source = np.asarray(original)
+    right = np.asarray(rhs)
+    right_after = np.asarray(rhs_after)
+    storage = actual.dtype.name
+    if storage not in ("complex64", "complex128"):
+        raise ValueError(
+            f"gels_backward_residual expects complex64/128, got {storage!r}"
+        )
+    detail = {"gels_dtype": storage}
+    m, n = source.shape
+    expected_shapes = ((n, right.shape[1]), right.shape)
+    if actual.shape != expected_shapes[0] or right_after.shape != expected_shapes[1]:
+        detail.update(
+            {
+                "finite": False,
+                "reason": "CCgels X or B output shape does not match its declaration",
+            }
+        )
+        return False, detail
+    finite = all(
+        np.isfinite(value).all() for value in (actual, source, right, right_after)
+    )
+    b_unchanged = bool(np.array_equal(right_after, right))
+    detail.update({"finite": bool(finite), "b_unchanged": b_unchanged})
+    if not finite:
+        detail["reason"] = "non-finite CCgels input, X or B output"
+        return False, detail
+    if not b_unchanged:
+        detail["reason"] = "CCgels modified its input B"
+        return False, detail
+    reference = _gels_lapack_reference(storage, source, right, detail)
+    if reference is None:
+        return False, detail
+
+    passed, gate = _gels_gate_detail(actual, source, right, reference, accuracy)
+    detail.update(gate)
+    if not passed:
+        detail["reason"] = "gels_backward_residual gate exceeded"
     return passed, detail
 
 
@@ -1390,6 +1591,18 @@ def _compare_by_strategy(
         return ormqr_backward_residual(
             actual, fac, aux, original, side, trans, q_device, accuracy
         )
+    if strategy == "gels_backward_residual":
+        if original is None:
+            raise ValueError(
+                f"output {name!r}: gels_backward_residual needs the declared A input"
+            )
+        rhs = params.get("rhs")
+        rhs_after = params.get("rhs_after")
+        if rhs is None or rhs_after is None:
+            raise ValueError(
+                f"output {name!r}: gels_backward_residual needs declared rhs and B readback"
+            )
+        return gels_backward_residual(actual, original, rhs, rhs_after, accuracy)
     if strategy == "inverse_residual":
         if original is None:
             raise ValueError(

@@ -313,14 +313,14 @@ if [ "${RUN_TEST}" == "ON" ]; then
                         fi
                         ;;
                 esac
-                # cgeqrf 属 complex_qr 四件套：声明式 qr_residual 套件覆盖文件样例，
-                # 算子自身的包运行器（in-tree 官方套件，或设了 COMPLEX_QR_CASES_ROOT 时
-                # 的官方任务包）仍继续执行，迁移声明不削减这部分既有覆盖。
-                if [ "${op}" = "cgeqrf" ] && [ -f "${BASE_PATH}/tests/${op}/run_tests.sh" ]; then
+                # complex_qr 四件套：声明式套件覆盖文件样例，算子自身的包运行器
+                # （in-tree 官方套件，或设了 COMPLEX_QR_CASES_ROOT 时的官方任务包）
+                # 仍继续执行，迁移声明不削减这部分既有覆盖。
+                if [[ "${op}" = "cgeqrf" || "${op}" = "cungqr" || "${op}" = "cunmqr" || "${op}" = "ccgels" ]] && [ -f "${BASE_PATH}/tests/${op}/run_tests.sh" ]; then
                     if bash "${BASE_PATH}/tests/${op}/run_tests.sh" "${BUILD_DIR}"; then
-                        echo "[PASS] cgeqrf (complex_qr package runner)"
+                        echo "[PASS] ${op} (complex_qr package runner)"
                     else
-                        echo "[FAIL] cgeqrf complex_qr package runner"
+                        echo "[FAIL] ${op} complex_qr package runner"
                         FAILED_OPS+=("${op}")
                         continue
                     fi

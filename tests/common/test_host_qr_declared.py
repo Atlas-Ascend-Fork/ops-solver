@@ -140,7 +140,7 @@ def test_ormqr_uses_device_q_and_matches_all_directions(side, trans):
     q = _explicit_q(qr, tau)
     rng = np.random.default_rng(29)
     c = rng.standard_normal((7, 4) if side == "L" else (4, 7), dtype=np.float32)
-    op1 = compare._householder_apply(qr, tau, side, trans, c)
+    op1 = compare.apply_householder_reflectors(qr, tau, side, trans, c)
     q_op = q.T if trans != "N" else q
     expected = q_op @ c if side == "L" else c @ q_op
     assert np.max(np.abs(op1 - expected)) < 2e-6
@@ -200,7 +200,7 @@ def test_ormqr_rejects_bad_outputs_and_device_q():
     _source, qr, tau = _factors(6, 3)
     q = _explicit_q(qr, tau)
     c = np.arange(36, dtype=np.float32).reshape(6, 6) / 20.0
-    op1 = compare._householder_apply(qr, tau, "L", "N", c)
+    op1 = compare.apply_householder_reflectors(qr, tau, "L", "N", c)
     broken = op1.copy()
     broken[0, 0] += np.float32(0.25)
     passed, detail = compare.ormqr_backward_residual(broken, qr, tau, c, "L", "N", q)
@@ -281,7 +281,7 @@ def test_runner_routes_sormqr_inputs_and_inline_auxiliaries(tmp_path):
     _source, qr, tau = _factors(4, 2)
     q = _explicit_q(qr, tau)
     c = np.arange(12, dtype=np.float32).reshape(4, 3) / 5.0
-    op1 = compare._householder_apply(qr, tau, "L", "T", c)
+    op1 = compare.apply_householder_reflectors(qr, tau, "L", "T", c)
     for folder in ("input", "output"):
         (tmp_path / folder).mkdir()
     for name, values in (("A_gm.bin", qr), ("tau.bin", tau), ("C_gm.bin", c)):
