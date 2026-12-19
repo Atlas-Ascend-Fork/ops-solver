@@ -53,7 +53,7 @@ Check the host return status first; when SUCCESS is returned and the stream comp
 
 A must be a valid Cholesky factor. Positive definiteness is verified by the preceding factorization, and the solving API does not perform the factorization again.
 
-The pointer array and non-null matrices must be accessible device memory. Empty scales still require valid enums, sizes, leading dimensions, and writable info; an empty batch allows the matrix pointer array to be null. The internal workspace is reused by handle and stream; when expanding, first synchronize the stream and release the old blocks, then reallocate with no less than 2 times the old capacity (only when synchronization fails are the old blocks left for handle destruction to reclaim).
+The pointer array and non-null matrices must be accessible device memory. Empty scales still require valid enums, sizes, leading dimensions, and writable info; Aarray and Barray may both be null when n or batchSize is zero. The internal workspace is reused by handle and stream; when expanding, first synchronize the stream and release the old blocks, then reallocate with no less than 2 times the old capacity (only when synchronization fails are the old blocks left for handle destruction to reclaim).
 
 ## Invocation Description
 

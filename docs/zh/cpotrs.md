@@ -98,7 +98,7 @@ A 必须是有效的 Cholesky 因子。正定性由前置分解验证，求解�
 
 内部工作区按 handle、stream 复用，扩容保留旧块至 handle 销毁；其 stream 必须存活至销毁完成。
 
-空规模允许无需读取的矩阵地址为空，但仍要求 lda/ldb 至少为 1，以及可写 info。
+n 或 nrhs 为 0 时，A 和 B 可以为空，但 lda 和 ldb 仍须至少为 max(1,n)，且 devInfo 必须可写。
 
 ## 调用说明
 

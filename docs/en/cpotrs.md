@@ -98,7 +98,7 @@ A must be a valid Cholesky factor. Positive definiteness is verified by the prec
 
 The internal workspace is reused by handle and stream, and expansion retains the old blocks until the handle is destroyed; its stream must remain alive until destruction completes.
 
-Empty scales allow the matrix address that needs no read to be null, but still require lda/ldb to be at least 1, and info to be writable.
+When n or nrhs is zero, A and B may be null. Both lda and ldb must still be at least max(1,n), and devInfo must be writable.
 
 ## Invocation Description
 
