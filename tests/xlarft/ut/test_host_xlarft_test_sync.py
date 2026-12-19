@@ -101,7 +101,7 @@ using I = int32_t; using L = int64_t; using U = uint32_t; using G = uint8_t*;  /
 void xlarft_kernel_do(U, void*, G, G, G, G, I, I, I, I, I, U, L, L, L, L) { ++g_kernels; }
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = h; return {}; }
 int main() {
-    for (int m = 0; m < 20; ++m) {
+    for (int m = 0; m < 24; ++m) {
         aclsolverHandle_t h = &g_h; aclsolverParams_t params = nullptr; void* buf = g_w; size_t ws = 1 << 30;
         L n = 8, k = 4, ldv = 8, ldt = 4; aclsolverDataType_t dt = ACLSOLVER_R_32F;
         auto direct = ACLSOLVER_DIRECT_FORWARD; auto storev = ACLSOLVER_STOREV_COLUMNWISE;
@@ -115,10 +115,12 @@ int main() {
             case 17: direct = ACLSOLVER_DIRECT_BACKWARD; break; case 18: ldv = 16; ldt = 8; break;
         }
         g_kernels = 0; size_t dev = SIZE_MAX, host = SIZE_MAX;
-        workspaceDeviceSize = &dev;
-        workspaceHostSize = &host;
+        // 20/21: null size outputs. 22/23: let the ACL stub report one output as Device memory.
+        workspaceDeviceSize = m == 22 ? nullptr : &dev;
+        workspaceHostSize = m == 23 ? nullptr : &host;
         aclsolverStatus_t qs = aclsolverXlarft_bufferSize(h, params, direct, storev, n, k, dt, g_v, ldv, dt,
-                                                          g_tau, dt, g_t, ldt, dt, &dev, &host);
+                                                          g_tau, dt, g_t, ldt, dt, m == 20 ? nullptr : &dev,
+                                                          m == 21 ? nullptr : &host);
         aclsolverStatus_t xs = aclsolverXlarft(h, params, direct, storev, n, k, dt, g_v, ldv, dt, g_tau,
                                                dt, g_t, ldt, dt, buf, ws, nullptr, 0);
         std::printf("RESULT %d %d %zd %zd %d %d\n", m, int(qs), dev, host, int(xs), g_kernels);
@@ -131,7 +133,8 @@ XL_CASES = (
     "0 3 -1 -1 3 0|1 3 -1 -1 3 0|2 3 -1 -1 3 0|3 3 -1 -1 3 0|4 3 -1 -1 3 0|5 3 -1 -1 3 0|"
     "6 3 -1 -1 3 0|7 7 -1 -1 7 0|8 7 -1 -1 7 0|9 3 -1 -1 3 0|10 3 -1 -1 3 0|11 0 0 0 0 0|"
     "12 0 0 0 0 0|13 0 3584 0 9 0|14 0 3584 0 3 0|15 7 -1 -1 7 0|16 0 10752 0 0 1|"
-    "17 0 3584 0 0 1|18 0 3584 0 0 1|19 0 3584 0 0 1"
+    "17 0 3584 0 0 1|18 0 3584 0 0 1|19 0 3584 0 0 1|"
+    "20 3 -1 -1 0 1|21 3 -1 -1 0 1|22 3 -1 -1 0 1|23 3 -1 -1 0 1"
 )
 
 
