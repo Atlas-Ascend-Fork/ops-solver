@@ -460,3 +460,212 @@ def test_real_lu_fixed_vf_generator_inverts_small_lu(tmp_path):
             rtol=1e-6,
             atol=1e-7,
         )
+
+
+# ---- 16..32 阶分块路径的数值守卫 ----
+# 16..32 阶走 chunk_upper/chunk_lower/chunk_wrapper 分支，
+# 没有任何 Host 用例运行过生成的 Chunked 函数；这里逐指令解释执行，
+# 捕捉 Neg 丢失、MulAddDst 退化、下标转置、调用序错排等只能靠 950 真机暴露的回归。
+
+
+@pytest.fixture(scope="module")
+def chunked_header(tmp_path_factory):
+    output = tmp_path_factory.mktemp("chunked_vf") / "real_lu_fixed_vf.hpp"
+    script = ROOT / "scripts" / "generate_real_lu_fixed_vf.py"
+    subprocess.run([sys.executable, script, "--output", str(output)], check=True)
+    return output.read_text(encoding="utf-8")
+
+
+def chunk_lines(body):
+    kept = []
+    for raw in body.splitlines():
+        line = raw.strip()
+        if line and not line.startswith("//"):
+            kept.append(line)
+    return kept
+
+
+def chunk_function(header, name):
+    start = header.index(f" void {name}(")
+    return header[start:header.index("\n}\n", start)]
+
+
+def chunk_eval(expr, env):
+    builtins = {"__builtins__": {"int": int, "float": float}}
+    return eval(re.sub(r"static_cast<uint\d+_t>", "int", expr), builtins, dict(env))
+
+
+def chunk_statements(body):
+    lines = chunk_lines(body)
+
+    def block(pos):
+        out = []
+        while pos < len(lines):
+            line = lines[pos]
+            if line == "}":
+                return out, pos + 1
+            conditional = re.match(r"if \(row < (\d+)\) \{$", line)
+            if conditional:
+                child, pos = block(pos + 1)
+                out.append(("if", int(conditional.group(1)), child))
+                continue
+            loop = re.match(r"for \(uint16_t k = (.+); k < (.+); \+\+k\) \{$", line)
+            if loop:
+                child, pos = block(pos + 1)
+                out.append(("for", loop.group(1), loop.group(2), child))
+                continue
+            insn = VF_INSN.search(line)
+            if insn:
+                out.append(("insn", insn.group(1), insn.group(2)))
+                pos += 1
+                continue
+            if re.match(r"MicroAPI::RegTensor|auto valid|MicroAPI::LocalMemBar", line):
+                pos += 1
+                continue
+            raise AssertionError(f"分块函数出现未支持的指令: {line}")
+        return out, pos
+
+    return block(0)[0]
+
+
+def run_chunk_insn(stmt, memory, pointers, registers, env):
+    _, op, raw = stmt
+    args = [part.strip() for part in raw.split(",")]
+    if op == "Duplicate":
+        registers[args[0]] = float(args[1].rstrip("f"))
+    elif op == "Neg":
+        registers[args[0]] = -registers[args[1]]
+    elif op in ("LoadAlign", "StoreAlign"):
+        address = args[1] if op == "LoadAlign" else args[0]
+        base, expr = re.fullmatch(r"(\w+) \+ (.+)", address).groups()
+        array, offset = pointers[base]
+        index = offset + chunk_eval(expr, env)
+        if op == "LoadAlign":
+            registers[args[0]] = float(memory[array][index])
+        else:
+            memory[array][index] = registers[args[1]]
+    elif op == "Mul":
+        registers[args[0]] = registers[args[1]] * registers[args[2]]
+    elif op == "Sub":
+        registers[args[0]] = registers[args[1]] - registers[args[2]]
+    else:  # MulAddDst
+        registers[args[0]] += registers[args[1]] * registers[args[2]]
+
+
+def run_chunk(statements, memory, pointers, registers, env):
+    for stmt in statements:
+        if stmt[0] == "if":
+            if env["row"] < stmt[1]:
+                run_chunk(stmt[2], memory, pointers, registers, env)
+        elif stmt[0] == "for":
+            for k in range(chunk_eval(stmt[1], env), chunk_eval(stmt[2], env)):
+                env["k"] = k
+                run_chunk(stmt[3], memory, pointers, registers, env)
+        else:
+            run_chunk_insn(stmt, memory, pointers, registers, env)
+
+
+def chunk_pointer(token, pointers, env):
+    if token in pointers:
+        return pointers[token]
+    match = re.fullmatch(r"(\w+) \+ (.+)", token)
+    if match:
+        array, offset = pointers[match.group(1)]
+        return (array, offset + chunk_eval(match.group(2), env))
+    return chunk_eval(token, env)
+
+
+def chunk_close_of(seq, header_index):
+    depth = 1
+    for i in range(header_index + 1, len(seq)):
+        depth += seq[i].endswith("{") - (seq[i] == "}")
+        if depth == 0:
+            return i
+    raise AssertionError("Chunked wrapper 缺少闭合花括号")
+
+
+def chunk_bind(name, raw_args, header, pointers, env, memory, funcs):
+    if name not in funcs:
+        func = chunk_function(header, name)
+        body = func[func.index("{") + 1:]
+        sig = func[func.index("(") + 1:func.index(")", func.index("("))]
+        params = [p.strip().split()[-1].lstrip("*") for p in sig.split(",")]
+        funcs[name] = (params, chunk_statements(body))
+    params, statements = funcs[name]
+    local_ptrs, local_env = dict(pointers), {}
+    for param, token in zip(params, [a.strip() for a in raw_args.split(",")]):
+        value = chunk_pointer(token, pointers, env)
+        if isinstance(value, tuple):
+            local_ptrs[param] = value
+        else:
+            local_env[param] = value
+    run_chunk(statements, memory, local_ptrs, {}, {**env, **local_env})
+
+
+def chunk_exec(seq, pointers, env, header, memory, funcs):
+    i = 0
+    while i < len(seq):
+        line = seq[i]
+        if line.startswith("const uint16_t pitch") or "reinterpret_cast" in line:
+            i += 1
+            continue
+        auto = re.match(r"auto (\w+) = (.+);$", line)
+        if auto:
+            array, offset = chunk_pointer(auto.group(2), pointers, env)
+            pointers[auto.group(1)] = (array, offset)
+            i += 1
+            continue
+        count = re.match(r"uint32_t count = .*\((.+) \? (.+) : (.+)\);$", line)
+        if count:
+            cond, yes, no = count.groups()
+            env["count"] = chunk_eval(f"({yes}) if ({cond}) else ({no})", env)
+            i += 1
+            continue
+        lp = re.match(r"for \(.+ (\w+) = (\d+); .+ < (.+); .+ \+= (\d+)\)", line)
+        if lp:
+            var, start, step = lp.group(1), int(lp.group(2)), int(lp.group(4))
+            stop = lp.group(3)
+            stop_value = int(stop) if stop.isdigit() else chunk_eval(stop, env)
+            end = chunk_close_of(seq, i)
+            for value in range(start, stop_value, step):
+                env[var] = value
+                chunk_exec(seq[i + 1:end], pointers, env, header, memory, funcs)
+            i = end + 1
+            continue
+        if line.startswith("SmallLapack"):
+            name, _, rest = line.partition("(")
+            args = rest[: rest.rindex(")")]
+            chunk_bind(name, args, header, pointers, env, memory, funcs)
+            i += 1
+            continue
+        raise AssertionError(f"Chunked wrapper 出现未支持的语句: {line}")
+
+
+def run_chunked_wrapper(header, order, memory, matrices):
+    text = chunk_function(header, f"SmallLapack{order}Chunked")
+    lines = chunk_lines(text[text.index("{") + 1:])
+    pointers = {"lu": ("lu", 0), "x": ("x", 0), "r": ("r", 0)}
+    env = {"matrices": matrices, "wave": 0, "pitch": matrices}
+    funcs = {}
+    chunk_exec(lines, pointers, env, header, memory, funcs)
+
+
+@pytest.mark.parametrize("order", range(16, 33))
+def test_real_lu_fixed_vf_generator_inverts_chunked_lu(chunked_header, order):
+    """生成的 SmallLapack{order}Chunked 解释执行结果必须等于 (L·U)^{-1}。"""
+    rng = np.random.default_rng(13)
+    lower = np.tril(rng.standard_normal((order, order)), -1)
+    upper = np.triu(rng.standard_normal((order, order)), 1)
+    pivots = rng.uniform(0.5, 2.0, order)
+    # DiagonalReciprocals 约定：inv 全 0、对角线=主元倒数；哨兵 lane 捕捉下标丢失。
+    lu = np.full(order * order * VF_MATRICES, 7.0)
+    lu[0::VF_MATRICES] = (lower + upper + np.diag(pivots)).reshape(-1)
+    r = np.full(order * VF_MATRICES, 7.0)
+    r[0::VF_MATRICES] = 1.0 / pivots
+    inv = np.zeros(order * order * VF_MATRICES)
+    inv[(np.arange(order) * order + np.arange(order)) * VF_MATRICES] = r[0::VF_MATRICES]
+    memory = {"lu": lu, "x": inv, "r": r}
+    run_chunked_wrapper(chunked_header, order, memory, VF_MATRICES)
+    actual = inv[0::VF_MATRICES].reshape(order, order)
+    expected = np.linalg.inv((np.eye(order) + lower) @ (np.diag(pivots) + upper))
+    np.testing.assert_allclose(actual, expected, rtol=1e-6, atol=1e-7)
