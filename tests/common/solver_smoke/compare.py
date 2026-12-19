@@ -1287,8 +1287,11 @@ def eigen_residual(values, reference, original, triangle, vectors=None, accuracy
     # 特征向量与残差在 FP64 上计算：float32 的 A@V 在 n 较大时会把残差本身抬高到
     # 与 residual_tol 同量级（存量 verify 同样先 astype(complex128)）。
     matrix_wide = matrix.astype(np.complex128, copy=False)
-    output_w_wide = output_w.astype(np.float64)
-    golden_w_wide = golden_w.astype(np.float64)
+    if np.any(output_w.imag) or np.any(golden_w.imag):
+        detail["reason"] = "Hermitian eigenvalues must be real"
+        return False, detail
+    output_w_wide = output_w.real.astype(np.float64)
+    golden_w_wide = golden_w.real.astype(np.float64)
 
     output_finite = bool(np.isfinite(output_w).all())
     golden_finite = bool(np.isfinite(golden_w).all())

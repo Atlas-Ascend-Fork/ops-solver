@@ -557,6 +557,18 @@ def test_factor_checks_reject_broadcast_input():
     )[0]
 
 
+def test_eigen_checks_reject_imaginary_spectrum():
+    matrix = np.eye(2, dtype=np.complex64)
+    real = np.ones(2, dtype=np.complex64)
+    invalid = real.copy()
+    invalid[0] += 2j
+    assert compare.eigen_residual(real, real, matrix, "lower")[0]
+    for actual, reference in ((invalid, real), (real, invalid)):
+        passed, detail = compare.eigen_residual(actual, reference, matrix, "lower")
+        assert not passed
+        assert "real" in detail["reason"]
+
+
 def test_eigen_checks_require_a_complete_spectrum():
     matrix = np.eye(2, dtype=np.complex64)
     for count in (1, 2, 3):
