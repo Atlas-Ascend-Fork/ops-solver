@@ -21,9 +21,10 @@ Use the CANN environment matched in the repository README; for the verification 
 │   ├── sgetri_batched_test.cpp              // Basic functionality and boundary tests (the --files mode drives the declared file cases)
 │   ├── sgetri_batched_adapter.cpp           // Adaptation between the fixed protocol and the public Device API
 │   ├── solver_adapter.h            // Official fixed v2 protocol definition
-│   └── st                          // Declared smoke suite (tests/common/solver_smoke)
-│       ├── cases.json              // Case and accuracy declarations (original-matrix input, per-batch A@Ainv≈I)
-│       └── golden.py               // CPU-side data construction (shared batched inverse family generator)
+│   ├── st                          // Declared smoke suite (tests/common/solver_smoke)
+│   │   ├── cases.json              // Case and accuracy declarations (original-matrix input, per-batch A@Ainv≈I)
+│   │   └── golden.py               // CPU-side data construction (shared batched inverse family generator)
+│   └── ut                          // Host regression guards (single-slot overlimit batch info)
 ```
 
 The build artifacts are `sgetri_batched_test` and `libsgetribatched_adapter.so`.

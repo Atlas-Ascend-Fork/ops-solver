@@ -21,9 +21,10 @@ Solver SgetriBatched算子实现。
 │   ├── sgetri_batched_test.cpp              // 基础功能与边界测试（--files 模式承载声明式文件用例）
 │   ├── sgetri_batched_adapter.cpp           // 固定协议与公开Device接口之间的适配
 │   ├── solver_adapter.h            // 官方固定v2协议定义
-│   └── st                          // 声明式冒烟套件（tests/common/solver_smoke）
-│       ├── cases.json              // 用例与精度判据声明（原矩阵输入，逐 batch A@Ainv≈I）
-│       └── golden.py               // CPU 侧数据构造（共用批量求逆家族生成器）
+│   ├── st                          // 声明式冒烟套件（tests/common/solver_smoke）
+│   │   ├── cases.json              // 用例与精度判据声明（原矩阵输入，逐 batch A@Ainv≈I）
+│   │   └── golden.py               // CPU 侧数据构造（共用批量求逆家族生成器）
+│   └── ut                          // Host 回归守卫（batch 超限 info 单槽错误码）
 ```
 
 构建产物为 `sgetri_batched_test` 和 `libsgetribatched_adapter.so`。
