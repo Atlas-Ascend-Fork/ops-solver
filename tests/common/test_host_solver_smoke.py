@@ -660,6 +660,14 @@ def test_compare_relative_flags_perturbed_factor():
     assert not passed and detail["mismatch_rate"] > 0
 
 
+def test_inverse_product_preserves_complex_output_for_real_input():
+    source = np.eye(2, dtype=np.float32)
+    inverse = source.astype(np.complex64)
+    assert compare.inverse_residual(inverse, source, 0.0, 0.0)[0]
+    inverse[0, 1] = 1j
+    assert not compare.inverse_residual(inverse, source, 0.0, 0.0)[0]
+
+
 def test_inverse_residual_budget_is_per_matrix_not_batch_average():
     """issue #1245：整批平均错误占比会把大批次中单个完全错误的矩阵稀释成假通过，预算按单个矩阵独立判定并指出批次索引。"""
     n, batch = 32, 512

@@ -61,7 +61,8 @@ def read_binary_strict(path, dtype, expected_count=None):
 
 def inverse_product(a, inv_a):
     """Accumulate the inverse check before rounding for the output range check."""
-    reference_dtype = np.result_type(a.dtype, np.float64)
+    storage_dtype = np.result_type(a.dtype, inv_a.dtype)
+    reference_dtype = np.result_type(storage_dtype, np.float64)
     product = a.astype(reference_dtype) @ inv_a.astype(reference_dtype)
     with np.errstate(over="ignore"):
-        return product.astype(a.dtype)
+        return product.astype(storage_dtype)
