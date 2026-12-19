@@ -47,6 +47,8 @@ aclsolverStatus_t aclsolverCgetri(
 | `Workspace` | Device, computation input | At least `Lwork` complex elements, and must not overlap with `A` |
 | `devInfo` | Device, output | One `int`; non-null and with valid capacity |
 
+The nonempty ranges used by `A`, `Workspace`, `devIpiv` and `devInfo` must be pairwise disjoint. If the overlap check detects a conflict with `devInfo`, it returns `ACLSOLVER_STATUS_INVALID_VALUE` without writing to `devInfo`.
+
 ## Data and Status Conventions
 
 - The data type is `aclFloatComplex`, containing consecutive `float real` and `float imag`.

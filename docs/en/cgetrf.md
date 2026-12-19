@@ -50,6 +50,8 @@ aclsolverStatus_t aclsolverCgetrf(
 | `devIpiv` | Device, output | At least `min(m, n)` `int` values, 1-based row swap indices; `nullptr` indicates factorization without pivoting |
 | `devInfo` | Device, output | One `int`; non-null and with valid capacity |
 
+The nonempty ranges used by `A`, `Workspace`, `devIpiv` and `devInfo` must be pairwise disjoint. If the overlap check detects a conflict with `devInfo`, it returns `ACLSOLVER_STATUS_INVALID_VALUE` without writing to `devInfo`.
+
 ## Data and Status Conventions
 
 - The data type is `aclFloatComplex`, containing consecutive `float real` and `float imag`.
@@ -70,7 +72,7 @@ Both entries return `aclsolverStatus_t`:
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | The handle is nullptr (uniformly determined by the Context of complex_solver_host.h) |
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | Non-Ascend950 SoC (checked by aclrtGetSocName, same as Context) |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | The platform AIV core count query fails (core count is 0), or the Device pointer attribute/range query fails (`aclrtPointerGetAttributes`/`aclrtGetDevice` of `DevicePointer` fails, complex_solver_host.h:88/:95; `aclrtMemGetAddressRange` of `DeviceSpan` fails, :116) |
-| `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (InvalidShape/null query Lwork, and so on; the execution entry additionally writes `devInfo = -i`, and the query entry does not write the status buffer) |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | Invalid parameters (InvalidShape/null query Lwork, and so on; the execution entry can write `devInfo = -i`, and the query entry does not write the status buffer) |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | Main entry only: thread-level error after kernel dispatch (:130 LaunchStatus; `_bufferSize` only goes through Context and Reject, and does not dispatch the kernel) |
 
 ## Invocation Steps

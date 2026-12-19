@@ -50,6 +50,8 @@ aclsolverStatus_t aclsolverCgetrf(
 | `devIpiv` | Device，输出 | 至少 `min(m, n)` 个 `int`，1-based 行交换索引；`nullptr` 表示无主元分解 |
 | `devInfo` | Device，输出 | 1 个 `int`；非空且容量有效 |
 
+`A`、`Workspace`、`devIpiv` 和 `devInfo` 使用的非空区间必须两两不重叠。重叠检查发现冲突涉及 `devInfo` 时，返回 `ACLSOLVER_STATUS_INVALID_VALUE`，不回写 `devInfo`。
+
 ## 数据与状态约定
 
 - 数据类型为 `aclFloatComplex`，包含连续的 `float real`、`float imag`。
@@ -70,7 +72,7 @@ aclsolverStatus_t aclsolverCgetrf(
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | handle 为 nullptr（complex_solver_host.h 的 Context 统一判定） |
 | `ACLSOLVER_STATUS_ARCH_MISMATCH` | 非 Ascend950 SoC（aclrtGetSocName 检查，同 Context） |
 | `ACLSOLVER_STATUS_INTERNAL_ERROR` | 平台 AIV 核数查询失败（核数为 0），或 Device 指针属性/区间查询失败（`DevicePointer` 的 `aclrtPointerGetAttributes`/`aclrtGetDevice` 失败，complex_solver_host.h:88/:95；`DeviceSpan` 的 `aclrtMemGetAddressRange` 失败，:116） |
-| `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（InvalidShape/查询 Lwork 为空等；执行入口另写 `devInfo = -i`，查询入口不写状态缓冲） |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | 参数非法（InvalidShape/查询 Lwork 为空等；执行入口可写 `devInfo = -i`，查询入口不写状态缓冲） |
 | `ACLSOLVER_STATUS_EXECUTION_FAILED` | 仅主入口：kernel 下发后线程级错误（:130 LaunchStatus；`_bufferSize` 只走 Context 与 Reject，不下发 kernel） |
 
 ## 调用步骤

@@ -47,6 +47,8 @@ aclsolverStatus_t aclsolverCgetri(
 | `Workspace` | Device，计算输入 | 至少 `Lwork` 个复数元素，不与 `A` 重叠 |
 | `devInfo` | Device，输出 | 1 个 `int`；非空且容量有效 |
 
+`A`、`Workspace`、`devIpiv` 和 `devInfo` 使用的非空区间必须两两不重叠。重叠检查发现冲突涉及 `devInfo` 时，返回 `ACLSOLVER_STATUS_INVALID_VALUE`，不回写 `devInfo`。
+
 ## 数据与状态约定
 
 - 数据类型为 `aclFloatComplex`，包含连续的 `float real`、`float imag`。
