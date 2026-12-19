@@ -305,7 +305,7 @@ For the complete steps, examples, and the merge notes related to the real API PR
 | [aclsolverCpotri_bufferSize](en/cpotri.md) | Queries the number of complex elements in the inversion workspace |
 | [aclsolverCpotri](en/cpotri.md) | Updates the factor in place with the selected triangle of the inverse matrix |
 | [aclsolverCpotrfBatched](en/cpotrf_batched.md) | Batched factorization with per-matrix info |
-| [aclsolverCpotrsBatched](en/cpotrs_batched.md) | Batched solving with a single right-hand side, where info is a Device int array (capacity batchSize, only the first slot is written) |
+| [aclsolverCpotrsBatched](en/cpotrs_batched.md) | Batched solving with a single right-hand side, where info is a Device int array (capacity `max(1, batchSize)`, only the first slot is written) |
 
 The preceding APIs use Device column-major order matrices. The mainline C++ `aclsolverCpotrf` overload uses Host row-major order matrices.
 For complete parameters and usage constraints, see the [Cholesky API Description](en/cholesky.md) and the [Description of the Two Factorization APIs](en/cpotrf.md).

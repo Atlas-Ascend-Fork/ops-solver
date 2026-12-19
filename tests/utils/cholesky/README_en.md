@@ -31,7 +31,7 @@ The results of element-wise comparison against the CPU complex128 reference are 
 The first seven columns of manifest.tsv are index/n/nrhs/batch/upper/lda/ldb, the eighth column expectedStatus is optional, defaulting to SUCCESS.
 The cases of invalid n, lda, and batched solving nrhs=2 also check INVALID_VALUE, negative info, retention of all operands, and repetition consistency;
 the expected info follows each case's `*-info.bin`, and the parameter error paths of batched factorization and batched solving write only the first slot, with other slots retaining the initial sentinel;
-the batched solving entry validates the info capacity by batchSize (#670), and the fixture allocates Device buffers per batch for it, compares the first slot, and asserts the remaining slots keep the sentinel, while writing to disk still writes only 1 slot.
+the batched solving entry validates the info capacity by `max(1, batchSize)` (#670), and the fixture allocates Device buffers per batch for it, compares the first slot, and asserts the remaining slots keep the sentinel, while writing to disk still writes only 1 slot.
 Invalid sizes use independent valid underlying storage, and do not convert negative dimensions into allocation byte counts.
 
 The twenty-three Host regressions of Destroy use real lifecycle implementations and a simulated Runtime, covering the default stream, synchronization downgrade,

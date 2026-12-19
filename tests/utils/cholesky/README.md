@@ -31,7 +31,7 @@ bash build.sh --soc=ascend950 --ops=cpotrf_950,cpotrs,cpotri,cpotrf_batched,cpot
 manifest.tsv 前七列为 index/n/nrhs/batch/upper/lda/ldb，第八列 expectedStatus 可选，缺省为 SUCCESS。
 非法 n、lda 和批量求解 nrhs=2 的用例同时检查 INVALID_VALUE、负 info、全部操作数保持和重复一致性；
 期望 info 沿用各用例的 `*-info.bin`，批量分解与批量求解的参数错误路径只写首槽，其他槽保留初始哨兵；
-批量求解入口按 batchSize 校验 info 容量（#670），fixture 对其按 batch 分配 Device 缓冲、比对首槽并断言其余槽保持哨兵，落盘仍只写 1 槽。
+批量求解入口按 `max(1, batchSize)` 校验 info 容量（#670），fixture 对其按 batch 分配 Device 缓冲、比对首槽并断言其余槽保持哨兵，落盘仍只写 1 槽。
 非法尺寸使用独立合法的底层存储，不把负维度转换为分配字节数。
 
 Destroy 的二十三条 Host 回归使用真实生命周期实现和模拟 Runtime，覆盖默认 stream、同步降级、

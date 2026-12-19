@@ -3,7 +3,7 @@
 ## Operator Description
 
 - This sample drives [aclsolverCpotrsBatched](../../docs/en/cpotrs_batched.md) (batched single-RHS solving on a Device pointer array), completing pointer array loading, LOWER/UPPER solving, and bitwise determinism checks case by case per the fixtures list.
-- The input must be the factors output by aclsolverCpotrfBatched; matrices are COMPLEX64 and Device column-major; `n ∈ [0, 4096]`, `batchSize ∈ [0, 1000000]`; `info` is a Device `int*`, and the entry validates the capacity as batchSize int values (#670); the current implementation writes only the first slot `info[0]` (0 for success / a negative number for parameter errors). For the complete contract, see the [cpotrs_batched API description](../../docs/en/cpotrs_batched.md).
+- The input must be the factors output by aclsolverCpotrfBatched; matrices are COMPLEX64 and Device column-major; `n ∈ [0, 4096]`, `batchSize ∈ [0, 1000000]`; `info` is a Device `int*`, and the entry validates the capacity as `max(1, batchSize)` int values (#670); the current implementation writes only the first slot `info[0]` (0 for success / a negative number for parameter errors). For the complete contract, see the [cpotrs_batched API description](../../docs/en/cpotrs_batched.md).
 
 ## Directory Structure Introduction
 
