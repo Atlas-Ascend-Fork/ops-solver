@@ -133,6 +133,9 @@ def deadline_seconds(suite, override=None):
         ) from error
     if budget < 1:
         raise ValueError(f"timeout must be positive, got {budget}")
+    # subprocess captures both pipes using poll(), whose timeout is signed int milliseconds.
+    if budget > (2**31 - 1) // 1000:
+        raise ValueError(f"timeout exceeds the poll limit: {budget} seconds")
     return budget
 
 

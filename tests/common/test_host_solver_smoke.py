@@ -424,6 +424,19 @@ def test_undeclared_case_selection_fails(tmp_path):
         runner.select_cases(suite, only=["ghost"])
 
 
+def test_smoke_timeout_fits_poll_milliseconds(monkeypatch):
+    suite = case_decl.Suite(profile="cli", deadline=2147484)
+    monkeypatch.delenv("SMOKE_TEST_TIMEOUT_SECONDS", raising=False)
+    with pytest.raises(ValueError, match="timeout"):
+        runner.deadline_seconds(suite)
+    monkeypatch.setenv("SMOKE_TEST_TIMEOUT_SECONDS", "2147484")
+    with pytest.raises(ValueError, match="timeout"):
+        runner.deadline_seconds(suite)
+    with pytest.raises(ValueError, match="timeout"):
+        runner.deadline_seconds(suite, 2147484)
+    assert runner.deadline_seconds(suite, 2147483) == 2147483
+
+
 def test_explicit_zero_timeout_does_not_fall_back_to_environment(monkeypatch):
     suite = case_decl.Suite(profile="cli", deadline=17)
     monkeypatch.setenv("SMOKE_TEST_TIMEOUT_SECONDS", "23")
