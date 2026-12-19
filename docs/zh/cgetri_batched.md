@@ -43,6 +43,7 @@ aclsolverStatus_t aclsolverCgetriBatched(
 - 复数类型为 `aclFloatComplex`，矩阵按列主序存储，支持 leading dimension padding。
 - 外层指针数组和数组内的每个矩阵都位于当前 Device；Host 指针数组需要先复制到 Device。
 - 输入和输出矩阵之间禁止重叠；各输出矩阵互不重叠。接口无显式工作空间参数。
+- `infoArray` 不得与任何输入或输出矩阵重叠。非空的 `PivotArray` 也不得与这些矩阵或 `infoArray` 重叠。重叠检查将错误归于 `infoArray` 时，返回 `ACLSOLVER_STATUS_INVALID_VALUE`，不回写该数组。
 - 函数返回 `aclsolverStatus_t`。`infoArray[b]` 为 `0`、首个零对角元素的正索引，或非法参数位置的负索引（不计 `handle`）。
 - 第 `k` 列主元满足 `k + 1 ≤ PivotArray[b * n + k] ≤ n`。非法主元对应 `infoArray[b] = -4`，函数返回 `ACLSOLVER_STATUS_INVALID_VALUE`；其他矩阵保留各自状态。
 - 当前实现同步 stream 回读指针元数据以校验地址与重叠；主元非空时还会同步回读 `info`。

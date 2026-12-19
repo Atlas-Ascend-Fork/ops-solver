@@ -41,6 +41,7 @@ aclsolverStatus_t aclsolverCmatinvBatched(
 - The complex type is `aclFloatComplex`; matrices are stored in column-major order, and leading dimension padding is supported.
 - Both the outer pointer array and each matrix within the array are located on the current Device. Contiguous storage also requires building a Device pointer array.
 - Overlap between the input and output matrices is prohibited; the output matrices do not overlap with each other. The API has no explicit workspace or pivot parameters.
+- `info` must not overlap any input or output matrix. If the overlap check identifies `info` as the invalid argument, the function returns `ACLSOLVER_STATUS_INVALID_VALUE` without writing to it.
 - The function returns `aclsolverStatus_t`. `info[b]` is `0`, the positive index of the first zero diagonal element, or the negative index of the invalid parameter position (not counting `handle`).
 - The current implementation synchronizes the stream and reads back pointer metadata to validate addresses and overlaps, and the computation kernel uses the stream of the handle.
 - Read the inverse matrices and Device `info` after synchronizing the stream. A successful return does not mean all matrices are non-singular.
