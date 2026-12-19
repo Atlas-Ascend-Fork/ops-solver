@@ -25,7 +25,7 @@ Matrices are column-major; `ACLSOLVER_FILL_MODE_LOWER=0`, `UPPER=1`.
 | [`aclsolverCpotrs`](cpotrs.md) | None | Reads L or U, keeps A unchanged, and updates B in place; supports 0≤nrhs≤128 |
 | [`aclsolverCpotri`](cpotri.md) | [`aclsolverCpotri_bufferSize`](cpotri.md) | Reads L or U, and generates the selected triangle of the inverse of the original matrix in place |
 | [`aclsolverCpotrfBatched`](cpotrf_batched.md) | None | Aarray is a pointer array on the device, and info is a per-matrix device array |
-| [`aclsolverCpotrsBatched`](cpotrs_batched.md) | None | Aarray and Barray are device pointer arrays. Non-empty batches support only nrhs=1, and info is a Device `int*` (the entry validates capacity by batchSize, and currently writes only the first slot) |
+| [`aclsolverCpotrsBatched`](cpotrs_batched.md) | None | Aarray and Barray are device pointer arrays. Non-empty batches support only nrhs=1, and info is a Device `int*` (the entry checks for at least `max(1, batchSize)` integers, and currently writes only the first slot) |
 
 Workspace ownership of each API:
 
@@ -67,7 +67,7 @@ for complex inversion `Cpotri`, info>0 is the 1-based index of the first invalid
 Invalid parameters return `ACLSOLVER_STATUS_INVALID_VALUE`, and asynchronously record the negative parameter position when the handle and stream are valid and info is writable;
 the position does not count handle. The write scope of Host parameter errors of batched factorization differs between the real and complex families: real `SpotrfBatched` writes the same negative number to all infoArray slots when `batchSize>0`
 (the BatchedErrorCount of cholesky_host.cpp), writes nothing when `batchSize=0`, and writes only the first slot for negative values;
-the parameter error path of complex `CpotrfBatched` writes only the first element of infoArray (the single-slot InfoKernel of Finish on the cpotrf side), and the valid path writes slot by slot per matrix; `CpotrsBatched` currently writes only the first slot `info[0]`, but both entries validate capacity by batchSize (#670). See their respective operator pages.
+the parameter error path of complex `CpotrfBatched` writes only the first element of infoArray (the single-slot InfoKernel of Finish on the cpotrf side), and the valid path writes slot by slot per matrix; `CpotrsBatched` currently writes only the first slot `info[0]`, but both entries check for at least `max(1, batchSize)` integers (#670). See their respective operator pages.
 Empty scales return successfully per the API constraints; nrhs!=1 of a non-empty batched solve returns info=-3.
 
 ### Capacity Constraints of Batched Factorization

@@ -9,7 +9,7 @@
 
 ## Function Description
 
-Aarray and Barray are arrays of matrix pointers on the device. The factors remain unchanged, and each B is updated to X in place. Non-empty problems support only one right-hand side; info is a Device `int*`: the entry validates the device capacity as `batchSize` int values (#670), and the current implementation writes only the first slot `info[0]`.
+Aarray and Barray are arrays of matrix pointers on the device. The factors remain unchanged, and each B is updated to X in place. Non-empty problems support only one right-hand side; info is a Device `int*`: the entry validates the device capacity as `max(1, batchSize)` int values (#670), and the current implementation writes only the first slot `info[0]`.
 
 $$
 A_iX_i=B_i,\quad A_i=L_iL_i^{H}\ \text{or}\ U_i^{H}U_i
@@ -38,7 +38,7 @@ aclsolverStatus_t aclsolverCpotrsBatched(aclsolverHandle_t handle, aclsolverFill
 | lda | Input / host | int, the distance between the start points of two adjacent columns of A, counted in complex elements, at least max(1,n); the padding area remains unchanged. |
 | Barray | Input/output / device | Device pointer array, where each element points to an n×1 column-major COMPLEX64 matrix; the matrix is updated in place with the solution, and the pointer table is not modified. |
 | ldb | Input / host | int, the column stride of B, counted in complex elements, at least max(1,n); the padding area remains unchanged. |
-| info | Output / device | Device `int*`, whose capacity must hold `batchSize` int values (the entry validates the device range since #670, and `ACLSOLVER_STATUS_INVALID_VALUE` is returned when the capacity is insufficient; info is the 8th non-handle parameter); the current implementation writes only the first slot `info[0]`, asynchronously written, read after the invocation stream completes. |
+| info | Output / device | Device `int*`, whose capacity must hold `max(1, batchSize)` int values (the entry validates the device range since #670, and `ACLSOLVER_STATUS_INVALID_VALUE` is returned when the capacity is insufficient; info is the 8th non-handle parameter); the current implementation writes only the first slot `info[0]`, asynchronously written, read after the invocation stream completes. |
 | batchSize | Input / host | int, 0≤batchSize≤1000000; over-limit or negative values return `ACLSOLVER_STATUS_INVALID_VALUE` and, when the info device range validation passes, write `info` = -9 (insufficient capacity or a Host pointer returns directly without writing info, #670) (the numbering does not count handle). |
 
 ## Constraints and Status
