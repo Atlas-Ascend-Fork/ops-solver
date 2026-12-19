@@ -19,6 +19,7 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 | lu_verify_utils.py | `l1norm(a)`——列绝对值和的最大值，作参考解误差分母 | sgetrs/cgetrs（经 `verify_trans_cases` → `compare_and_report` 间接使用） |
 | lu_verify_utils.py | `run_cli(main_fn)`——CLI 退出码语义（True→0 / False 或异常→1） | sgetrf/cgetrf/sgetrs/cgetrs |
 | getrf_verify_utils.py | `error_ratio`——相对误差（参考为 0 时退化为绝对误差，#703）；`report_mismatches`——失配统计与明细输出（j 外层 i 内层顺序、32 条限流）；`format_complex_parts` / `format_real`——cgetrf 与 sgetrf 两族日志格式 | cgetrf/sgetrf |
+| batched_inverse_fixture.py | `gen_batched_inverse_inputs(case)`/`gen_real_batched_inverse_inputs(case)`——批量求逆共享夹具：复数孪生在 seed 42 下复现存量 `data/gen_data.py` 构造（逐行把对角元抬到其余元素模之和以上，复数对角占优；RNG 消耗次序与旧脚本一致，设备消费字节与迁移前相同）；实数孪生取同族口径（与 `tests/sgetri/st/golden.py` 构造规则一致） | cgetri_batched/cmatinv_batched/sgetri_batched/smatinv_batched 的 `st/golden.py` |
 
 ## C++ 工具
 
@@ -27,8 +28,11 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 | test_utils.h | ReadFile/WriteFile 设备文件 IO | cgeqrf/cgetrs/sgetrs 等 `<op>_test.cpp` |
 | test_utils.h | `RunGetrsTransSweep`——getrs 系多 trans 档扫描驱动：恢复 B、调算子、按档落盘（#637） | sgetrs/cgetrs `<op>_test.cpp` |
 | qr_test_utils.h | QR 测试共用断言 | sgels、sgeqrf、sorgqr、sormqr、xlarft |
+| qr_file_case.h | 实数 QR 族（sgeqrf/sorgqr/sormqr）声明式冒烟套件的文件模式辅助：行主序↔列主序互转与行主序原样读写的公共件；设备调用序列（bufferSize 查询、devInfo 硬校验、输出非有限拒绝）保留在各 `*_test.cpp` 调用方 | sgeqrf/sorgqr/sormqr 的 `*_test.cpp`（`--files` 模式） |
 | cholesky/fixture_runner.cpp | Cholesky 五接口共享调用与设备管理 | cholesky/cpotrf_950 等 |
 | complex_solver_test.h | `Session`（ACL 初始化/设备/流/句柄与逆序释放）、`RunSingle`/`RunBatched`（读取→上传→指针数组→调用→同步→CheckInfo→落盘）：复数 LU 族测试的共享 ACL 资源管理与调用链 | cgetrf/cgetri/cgetri_batched/cmatinv_batched 的 `<op>_test.cpp`（薄封装）、tests/complex_solver |
+| acl_runtime_guard.h | `AclRuntimeGuard`——设备测试入口共用的 ACL/solver 资源 RAII 守卫：构造后按创建顺序置 initialized/deviceSet 并填入 handle/stream，析构按 handle → stream → device → finalize 逆序释放；提前返回与异常抛出走同一析构路径 | cheevj/spotrf 的 `<op>_test.cpp`、complex_qr/profile_case.cpp |
+| lu_acl_stub.h | LU 族 Host 入口守卫的最小 ACL 接口桩（PointerGetAttributes/GetDevice/MemGetAddressRange/带容量校验的 MemcpyAsync/MallocHost 等），让 host TU 在无设备库时编译并演练入口校验 | cgetrf/cgetri/complex_solver 的 entry_guards Host 回归 |
 
 ## sys.path 约定
 

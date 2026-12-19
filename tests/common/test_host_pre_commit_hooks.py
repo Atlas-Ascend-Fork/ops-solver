@@ -10,7 +10,7 @@
 
 pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归由 CI 的 HostUT 门禁
 全量运行（scripts/ci/run_host_ut.sh），算子功能与精度回归由 PreSmoke 门禁增量运行
-（scripts/ci/run_smoke.sh + scripts/ci/select_ops.py）。本文件固化五条约定：
+（scripts/ci/run_smoke.sh + scripts/ci/select_ops.py）。本文件固化六条约定：
 
 1. 测试钩子不得回流 .pre-commit-config.yaml（#762/#909 的教训：钩子注册表越大越易
    腐化，且与 HostUT/PreSmoke 门禁完全重复）；
@@ -21,7 +21,9 @@ pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归�
 4. OAT.xml 中理由含 PACO 的路径级豁免必须仍然成立：被豁免路径下仍须有文件携带
    PACO/GPL 署名（防止实现整体重写后豁免腐化、目录静默脱离合规扫描）；
 5. OAT.xml 中全部路径级（filepath）豁免必须仍然匹配至少一个在库文件（防止目标
-   目录移动/改名/删除后豁免静默失效，产生合规扫描盲点或误报）。
+   目录移动/改名/删除后豁免静默失效，产生合规扫描盲点或误报）；
+6. tests/utils/README.md 与 README_en.md 的工具表必须登记目录内全部深度 1 共享
+   工具（防止中英双语清单与目录现实漂移，读者漏检在用工具及其消费方）。
 """
 
 import importlib.util
@@ -41,6 +43,7 @@ README_EN = ROOT / "tests" / "README_en.md"
 PREPARE_MAKESELF = ROOT / "scripts" / "ci" / "prepare_makeself.sh"
 FETCH_CMAKE = ROOT / "cmake" / "third_party" / "makeself-fetch.cmake"
 OAT_CONFIG = ROOT / "OAT.xml"
+UTILS_DIR = ROOT / "tests" / "utils"
 
 # 精简后必须保留的质量与开源合规钩子（缺一即红，防止误删合规门禁）。
 REQUIRED_HOOK_IDS = (
@@ -171,6 +174,56 @@ def test_en_readme_rows_belong_to_host_ut_gate():
         if "| HostUT |" not in text:
             offenders.append(name)
     assert not offenders, f"tests/README_en.md 登记行的运行门禁列未标注 HostUT：{offenders}"
+
+
+UTILS_TOOLS_SUFFIXES = (".py", ".h", ".cpp")
+
+
+def _shared_utils():
+    """tests/utils 深度 1 的共享工具文件（排除 Host 测试自身与 README）。"""
+    names = []
+    for path in UTILS_DIR.iterdir():
+        if not path.is_file():
+            continue
+        if path.suffix not in UTILS_TOOLS_SUFFIXES:
+            continue
+        if path.name.startswith("test_host_") or path.name.startswith("README"):
+            continue
+        names.append(path.name)
+    return sorted(names)
+
+
+def _readme_tool_names(readme):
+    """README 工具表首列登记的文件名（cholesky/ 等子路径形态取 basename）。"""
+    names = set()
+    for line in readme.read_text(encoding="utf-8").splitlines():
+        match = re.match(r"^\|\s*([\w./]+?\.(?:py|h|cpp))\s*\|", line)
+        if match:
+            names.add(Path(match.group(1)).name)
+    return names
+
+
+def test_utils_readmes_register_every_shared_tool():
+    """tests/utils/README.md 与 README_en.md 的工具表须登记全部深度 1 共享工具。
+
+    工具表是中英双语读者发现共享工具及其消费方的唯一清单；清单漂移意味着
+    在用工具（及其全部消费方）对读者不可见。本守卫把清单钉在目录现实上：
+    新增深度 1 共享工具必须同时登记中英两表，否则 HostUT 即时变红。
+    """
+    tools = _shared_utils()
+    offenders = []
+    for readme in (UTILS_DIR / "README.md", UTILS_DIR / "README_en.md"):
+        listed = _readme_tool_names(readme)
+        missing = []
+        for name in tools:
+            if name not in listed:
+                missing.append(name)
+        if missing:
+            offenders.append(f"{readme.name} 未登记 {missing}")
+    assert not offenders, (
+        "tests/utils 工具清单与目录现实不一致（补登记行或清理目录）："
+        + "; ".join(offenders)
+    )
 
 
 def test_readme_full_run_covers_non_test_host_suites():
