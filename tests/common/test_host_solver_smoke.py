@@ -303,6 +303,22 @@ def test_load_rejects_broken_declarations(tmp_path, mutate, message):
         case_decl.load(directory)
 
 
+@pytest.mark.parametrize("key", ["max_mere", "max_mare"])
+@pytest.mark.parametrize("value", [None, True, "0.1", -1, float("inf"), 10**400])
+def test_load_rejects_invalid_element_error_bound(tmp_path, key, value):
+    document = cli_document()
+    document["cases"][0]["outputs"]["A"][key] = value
+    directory = write_suite(tmp_path, document, GOLDEN_STUB)
+    with pytest.raises(ValueError, match=key):
+        case_decl.load(directory)
+
+
+def test_load_accepts_zero_and_positive_element_error_bounds(tmp_path):
+    document = cli_document()
+    document["cases"][0]["outputs"]["A"].update(max_mere=0, max_mare=0.01)
+    case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_load_rejects_duplicate_operand_files(tmp_path):
     # 同组重名：生成器对 inputs 后写覆盖前写；判据对 outputs 把同一次设备写入
     # 当两个操作数各自的输出。两者都应在加载期被拒绝。

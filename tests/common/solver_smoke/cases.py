@@ -527,6 +527,22 @@ def resolve_accuracy(suite_accuracy, case_accuracy, operand, dtype, owner):
     return resolved
 
 
+def _validate_error_bounds(spec, owner):
+    """Validate the optional elementwise bounds consumed by compare_operand."""
+    for key in ("max_mere", "max_mare"):
+        if key not in spec:
+            continue
+        value = spec[key]
+        try:
+            valid = _plain_number(value) and value >= 0 and math.isfinite(value)
+        except OverflowError:
+            valid = False
+        if not valid:
+            raise ValueError(f"{owner}: {key} must be a finite non-negative number")
+        if not spec.get("golden"):
+            raise ValueError(f"{owner}: {key} needs a golden reference")
+
+
 def _validate_operands(case, name, source, suite_accuracy):
     inputs, outputs = case.get("inputs"), case.get("outputs")
     if not isinstance(inputs, dict) or not inputs:
@@ -542,6 +558,7 @@ def _validate_operands(case, name, source, suite_accuracy):
         _validate_accuracy_block(case_accuracy, f"{source}: case {name!r}.accuracy")
     for operand_name, spec in outputs.items():
         owner = f"{source}: case {name!r} outputs.{operand_name}"
+        _validate_error_bounds(spec, owner)
         strategy = resolve_accuracy(
             suite_accuracy, case_accuracy, spec, spec.get("dtype"), owner
         )["strategy"]
