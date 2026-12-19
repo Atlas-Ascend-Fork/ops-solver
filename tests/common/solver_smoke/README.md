@@ -50,7 +50,7 @@ python3 tests/common/solver_smoke/runner.py --op spotrf --simulate /path/to/stub
 
 - 输出每个用例一行 JSONL，加一行算子汇总；全部通过返回 0。
 - `requires_arch` 不匹配当前架构时打印 `[INFO] ... skip.` 并返回 0（与 CMake 门控同语义）。
-- 单算子超时：`--timeout` > `SMOKE_TEST_TIMEOUT_SECONDS` > `cases.json` 的 `deadline`。
+- 单算子超时：`--timeout` > `SMOKE_TEST_TIMEOUT_SECONDS` > `cases.json` 的 `deadline`；最终预算受 poll 的有符号 32 位毫秒上限约束（≤ 2147483 秒），超出在解析期拒绝。
 - 设备号：`--device` > `NPU_DEVICE_ID` > `DEVICE_ID` > 0。
 
 ## 架构区分（编译期 + 执行期）
@@ -121,26 +121,28 @@ python3 tests/common/solver_smoke/runner.py --op spotrf --simulate /path/to/stub
 必须是安全标量（防注入）、`requires_arch` ⊆ {arch20, arch22, arch35}、每个输出必须能
 解析出带 `strategy` 的 accuracy 块；accuracy 块只接受框架定义的键（拼写错误在加载期
 报错，不会静默回落默认阈值），阈值须为非负有限数（`1e309` 与超出 float 表示范围的
-JSON 整数同样在加载期拒绝）。
+JSON 整数同样在加载期拒绝），显式 `null` 也在加载期拒绝——仅 `dqrt01_cap` 例外，
+其 `null` 表示不封顶（`mismatch_rate: null` 同样拒绝；「缺省」指键缺失，而非显式置 null）。
 
 ## 精度声明（accuracy）
 
 判据按 **套件 → 用例 → 操作数** 三层合并（后者覆盖前者的同名键），`strategy` 必须显式
-声明；阈值缺省时按输出的 `dtype` 取 `DEFAULT_ACCURACY` 默认值。
+声明；阈值缺省（键缺失）时按输出的 `dtype` 取 `DEFAULT_ACCURACY` 默认值，显式 `null`
+不视为缺省。
 
 | 策略 | 语义 | 默认值 |
 |---|---|---|
 | `relative` | 尺度相对误差：\|Δ\| ≤ rtol·max\|ref\|，可配 `mismatch_rate` 占比上限；参考全零直接失败 | float32/complex64 `rtol=2^-13`，float64 `rtol=2^-26`，int32 精确匹配 |
 | `absolute` | 逐元素绝对误差：\|Δ\| ≤ atol，可配 `mismatch_rate` | float32/complex64 `atol=2^-13`，float64 `atol=2^-26` |
 | `residual` | Cholesky 后向残差：\|L·Lᵀ−A\|₁ / (n·\|A\|₁·eps) ≤ `residual_limit`；比对三角区域 | `residual_limit=16`（LAPACK potrf 后向误差界） |
-| `lu_residual` | LU 后向判据：按设备主元（`pivots` 引用的 int32 输出）重排 P·A，与存储 dtype 重建的 L·U 逐元素比较 \|Δ\| ≤ rtol·\|P·A\|，可配 `mismatch_rate`；零参考位置退化为绝对误差（#703），非有限因子/乘积硬失败；需 `input` 与 `pivots` | float32/complex64 `rtol=2^-13`，float64/complex128 `rtol=2^-26`，`mismatch_rate=0` |
-| `pivot` | 主元范围：输出的每个 one-based 主元须落在 \[i+1, rows\]（rows 取 `input` 矩阵行数）；需 `input` | 无阈值（纯合法性判定） |
+| `lu_residual` | LU 后向判据：按设备主元（`pivots` 引用的 int32 输出）重排 P·A，与存储 dtype 重建的 L·U 逐元素比较 \|Δ\| ≤ rtol·\|P·A\|，可配 `mismatch_rate`；零参考位置退化为绝对误差（#703），非有限因子/乘积硬失败，`pivots` 非整数 dtype 硬失败；需 `input` 与 `pivots` | float32/complex64 `rtol=2^-13`，float64/complex128 `rtol=2^-26`，`mismatch_rate=0` |
+| `pivot` | 主元范围：输出的每个 one-based 主元须为整数 dtype 且落在 \[i+1, rows\]（rows 取 `input` 矩阵行数），非整数 dtype 直接判负；需 `input` | 无阈值（纯合法性判定） |
 | `inverse_residual` | 求逆后向判据：`input` 与逆输出逐 batch 相乘（加宽累加后回落存储 dtype，#703 溢出硬失败）与单位阵逐元素 \|Δ\| ≤ atol+rtol·\|ref\| 比对，超差占比 ≤ `mismatch_rate`；非有限输入/输出/乘积与整块全零逆输出（#703）硬失败，不计入占比；shape 支持 `[batch, rows, columns]`；需 `input` | float32/complex64/float64 `rtol=atol=5e-3`、`mismatch_rate=1e-4`（对齐存量 verify_utils） |
 | `qr_residual` | 经 LAPACK 由紧凑因子+`aux` 反射系数重建 Q；float32 仅执行 sgeqrf SQRT01：\|R−QᵀA\|₁/(m·\|A\|₁·eps) ≤ max(`dqrt01_factor`·ratio_cpu, `dqrt01_floor`)，无 cap；complex64/complex128 保留 cgeqrf 的 DQRT01、重构（含 ULP 硬限）和正交性三门；因子/tau 非有限硬失败；需 `input` 与 `aux` | float32 `eps=2^-24`、`dqrt01_factor=5`、`dqrt01_floor=0.1`、`dqrt01_cap=null`；complex64 `rtol=atol=2^-13`、`mismatch_rate=0.01`、`dqrt01_factor=10`、`dqrt01_floor=10`、`dqrt01_cap=30`、`ulp_factor=32`、`hard_limit_floor=1e-2`、`ortho_tol=1e-4` |
 | `q_unitary_residual` | sorgqr/cungqr SQRT02：\|I−QᵀQ\|₁/(m·eps) ≤ max(`unitary_factor`·ratio_cpu, `unitary_floor`)，复数用 Qᴴ；允许 k<n，tau 长度超过 min(m,n) 硬失败；复数 Q 额外与同反射子 CPU Q 比较（rtol=2e-4、atol=3e-5），拒绝无关酉矩阵；需 Householder `input` 与 tau `aux` | float32/complex64 `eps=2^-24`、`unitary_factor=5`、`unitary_floor=1.5` |
 | `ormqr_backward_residual` | sormqr/cunmqr SQRT03：被测 op1 与**设备 sorgqr/cungqr 显式 Q** 构造的 op2 比较，\|op2−op1\|₁/(nq·\|C\|₁·eps) ≤ max(`multiply_factor`·ratio_cpu, `multiply_floor`)；CPU org2r/ung2r 只算 ratio_cpu，复数 C 转置为共轭转置；需原 C `input`、Householder A `factors`、tau `aux`、设备 Q `unitary_q` 及用例标量 `side`/`trans` | float32/complex64 `eps=2^-24`、`multiply_factor=5`、`multiply_floor=0.1` |
 | `gels_backward_residual` | CCgels：方阵逐 RHS 后向残差取最大值，超定问题用法方程残差 \|(B−AX)ᴴA\|₁/(\|A\|₁·\|B\|₁·max(m,n,nrhs)·eps)；需 A `input`、原 B `rhs` 与独立设备 B 回读 `rhs_output`，B 逐位不变且文件名不得与 X 相同；CPU cgels 只算 ratio_cpu | complex64 `eps=2^-24`；方阵 `gels_factor=5`、`gels_floor=0.015`，超定 `gels_factor=10`、`gels_floor=0` |
-| `eigen_residual` | Hermitian 特征分解四判据（对应存量 cheevj verify 脚本）：升序 `diff(W) >= −sort_atol`；特征值逐元素 `\|W−golden\| <= eigen_atol·min(1, max\|golden\|) + eigen_rtol·\|golden\|`（绝对容差随整体量级缩放，#852）；声明 `aux`（特征向量 V）时追加后向残差 `\|\|A@V−V·diag(W)\|\|_F/\|\|A\|\|_F <= residual_tol`（零矩阵回落 1）与正交性 `max\|VᴴV−I\| <= ortho_tol`（#780）——`matrix_kind` 声明的结构由 `apply_hermitian` 逐条核验后才走快速路径；不声明 `aux`（如 jobz=N）只执行前两判据；非有限特征值/基直接判负；需 `input` 与 `golden`，`triangle` 重建完整矩阵 | float32/complex64/float64 `eigen_atol=eigen_rtol=5e-3`、`sort_atol=1e-5`、`residual_tol=ortho_tol=1e-2` |
+| `eigen_residual` | Hermitian 特征分解四判据（对应存量 cheevj verify 脚本）：升序 `diff(W) >= −sort_atol`；特征值逐元素 `\|W−golden\| <= eigen_atol·min(1, max\|golden\|) + eigen_rtol·\|golden\|`（绝对容差随整体量级缩放，#852）；声明 `aux`（特征向量 V）时追加后向残差 `\|\|A@V−V·diag(W)\|\|_F/\|\|A\|\|_F <= residual_tol`（零矩阵回落 1）与正交性 `max\|VᴴV−I\| <= ortho_tol`（#780）——`matrix_kind` 声明的结构由 `apply_hermitian` 逐条核验后才走快速路径；不声明 `aux`（如 jobz=N）只执行前两判据；非有限或非实（虚部非零）特征值、非有限基直接判负（零虚部的复数存储仍可用）；需 `input` 与 `golden`，`triangle` 重建完整矩阵 | float32/complex64/float64 `eigen_atol=eigen_rtol=5e-3`、`sort_atol=1e-5`、`residual_tol=ortho_tol=1e-2` |
 
 公共开关：
 

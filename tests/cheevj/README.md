@@ -80,7 +80,8 @@ runner 逐用例把输入写入 `assets/data/input/`（`A_gm.bin`，行主序、
 | `ortho_tol` | 1e-2 | 特征向量正交性误差 `max\|VᴴV − I\|`（全阶数精确计算，按列块分块，#780） |
 
 `jobz=N` 的用例不声明特征向量 aux，只执行前两判据；`jobz=V` 执行全部四判据。残差与
-正交性在 complex128 下计算，非有限特征值或非有限基直接判负。特征向量不做逐元素 golden
+正交性在 complex128 下计算，非有限特征值、非实（虚部非零）特征值或非有限基直接判负
+（零虚部的复数存储仍可用）。特征向量不做逐元素 golden
 比对——复数特征向量在简并子空间内相位不唯一，由后向判据覆盖。声明的 `matrix_kind`
 （random_hermitian/diagonal/identity/circulant/sparse_2x2/repeated/clustered/tiny/cross_scale）
 由 `compare.apply_hermitian` 逐条核验结构后才走快速路径，防止用结构声明掩盖错误基。

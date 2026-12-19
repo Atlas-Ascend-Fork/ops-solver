@@ -142,7 +142,7 @@ Solver Cgetrf算子实现。
   >
   > 测试二进制以 `./tests/cgetrf/assets/data/...` 仓库根相对路径读写数据文件，直接运行须在**仓库根目录**下执行。
 
-> **精度判定口径**：`st/cases.json` 声明后向判据——LU 输出走 `strategy: lu_residual`（按设备主元重排 `P·A`，重建 `L·U` 逐元素比较，`rtol = 1e-3`、超差元素占比 `mismatch_rate ≤ 1e-4`；非有限输入/因子/乘积直接拒绝，参考为 0 的位置退化为绝对误差），主元输出走 `strategy: pivot`（每个 1-based 主元须落在 `[i+1, m]`）。判定实现见 `tests/common/solver_smoke/compare.py`，与存量 `verify_result.py`（eps = 1e-3、error_tol = 1e-4）口径一致，迁移不改变严格度。
+> **精度判定口径**：`st/cases.json` 声明后向判据——LU 输出走 `strategy: lu_residual`（按设备主元重排 `P·A`，重建 `L·U` 逐元素比较，`rtol = 1e-3`、超差元素占比 `mismatch_rate ≤ 1e-4`；非有限输入/因子/乘积与非整数 dtype 主元数组直接拒绝，参考为 0 的位置退化为绝对误差），主元输出走 `strategy: pivot`（每个 1-based 主元须为整数 dtype 且落在 `[i+1, m]`）。判定实现见 `tests/common/solver_smoke/compare.py`，与存量 `verify_result.py`（eps = 1e-3、error_tol = 1e-4）口径一致，迁移不改变严格度。
 
 > **确定性**：`st/golden.py` 固定 `np.random.RandomState(149)`，逐字节复现存量 `gen_data.py` 的整数矩阵构造（CI 稳定性与排障比对前提）；修改生成逻辑时须保持 seed 不变或同步更新验证基线。
 
