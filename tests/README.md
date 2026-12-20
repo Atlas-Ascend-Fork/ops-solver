@@ -76,6 +76,7 @@ tests/<op>/
 | tests/cgetri_batched/ut/test_host_cgetri_batched_factor_info.py | CgetriBatched 启动求逆前检查每个 Cgetrf 的 devInfo | HostUT | tests/cgetri_batched/cgetri_batched_test.cpp、共享 LU 入口桩、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_cli.py | cgeqrf_test 拒绝非法命令行参数和尺寸溢出，并报告非零 devInfo | HostUT | tests/cgeqrf/cgeqrf_test.cpp、共享 CLI 测试桩与编译辅助、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_make_householder.py | HouseholderQR_VEC::MakeHouseholder 与 FactorColumnHead/Peer 避免 x0^2 预平方溢出、下溢及零列除零 NaN 在 Host 编译回归 | HostUT | src/cgeqrf/kernel/householder_vec.hpp、src/cgeqrf/kernel/householder_vec_impl.hpp、测试自身 |
+| tests/cgeqrf/ut/test_host_cgeqrf_reflector_nan.py | cgeqrf arch35 ReflectorBody 用 MaxPropagateNaN 替代 fmaxf 传播尾项、warp 归约与对角线 NaN Host 回归 | HostUT | src/cgeqrf/arch35/cgeqrf_device_helpers.h、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_vec2_scaled_norm.py | HouseholderQR_VEC2 列范数先除后平方：大元素（\|v\|≥~1.845e19）不再把 norm_2 推到 +Inf，标量推导与 raw 口径等值且无上溢的 Host 编译回归（#1530） | HostUT | src/cgeqrf/kernel/householder_vec2.hpp、测试自身 |
 | tests/utils/test_host_read_binary_strict.py | read_binary_strict 的字节对齐 + expected_count 校验 | HostUT | tests/utils/verify_utils.py、测试自身 |
 | tests/utils/cholesky/test_host_cholesky_fixture_counts.py | cholesky fixtures 防回归：README「五个接口共 N 条」与 case_specs 总数一致、zip 配对两侧长度相等（#744） | HostUT | tests/utils/cholesky/fixtures.py、tests/utils/cholesky/README.md、测试自身 |

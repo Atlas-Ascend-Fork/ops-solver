@@ -19,6 +19,19 @@ namespace
 constexpr uint32_t kCooperativeThreads = COMPLEX_QR_COOPERATIVE_THREADS;
 constexpr uint32_t kCooperativeWarps = kCooperativeThreads / 32;
 
+__simt_callee__ inline float MaxPropagateNaN(float a, float b)
+{
+    if (a != a)
+    {
+        return a;
+    }
+    if (b != b)
+    {
+        return b;
+    }
+    return a >= b ? a : b;
+}
+
 template <class Pointer, class TauPointer>
 __simt_callee__ inline void ReflectorBody(Pointer a, TauPointer tau, uint32_t m, uint64_t lda, uint32_t k)
 {
@@ -26,11 +39,11 @@ __simt_callee__ inline void ReflectorBody(Pointer a, TauPointer tau, uint32_t m,
     for (uint32_t r = k + 1 + threadIdx.x; r < m; r += 32)
     {
         Complex z = Load(a, r + uint64_t(k) * lda);
-        scale = fmaxf(scale, fmaxf(fabsf(z.r), fabsf(z.i)));
+        scale = MaxPropagateNaN(scale, MaxPropagateNaN(fabsf(z.r), fabsf(z.i)));
     }
     for (int d = 16; d > 0; d /= 2)
     {
-        scale = fmaxf(scale, asc_shfl_down(scale, d));
+        scale = MaxPropagateNaN(scale, asc_shfl_down(scale, d));
     }
     scale = asc_shfl(scale, 0);
     Complex alpha = Load(a, k + uint64_t(k) * lda);
@@ -43,7 +56,7 @@ __simt_callee__ inline void ReflectorBody(Pointer a, TauPointer tau, uint32_t m,
         }
         return;
     }
-    scale = fmaxf(scale, fmaxf(fabsf(alpha.r), fabsf(alpha.i)));
+    scale = MaxPropagateNaN(scale, MaxPropagateNaN(fabsf(alpha.r), fabsf(alpha.i)));
     float tail = 0;
     for (uint32_t r = k + 1 + threadIdx.x; r < m; r += 32)
     {
