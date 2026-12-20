@@ -220,7 +220,7 @@ int RunNegativeCases(int deviceId)
 
 // 声明式冒烟套件（st/cases.json）的输入/输出文件按行主序落盘，而 aclsolverCgeqrf
 // 的 Host 接口按列主序（A[row + column * rows]）消费，故读写两向各做一次转置。
-// 两个方向是同一个索引置换，与 complex_solver_test.h 的 ReadMatrix/WriteMatrix 同构。
+// 读入时按 (M, N) 行主序转列主序，写出时按 (N, M) 列主序转回行主序。
 void TransposeBetweenStorageOrders(const complex64* source, complex64* target, int rows, int cols)
 {
     for (int row = 0; row < rows; ++row)
@@ -292,7 +292,7 @@ int RunPositiveCase(int deviceId, int M, int N, size_t aMatrixFileSize)
 
     // 输出同样以行主序落盘，供 tests/common/solver_smoke/compare.qr_residual 读回。
     std::vector<complex64> packed(rowMajor.size());
-    TransposeBetweenStorageOrders(ctx.aHost, packed.data(), M, N);
+    TransposeBetweenStorageOrders(ctx.aHost, packed.data(), N, M);
     CHECK_RET(WriteFile("./tests/cgeqrf/assets/data/output/R_gm.bin", packed.data(), aMatrixFileSize),
               LOG_PRINT("WriteFile R_gm.bin failed.\n");
               (void)ctx.Cleanup(); return ACL_ERROR_INVALID_PARAM);
