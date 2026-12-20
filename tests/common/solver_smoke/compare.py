@@ -174,7 +174,7 @@ def cholesky_residual(original, factor, triangle, limit=16.0):
     epsilon = _EPSILON.get(np.asarray(factor).dtype.name)
     if epsilon is None:
         raise ValueError(f"unsupported comparison dtype {np.asarray(factor).dtype}")
-    work = np.complex128 if np.iscomplexobj(factor) else np.float64
+    work = np.result_type(np.asarray(original).dtype, factor.dtype, np.float64)
     mask = triangle_mask(triangle, factor.shape)
     selected = np.where(mask, np.asarray(original, dtype=work), 0)
     selected = selected + (_adjoint(selected) - np.diag(np.diagonal(selected)))
@@ -197,11 +197,6 @@ def cholesky_residual(original, factor, triangle, limit=16.0):
         "diagonal_positive_real": diagonal_ok,
         "finite": finite_ok,
     }
-
-
-def _lu_work_dtype(values):
-    """Widen LU matrices to a float64/complex128 working dtype for the diff."""
-    return np.complex128 if np.iscomplexobj(values) else np.float64
 
 
 def lu_product(factors):
@@ -250,7 +245,6 @@ def lu_residual(factors, pivots, original, rtol, mismatch_rate=0.0):
     实现决定，无法与 CPU 逐元素对齐），参考为 0 的位置退化为绝对误差以免打印 inf
     （issue #703）。非有限因子同样计入失配，全零输入不再享有「0−0=0」的假通过。
     """
-    work = _lu_work_dtype(factors)
     factor_view = np.asarray(factors)
     original_view = np.asarray(original)
     if factor_view.ndim != 2 or original_view.shape != factor_view.shape:
@@ -284,6 +278,7 @@ def lu_residual(factors, pivots, original, rtol, mismatch_rate=0.0):
         detail.update({"mismatch_rate": 1.0, "reason": "non-finite LU product"})
         return False, detail
     # 逐元素差在加宽 dtype 下取模：float32 复数的实部/虚部组合幅度可超 FLT_MAX。
+    work = np.result_type(original_view.dtype, factor_view.dtype, np.float64)
     reference = np.asarray(original_view, dtype=work)[permutation]
     product = np.asarray(product, dtype=work)
     difference = np.abs(reference - product)

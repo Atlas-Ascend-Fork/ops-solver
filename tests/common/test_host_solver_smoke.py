@@ -619,6 +619,15 @@ def test_build_argv_renders_scalars_and_rejects_injection():
         runner.build_argv(suite, hostile, 0)
 
 
+def test_real_factors_cannot_hide_imaginary_input():
+    factors = np.eye(2, dtype=np.float32)
+    source = factors.astype(np.complex64)
+    source[1, 0] = 0.5j
+    source[0, 1] = -0.5j
+    assert not compare.cholesky_residual(source, factors, "lower")[0]
+    assert not compare.lu_residual(factors, [1, 2], source, 0.0)[0]
+
+
 def test_factor_checks_reject_broadcast_input():
     # Repeating the single column would produce an exact but unrelated reconstruction.
     column = np.array([[4], [2]], dtype=np.float32)
