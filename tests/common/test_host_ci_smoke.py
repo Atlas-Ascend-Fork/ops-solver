@@ -646,3 +646,56 @@ def test_ci_docs_share_mechanism_tokens():
         if absent:
             missing.append((name, absent))
     assert not missing, f"ci_tests 文档机制词元不同步：{missing}"
+
+
+def make_declared_smoke_repository(directory, op, runner_code):
+    """Prepare a smoke repository fixture with a declared suite stub."""
+    make_smoke_repository(directory)
+    op_dir = directory / "tests" / op
+    (op_dir / "st").mkdir(parents=True, exist_ok=True)
+    (op_dir / "CMakeLists.txt").write_text("# fixture\n", encoding="utf-8")
+    (op_dir / "st/cases.json").write_text("{}\n", encoding="utf-8")
+    solver_smoke = directory / "tests/common/solver_smoke"
+    solver_smoke.mkdir(parents=True, exist_ok=True)
+    (solver_smoke / "runner.py").write_text(runner_code, encoding="utf-8")
+
+
+def test_declared_suite_timeout_and_exit_code_are_preserved(tmp_path):
+    timeout_repo = tmp_path / "timeout"
+    make_declared_smoke_repository(
+        timeout_repo, "spotrf", "import time\ntime.sleep(10)\n"
+    )
+    timeout_res = run_smoke(timeout_repo, "spotrf")
+    assert timeout_res.returncode in {124, 137}, timeout_res.stdout + timeout_res.stderr
+    assert "declared smoke suite failed" in timeout_res.stderr
+    assert "exceeded" in timeout_res.stderr
+
+    exit_repo = tmp_path / "exit_code"
+    make_declared_smoke_repository(exit_repo, "spotrf", "import sys\nsys.exit(7)\n")
+    exit_res = run_smoke(exit_repo, "spotrf")
+    assert exit_res.returncode == 7, exit_res.stdout + exit_res.stderr
+    assert "declared smoke suite failed" in exit_res.stderr
+    assert "Smoke failed with exit code 7" in exit_res.stderr
+
+
+def test_declared_suite_followup_runners_preserve_exit_code(tmp_path):
+    sgetri_repo = tmp_path / "sgetri"
+    make_declared_smoke_repository(sgetri_repo, "sgetri", "import sys\nsys.exit(0)\n")
+    binary = sgetri_repo / "build/tests/sgetri/sgetri_test"
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_text("#!/bin/bash\nexit 9\n", encoding="utf-8")
+    binary.chmod(0o700)
+    sgetri_res = run_smoke(sgetri_repo, "sgetri")
+    assert sgetri_res.returncode == 9, sgetri_res.stdout + sgetri_res.stderr
+    assert "basic-mode self-check failed" in sgetri_res.stderr
+    assert "Smoke failed with exit code 9" in sgetri_res.stderr
+
+    cgeqrf_repo = tmp_path / "cgeqrf"
+    make_declared_smoke_repository(cgeqrf_repo, "cgeqrf", "import sys\nsys.exit(0)\n")
+    pkg_runner = cgeqrf_repo / "tests/cgeqrf/run_tests.sh"
+    pkg_runner.write_text("#!/bin/bash\nexit 11\n", encoding="utf-8")
+    pkg_runner.chmod(0o700)
+    cgeqrf_res = run_smoke(cgeqrf_repo, "cgeqrf")
+    assert cgeqrf_res.returncode == 11, cgeqrf_res.stdout + cgeqrf_res.stderr
+    assert "complex_qr package runner failed" in cgeqrf_res.stderr
+    assert "Smoke failed with exit code 11" in cgeqrf_res.stderr

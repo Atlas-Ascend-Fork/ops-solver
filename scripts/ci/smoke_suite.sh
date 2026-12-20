@@ -40,8 +40,9 @@ for op in "$@"; do
             --root "${ROOT_PATH}" --device "${DEVICE_ID}" --soc "${SOC_VERSION}"; then
             echo "[PASS] ${op}"
         else
+            status=$?
             echo "[ERROR] ${op}: declared smoke suite failed" >&2
-            exit 1
+            exit "${status}"
         fi
         # sgetri, real batched inverses and real QR keep their device-side boundary
         # self-checks (empty shapes, k=0, bad params and non-zero info) on top of the
@@ -53,8 +54,9 @@ for op in "$@"; do
                         "${ROOT_PATH}/build/tests/${op}/${op}_test"; then
                         echo "[PASS] ${op} (basic functionality and boundaries)"
                     else
+                        status=$?
                         echo "[ERROR] ${op}: basic-mode self-check failed" >&2
-                        exit 1
+                        exit "${status}"
                     fi
                 fi
                 ;;
@@ -67,8 +69,9 @@ for op in "$@"; do
                     if run_bounded bash "tests/${op}/run_tests.sh" "${ROOT_PATH}/build"; then
                         echo "[PASS] ${op} (complex_qr package runner)"
                     else
+                        status=$?
                         echo "[ERROR] ${op}: complex_qr package runner failed" >&2
-                        exit 1
+                        exit "${status}"
                     fi
                 fi
                 ;;
