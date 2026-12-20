@@ -105,16 +105,14 @@ public:
         auto target = targetBuf.Get<float>();
         auto count = countBuf.Get<float>();
         auto mask = maskBuf.Get<uint8_t>();
+        auto tmp = tmpBuf.Get<float>();
 
         // More than 24 full-range bisections cannot refine an FP32 endpoint:
         // the midpoint has exhausted its mantissa.  Avoid re-running the O(n)
         // Sturm recurrence after the endpoints have become bit-identical.
         const int effectiveIterations = Min(iterationCount, CHEEVJ_STURM_FP32_MANTISSA_ROUNDS);
         for (int round = 0; round < effectiveIterations; ++round) {
-            AscendC::Add(lambda, low, high, CHEEVJ_STURM_LANES);
-            AscendC::PipeBarrier<PIPE_V>();
-            AscendC::Muls(lambda, lambda, 0.5f, CHEEVJ_STURM_LANES);
-            AscendC::PipeBarrier<PIPE_V>();
+            ComputeMidpoint(low, high, lambda, tmp);
 
             CountLessThan(lambda, count);
             // count(lambda) <= k means lambda is still below eigenvalue k.
@@ -125,9 +123,7 @@ public:
             AscendC::PipeBarrier<PIPE_V>();
         }
 
-        AscendC::Add(lambda, low, high, CHEEVJ_STURM_LANES);
-        AscendC::PipeBarrier<PIPE_V>();
-        AscendC::Muls(lambda, lambda, 0.5f, CHEEVJ_STURM_LANES);
+        ComputeMidpoint(low, high, lambda, tmp);
         AscendC::PipeBarrier<PIPE_ALL>();
         StoreResult(firstEigenIndex, validLanes, lambda, low, high);
 #endif
@@ -161,6 +157,18 @@ private:
     float upperBound = 0.0f;
 
     __aicore__ inline int Min(int lhs, int rhs) const { return lhs < rhs ? lhs : rhs; }
+
+    __aicore__ inline void ComputeMidpoint(const AscendC::LocalTensor<float>& low,
+                                           const AscendC::LocalTensor<float>& high,
+                                           const AscendC::LocalTensor<float>& lambda,
+                                           const AscendC::LocalTensor<float>& scratch)
+    {
+        AscendC::Muls(lambda, low, 0.5f, CHEEVJ_STURM_LANES);
+        AscendC::Muls(scratch, high, 0.5f, CHEEVJ_STURM_LANES);
+        AscendC::PipeBarrier<PIPE_V>();
+        AscendC::Add(lambda, lambda, scratch, CHEEVJ_STURM_LANES);
+        AscendC::PipeBarrier<PIPE_V>();
+    }
 
     __aicore__ inline void LoadTridiagonal()
     {
