@@ -86,6 +86,29 @@ __aicore__ inline void TrsmScaleDiagRow(int rowIdx, int blockN, int blockM, int 
     {
         T sReal = triangularLocalReal.GetValue(rowIdx * blockM + rowIdx);
         T sImag = triangularLocalImag.GetValue(rowIdx * blockM + rowIdx);
+        const T zero = static_cast<T>(0);
+        if (sReal == sReal && sImag == sImag)
+        {
+            const T absReal = sReal < zero ? -sReal : sReal;
+            const T absImag = sImag < zero ? -sImag : sImag;
+            const T maxComp = absReal >= absImag ? absReal : absImag;
+            if (maxComp > zero && maxComp < static_cast<T>(0x1p-125f))
+            {
+                const T prescale = static_cast<T>(0x1p24f);
+                sReal *= prescale;
+                sImag *= prescale;
+                AscendC::Muls(matALocalReal[blockN * rowIdx], matALocalReal[blockN * rowIdx], prescale, blockN);
+                AscendC::Muls(matALocalImag[blockN * rowIdx], matALocalImag[blockN * rowIdx], prescale, blockN);
+            }
+            else if (maxComp - maxComp == zero && maxComp >= static_cast<T>(0x1p125f))
+            {
+                const T downscale = static_cast<T>(0x1p-24f);
+                sReal *= downscale;
+                sImag *= downscale;
+                AscendC::Muls(matALocalReal[blockN * rowIdx], matALocalReal[blockN * rowIdx], downscale, blockN);
+                AscendC::Muls(matALocalImag[blockN * rowIdx], matALocalImag[blockN * rowIdx], downscale, blockN);
+            }
+        }
         T tempScalarReal = static_cast<T>(0);
         T tempScalarImag = static_cast<T>(0);
         ComputeNegatedReciprocal(sReal, sImag, tempScalarReal, tempScalarImag);

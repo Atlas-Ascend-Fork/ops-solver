@@ -206,6 +206,8 @@ int CheckCase(const DiagCase& tc) {
 int main() {
     const float qnan = std::numeric_limits<float>::quiet_NaN();
     const float inf = std::numeric_limits<float>::infinity();
+    const float dmin = std::numeric_limits<float>::denorm_min();
+    const float fmax = std::numeric_limits<float>::max();
     const DiagCase cases[] = {
         {0.0f, 0.0f, 3.0f, -4.0f, 1, "unit_diag"},
         {3.0f, 4.0f, 1.0f, -2.0f, 0, "normal_complex"},
@@ -215,15 +217,24 @@ int main() {
         {0.0f, 2.0e19f, 2.0e19f, 4.0e19f, 0, "large_imag_overflow_sq"},
         {1.5e19f, 1.5e19f, 3.0e19f, 0.0f, 0, "large_balanced_overflow_sq"},
         {2.5e38f, 2.5e38f, 2.5e38f, -2.5e38f, 0, "near_flt_max_balanced"},
+        {fmax, 0.0f, fmax, -fmax, 0, "flt_max_real_diag"},
+        {0.0f, -fmax, fmax, fmax, 0, "flt_max_imag_diag"},
         {1.0e-23f, 0.0f, 2.0e-23f, -3.0e-23f, 0, "tiny_real_underflow_sq"},
         {0.0f, -1.0e-24f, 1.0e-24f, 2.0e-24f, 0, "tiny_imag_underflow_sq"},
         {1.0e-23f, 1.0e-23f, 2.0e-23f, 0.0f, 0, "tiny_balanced_underflow_sq"},
         {1.0e-37f, 2.0e-37f, 5.0e-37f, 0.0f, 0, "near_flt_min_scale"},
+        {1.0e-40f, 0.0f, 0.0f, 0.0f, 0, "subnormal_real_zero_rhs"},
+        {1.0e-40f, 2.0e-40f, 5.0e-40f, 0.0f, 0, "subnormal_complex_matching_rhs"},
+        {0.0f, -1.0e-42f, 3.0e-42f, 4.0e-42f, 0, "subnormal_imag_diag"},
+        {dmin, 0.0f, 2.0f * dmin, -dmin, 0, "denorm_min_real_diag"},
+        {dmin, dmin, 2.0f * dmin, 0.0f, 0, "denorm_min_balanced_diag"},
         {0.0f, 0.0f, 1.0f, 2.0f, 0, "zero_diag_propagates_nan"},
         {qnan, 1.0f, 1.0f, 2.0f, 0, "nan_real_propagates"},
         {1.0f, qnan, 1.0f, 2.0f, 0, "nan_imag_propagates"},
+        {qnan, 1.0e-40f, 1.0f, 2.0f, 0, "nan_real_subnormal_imag_propagates"},
         {inf, inf, 1.0f, 2.0f, 0, "both_inf_nan"},
         {inf, 1.0f, 1.0f, 2.0f, 0, "single_inf_zero"},
+        {inf, 1.0e-40f, 1.0f, 2.0f, 0, "inf_real_subnormal_imag_zero"},
     };
 """
     + CASES_RUNNER_TAIL
