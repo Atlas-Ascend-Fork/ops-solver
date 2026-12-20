@@ -82,6 +82,7 @@ int main() {
     };
     const float qnan = std::numeric_limits<float>::quiet_NaN();
     const float inf = std::numeric_limits<float>::infinity();
+    const float dmin = std::numeric_limits<float>::denorm_min();
     const TestCase cases[] = {
         {3.0f, 4.0f, 25.0f, "normal_complex"},
         {-3.0f, 4.0f, 25.0f, "negative_x0_real"},
@@ -91,6 +92,10 @@ int main() {
         {2.5e38f, 2.5e38f, 0.0f, "near_flt_max_x0"},
         {1.0e-23f, -2.0e-23f, 0.0f, "tiny_underflow_x0"},
         {1.0e-37f, 1.0e-37f, 0.0f, "extreme_tiny_x0"},
+        {1.0e-40f, 0.0f, 0.0f, "subnormal_real_x0"},
+        {1.0e-40f, 1.0e-40f, 0.0f, "subnormal_complex_x0"},
+        {dmin, 0.0f, 0.0f, "denorm_min_real_x0"},
+        {dmin, -dmin, 0.0f, "denorm_min_complex_x0"},
     };
     int failures = 0;
     for (const auto& tc : cases) {
@@ -117,18 +122,26 @@ int main() {
         long double expTauI = -v0i / expBeta;
 
         if (!std::isfinite(h.tauReal) || !std::isfinite(h.tauImag) ||
-            !std::isfinite(h.invReal) || !std::isfinite(h.invImag)) {
+            !std::isfinite(h.invReal) || !std::isfinite(h.invImag) ||
+            !std::isfinite(h.preScale) || !(h.preScale > 0.0f)) {
             std::printf("FAIL %s: non-finite outputs\n", tc.name);
             ++failures;
             continue;
         }
+        long double effInvR = static_cast<long double>(h.invReal) * static_cast<long double>(h.preScale);
+        long double effInvI = static_cast<long double>(h.invImag) * static_cast<long double>(h.preScale);
         long double invMag = std::hypot(expInvR, expInvI);
-        long double invErr = std::hypot(static_cast<long double>(h.invReal) - expInvR,
-                                        static_cast<long double>(h.invImag) - expInvI);
+        long double invErr = std::hypot(effInvR - expInvR, effInvI - expInvI);
         long double tauErr = std::hypot(static_cast<long double>(h.tauReal) - expTauR,
                                         static_cast<long double>(h.tauImag) - expTauI);
         if (tauErr > 1e-5L || invErr > 1e-5L * invMag) {
             std::printf("FAIL %s: mismatch invErr=%Lg tauErr=%Lg\n", tc.name, invErr, tauErr);
+            ++failures;
+        }
+        float scaledZeroR = (0.0f * h.preScale) * h.invReal - (0.0f * h.preScale) * h.invImag;
+        float scaledZeroI = (0.0f * h.preScale) * h.invImag + (0.0f * h.preScale) * h.invReal;
+        if (scaledZeroR != 0.0f || scaledZeroI != 0.0f) {
+            std::printf("FAIL %s: zero component produced NaN/non-zero\n", tc.name);
             ++failures;
         }
     }
@@ -162,6 +175,8 @@ def test_cgeqrf_call_sites_pass_norm2k_without_unscaled_square():
         block = _extract_block(impl, f"HouseholderQR_VEC::{fn_name}(")
         assert "MakeHouseholder(h, x0Real, x0Imag, norm2k);" in block
         assert "x0Real * x0Real + x0Imag * x0Imag" not in block
+    build_vec = _extract_block(impl, "HouseholderQR_VEC::BuildVector(")
+    assert "if (h.preScale != 1.0f)" in build_vec
 
 
 def test_cgeqrf_load_rows_guard_dma_stride_fallback():

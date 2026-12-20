@@ -53,7 +53,7 @@ __aicore__ inline bool HouseholderQR_VEC::TryMakeNonFiniteHouseholder(Householde
     if (!(x0Real == x0Real) || !(x0Imag == x0Imag) || !(norm2k == norm2k))
     {
         const float propagatedNan = x0Real + x0Imag + norm2k;
-        h = {propagatedNan, propagatedNan, propagatedNan, propagatedNan, propagatedNan};
+        h = {propagatedNan, propagatedNan, propagatedNan, propagatedNan, propagatedNan, 1.0f};
         return true;
     }
     const float absReal = x0Real < 0.0f ? -x0Real : x0Real;
@@ -64,7 +64,7 @@ __aicore__ inline bool HouseholderQR_VEC::TryMakeNonFiniteHouseholder(Householde
     {
         const float infX0Mag = absReal >= absImag ? absReal : absImag;
         const float infMag = infNorm2 && !(infX0Mag > norm2k) ? norm2k : infX0Mag;
-        h = {x0Real >= 0.0f ? -infMag : infMag, 1.0f, 0.0f, 0.0f, 0.0f};
+        h = {x0Real >= 0.0f ? -infMag : infMag, 1.0f, 0.0f, 0.0f, 0.0f, 1.0f};
         return true;
     }
     return false;
@@ -92,7 +92,7 @@ __aicore__ inline void HouseholderQR_VEC::MakeHouseholder(Householder& h, float 
     const float scaledNorm = useNorm2k ? 1.0f : x0ScaledNorm;
     if (!(scale > 0.0f) || !(scaledNorm > 0.0f))
     {
-        h = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+        h = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f};
         return;
     }
     const float betaSign = x0Real >= 0.0f ? -1.0f : 1.0f;
@@ -102,11 +102,41 @@ __aicore__ inline void HouseholderQR_VEC::MakeHouseholder(Householder& h, float 
     const float vr = xr - betaUnit;
     const float vi = xi;
     const float vNorm2 = vr * vr + vi * vi;
+    const float preScale = scale < 0x1p-125f ? 0x1p24f : 1.0f;
+    const float invScale = scale * preScale;
     h.beta = scale * betaUnit;
     h.tauReal = -vr / betaUnit;
     h.tauImag = -vi / betaUnit;
-    h.invReal = (vr / vNorm2) / scale;
-    h.invImag = (-vi / vNorm2) / scale;
+    h.invReal = (vr / vNorm2) / invScale;
+    h.invImag = (-vi / vNorm2) / invScale;
+    h.preScale = preScale;
+}
+
+__aicore__ inline void HouseholderQR_VEC::BuildVector(int k, const RowCtx& ctx, LocalTensor<float>& aLocalReal,
+                                                      LocalTensor<float>& aLocalImag, const Householder& h,
+                                                      LocalTensor<float>& vReal)
+{
+    LocalTensor<float> vImag = vReal[ctx.offset];
+    if (h.preScale != 1.0f)
+    {
+        LocalTensor<float> scaledImag = vImag[ctx.offset];
+        Muls(scaledImag, aLocalImag[k * ctx.stride], h.preScale, ctx.offset);
+        Muls(vImag, aLocalReal[k * ctx.stride], h.preScale, ctx.offset);
+        PipeBarrier<PIPE_V>();
+        Muls(vReal, scaledImag, -h.invImag, ctx.offset);
+        PipeBarrier<PIPE_V>();
+        Axpy(vReal, vImag, h.invReal, ctx.offset);
+        PipeBarrier<PIPE_V>();
+        Muls(vImag, vImag, h.invImag, ctx.offset);
+        PipeBarrier<PIPE_V>();
+        Axpy(vImag, scaledImag, h.invReal, ctx.offset);
+        PipeBarrier<PIPE_V>();
+        return;
+    }
+    Muls(vReal, aLocalImag[k * ctx.stride], -h.invImag, ctx.offset);
+    Axpy(vReal, aLocalReal[k * ctx.stride], h.invReal, ctx.offset);
+    Muls(vImag, aLocalReal[k * ctx.stride], h.invImag, ctx.offset);
+    Axpy(vImag, aLocalImag[k * ctx.stride], h.invReal, ctx.offset);
 }
 
 __aicore__ inline void HouseholderQR_VEC::FactorColumnHead(const RowCtx& ctx, int k, float x0Real, float x0Imag,

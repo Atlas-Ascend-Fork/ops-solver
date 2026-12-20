@@ -190,34 +190,42 @@ class HouseholderQR_VEC : public HouseholderQRCommon
         {
             const uint64_t srcStrideBytes = static_cast<uint64_t>(padM - rows) * sizeof(float);
             DataCopyPadExtParams<float> aPadParams{true, 0, static_cast<uint8_t>(aligned_rows - rows), 0};
-            if (columns > 1 && srcStrideBytes > 0xffffULL) {
+            if (columns > 1 && srcStrideBytes > 0xffffULL)
+            {
                 DataCopyExtParams lineParams{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0};
-                for (int c = 0; c < columns; ++c) {
+                for (int c = 0; c < columns; ++c)
+                {
                     const int64_t colOffset = static_cast<int64_t>(offsetA) + static_cast<int64_t>(c) * padM;
                     DataCopyPad<float>(aLocal[c * stride], src[colOffset], lineParams, aPadParams);
                 }
-            } else {
-                DataCopyExtParams aDataCopyInParams{
-                    static_cast<uint16_t>(columns), static_cast<uint32_t>(rows * sizeof(float)),
-                    static_cast<uint32_t>(columns > 1 ? srcStrideBytes : 0),
-                    static_cast<uint32_t>((stride - aligned_rows) / 8), 0};
+            }
+            else
+            {
+                DataCopyExtParams aDataCopyInParams{static_cast<uint16_t>(columns),
+                                                    static_cast<uint32_t>(rows * sizeof(float)),
+                                                    static_cast<uint32_t>(columns > 1 ? srcStrideBytes : 0),
+                                                    static_cast<uint32_t>((stride - aligned_rows) / 8), 0};
                 DataCopyPad<float>(aLocal, src[offsetA], aDataCopyInParams, aPadParams);
             }
         }
         else
         {
             const uint64_t srcStrideBlocks = static_cast<uint64_t>(padM - aligned_rows) / 8;
-            if (columns > 1 && srcStrideBlocks > 0xffffULL) {
+            if (columns > 1 && srcStrideBlocks > 0xffffULL)
+            {
                 DataCopyParams lineParams{1, static_cast<uint16_t>(aligned_rows / 8), 0, 0};
-                for (int c = 0; c < columns; ++c) {
+                for (int c = 0; c < columns; ++c)
+                {
                     const int64_t colOffset = static_cast<int64_t>(offsetA) + static_cast<int64_t>(c) * padM;
                     DataCopy(aLocal[c * stride], src[colOffset], lineParams);
                 }
-            } else {
-                DataCopyParams aDataCopyInParams{
-                    static_cast<uint16_t>(columns), static_cast<uint16_t>(aligned_rows / 8),
-                    static_cast<uint16_t>(columns > 1 ? srcStrideBlocks : 0),
-                    static_cast<uint16_t>((stride - aligned_rows) / 8)};
+            }
+            else
+            {
+                DataCopyParams aDataCopyInParams{static_cast<uint16_t>(columns),
+                                                 static_cast<uint16_t>(aligned_rows / 8),
+                                                 static_cast<uint16_t>(columns > 1 ? srcStrideBlocks : 0),
+                                                 static_cast<uint16_t>((stride - aligned_rows) / 8)};
                 DataCopy(aLocal, src[offsetA], aDataCopyInParams);
             }
         }
@@ -391,10 +399,10 @@ class HouseholderQR_VEC : public HouseholderQRCommon
         ctx.stride = 2 * ctx.offset;
     }
 
-    // 复数 Householder：beta 为对角元，(invReal, invImag) 用于构造 v，tau 为反射子系数
+    // 复数 Householder：beta 为对角元，(invReal, invImag) 与 preScale 用于构造 v，tau 为反射子系数
     struct Householder
     {
-        float beta, tauReal, tauImag, invReal, invImag;
+        float beta, tauReal, tauImag, invReal, invImag, preScale;
     };
 
     __aicore__ inline bool TryMakeNonFiniteHouseholder(Householder& h, float x0Real, float x0Imag, float norm2k);
@@ -443,8 +451,8 @@ class HouseholderQR_VEC : public HouseholderQRCommon
     {
         aQueueOut.EnQue(tauLocal);
         tauLocal = aQueueOut.DeQue<float>();
-        DataCopyExtParams tauDataCopyParams{static_cast<uint16_t>(1),
-                                            static_cast<uint32_t>(2 * static_cast<size_t>(columns) * sizeof(float)), 0, 0, 0};
+        DataCopyExtParams tauDataCopyParams{
+            static_cast<uint16_t>(1), static_cast<uint32_t>(2 * static_cast<size_t>(columns) * sizeof(float)), 0, 0, 0};
         DataCopyPad(tau[offsetM * 2], tauLocal, tauDataCopyParams);
     }
 
@@ -510,14 +518,7 @@ class HouseholderQR_VEC : public HouseholderQRCommon
 
     // v = (x - beta * e_k) / |v0|^2 的实部与虚部（vImag 紧接在 vReal 之后）
     __aicore__ inline void BuildVector(int k, const RowCtx& ctx, LocalTensor<float>& aLocalReal,
-                                       LocalTensor<float>& aLocalImag, const Householder& h, LocalTensor<float>& vReal)
-    {
-        LocalTensor<float> vImag = vReal[ctx.offset];
-        Muls(vReal, aLocalImag[k * ctx.stride], -h.invImag, ctx.offset);
-        Axpy(vReal, aLocalReal[k * ctx.stride], h.invReal, ctx.offset);
-        Muls(vImag, aLocalReal[k * ctx.stride], h.invImag, ctx.offset);
-        Axpy(vImag, aLocalImag[k * ctx.stride], h.invReal, ctx.offset);
-    }
+                                       LocalTensor<float>& aLocalImag, const Householder& h, LocalTensor<float>& vReal);
 
     // Head 分支里本 tile 前 k 行已是 R：v 的对应位置清零，并把 v[k] 固定为 1
     __aicore__ inline void MaskHeadVector(int k, const RowCtx& ctx, LocalTensor<float>& vReal)
