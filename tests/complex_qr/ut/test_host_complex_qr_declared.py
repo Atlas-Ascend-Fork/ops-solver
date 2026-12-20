@@ -176,6 +176,16 @@ def test_ccgels_rejects_changed_sign_bit_in_b():
     assert not passed and not detail["b_unchanged"]
 
 
+@pytest.mark.parametrize("shape", [(2,), (2, 1, 1), (1, 1), (3, 1)])
+def test_ccgels_rejects_wrong_rhs_dimensions(shape):
+    source = np.eye(2, dtype=np.complex64)
+    solution = np.ones((2, 1), dtype=np.complex64)
+    rhs = np.ones(shape, dtype=np.complex64)
+    passed, detail = compare.gels_backward_residual(solution, source, rhs, rhs.copy())
+    assert not passed
+    assert "shape" in detail["reason"]
+
+
 def test_ccgels_rejects_modified_or_nonfinite_b_and_solution():
     source, rhs, solution = _gels_system(8, 5)
     changed_b = rhs.copy()

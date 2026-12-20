@@ -1128,6 +1128,9 @@ def gels_backward_residual(x_matrix, original, rhs, rhs_after, accuracy=None):
             f"gels_backward_residual expects complex64/128, got {storage!r}"
         )
     detail = {"gels_dtype": storage}
+    if source.ndim != 2 or right.ndim != 2 or right.shape[0] != source.shape[0]:
+        detail["reason"] = "CCgels requires A and B with shapes (m, n) and (m, nrhs)"
+        return False, detail
     m, n = source.shape
     expected_shapes = ((n, right.shape[1]), right.shape)
     if actual.shape != expected_shapes[0] or right_after.shape != expected_shapes[1]:
