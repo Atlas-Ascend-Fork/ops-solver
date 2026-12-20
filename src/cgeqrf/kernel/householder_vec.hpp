@@ -188,19 +188,38 @@ class HouseholderQR_VEC : public HouseholderQRCommon
     {
         if (rows & 7)
         {
-            DataCopyExtParams aDataCopyInParams{static_cast<uint16_t>(columns),
-                                                static_cast<uint32_t>(rows * sizeof(float)),
-                                                static_cast<uint32_t>((padM - rows) * sizeof(float)),
-                                                static_cast<uint32_t>((stride - aligned_rows) / 8), 0};
+            const uint64_t srcStrideBytes = static_cast<uint64_t>(padM - rows) * sizeof(float);
             DataCopyPadExtParams<float> aPadParams{true, 0, static_cast<uint8_t>(aligned_rows - rows), 0};
-            DataCopyPad<float>(aLocal, src[offsetA], aDataCopyInParams, aPadParams);
+            if (columns > 1 && srcStrideBytes > 0xffffULL) {
+                DataCopyExtParams lineParams{1, static_cast<uint32_t>(rows * sizeof(float)), 0, 0, 0};
+                for (int c = 0; c < columns; ++c) {
+                    const int64_t colOffset = static_cast<int64_t>(offsetA) + static_cast<int64_t>(c) * padM;
+                    DataCopyPad<float>(aLocal[c * stride], src[colOffset], lineParams, aPadParams);
+                }
+            } else {
+                DataCopyExtParams aDataCopyInParams{
+                    static_cast<uint16_t>(columns), static_cast<uint32_t>(rows * sizeof(float)),
+                    static_cast<uint32_t>(columns > 1 ? srcStrideBytes : 0),
+                    static_cast<uint32_t>((stride - aligned_rows) / 8), 0};
+                DataCopyPad<float>(aLocal, src[offsetA], aDataCopyInParams, aPadParams);
+            }
         }
         else
         {
-            DataCopyParams aDataCopyInParams{static_cast<uint16_t>(columns), static_cast<uint16_t>(aligned_rows / 8),
-                                             static_cast<uint16_t>((padM - aligned_rows) / 8),
-                                             static_cast<uint16_t>((stride - aligned_rows) / 8)};
-            DataCopy(aLocal, src[offsetA], aDataCopyInParams);
+            const uint64_t srcStrideBlocks = static_cast<uint64_t>(padM - aligned_rows) / 8;
+            if (columns > 1 && srcStrideBlocks > 0xffffULL) {
+                DataCopyParams lineParams{1, static_cast<uint16_t>(aligned_rows / 8), 0, 0};
+                for (int c = 0; c < columns; ++c) {
+                    const int64_t colOffset = static_cast<int64_t>(offsetA) + static_cast<int64_t>(c) * padM;
+                    DataCopy(aLocal[c * stride], src[colOffset], lineParams);
+                }
+            } else {
+                DataCopyParams aDataCopyInParams{
+                    static_cast<uint16_t>(columns), static_cast<uint16_t>(aligned_rows / 8),
+                    static_cast<uint16_t>(columns > 1 ? srcStrideBlocks : 0),
+                    static_cast<uint16_t>((stride - aligned_rows) / 8)};
+                DataCopy(aLocal, src[offsetA], aDataCopyInParams);
+            }
         }
 
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
