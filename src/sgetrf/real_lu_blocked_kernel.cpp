@@ -1424,6 +1424,8 @@ __global__ __aicore__ void real_lu_unpack_factor_kernel(GM_ADDR work, GM_ADDR ou
 
 namespace
 {
+int CheckLaunchStatus() { return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL) == ACL_SUCCESS ? 0 : -1; }
+
 class BlockedFactorLaunch
 {
    public:
@@ -1472,6 +1474,9 @@ class BlockedFactorLaunch
     {
         real_lu_pack_factor_kernel<<<std::min(vectorCores, columns), nullptr, stream>>>(a, workspace, info, m, n, lda,
                                                                                         pitch, columns);
+        if (CheckLaunchStatus() != 0) {
+            return -1;
+        }
         int steps = std::min(m, n);
         for (int first = 0; first < steps;)
         {
@@ -1486,8 +1491,14 @@ class BlockedFactorLaunch
 #endif
             real_lu_panel_kernel<<<1, nullptr, stream>>>(workspace, negative, internalPiv, info, m, pitch, first, width,
                                                          piv != nullptr);
+            if (CheckLaunchStatus() != 0) {
+                return -1;
+            }
             real_lu_swap_trsm_kernel<<<std::min(vectorCores, (n + 31) / 32), nullptr, stream>>>(
                 workspace, internalPiv, m, n, pitch, first, width);
+            if (CheckLaunchStatus() != 0) {
+                return -1;
+            }
             if (first + width < m && first + width < n && Update(first, width, negative) != 0)
             {
                 return -1;
@@ -1497,7 +1508,7 @@ class BlockedFactorLaunch
 
         real_lu_unpack_factor_kernel<<<std::min(vectorCores, n), nullptr, stream>>>(workspace, a, internalPiv, piv, m,
                                                                                     n, lda, pitch);
-        return 0;
+        return CheckLaunchStatus();
     }
 
    private:
@@ -1556,7 +1567,7 @@ class BlockedFactorLaunch
         int updateTiles = (n - first - width + columns - 1) / columns;
         real_lu_factor_subtract_kernel<<<std::min(vectorCores, updateTiles), nullptr, stream>>>(
             workspace, product, m, n, pitch, first + width, columns);
-        return 0;
+        return CheckLaunchStatus();
     }
     int Update(int first, int width, GM_ADDR negative)
     {
@@ -1568,6 +1579,9 @@ class BlockedFactorLaunch
         }
         real_lu_factor_product_kernel<<<std::min(cubeCores, jobs), nullptr, stream>>>(
             workspace, product, m, n, pitch, first, width, negative != nullptr, cubeTilings[index]);
+        if (CheckLaunchStatus() != 0) {
+            return -1;
+        }
         // Two column batches fit in UB while leaving room for compiler
         // temporaries. Each valid element retains the same single Sub.
         if (negative == nullptr)
