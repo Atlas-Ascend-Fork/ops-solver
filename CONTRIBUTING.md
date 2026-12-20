@@ -132,8 +132,8 @@
    仓库通过 pre-commit 挂接本地质量门禁（见 [.pre-commit-config.yaml](./.pre-commit-config.yaml)），覆盖代码格式（clang-format、ruff）、拼写（typos）、基础文件检查与开源合规（OAT）。Host 测试回归由 PR 流水线的 HostUT 门禁全量运行，算子功能与精度回归由 PreSmoke 门禁增量运行，不再挂接在 pre-commit 中（覆盖面与运行方式见 [tests/README.md](./tests/README.md) 与 [docs/zh/ci_tests.md](./docs/zh/ci_tests.md)）。提交 Pull-Request 前建议在仓库根目录执行：
 
    ```bash
-   pip install -r requirements.txt
-   pip install pre-commit
+   python3 -m pip install -r requirements.txt
+   python3 -m pip install pre-commit
    pre-commit run --all-files
    ```
 

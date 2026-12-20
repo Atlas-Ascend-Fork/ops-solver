@@ -176,6 +176,6 @@ MERE/MARE 始终作为诊断输出在 JSONL 中记录。所有二进制读取走
 ## 自测
 
 ```bash
-python -m pytest -q tests/common/test_host_solver_smoke.py tests/common/test_host_ci_smoke.py tests/common/test_host_qr_declared.py
-python -m pytest -q tests/complex_qr/ut/test_host_complex_qr_declared.py tests/complex_qr/ut/test_host_complex_qr_file_case.py
+python3 -m pytest -q tests/common/test_host_solver_smoke.py tests/common/test_host_ci_smoke.py tests/common/test_host_qr_declared.py
+python3 -m pytest -q tests/complex_qr/ut/test_host_complex_qr_declared.py tests/complex_qr/ut/test_host_complex_qr_file_case.py
 ```
