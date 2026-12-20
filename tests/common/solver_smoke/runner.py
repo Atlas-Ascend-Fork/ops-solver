@@ -159,7 +159,7 @@ def build_argv(suite, case, device):
         text = str(token).replace("{device}", str(device))
         try:
             rendered = text.format(**values)
-        except (KeyError, IndexError, ValueError) as error:
+        except (KeyError, IndexError, ValueError, AttributeError, TypeError) as error:
             raise ValueError(
                 f"case {case['name']}: argv token {token!r} is invalid: {error}"
             ) from error

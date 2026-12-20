@@ -610,6 +610,14 @@ def test_case_argv_override_must_be_a_list(tmp_path):
         case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
 
 
+@pytest.mark.parametrize("token", ["{n.rows}", "{n[0]}"])
+def test_invalid_scalar_template_reports_case_and_token(token):
+    suite = case_decl.Suite(profile="cli", argv=(token,))
+    with pytest.raises(ValueError, match="case tiny: argv token") as error:
+        runner.build_argv(suite, {"name": "tiny", "n": 4}, 0)
+    assert token in str(error.value)
+
+
 def test_build_argv_renders_scalars_and_rejects_injection():
     suite = case_decl.Suite(profile="cli", cases=[], argv=("{device}", "{n}", "{uplo}"))
     case = {"name": "x", "n": 16, "uplo": "L"}
