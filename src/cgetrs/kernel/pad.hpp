@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#ifndef CGETRS_KERNEL_PAD_HPP
+#define CGETRS_KERNEL_PAD_HPP
+
 #include <lib/matrix/matmul/matmul.h>
 
 #include <cstdint>
@@ -335,3 +338,5 @@ __aicore__ inline void restore(TBufPool<TPosition::VECCALC, 16> &tbufPool, int o
     }
     tbufPool.Reset();
 }
+
+#endif  // CGETRS_KERNEL_PAD_HPP

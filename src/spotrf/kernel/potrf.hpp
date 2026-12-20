@@ -7,6 +7,10 @@
  * INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
  * See LICENSE in the root of the software repository for the full text of the License.
  */
+
+#ifndef SPOTRF_KERNEL_POTRF_HPP
+#define SPOTRF_KERNEL_POTRF_HPP
+
 #ifdef DUMMY
 #include <tikicpulib.h>
 #endif
@@ -195,3 +199,5 @@ class LLCustom
         DataCopy(workGlobal2[MatAOffset + offset], srcLocal[realM], copyOutParams2);
     }
 };
+
+#endif  // SPOTRF_KERNEL_POTRF_HPP

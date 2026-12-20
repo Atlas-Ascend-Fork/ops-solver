@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#ifndef CGETRS_KERNEL_LASWP_HPP
+#define CGETRS_KERNEL_LASWP_HPP
+
 #include "../../utils/kernel/laswp_prelude.hpp"
 
 template <typename T>
@@ -242,3 +245,5 @@ __aicore__ inline void laswp(TBufPool<TPosition::VECCALC, 16> &tbufPool, int org
     CrossCoreSetFlag<0x0, PIPE_MTE3>(ALL_VEC_FLAGID);
     CrossCoreWaitFlag(ALL_VEC_FLAGID);
 }
+
+#endif  // CGETRS_KERNEL_LASWP_HPP

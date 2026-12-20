@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#ifndef SGETRS_KERNEL_TRSM_CUSTOM_HPP
+#define SGETRS_KERNEL_TRSM_CUSTOM_HPP
+
 #include <lib/matrix/matmul/matmul.h>
 
 #include <cstdint>
@@ -196,3 +199,5 @@ __aicore__ inline void custom_trsm(TBufPool<TPosition::VECCALC, 16> &pipe, Matmu
                     trsmOffsetN, realBlockN, trans, totalGemmBlock, lastGemmBoundary, nextGemmBoundary);
 #endif
 }
+
+#endif  // SGETRS_KERNEL_TRSM_CUSTOM_HPP

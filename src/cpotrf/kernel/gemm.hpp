@@ -13,6 +13,9 @@
  * \brief
  */
 
+#ifndef CPOTRF_KERNEL_GEMM_HPP
+#define CPOTRF_KERNEL_GEMM_HPP
+
 #include <lib/matrix/matmul/matmul.h>
 
 #include <cstdint>
@@ -415,3 +418,5 @@ class CMatmulCustom
             Fixpipe(cImagGlobal[offsetC_1], c1Local, fixpipeParams);
     }
 };
+
+#endif  // CPOTRF_KERNEL_GEMM_HPP

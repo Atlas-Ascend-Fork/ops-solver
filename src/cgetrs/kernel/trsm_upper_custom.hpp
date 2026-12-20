@@ -8,6 +8,9 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+#ifndef CGETRS_KERNEL_TRSM_UPPER_CUSTOM_HPP
+#define CGETRS_KERNEL_TRSM_UPPER_CUSTOM_HPP
+
 #include <lib/matrix/matmul/matmul.h>
 
 #include <cstdint>
@@ -205,3 +208,5 @@ __aicore__ inline void custom_trsm_upper(TBufPool<TPosition::VECCALC, 16> &pipe,
                           trsmOffsetN, realBlockN, trans, totalGemmBlock, lastGemmBoundary, nextGemmBoundary);
 #endif
 }
+
+#endif  // CGETRS_KERNEL_TRSM_UPPER_CUSTOM_HPP
