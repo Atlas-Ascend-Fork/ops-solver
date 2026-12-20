@@ -94,6 +94,15 @@ def test_cungqr_accepts_matching_q_and_rejects_unrelated_unitary_q():
     assert not passed and not detail["finite"]
 
 
+def test_cungqr_counts_imaginary_column_overlap():
+    q = np.eye(2, dtype=np.complex64)
+    tau = np.zeros(2, dtype=np.complex64)
+    q[0, 1] = 1e-5j
+    passed, detail = compare.q_unitary_residual(q, tau, np.eye(2, dtype=q.dtype))
+    assert not passed
+    assert detail["unitary_ratio"] > detail["unitary_limit"]
+
+
 def test_cungqr_accepts_partial_reflectors():
     factors, tau = _complex_factors(9, 5, reflectors=3)
     q = compare.build_unitary_q(factors, tau, "complex64", reflectors=int(tau.size))

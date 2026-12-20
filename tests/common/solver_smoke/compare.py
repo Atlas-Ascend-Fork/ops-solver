@@ -734,7 +734,7 @@ def _qrt02_ratio(q_matrix, eps, max_cols=0):
     worst = 0.0
     for col in range(0, columns, step):
         # 逐列绝对值求和 = 该列的 1-范数（与 OrthColumnSum 同构）
-        col_sum = float(np.sum(np.abs(residual[:, col].astype(np.float64))))
+        col_sum = float(np.sum(np.abs(_comparison_array(residual[:, col]))))
         if not np.isfinite(col_sum):
             return float("inf"), step == 1
         worst = max(worst, col_sum)
