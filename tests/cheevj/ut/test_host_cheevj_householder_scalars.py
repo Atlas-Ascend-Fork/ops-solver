@@ -57,9 +57,9 @@ int CheckCase(const ReflectorCase& tc) {
     float dummy = 0.0f;
     AscendC::LocalTensor<float> result{&dummy};
 
-    float beta = -1.0f, tauR = -1.0f, tauI = -1.0f, scaleReal = -1.0f, scaleImag = -1.0f;
+    float beta = -1.0f, tauR = -1.0f, tauI = -1.0f, scaleReal = -1.0f, scaleImag = -1.0f, preScale = -1.0f;
     ComputeReflectorScalars(tc.alphaReal, tc.alphaImag, tc.tailNorm2, result,
-                            beta, tauR, tauI, scaleReal, scaleImag);
+                            beta, tauR, tauI, scaleReal, scaleImag, &preScale);
 
     if (std::isnan(tc.alphaReal) || std::isnan(tc.alphaImag) || std::isnan(tc.tailNorm2)) {
         if (!std::isnan(beta) || !std::isnan(tauR) || !std::isnan(tauI) ||
@@ -104,9 +104,10 @@ int CheckCase(const ReflectorCase& tc) {
     const long double expScaleR = dR / dNorm;
     const long double expScaleI = dI / dNorm;
 
+    const long double effScaleR = static_cast<long double>(scaleReal) * static_cast<long double>(preScale);
+    const long double effScaleI = static_cast<long double>(scaleImag) * static_cast<long double>(preScale);
     const long double scaleMag = std::hypot(expScaleR, expScaleI);
-    const long double scaleErr = std::hypot(static_cast<long double>(scaleReal) - expScaleR,
-                                            static_cast<long double>(scaleImag) - expScaleI);
+    const long double scaleErr = std::hypot(effScaleR - expScaleR, effScaleI - expScaleI);
     const long double tauErr = std::hypot(static_cast<long double>(tauR) - expTauR,
                                           static_cast<long double>(tauI) - expTauI);
     const bool expectFiniteBeta = std::isfinite(static_cast<float>(expBeta));
@@ -137,6 +138,8 @@ int main() {
         {1.0e-23f, 0.0f, 1.0e-44f, "tiny_subnormal_alphaNorm2_underflow"},
         {0.0f, 1.0e-22f, 1.0e-44f, "tiny_imag_denom_underflow"},
         {1.0e-20f, -1.0e-20f, 0.0f, "tiny_balanced_denom_underflow"},
+        {1.0e-40f, 0.0f, 0.0f, "subnormal_real_alpha_prescale"},
+        {1.0e-40f, 2.0e-40f, 0.0f, "subnormal_complex_alpha_prescale"},
         {3.0f, -4.0f, inf, "inf_tail_norm2_limit"},
         {-2.0f, 1.0f, inf, "inf_tail_norm2_negative_alpha"},
         {1.0f, 0.0f, qnan, "nan_tail_propagates"},
@@ -162,3 +165,13 @@ def test_cheevj_compute_reflector_scalars_range(optimization, tmp_path):
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_cheevj_scale_reflector_applies_subnormal_prescale():
+    source = INC.read_text(encoding="utf-8")
+    assert "maxComp < 0x1p-125f" in source
+    assert "if (preScale != 1.0f)" in source
+    assert (
+        "AscendC::Muls(vectorReal, vectorReal, preScale, CHEEVJ_HH_VARIANT_N);"
+        in source
+    )

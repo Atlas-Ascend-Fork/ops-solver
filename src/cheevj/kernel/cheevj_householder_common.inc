@@ -429,8 +429,13 @@
 
     __aicore__ inline void ComputeReflectorScalars(float alphaReal, float alphaImag, float tailNorm2,
                                                    const AscendC::LocalTensor<float> &result, float &beta,
-                                                   float &tauR, float &tauI, float &scaleReal, float &scaleImag)
+                                                   float &tauR, float &tauI, float &scaleReal, float &scaleImag,
+                                                   float *preScaleOut = nullptr)
     {
+        if (preScaleOut != nullptr)
+        {
+            *preScaleOut = 1.0f;
+        }
         if (TryComputeNonFiniteReflectorScalars(alphaReal, alphaImag, tailNorm2,
                                                 beta, tauR, tauI, scaleReal, scaleImag))
         {
@@ -461,7 +466,12 @@
         beta = maxComp * betaScaled;
         tauR = (betaScaled - scaledReal) / betaScaled;
         tauI = -scaledImag / betaScaled;
-        ComputeSafeConjugateReciprocal(scaledReal - betaScaled, scaledImag, maxComp, scaleReal, scaleImag);
+        const float preScale = (preScaleOut != nullptr && maxComp < 0x1p-125f) ? 0x1p24f : 1.0f;
+        if (preScaleOut != nullptr)
+        {
+            *preScaleOut = preScale;
+        }
+        ComputeSafeConjugateReciprocal(scaledReal - betaScaled, scaledImag, maxComp * preScale, scaleReal, scaleImag);
     }
 #elif defined(CHEEVJ_HOUSEHOLDER_COMMON_SECTION) && CHEEVJ_HOUSEHOLDER_COMMON_SECTION == 19
     __aicore__ inline void ScaleReflector(float alphaReal, float alphaImag, float tailNorm2,
@@ -474,7 +484,15 @@
     {
         float scaleReal = 0.0f;
         float scaleImag = 0.0f;
-        ComputeReflectorScalars(alphaReal, alphaImag, tailNorm2, result, beta, tauR, tauI, scaleReal, scaleImag);
+        float preScale = 1.0f;
+        ComputeReflectorScalars(alphaReal, alphaImag, tailNorm2, result, beta, tauR, tauI, scaleReal, scaleImag,
+                                &preScale);
+        if (preScale != 1.0f)
+        {
+            AscendC::Muls(vectorReal, vectorReal, preScale, CHEEVJ_HH_VARIANT_N);
+            AscendC::Muls(vectorImag, vectorImag, preScale, CHEEVJ_HH_VARIANT_N);
+            AscendC::PipeBarrier<PIPE_V>();
+        }
         AscendC::Muls(tmp0, vectorReal, scaleReal, CHEEVJ_HH_VARIANT_N);
         AscendC::Muls(tmp1, vectorImag, scaleImag, CHEEVJ_HH_VARIANT_N);
         AscendC::PipeBarrier<PIPE_V>();
