@@ -338,6 +338,51 @@ def test_load_accepts_plain_binary_templates(tmp_path):
         assert suite.binary == template
 
 
+def _eigen_document(jobz, with_aux):
+    output = {
+        "file": "W_gm.bin",
+        "dtype": "float32",
+        "shape": ["n"],
+        "input": "A",
+        "golden": "W_golden.bin",
+        "triangle": "lower",
+    }
+    if with_aux:
+        output["aux"] = {"file": "V_gm.bin", "dtype": "complex64", "shape": ["n", "n"]}
+    return {
+        "profile": "cli",
+        "accuracy": {"strategy": "eigen_residual"},
+        "cases": [
+            {
+                "name": "eig",
+                "n": 4,
+                "jobz": jobz,
+                "uplo": "L",
+                "inputs": {
+                    "A": {
+                        "file": "A_gm.bin",
+                        "dtype": "complex64",
+                        "shape": ["n", "n"],
+                    }
+                },
+                "outputs": {"W": output},
+            }
+        ],
+    }
+
+
+def test_eigen_jobz_v_requires_aux(tmp_path):
+    for jobz in ("V", "v"):
+        with pytest.raises(ValueError, match="jobz='V'.*aux"):
+            case_decl.load(
+                write_suite(tmp_path, _eigen_document(jobz, False), GOLDEN_STUB)
+            )
+    case_decl.load(write_suite(tmp_path, _eigen_document("N", False), GOLDEN_STUB))
+    case_decl.load(write_suite(tmp_path, _eigen_document("V", True), GOLDEN_STUB))
+    with pytest.raises(ValueError, match="jobz must be"):
+        case_decl.load(write_suite(tmp_path, _eigen_document("X", True), GOLDEN_STUB))
+
+
 def test_load_rejects_duplicate_operand_files(tmp_path):
     # 同组重名：生成器对 inputs 后写覆盖前写；判据对 outputs 把同一次设备写入
     # 当两个操作数各自的输出。两者都应在加载期被拒绝。
@@ -508,6 +553,8 @@ def test_optional_triangle_must_select_a_known_region(tmp_path, strategy):
 @pytest.mark.parametrize("strategy", case_decl.TRIANGLE_STRATEGIES)
 def test_required_triangle_must_be_present_and_valid(tmp_path, strategy):
     document = cli_document()
+    if strategy == "eigen_residual":
+        document["cases"][0]["jobz"] = "N"
     spec = document["cases"][0]["outputs"]["A"]
     spec.update(accuracy={"strategy": strategy}, input="A")
     for fields in ({}, {"triangle": "lowre"}):

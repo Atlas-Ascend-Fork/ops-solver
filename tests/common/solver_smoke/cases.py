@@ -592,6 +592,15 @@ def _validate_operands(case, name, source, suite_accuracy):
                 )
         if strategy in AUX_STRATEGIES or strategy in AUX_OPTIONAL_STRATEGIES:
             aux = spec.get("aux")
+            jobz = None
+            if strategy in AUX_OPTIONAL_STRATEGIES:
+                raw_jobz = case.get("jobz", "V")
+                if not isinstance(raw_jobz, str) or raw_jobz.upper() not in ("N", "V"):
+                    raise ValueError(
+                        f"{source}: case {name!r} jobz must be 'N' or 'V', got "
+                        f"{raw_jobz!r}"
+                    )
+                jobz = raw_jobz.upper()
             if aux is None:
                 if strategy in AUX_STRATEGIES:
                     raise ValueError(
@@ -599,7 +608,13 @@ def _validate_operands(case, name, source, suite_accuracy):
                         "(file/dtype/shape) such as the QR tau vector"
                     )
                 # eigen_residual 在 jobz=N 时不声明 aux：算子不写特征向量，残差与
-                # 正交性判据不适用，只剩升序与特征值两条判据。
+                # 正交性判据不适用，只剩升序与特征值两条判据；jobz=V 却缺少 aux 时
+                # 会把四个判据静默降级成仅特征值判据，必须在加载期拒绝。
+                if jobz == "V":
+                    raise ValueError(
+                        f"{owner}: strategy {strategy} with jobz='V' needs an inline "
+                        "'aux' operand for the eigenvector residual/orthogonality gates"
+                    )
             else:
                 _validate_operand(aux, f"{owner}.aux", "aux")
         if strategy == "gels_backward_residual":
