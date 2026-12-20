@@ -81,6 +81,9 @@ aclsolverStatus_t LaunchInverse(aclsolverHandle_t handle, int n, float *a, int l
         {
             real_lu_inverse_do(a, workspace, piv, info, n, lda, n, 1, false, false, stream);
         }
+        if (real_lu::Launched() != ACLSOLVER_STATUS_SUCCESS) {
+            return ACLSOLVER_STATUS_EXECUTION_FAILED;
+        }
         real_lu_copy_do(workspace, a, info, n, lda, stream);
     }
     return real_lu::Launched();
