@@ -502,7 +502,7 @@ void RunPerfCase(Session& session, Operation operation, const std::string& root,
     {
         arrayB.Upload(matricesB.pointers.data());
     }
-    std::vector<int> info(batched ? static_cast<size_t>(f.batch) : static_cast<size_t>(1), INFO_SENTINEL);
+    std::vector<int> info(InfoSlots(operation, f.batch), INFO_SENTINEL);
     DeviceBuffer deviceInfo(info.size() * sizeof(int));
     const int lwork = BufferSizeFor(session, operation, f, uplo, matricesA.pointers);
     DeviceBuffer workspace(static_cast<size_t>(lwork) * sizeof(aclsolverFloatComplex));
