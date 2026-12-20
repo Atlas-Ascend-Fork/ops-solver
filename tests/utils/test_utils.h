@@ -241,13 +241,24 @@ bool WriteFile(const std::string& filePath, const void* buffer, size_t size)
         return false;
     }
 
-    auto writeSize = write(fd, buffer, size);
-    (void)close(fd);
-    if (writeSize != size)
+    const auto* data = static_cast<const uint8_t*>(buffer);
+    size_t written = 0;
+    while (written < size)
     {
-        ERROR_LOG("Write file Failed.");
-        return false;
+        ssize_t n = write(fd, data + written, size - written);
+        if (n < 0 && errno == EINTR)
+        {
+            continue;
+        }
+        if (n <= 0)
+        {
+            (void)close(fd);
+            ERROR_LOG("Write file Failed.");
+            return false;
+        }
+        written += static_cast<size_t>(n);
     }
+    (void)close(fd);
 
     return true;
 }
