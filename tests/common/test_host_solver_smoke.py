@@ -298,6 +298,10 @@ def test_load_accepts_minimal_cli_suite(tmp_path):
             "accuracy.trans",
         ),
         (lambda d: d.update(deadline=0), "positive integer"),
+        (lambda d: d.update(binary=123), "binary must be a non-empty string"),
+        (lambda d: d.update(binary=""), "binary must be a non-empty string"),
+        (lambda d: d.update(binary="../{op}_test"), "plain file name"),
+        (lambda d: d.update(binary="{unknown}"), "binary template"),
         (lambda d: d.update(requires_arch="arch22"), "must be a list"),
         (lambda d: d.update(requires_arch=["ascend910"]), "must be a list"),
     ],
@@ -325,6 +329,13 @@ def test_load_accepts_zero_and_positive_element_error_bounds(tmp_path):
     document = cli_document()
     document["cases"][0]["outputs"]["A"].update(max_mere=0, max_mare=0.01)
     case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+def test_load_accepts_plain_binary_templates(tmp_path):
+    for template in ("{op}_test", "custom_test"):
+        document = cli_document(binary=template)
+        suite = case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+        assert suite.binary == template
 
 
 def test_load_rejects_duplicate_operand_files(tmp_path):

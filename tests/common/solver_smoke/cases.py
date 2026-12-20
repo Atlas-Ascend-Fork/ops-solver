@@ -707,6 +707,21 @@ def _unique_fields(pairs, source):
     return fields
 
 
+def _validate_binary_template(template, source):
+    """Validate the executable template so it stays a plain file name in tests/<op>."""
+    if not isinstance(template, str) or not template:
+        raise ValueError(f"{source}: binary must be a non-empty string")
+    rendered = template.replace("{op}", "op")
+    has_placeholder = "{" in rendered or "}" in rendered
+    has_bad_path = ".." in rendered or not set(rendered) <= _FILE_CHARS
+    if has_placeholder or has_bad_path:
+        raise ValueError(
+            f"{source}: binary template {template!r} is invalid; it must format to a "
+            "plain file name with only [A-Za-z0-9_.-] characters"
+        )
+    return template
+
+
 def load(op_dir):
     """Return the validated :class:`Suite` declared under an operator test directory."""
     path = cases_path(op_dir)
@@ -728,6 +743,7 @@ def load(op_dir):
     argv = document.get("argv", ["{device}"])
     if not isinstance(argv, list) or not all(isinstance(token, str) for token in argv):
         raise ValueError(f"{source}: argv must be a list of strings")
+    binary = _validate_binary_template(document.get("binary", DEFAULT_BINARY), source)
     accuracy = document.get("accuracy", {})
     _validate_accuracy_block(accuracy, f"{source}: accuracy")
     cases = document.get("cases")
@@ -742,7 +758,7 @@ def load(op_dir):
     return Suite(
         profile=profile,
         cases=cases,
-        binary=str(document.get("binary", DEFAULT_BINARY)),
+        binary=binary,
         deadline=deadline,
         argv=tuple(argv),
         requires_arch=tuple(requires),
