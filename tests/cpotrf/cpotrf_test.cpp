@@ -304,8 +304,11 @@ aclError RunFactorizations(CpotrfRuntime& rt, int N, size_t aMatrixFileSize)
     int32_t* info = &infoVal;
 
     // Upper Cholesky
+    infoVal = 0;
     auto ret = aclsolverCpotrf(rt.handle, 'U', N, rt.A, N, info);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCpotrf (U) failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(infoVal == 0, LOG_PRINT("aclsolverCpotrf (U) failed. info: %d\n", infoVal);
+              return ACL_ERROR_INVALID_PARAM);
 
     std::cout << "[Output] A (U):" << std::endl;
     PrintPartOfMatrix<float>((uint8_t*)rt.A, N, 2 * N, 8, 8);
@@ -318,8 +321,11 @@ aclError RunFactorizations(CpotrfRuntime& rt, int N, size_t aMatrixFileSize)
     CHECK_RET(ReadExactMatrixFile("./tests/cpotrf/assets/data/input/A_gm.bin", rt.A, aMatrixFileSize),
               return ACL_ERROR_INVALID_PARAM);
 
+    infoVal = 0;
     ret = aclsolverCpotrf(rt.handle, 'L', N, rt.A, N, info);
     CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("aclsolverCpotrf (L) failed. ERROR: %d\n", ret); return ret);
+    CHECK_RET(infoVal == 0, LOG_PRINT("aclsolverCpotrf (L) failed. info: %d\n", infoVal);
+              return ACL_ERROR_INVALID_PARAM);
 
     std::cout << "[Output] A (L):" << std::endl;
     PrintPartOfMatrix<float>((uint8_t*)rt.A, N, 2 * N, 8, 8);
