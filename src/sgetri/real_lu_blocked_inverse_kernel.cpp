@@ -1087,6 +1087,8 @@ static int VectorInverseGroup(int n, int batch)
 }
 #endif
 
+static int CheckLaunchStatus() { return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL) == ACL_SUCCESS ? 0 : -1; }
+
 #if defined(REAL_LU_REGISTER_LAYOUT_950)
 static int LaunchVectorInverse(GM_ADDR a, GM_ADDR c, GM_ADDR piv, GM_ADDR info, int n, int lda, int ldc, int batch,
                                bool identityPivots, aclrtStream stream)
@@ -1113,7 +1115,7 @@ static int LaunchVectorInverse(GM_ADDR a, GM_ADDR c, GM_ADDR piv, GM_ADDR info, 
     int blocks = static_cast<int>(std::min<int64_t>(real_lu_vector_cores(), jobs));
     real_lu_vector_inverse_kernel<<<blocks, nullptr, stream>>>(a, c, piv, info, n, lda, ldc, batch, group, rhsCols,
                                                                rhsLog, identityPivots);
-    return 0;
+    return CheckLaunchStatus();
 }
 #endif
 
@@ -1195,11 +1197,17 @@ struct InverseLaunchContext
         }
         real_lu_pack_inverse_kernel<<<std::min<int64_t>(cores, jobs), nullptr, stream>>>(
             a, piv, workspace, n, lda, pitch, matrixStride, batch, arrays, identityPivots);
+        if (CheckLaunchStatus() != 0) {
+            return -1;
+        }
         real_lu_diagonal_inverse_kernel<<<std::min<int64_t>(cores, static_cast<int64_t>(batch) * (pitch / 64)), nullptr,
                                           stream>>>(workspace, n, pitch, matrixStride, batch);
+        if (CheckLaunchStatus() != 0) {
+            return -1;
+        }
         real_lu_inverse_info_kernel<<<std::min(cores, batch), nullptr, stream>>>(workspace, info, pitch, matrixStride,
                                                                                  batch);
-        return 0;
+        return CheckLaunchStatus();
     }
 
     int64_t UpdateJobs(int rows) const
@@ -1252,7 +1260,7 @@ struct InverseLaunchContext
         int64_t updateJobs = UpdateJobs(rows);
         real_lu_inverse_update_kernel<<<std::min<int64_t>(cores, updateJobs), nullptr, stream>>>(
             workspace, info, n, pitch, matrixStride, batch, begin, rows);
-        return 0;
+        return CheckLaunchStatus();
     }
 
     int Solve() const
@@ -1279,7 +1287,7 @@ struct InverseLaunchContext
         }
         real_lu_unpack_inverse_kernel<<<std::min<int64_t>(cores, jobs), nullptr, stream>>>(
             workspace, c, info, n, ldc, pitch, matrixStride, batch, arrays);
-        return 0;
+        return CheckLaunchStatus();
     }
 };
 
