@@ -524,6 +524,121 @@ def test_paco_exemptions_still_match_file_reality():
     )
 
 
+THIRD_PARTY_DOCS = (
+    ROOT / "docs" / "THIRD_PARTY.md",
+    ROOT / "docs" / "THIRD_PARTY_en.md",
+)
+
+
+def _registry_base_dir(token, doc_name, problems):
+    """目录语境 token：返回去掉尾斜杠的目录名；目录不存在时记入问题列表。"""
+    base = token.rstrip("/")
+    if not (ROOT / base).is_dir():
+        problems.append(f"{doc_name}: 登记目录 {token} 不存在")
+    return base
+
+
+def _registry_glob_files(base, token, doc_name, problems):
+    """通配 token 相对目录语境展开 → 排序后的仓内相对路径列表；无匹配记问题。"""
+    pattern = f"{base}/{token}" if base else token
+    matched = []
+    for path in ROOT.glob(pattern):
+        matched.append(str(path.relative_to(ROOT)))
+    if not matched:
+        problems.append(f"{doc_name}: 登记通配 {token} 无匹配文件")
+    matched.sort()
+    return matched
+
+
+def _registry_plain_files(candidate, token, doc_name, problems):
+    """精确文件 token：文件存在返回单元素集合，否则记问题并返回空集合。"""
+    if (ROOT / candidate).is_file():
+        return {candidate}
+    problems.append(f"{doc_name}: 登记文件 {token} 不存在")
+    return set()
+
+
+def _registry_row_files(tokens, doc_name, problems):
+    """按序解析一行登记的 token → 该行指向的文件集合。
+
+    以 / 结尾的 token 建立目录语境（_registry_base_dir），含 * 的 token 按语境
+    展开 glob（_registry_glob_files），其余按语境解析为精确文件
+    （_registry_plain_files）；细则下沉 helper，本函数块嵌套保持两层。
+    """
+    files = set()
+    base = ""
+    for token in tokens:
+        if token.endswith("/"):
+            base = _registry_base_dir(token, doc_name, problems)
+            continue
+        if "*" in token:
+            files.update(_registry_glob_files(base, token, doc_name, problems))
+        else:
+            candidate = f"{base}/{token}" if base else token
+            files.update(_registry_plain_files(candidate, token, doc_name, problems))
+    return files
+
+
+def _registry_doc_files(doc, problems):
+    """解析单份 THIRD_PARTY 文档的组件表「仓库内路径」列 → 该文档指向的文件集合。
+
+    单元格内 token 以反引号成对；解析不出反引号 token 的行跳过；整表解析不出
+    任何组件行时直接报问题，防止表格结构变化后守卫静默失效。
+    """
+    files = set()
+    rows = 0
+    for line in doc.read_text(encoding="utf-8").splitlines():
+        if not line.startswith("|"):
+            continue
+        cells = line.split("|")
+        if len(cells) < 3:
+            continue
+        tokens = re.findall(r"`([^`]+)`", cells[2])
+        if not tokens:
+            continue
+        rows += 1
+        files.update(_registry_row_files(tokens, doc.name, problems))
+    if rows == 0:
+        problems.append(f"{doc.name}: 清单表未解析出任何组件行（表格结构可能已变化）")
+    return files
+
+
+def _third_party_registry():
+    """解析 THIRD_PARTY 组件清单表的「仓库内路径」列 → (解析出的文件集合, 登记问题列表)。"""
+    files = set()
+    problems = []
+    for doc in THIRD_PARTY_DOCS:
+        if not doc.is_file():
+            problems.append(f"{doc.name}: 清单文档不存在")
+            continue
+        files.update(_registry_doc_files(doc, problems))
+    return files, problems
+
+
+def test_third_party_registry_matches_file_reality():
+    """THIRD_PARTY 组件清单登记的文本形态文件必须存在且携带 PACO/GPL 署名。
+
+    维护约定（docs/THIRD_PARTY.md）：「触碰上表所列文件时保留其原始 PACO 双许可
+    文件头，不得替换为 CANN OSL 头」。9621d6d 声明式冒烟迁移的教训：带 PACO 署名
+    的 data/gen_data.py 与 data/verify_result.py 被删除，改写出的 st/golden.py 却
+    配了 CANN OSL 头，而清单表仍将其登记为 GPL-3.0-or-later 成分——前缀级
+    「至少一个署名文件」守卫（上一条）无法发现这种单文件换头。本条把清单收敛到
+    文件粒度：登记路径必须存在；文本形态的登记文件必须含 PACO 署名；.json 无法
+    携带头注释，豁免署名检查（存在性仍校验）。
+    """
+    files, problems = _third_party_registry()
+    for name in sorted(files):
+        if name.endswith(".json"):
+            continue
+        text = (ROOT / name).read_text(encoding="utf-8", errors="ignore")
+        if not PACO_ATTRIBUTION.search(text):
+            problems.append(f"{name}: 已登记为第三方成分但无 PACO/GPL 署名头")
+    assert not problems, (
+        "THIRD_PARTY 组件清单与文件现实失配（按维护约定保留原始 PACO 双许可头，"
+        "或同步更新清单与 OAT 豁免理由）：" + "; ".join(problems)
+    )
+
+
 def _filepath_exemptions():
     """OAT.xml 中全部路径级（filepath）豁免登记的正则原文。"""
     config = ET.parse(OAT_CONFIG).getroot()
