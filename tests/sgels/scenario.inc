@@ -166,6 +166,7 @@ bool RestoreQOnDevice(aclsolverHandle_t handle, aclrtStream stream, int m, int n
         freeAll();
         return false;
     }
+    freeAll();
     return true;
 }
 
@@ -272,6 +273,7 @@ bool RoundTripOnDevice(aclsolverHandle_t handle, aclrtStream stream, int m, int 
         freeAll();
         return false;
     }
+    freeAll();
     return true;
 }
 
@@ -380,6 +382,7 @@ bool XlarftCallDevice(aclsolverHandle_t handle, aclrtStream stream, int n, int k
         freeAll();
         return false;
     }
+    freeAll();
     return true;
 }
 
