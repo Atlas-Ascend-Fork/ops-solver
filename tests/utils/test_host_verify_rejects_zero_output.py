@@ -157,6 +157,11 @@ INVALID_SIZE_ARGS = [
 _DEFAULT_PATTERN = re.compile(
     r"sys\.argv\[(\d+)\]\)? if len\(sys\.argv\) > \d else (\w+)(?![\w.])"
 )
+# argparse 形态：add_argument("m"/"n", ..., default=32 / default="32")
+_ARG_DEFAULT_PATTERN = re.compile(
+    r'add_argument\(\s*"(m|n)".*?default\s*=\s*(?:"(\d+)"|(\w+))', re.S
+)
+_ARG_INDEX = {"m": 0, "n": 1}
 
 
 def _int_constant(text, token):
@@ -168,13 +173,17 @@ def _int_constant(text, token):
 
 
 def _default_sizes(path):
-    """收集脚本里 "sys.argv[k] if len(sys.argv) > k else <默认值>" 的默认尺寸（argv 下标 → 整数）。"""
+    """收集脚本里 argv 下标 → 默认尺寸，兼容 sys.argv 三元式与 argparse default。"""
     text = path.read_text(encoding="utf-8")
     sizes = {}
     for index, token in _DEFAULT_PATTERN.findall(text):
         value = _int_constant(text, token)
         if value is not None:
             sizes.update({int(index): value})
+    for name, quoted, token in _ARG_DEFAULT_PATTERN.findall(text):
+        value = _int_constant(text, quoted or token)
+        if value is not None:
+            sizes[_ARG_INDEX[name]] = value
     return sizes
 
 
@@ -202,9 +211,11 @@ def test_gen_data_rejects_invalid_size_before_writing(tmp_path, op, args):
 )
 def test_gen_data_and_verify_default_sizes_agree(op):
     data = ROOT / "tests" / op / "data"
-    assert _default_sizes(data / "gen_data.py") == _default_sizes(
-        data / "verify_result.py"
-    ), op
+    gen_sizes = _default_sizes(data / "gen_data.py")
+    verify_sizes = _default_sizes(data / "verify_result.py")
+    assert gen_sizes, f"{op}: gen_data.py default sizes not recognized"
+    assert verify_sizes, f"{op}: verify_result.py default sizes not recognized"
+    assert gen_sizes == verify_sizes, op
 
 
 # ---------------------------------------------------------------------------

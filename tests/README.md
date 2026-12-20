@@ -23,6 +23,7 @@ tests/<op>/
 | tests/common/test_host_qr_declared.py | 实数 QR 声明判据与路由：sgeqrf SQRT01 实数阈值/宽矩阵/扰动及非有限拒绝，sorgqr SQRT02 部分反射子与 Q 非法值，sormqr SQRT03 四向乘法、设备显式 Q 不被 CPU Q 替代、op1/Q 非有限拒绝及 runner 对 A/C/tau/Q、side/trans 的文件透传；复数 QR 三门保持 | HostUT | tests/common/solver_smoke、sgeqrf/sorgqr/sormqr 的 st 声明、测试自身 |
 | tests/common/test_host_ci_smoke_bom.py | select_ops.py 识别带 UTF-8 BOM 的改动文件列表首行（#1226）：同一路径有无 BOM 均定向到 sgetri，不退化为全量冒烟 | HostUT | scripts/ci/select_ops.py、测试自身 |
 | tests/common/test_host_ci_ut_timeout.py | run_host_ut.sh 对 UT_TIMEOUT_SECONDS 零值、超范围整数与前导零十进制值的校验（#1225）：超范围不绕过守卫继续执行，退出码 2 | HostUT | scripts/ci/run_host_ut.sh、测试自身 |
+| tests/common/test_host_sgetrf_data_cli.py | sgetrf 数据脚本命令行：`gen_data.py`/`verify_result.py` 的 `--help` 用法输出、非法/非正维度干净报错、无参默认 32x32 生成 `input/A_gm.bin` 及 `verify_result.parse_args([])` 默认尺寸（#1528） | HostUT | tests/sgetrf/data/gen_data.py、tests/sgetrf/data/verify_result.py、测试自身 |
 | tests/cheevj/ut/test_host_cheevj_2x2_vector_host.py | cheevj host 数值块（2x2 向量差分） | HostUT | src/cheevj/cheevj_host.cpp、测试自身 |
 | tests/cheevj/ut/test_host_cheevj_householder_scalars.py | cheevj Householder 反射标量计算 ComputeReflectorScalars 零列/NaN/Inf 与极大极小值缩放防上/下溢 Host 回归 | HostUT | src/cheevj/kernel/cheevj_householder_common.inc、cheevj_householder_n1024_impl_part2.inc、测试自身 |
 | tests/cheevj/ut/test_host_cheevj_stage16.py | cheevj stage block Jacobi16 的归一化复数模长 StageComplexAbs、StageSqrtApprox(+Inf)、StageMaxFloat NaN 传播与 ComputeStageJacobiRotation 防溢出/下溢 Host 回归 | HostUT | src/cheevj/kernel/cheevj_stage_block_jacobi16.hpp、cheevj_jacobi_common.inc、测试自身 |

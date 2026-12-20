@@ -10,6 +10,7 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # -----------------------------------------------------------------------------------------------------------
 
+import argparse
 import logging
 import os
 import sys
@@ -37,13 +38,34 @@ eps = 1e-3
 error_tol = 1e-4
 
 
-def main():
-    if len(sys.argv) > 3:
+def parse_args(argv=None):
+    raw = sys.argv[1:] if argv is None else list(argv)
+    if len(raw) > 2:
         raise ValueError("expected at most two matrix dimensions (m, n)")
-    m = int(sys.argv[1]) if len(sys.argv) > 1 else 32
-    n = int(sys.argv[2]) if len(sys.argv) > 2 else 32
+    parser = argparse.ArgumentParser(
+        description="Verify sgetrf LU reconstruction accuracy."
+    )
+    parser.add_argument(
+        "m", nargs="?", default="32", help="number of rows (default: 32)"
+    )
+    parser.add_argument(
+        "n", nargs="?", default="32", help="number of columns (default: 32)"
+    )
+    args = parser.parse_args(raw)
+    try:
+        m = int(args.m)
+        n = int(args.n)
+    except ValueError as exc:
+        raise ValueError(
+            f"invalid matrix dimensions (m, n): {args.m!r}, {args.n!r}"
+        ) from exc
     if m <= 0 or n <= 0:
         raise ValueError(f"matrix dimensions must be positive, got m={m}, n={n}")
+    return m, n
+
+
+def main(argv=None):
+    m, n = parse_args(argv)
     t = min(m, n)
 
     # 读取输入文件（尾部不完整元素直接报错，issue #202）
