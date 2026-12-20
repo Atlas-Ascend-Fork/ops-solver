@@ -232,3 +232,46 @@ def test_verify_rejects_incomplete_manifest(tmp_path, monkeypatch, duplicate):
     manifest.write_text(first_row * (2 if duplicate else 1))
     with pytest.raises(RuntimeError, match="incomplete or duplicate cases"):
         runpy.run_path(str(entry), run_name="__main__")
+
+
+# fixture_runner.cpp（cpotrf_950 族设备二进制的 C++ fixture runner）的 info 槽位契约：
+# RunCase 路径的零批量槽位由 1ada237 按 #1342 收进 InfoSlots，RunPerfCase 路径的手写
+# 尺寸直到 !1544 才补齐；此前 Host 回归只守护 fixtures.py 侧，C++ 侧契约无人钉住。
+
+FIXTURE_RUNNER = FIXTURES_DIR / "fixture_runner.cpp"
+
+
+def _info_sizing_args(text):
+    """返回 fixture_runner.cpp 中每处 "std::vector<int> info(" 的实参文本（括号配对）。"""
+    marker = "std::vector<int> info("
+    collected = []
+    pos = text.find(marker)
+    while pos >= 0:
+        start = pos + len(marker)
+        depth = 1
+        idx = start
+        while idx < len(text) and depth:
+            depth += (text[idx] == "(") - (text[idx] == ")")
+            idx += 1
+        stop = idx - 1
+        collected.append(text[start:stop])
+        pos = text.find(marker, idx)
+    return collected
+
+
+def test_fixture_runner_info_sizing_goes_through_infoslots():
+    """fixture_runner.cpp 的 info 槽位分配必须全部经 InfoSlots（#1342 槽位契约）。
+
+    手写 batch?batch:1 尺寸会让零批量 PotrsBatched 用例分配空 info 向量，并在设备
+    缓冲与落盘路径越界（RunCase 与 RunPerfCase 两处同根因，!1544 补齐第二处）；
+    InfoSlots 按写入语义区分逐槽/首槽/零批量保留 1 槽。本守卫把契约钉在源码现实
+    上：新增或回退任何手动尺寸分配点即时变红。
+    """
+    text = FIXTURE_RUNNER.read_text(encoding="utf-8")
+    assert "size_t InfoSlots(Operation operation, int storageBatch)" in text, (
+        "fixture_runner.cpp 缺少 InfoSlots 定义"
+    )
+    sites = _info_sizing_args(text)
+    assert len(sites) >= 2, f"info 分配点数量异常：{sites}"
+    for args in sites:
+        assert "InfoSlots(" in args, f"info 分配未走 InfoSlots 槽位契约：{args.strip()}"

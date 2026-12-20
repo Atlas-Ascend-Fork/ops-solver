@@ -164,6 +164,27 @@ def test_cgeqrf_call_sites_pass_norm2k_without_unscaled_square():
         assert "x0Real * x0Real + x0Imag * x0Imag" not in block
 
 
+def test_cgeqrf_load_rows_guard_dma_stride_fallback():
+    """LoadRowsAndAccumNorm 须在列间步长超 16 位时回退逐列拷贝（#1632）。
+
+    DataCopy/DataCopyPad 的步长字段为 16 位：padM 较大时 (padM-rows)*sizeof(float)
+    或 (padM-aligned_rows)/8 可超过 0xffff，单次多列拷贝会静默按截断步长读错
+    地址。修复要求两个分支都在 columns>1 且步长超限时以 int64 列偏移逐列拷贝；
+    回退该修复即回到 #1632 的越读形态，本守卫即时变红。
+    """
+    text = HEADER.read_text(encoding="utf-8")
+    block = _extract_block(text, "void LoadRowsAndAccumNorm(GlobalTensor<float>& src")
+    assert "columns > 1 && srcStrideBytes > 0xffffULL" in block, (
+        "rows&7 分支缺少 srcStrideBytes 超 16 位的逐列回退"
+    )
+    assert "columns > 1 && srcStrideBlocks > 0xffffULL" in block, (
+        "else 分支缺少 srcStrideBlocks 超 16 位的逐列回退"
+    )
+    assert block.count("static_cast<int64_t>(c) * padM") == 2, (
+        "两个回退分支都应以 int64 列偏移逐列拷贝"
+    )
+
+
 @pytest.mark.parametrize("optimization", ("-O0", "-O2"))
 def test_cgeqrf_make_householder_range(optimization, tmp_path):
     compiler = shutil.which("clang++") or shutil.which("g++") or shutil.which("c++")

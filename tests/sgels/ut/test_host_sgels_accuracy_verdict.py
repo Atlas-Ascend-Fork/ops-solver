@@ -316,3 +316,30 @@ void Tally(bool, int *, int *) {}
         )
         assert run.returncode == 0, (args, run.stdout, run.stderr)
         assert run.stdout.splitlines()[0] == mode
+
+
+def test_scenario_success_paths_release_device_buffers():
+    """scenario.inc 三个场景函数的成功路径必须 freeAll() 后再返回（!1541）。
+
+    RestoreQOnDevice / RoundTripOnDevice / XlarftCallDevice 各自持有五个设备缓冲；
+    修复前成功路径直接 return true 不释放，长时间冒烟会持续囤积设备内存（失败
+    路径本就释放）。本守卫钉住成功路径的释放形态：删除任一 freeAll() 即时变红。
+    """
+    source = (ROOT / "tests/sgels/scenario.inc").read_text(encoding="utf-8")
+    for name in ("RestoreQOnDevice", "RoundTripOnDevice", "XlarftCallDevice"):
+        signature = re.search(rf"(?m)^bool {re.escape(name)}\s*\(", source)
+        assert signature is not None, f"scenario.inc 缺少场景函数：{name}"
+        brace = source.index("{", signature.end())
+        depth = 0
+        end = -1
+        for idx in range(brace, len(source)):
+            depth += (source[idx] == "{") - (source[idx] == "}")
+            if depth == 0:
+                end = idx + 1
+                break
+        assert end > 0, f"{name} 函数体括号不配对"
+        begin = signature.start()
+        block = source[begin:end]
+        assert re.search(r"freeAll\(\);\s*\n\s*return true;", block), (
+            f"{name} 成功路径未先 freeAll() 再 return true"
+        )
