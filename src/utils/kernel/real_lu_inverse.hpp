@@ -11,6 +11,14 @@
 
 namespace RealLuKernel
 {
+__aicore__ inline float ComputeUpperInverseOffDiag(float upper, float a00, float a11)
+{
+    const float absUpper = upper >= 0.0f ? upper : -upper;
+    const float absA00 = a00 >= 0.0f ? a00 : -a00;
+    const float absA11 = a11 >= 0.0f ? a11 : -a11;
+    const bool pickA11First = (absUpper >= 1.0f) ? (absA11 < absA00) : (absA11 > absA00);
+    return pickA11First ? ((upper * (-a11)) * a00) : ((upper * a00) * (-a11));
+}
 class Inverse
 {
    public:
@@ -145,8 +153,11 @@ class Inverse
         Divide(rhs, rhs, tmp, 2);
         Fence<HardEvent::V_S>();
         float a00 = rhs.GetValue(0), a11 = rhs.GetValue(1);
-        float a01 = (upper * a00) * (-a11), a10 = -(a11 * lower);
-        a00 = a00 - a01 * lower;
+        float a01 = ComputeUpperInverseOffDiag(upper, a00, a11), a10 = -(a11 * lower);
+        if (lower != 0.0f)
+        {
+            a00 = a00 - a01 * lower;
+        }
         if (piv.GetValue(0) == 2)
         {
             // 行交换时 A^-1 = U^-1 L^-1 P（P 为 2x2 交换阵），即对 x = U^-1 L^-1 做列交换。

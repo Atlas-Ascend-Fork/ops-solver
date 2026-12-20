@@ -92,6 +92,7 @@ tests/<op>/
 | tests/common/test_host_getrs_entry_guards.py | Sgetrs 和 Cgetrs 的入参、流和主元 | HostUT | 对应 Host 实现、测试自身 |
 | tests/utils/test_host_load_pivots.py | load_pivots 的 1-based 主元校验 | HostUT | tests/utils/lu_verify_utils.py、测试自身 |
 | tests/sgetri/ut/test_host_sgetri_entry_guards.py | Sgetri 的形状、设备指针和工作区 | HostUT | 对应 Host 实现、测试自身 |
+| tests/sgetri/ut/test_host_sgetri_inverse_two_scale.py | RealLuKernel 2x2 求逆 ComputeUpperInverseOffDiag 避免中间乘积上溢/下溢并守卫零 lower Host 回归 | HostUT | src/utils/kernel/real_lu_inverse.hpp、测试自身 |
 | tests/utils/test_host_contract_warning.py | contract_warning 超限提示 + resolve_data_dir 双布局 | HostUT | tests/utils/lu_verify_utils.py、测试自身 |
 | tests/utils/test_host_run_cli.py | run_cli 的退出码语义（True→0 / False/异常→1） | HostUT | tests/utils/lu_verify_utils.py、测试自身 |
 | tests/common/test_host_cmake_test_env_fallback.py | tests/CMakeLists.txt 对 build.sh 专有环境变量的回退：直接调用 cmake（未经 build.sh）时 LINUX_INCLUDE_PATH / EAGER_LIBRARY_PATH 回退到 CANN 安装路径，build.sh 导出的值优先，CANN 路径未知时保持为空（探针工程 add_subdirectory 仓库 test 目录后回显变量）；指定 FETCHCONTENT_SOURCE_DIR_CATLASS 时 CATLASS 头文件目录从所选源码目录导出 | HostUT | tests/CMakeLists.txt、cmake/third_party/catlass-fetch.cmake、测试自身 |
