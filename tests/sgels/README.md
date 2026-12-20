@@ -15,6 +15,9 @@ Solver SSgels 算子实现（`aclsolverSSgels / aclsolverSSgels_bufferSize`）�
 │   ├── CMakeLists.txt       // 编译工程文件
 │   ├── README.md            // 说明文档（本文件）
 │   ├── sgels_test.cpp    // 算子调用样例与自测
+│   ├── scenario.inc         // 跨接口必测场景（任务书 §3.5）
+│   ├── scenario_chain.inc    // 链式调用必测场景
+│   ├── ut                   // Host 回归守卫（test_host_*.py）
 │   └── data                 // 测试数据目录
 │       ├── sgels_cases.txt      // 精度/性能用例 166 条（其中 108 条 cuSolver 自己失败、无 GPU 基线）
 │       └── sgels_cases_pow2.txt // 2^k 与 2^k-1 形状 46 条，nrhs 轮转 1/8/32/128

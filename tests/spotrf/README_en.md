@@ -16,6 +16,7 @@ Solver Spotrf operator implementation.
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── spotrf_test.cpp     // Operator invocation sample
+│   ├── ut                  // Host regression guards (test_host_*.py)
 │   └── st
 │       ├── cases.json
 │       └── golden.py

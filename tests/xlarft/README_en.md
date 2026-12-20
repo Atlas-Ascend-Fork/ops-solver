@@ -15,6 +15,7 @@ Solver Xlarft operator implementation (`aclsolverXlarft / aclsolverXlarft_buffer
 │   ├── CMakeLists.txt       // Build project file
 │   ├── README.md            // Description document (this file)
 │   ├── xlarft_test.cpp   // Operator invocation sample and self-test
+│   ├── ut                   // Host regression guards (test_host_*.py)
 │   └── data                 // Test data directory
 │       └── README.md          // Description: the task package has no xlarft directory (no cases.json / bench_result.json),
 │                             //       shapes are listed by the test itself, and performance only records absolute durations

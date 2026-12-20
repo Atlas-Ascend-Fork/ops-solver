@@ -17,6 +17,7 @@ This test drives the new `aclsolverStatus_t` API through `tests/utils/complex_so
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── cgetri_test.cpp     // Operator invocation sample
+│   ├── ut                  // Host regression guards (test_host_*.py)
 │   └── st                  // Declared smoke suite (tests/common/solver_smoke)
 │       ├── cases.json      // Case and accuracy verdict declarations
 │       └── golden.py       // CPU-side data construction (reproduces the legacy gen_data)

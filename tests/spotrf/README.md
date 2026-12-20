@@ -16,6 +16,7 @@ Solver Spotrf算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── spotrf_test.cpp     // 算子调用样例
+│   ├── ut                  // Host 回归守卫（test_host_*.py）
 │   └── st
 │       ├── cases.json
 │       └── golden.py

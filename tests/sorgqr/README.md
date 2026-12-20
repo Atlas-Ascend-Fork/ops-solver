@@ -16,6 +16,7 @@ Solver Sorgqr 算子实现（`aclsolverSorgqr / aclsolverSorgqr_bufferSize`）�
 │   ├── README.md            // 说明文档（本文件）
 │   ├── sorgqr_test.cpp      // 算子调用样例与自测
 │   ├── st                   // 声明式冒烟：cases.json + golden.py
+│   ├── ut                   // Host 回归守卫（test_host_*.py）
 │   └── assets
 │       ├── cases            // sweep/perf 形状清单（165 条及 44 条）
 │       └── data             // runner 生成的声明式输入/输出，不入库

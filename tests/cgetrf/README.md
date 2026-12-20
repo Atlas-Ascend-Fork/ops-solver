@@ -17,6 +17,7 @@ Solver Cgetrf算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cgetrf_test.cpp     // 算子调用样例
+│   ├── ut                  // Host 回归守卫（test_host_*.py）
 │   └── st                  // 声明式冒烟套件（tests/common/solver_smoke）
 │       ├── cases.json      // 用例与精度判据声明
 │       └── golden.py       // CPU 侧数据构造（复现存量 gen_data）

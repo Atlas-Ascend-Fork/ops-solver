@@ -15,6 +15,9 @@ Solver SSgels operator implementation (`aclsolverSSgels / aclsolverSSgels_buffer
 │   ├── CMakeLists.txt       // Build project file
 │   ├── README.md            // Description document (this file)
 │   ├── sgels_test.cpp    // Operator invocation sample and self-test
+│   ├── scenario.inc         // Cross-API must-test scenarios (task book §3.5)
+│   ├── scenario_chain.inc    // Chained invocation must-test scenarios
+│   ├── ut                   // Host regression guards (test_host_*.py)
 │   └── data                 // Test data directory
 │       ├── sgels_cases.txt      // 166 accuracy/performance cases (of which 108 failed by cuSolver itself, with no GPU baseline)
 │       └── sgels_cases_pow2.txt // 46 cases of 2^k and 2^k-1 shapes, with nrhs rotating 1/8/32/128

@@ -26,7 +26,8 @@ pre-commit 仅保留代码提交质量与开源合规钩子；Host 测试回归�
    工具（防止中英双语清单与目录现实漂移，读者漏检在用工具及其消费方）；
 7. tests/<op>/README.md 与 README_en.md 的目录树必须登记目录内全部深度 1 的
    真实文件与子目录（防止 ut/ Host 回归守卫、适配头等测试资产新增后对读者
-   不可见）；assets/data/ 等嵌套路径允许预登记，按首段路径分量匹配。
+   不可见）；assets/data/ 等嵌套路径允许预登记，按首段路径分量匹配；
+   ```text 与裸 ``` 两种围栏的目录树均参与核验。
 """
 
 import importlib.util
@@ -176,7 +177,9 @@ def test_en_readme_rows_belong_to_host_ut_gate():
     for name, text in en.items():
         if "| HostUT |" not in text:
             offenders.append(name)
-    assert not offenders, f"tests/README_en.md 登记行的运行门禁列未标注 HostUT：{offenders}"
+    assert not offenders, (
+        f"tests/README_en.md 登记行的运行门禁列未标注 HostUT：{offenders}"
+    )
 
 
 UTILS_TOOLS_SUFFIXES = (".py", ".h", ".cpp")
@@ -234,8 +237,33 @@ OP_README_NAMES = ("README.md", "README_en.md")
 OP_README_TREE_EXCLUDED_DIRS = ("utils", "common")
 
 
+def _fence_blocks(text):
+    """按行配对 ``` 围栏，产出语言标记为空或 text 的已闭合块内容。
+
+    带语言标记的块（如 ```bash）整体跳过：其闭围栏行不会被误认为裸块
+    的开围栏，避免带语言代码块在前时配对错位、目录树被静默跳过。
+    """
+    lines = text.splitlines()
+    index, total = 0, len(lines)
+    while index < total:
+        opening = re.match(r"^```([^\s`]+)?[ \t]*$", lines[index])
+        if opening is None:
+            index += 1
+            continue
+        language = opening.group(1)
+        end = index + 1
+        while end < total and not re.match(r"^```[ \t]*$", lines[end]):
+            end += 1
+        if end >= total:
+            return
+        body = index + 1
+        if language in (None, "text"):
+            yield "\n".join(lines[body:end])
+        index = end + 1
+
+
 def _readme_tree_names(readme, root_name):
-    """README 首个目录树块中深度 1 条目登记的名称；无树返回 None。
+    """README 首个目录树块（```text 或裸 ``` 围栏）中深度 1 条目登记的名称；无树返回 None。
 
     根行若画成树行（├── <算子名>）即根目录自身，先行剔除；余下块内最小
     缩进前缀即深度 1（兼容根行顶格与根行带 │ 前缀两种树写法），子级行
@@ -244,7 +272,7 @@ def _readme_tree_names(readme, root_name):
     约定保持一致。
     """
     text = readme.read_text(encoding="utf-8")
-    for block in re.findall(r"```text\n(.*?)```", text, re.S):
+    for block in _fence_blocks(text):
         if "──" not in block:
             continue
         rows = []
@@ -271,36 +299,81 @@ def _readme_tree_names(readme, root_name):
     return None
 
 
+def _write_lines(path, *lines):
+    """把若干行写入文件（每行以换行结束），返回该路径。"""
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
 def test_readme_tree_names_depth1_contract(tmp_path):
-    """解析契约：根行剔除、最小缩进即深度 1、注释剥离、嵌套路径取首段。"""
-    readme = tmp_path / "README.md"
-    readme.write_text(
-        "```text\n"
-        "op/\n"
-        "├── a.cpp  # 注释\n"
-        "├── assets/data/  # runner 生成\n"
-        "├── st/\n"
-        "│   └── cases.json\n"
-        "├── ...\n"
-        "└── ut/  # 守卫\n"
-        "```\n",
-        encoding="utf-8",
+    """深度 1 契约：注释剥离、嵌套路径取首段、子级行不进登记集合、占位条目剔除。"""
+    readme = _write_lines(
+        tmp_path / "README.md",
+        "```text",
+        "op/",
+        "├── a.cpp  # 注释",
+        "├── assets/data/  # runner 生成",
+        "├── st/",
+        "│   └── cases.json",
+        "├── ...",
+        "└── ut/  # 守卫",
+        "```",
     )
     assert _readme_tree_names(readme, "op") == {"a.cpp", "assets", "st", "ut"}
-    rooted = tmp_path / "README_b.md"
-    rooted.write_text(
-        "```text\n"
-        "├── op\n"
-        "│   ├── a.cpp  // 注释\n"
-        "│   ├── st\n"
-        "│   │   └── cases.json\n"
-        "│   └── assets/data/\n"
-        "```\n",
-        encoding="utf-8",
+
+
+def test_readme_tree_names_root_drawn_as_tree_row(tmp_path):
+    """根行画成树行（├── <算子名>）即根目录自身：先剔除，余下最小缩进为深度 1。"""
+    rooted = _write_lines(
+        tmp_path / "README_b.md",
+        "```text",
+        "├── op",
+        "│   ├── a.cpp  // 注释",
+        "│   ├── st",
+        "│   │   └── cases.json",
+        "│   └── assets/data/",
+        "```",
     )
     assert _readme_tree_names(rooted, "op") == {"a.cpp", "st", "assets"}
-    plain = tmp_path / "plain.md"
-    plain.write_text("无目录树\n", encoding="utf-8")
+
+
+def test_readme_tree_names_bare_fence(tmp_path):
+    """裸 ``` 围栏里的目录树同样参与核验。"""
+    bare = _write_lines(
+        tmp_path / "README_bare.md",
+        "```",
+        "op2/",
+        "├── a.cpp",
+        "└── ut/",
+        "```",
+    )
+    assert _readme_tree_names(bare, "op2") == {"a.cpp", "ut"}
+
+
+def test_readme_tree_names_after_language_fence(tmp_path):
+    """树之前有带语言标记的代码块时，围栏配对不错位、目录树不被跳过。"""
+    lang_lead = _write_lines(
+        tmp_path / "README_lang_lead.md",
+        "## 编译运行",
+        "",
+        "```bash",
+        "python3 run.py",
+        "```",
+        "",
+        "## 目录结构介绍",
+        "",
+        "```",
+        "op3/",
+        "├── a.cpp",
+        "└── ut/",
+        "```",
+    )
+    assert _readme_tree_names(lang_lead, "op3") == {"a.cpp", "ut"}
+
+
+def test_readme_tree_names_absent_returns_none(tmp_path):
+    """无目录树返回 None。"""
+    plain = _write_lines(tmp_path / "plain.md", "无目录树")
     assert _readme_tree_names(plain, "op") is None
 
 

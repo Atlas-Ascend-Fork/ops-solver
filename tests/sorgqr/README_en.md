@@ -16,6 +16,7 @@ Solver Sorgqr operator implementation (`aclsolverSorgqr / aclsolverSorgqr_buffer
 │   ├── README.md            // Description document (this file)
 │   ├── sorgqr_test.cpp      // Operator invocation sample and self-test
 │   ├── st                   // Declared smoke cases: cases.json + golden.py
+│   ├── ut                   // Host regression guards (test_host_*.py)
 │   └── assets
 │       ├── cases            // Sweep/perf shape lists (165 and 44 cases)
 │       └── data             // Generated declared inputs/outputs, not committed
