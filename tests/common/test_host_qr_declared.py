@@ -91,6 +91,15 @@ def test_real_qr_defaults_preserve_dtype_specific_thresholds():
     assert complex_defaults["ortho_tol"] == 1e-4
 
 
+def test_dqrt01_large_complex_input_keeps_nonzero_ratio():
+    source = np.array([[3e38 + 3e38j]], dtype=np.complex64)
+    q = np.eye(1, dtype=np.complex64)
+    upper = np.array([[3e38 + 2e38j]], dtype=np.complex64)
+    ratio = compare.dqrt01_ratio(source, q, upper, 2.0**-24)
+    expected = abs(complex(upper.item()) - source.item()) / abs(source.item()) * 2**24
+    assert ratio == pytest.approx(expected)
+
+
 def test_complex_qr_keeps_three_gates():
     source = np.array([[1 + 2j, 3 - 1j], [-2 + 0.5j, 4 + 1j]], dtype=np.complex64)
     from scipy.linalg import lapack

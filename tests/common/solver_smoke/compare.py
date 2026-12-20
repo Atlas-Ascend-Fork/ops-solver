@@ -436,7 +436,7 @@ def _qr_hard_limit(anchor_abs, ulp_factor, floor, real_dtype):
 
 def _matrix_one_norm(matrix):
     """Matrix one-norm (max column absolute sum), matching LAPACK ``LANGE('1')``."""
-    abs_matrix = np.abs(np.asarray(matrix))
+    abs_matrix = np.abs(_comparison_array(matrix))
     if abs_matrix.size == 0:
         return 0.0
     return float(np.max(np.sum(abs_matrix.astype(np.float64), axis=0)))
