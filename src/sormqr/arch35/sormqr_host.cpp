@@ -255,19 +255,16 @@ aclsolverStatus_t CheckDeviceSpans(int32_t *devInfo, int32_t m, int32_t n, int32
 }
 }  // namespace
 
-aclsolverStatus_t aclsolverSormqr(aclsolverHandle_t handle, aclsolverSideMode_t side, aclsolverOperation_t trans, int m,
-                                  int n, int k, const float *A, int lda, const float *tau, float *C, int ldc,
-                                  float *work, int lwork, int *devInfo)
+aclsolverStatus_t CheckSormqrEntry(aclsolverHandle_t handle, aclsolverSideMode_t side, aclsolverOperation_t trans,
+                                   int32_t mi, int32_t ni, int32_t ki, int32_t ldai, int32_t ldci, int32_t *devInfo)
 {
     SOLVER_ECHECK(devInfo != nullptr, "aclsolverSormqr invalid param 13: devInfo is nullptr.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     SOLVER_ECHECK(handle != nullptr, "aclsolverSormqr: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
-
-    const int32_t mi = static_cast<int32_t>(m);
-    const int32_t ni = static_cast<int32_t>(n);
-    const int32_t ki = static_cast<int32_t>(k);
-    const int32_t ldai = static_cast<int32_t>(lda);
-    const int32_t ldci = static_cast<int32_t>(ldc);
+    // devInfo must be a current-device pointer before any WriteInfoSync path runs.
+    const auto stInfo = ComplexSolver::DeviceSpan(devInfo, sizeof(int32_t), alignof(int32_t), "aclsolverSormqr", 13);
+    SOLVER_ECHECK(stInfo == ACLSOLVER_STATUS_SUCCESS,
+                  "aclsolverSormqr invalid param 13: devInfo must be a Device ptr.", ACLSOLVER_STATUS_INVALID_VALUE);
 
     int32_t badIdx = 0;
     if (CheckShape(side, trans, mi, ni, ki, ldai, ldci, &badIdx) != ACLSOLVER_STATUS_SUCCESS)
@@ -277,6 +274,23 @@ aclsolverStatus_t aclsolverSormqr(aclsolverHandle_t handle, aclsolverSideMode_t 
                       "aclsolverSormqr invalid param: 需满足 side/trans 为合法枚举、m >= 0、n >= 0、k >= 0、k <= "
                       "nq、lda >= max(1, nq)、ldc >= max(1, m)。",
                       ACLSOLVER_STATUS_INVALID_VALUE);
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
+}
+
+aclsolverStatus_t aclsolverSormqr(aclsolverHandle_t handle, aclsolverSideMode_t side, aclsolverOperation_t trans, int m,
+                                  int n, int k, const float *A, int lda, const float *tau, float *C, int ldc,
+                                  float *work, int lwork, int *devInfo)
+{
+    const int32_t mi = static_cast<int32_t>(m);
+    const int32_t ni = static_cast<int32_t>(n);
+    const int32_t ki = static_cast<int32_t>(k);
+    const int32_t ldai = static_cast<int32_t>(lda);
+    const int32_t ldci = static_cast<int32_t>(ldc);
+    const aclsolverStatus_t entrySt = CheckSormqrEntry(handle, side, trans, mi, ni, ki, ldai, ldci, devInfo);
+    if (entrySt != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return entrySt;
     }
 
     const bool isLeft = (side == ACLSOLVER_SIDE_LEFT);
