@@ -625,6 +625,8 @@ def qr_residual(factors, tau, original, accuracy=None):
     rows, columns = actual.shape
     order = min(rows, columns)
     real_mode = storage in ("float32", "float64")
+    if np.isrealobj(actual) and np.any(np.imag(tau)):
+        return False, {"reason": "real QR requires real tau"}
     tau_values = np.asarray(tau, dtype=actual.dtype).reshape(-1)
     detail = {
         "qr_rows": int(rows),
@@ -764,6 +766,8 @@ def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
     accuracy = dict(accuracy or {})
     actual = np.asarray(q_matrix)
     fac = np.asarray(factors)
+    if np.isrealobj(actual) and np.any(np.imag(aux)):
+        return False, {"reason": "real QR requires real tau"}
     tau = np.asarray(aux, dtype=actual.dtype).reshape(-1)
     storage = actual.dtype.name
     if storage not in _ULP_REAL:
@@ -938,6 +942,8 @@ def ormqr_backward_residual(
     accuracy = dict(accuracy or {})
     actual = np.asarray(op1)
     c0 = np.asarray(c_original)
+    if np.isrealobj(actual) and np.any(np.imag(aux)):
+        return False, {"reason": "real QR requires real tau"}
     tau = np.asarray(aux, dtype=actual.dtype).reshape(-1)
     fac = np.asarray(factors)
     storage = actual.dtype.name

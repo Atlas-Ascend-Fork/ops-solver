@@ -74,6 +74,20 @@ def test_real_qr_rejects_perturbation_and_nonfinite_tau():
     assert not passed and not detail["finite"]
 
 
+@pytest.mark.parametrize("imag", [1.0, np.nan])
+def test_real_qr_rejects_imaginary_tau(imag):
+    q = np.eye(2, dtype=np.float32)
+    tau = np.zeros(2, dtype=np.complex64)
+    tau.imag[0] = imag
+    for passed, detail in (
+        compare.qr_residual(q, tau, q),
+        compare.q_unitary_residual(q, tau, q),
+        compare.ormqr_backward_residual(q, q, tau, q, "L", "N", q),
+    ):
+        assert not passed
+        assert "tau" in detail["reason"]
+
+
 def test_real_qr_defaults_preserve_dtype_specific_thresholds():
     real = case_decl.resolve_accuracy(
         {}, {}, {"accuracy": {"strategy": "qr_residual"}}, "float32", "real"
