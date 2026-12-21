@@ -1,67 +1,25 @@
 # Copyright (c) 2026 Huawei Technologies Co., Ltd.
-# This program is free software, you can redistribute it and/or modify it under the terms and conditions of 
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
 # CANN Open Software License Agreement Version 2.0 (the "License").
 # Please refer to the License for details. You may not use this file except in compliance with the License.
-# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED, 
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 # ============================================================================
 
-# Usage:
-#   Using clang-format to reformat a file:
-#     clang-format -i -style=Google <file>
+# 全仓 C/C++ 格式化的唯一权威配置：
+# pre-commit 的 clang-format 钩子以 --style=file 读取本文件；编辑器 clang-format
+# 集成默认同样从文件所在目录向上查找本文件。修改格式化规则只改本文件，
+# 不得在 .pre-commit-config.yaml 中内联样式，避免两处定义漂移。
+#
+# 用法（与 pre-commit clang-format 钩子行为一致）：
+#   clang-format -i --style=file <file>
+# 编辑器 clang-format 集成的版本应与钩子 pin 的版本（v18.1.8，见
+# .pre-commit-config.yaml）保持一致；跨大版本时选项默认值或序列化存在漂移，
+# 格式化结果可能与钩子行为不一致，以钩子行为为准。
 
 BasedOnStyle: Google
+IndentWidth: 4
 ColumnLimit: 120
-AccessModifierOffset: -4
+BreakBeforeBraces: Allman
 SortIncludes: false
-BreakBeforeBraces:  Custom
-
-# 大括号换行配置
-BraceWrapping:
-    AfterCaseLabel: false
-    AfterClass: false
-    AfterControlStatement: false
-    # AfterEnum: false (紧凑模式，左大括号和enum同行, enum Color {...), AfterEnum: true (左大括号和enum换行).
-    AfterEnum: false
-    AfterFunction: true
-    AfterNamespace: false
-    AfterStruct: false
-    AfterUnion: false
-    AfterExternBlock: false
-    BeforeCatch: false
-    BeforeElse: false
-    IndentBraces: false
-    SplitEmptyFunction: false
-    SplitEmptyRecord: true
-    SplitEmptyNamespace: true
-
-# Align
-AlignAfterOpenBracket: AlwaysBreak
-AlignEscapedNewlines: Left
-AlignOperands: true
-AlignTrailingComments: true
-AllowAllArgumentsOnNextLine: true
-AllowAllParametersOfDeclarationOnNextLine: true
-AlwaysBreakBeforeMultilineStrings: false
-AlwaysBreakTemplateDeclarations: true
-
-BinPackArguments: true
-BreakBeforeTernaryOperators: false
-SpacesBeforeTrailingComments: 1
-
-# poniter aligment
-DerivePointerAlignment: false
-PointerAlignment: Left
-
-# single line layout
-AllowShortBlocksOnASingleLine: false
-AllowShortCaseLabelsOnASingleLine: false
-AllowShortFunctionsOnASingleLine: true
-AllowShortIfStatementsOnASingleLine: false
-AllowShortLoopsOnASingleLine: false
-
-# tab space
-UseTab: Never
-IndentWidth:  4
-TabWidth: 4

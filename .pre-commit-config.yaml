@@ -43,7 +43,8 @@ repos:
       - id: clang-format
         files: \.(c|h|cpp|hpp|cc|hh|cxx|hxx)$
         args:
-          - "--style={BasedOnStyle: Google, IndentWidth: 4, ColumnLimit: 120, BreakBeforeBraces: Allman}"
+          # 样式以仓库根 .clang-format 为唯一权威，不得在此内联（避免与编辑器配置漂移）
+          - "--style=file"
           - "--verbose"
           - "-i"
         exclude: ^build/|^tests/complex_qr/solver_adapter\.h$
