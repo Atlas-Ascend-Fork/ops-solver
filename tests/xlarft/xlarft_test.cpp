@@ -18,7 +18,7 @@
  *       ratio     = err / ( k * max(1, max|T_ref64|) * eps_f32 )
  *       ratio_cpu = 同一公式，但 T 换成**同算法的 fp32 CPU 实现**
  *       PASS      <=> ratio <= max(5 * ratio_cpu, 1.0)
- *   参考实现是 float64 的 LAPACK slarft 等价实现（qr_core 的 Larft / LarftBackward），
+ *   参考实现是 float64 的 LAPACK slarft 等价实现（src/sgeqrf/kernel/householder.hpp 的 Larft / LarftBackward），
  *   与被测 kernel 是两套独立算法（kernel 走 G = V^T V + 按行分核递推）。
  *   另外两条结构性要求也进判据：
  *     - 被引用三角必须**全部写到**（T 事先投毒 -7）；

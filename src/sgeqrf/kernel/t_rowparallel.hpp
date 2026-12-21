@@ -26,20 +26,22 @@
  *     T(r, i) = sum_{c=i+1..r} T(r, c) * ( -tau_i * G(c, i) )，T(i,i) = tau_i
  * 同样只读第 r 行自己的历史值（那些列的 i 更大，先算过）。
  *
- * 本文件只在 kernel 里用（依赖 AscendC），host 侧的参考实现在 householder.h 的 Larft。
+ * 本文件只在 kernel 里用（依赖 AscendC），host 侧的参考实现在 householder.hpp 的 Larft。
  */
 #ifndef QR_CORE_T_ROWPARALLEL_H
 #define QR_CORE_T_ROWPARALLEL_H
 
 #ifdef __CCE_AICORE__
 
-namespace QrCore {
+namespace QrCore
+{
 
 /// 本核拥有的行数（行按 coreId 轮转分配：第 r 行的工作量是 (k-r)(k-r-1)/2，差异极大，
 /// 轮转比连续切块均衡得多）
 __aicore__ inline uint32_t TRowsOfCore(uint32_t k, uint32_t coreId, uint32_t coreNum)
 {
-    if (coreId >= k || coreNum == 0) {
+    if (coreId >= k || coreNum == 0)
+    {
         return 0;
     }
     return (k - coreId + coreNum - 1u) / coreNum;
@@ -53,18 +55,34 @@ __aicore__ inline float TRecurrenceSum(const AscendC::LocalTensor<float>& tl, ui
                                        uint32_t i, float taui)
 {
     float sum = 0.0f;
-    if (Backward) {
-        for (uint32_t c = i + 1u; c <= r; ++c) {
+    if (Backward)
+    {
+        for (uint32_t c = i + 1u; c <= r; ++c)
+        {
             const float g = StreamG ? gl.GetValue(c) : gl.GetValue(c * ldg + i);
             sum += tl.GetValue(q * ldtUb + c) * (-taui * g);
         }
-    } else {
-        for (uint32_t c = r; c < i; ++c) {
+    }
+    else
+    {
+        for (uint32_t c = r; c < i; ++c)
+        {
             const float g = StreamG ? gl.GetValue(c) : gl.GetValue(c * ldg + i);
             sum += tl.GetValue(q * ldtUb + c) * (-taui * g);
         }
     }
     return sum;
+}
+
+/// StreamG 模式：把 G 的第 i 行从 GM 拷进 UB 的 gl（长度 >= k 的暂存），并等待 MTE2 完成。
+__aicore__ inline void TStreamRow(const AscendC::LocalTensor<float>& gl, const AscendC::GlobalTensor<float>& gGm,
+                                  uint32_t i, uint32_t ldg, uint32_t k)
+{
+    AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(static_cast<size_t>(k) * sizeof(float)), 0, 0, 0};
+    AscendC::DataCopyPadExtParams<float> pd{false, 0, 0, 0};
+    AscendC::DataCopyPad(gl, gGm[static_cast<uint64_t>(i) * ldg], cp, pd);
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
 }
 
 /**
@@ -92,36 +110,43 @@ __aicore__ inline uint32_t BuildTRowParallel(const AscendC::LocalTensor<float>& 
                                              uint32_t coreNum)
 {
     const uint32_t myRows = TRowsOfCore(k, coreId, coreNum);
-    if (myRows > 0) {
+    if (myRows > 0)
+    {
         AscendC::Duplicate(tl, 0.0f, myRows * ldtUb);
         AscendC::PipeBarrier<PIPE_ALL>();
     }
-    for (uint32_t t = 0; t < k; ++t) {
+    for (uint32_t t = 0; t < k; ++t)
+    {
         const uint32_t i = Backward ? (k - 1u - t) : t;
         const float taui = taul.GetValue(i);
-        if (StreamG) {
-            AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(static_cast<size_t>(k) * sizeof(float)), 0, 0, 0};
-            AscendC::DataCopyPadExtParams<float> pd{false, 0, 0, 0};
-            AscendC::DataCopyPad(gl, gGm[static_cast<uint64_t>(i) * ldg], cp, pd);
-            AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
-            AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
+        if (StreamG)
+        {
+            TStreamRow(gl, gGm, i, ldg, k);
         }
         uint32_t q = 0;
-        for (uint32_t r = coreId; r < k; r += coreNum, ++q) {
-            if (Backward) {
-                if (r < i) {
+        for (uint32_t r = coreId; r < k; r += coreNum, ++q)
+        {
+            if (Backward)
+            {
+                if (r < i)
+                {
                     continue;
                 }
-            } else {
-                if (r > i) {
+            }
+            else
+            {
+                if (r > i)
+                {
                     break;
                 }
             }
-            if (r == i) {
+            if (r == i)
+            {
                 tl.SetValue(q * ldtUb + i, taui);
                 continue;
             }
-            if (taui == 0.0f) {
+            if (taui == 0.0f)
+            {
                 continue;  // 整列留 0
             }
             tl.SetValue(q * ldtUb + i, TRecurrenceSum<Backward, StreamG>(tl, ldtUb, gl, ldg, q, r, i, taui));
