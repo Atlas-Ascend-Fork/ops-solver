@@ -533,10 +533,9 @@ def resolve_accuracy(suite_accuracy, case_accuracy, operand, dtype, owner):
     ``accuracy``；策略必须显式声明，未声明的阈值取 ``DEFAULT_ACCURACY[dtype]``。
     """
     merged = {}
-    for layer in (suite_accuracy, case_accuracy, operand.get("accuracy") or {}):
-        if layer:
-            _validate_accuracy_block(layer, owner)
-            merged.update(layer)
+    for layer in (suite_accuracy, case_accuracy, operand.get("accuracy", {})):
+        _validate_accuracy_block(layer, owner)
+        merged.update(layer)
     strategy = merged.get("strategy")
     if strategy not in STRATEGIES:
         raise ValueError(
@@ -577,8 +576,8 @@ def _validate_operands(case, name, source, suite_accuracy):
         for operand_name, spec in operands.items():
             owner = f"{source}: case {name!r} {group}.{operand_name}"
             _validate_operand(spec, owner, operand_name)
-    case_accuracy = case.get("accuracy") or {}
-    if case_accuracy:
+    case_accuracy = case.get("accuracy", {})
+    if "accuracy" in case:
         _validate_accuracy_block(case_accuracy, f"{source}: case {name!r}.accuracy")
     for operand_name, spec in outputs.items():
         owner = f"{source}: case {name!r} outputs.{operand_name}"

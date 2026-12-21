@@ -195,6 +195,17 @@ def test_load_rejects_unknown_accuracy_keys(tmp_path, layer):
         case_decl.load(op_dir)
 
 
+@pytest.mark.parametrize("value", [False, 0, "", None, []])
+@pytest.mark.parametrize("layer", ["case", "operand"])
+def test_malformed_accuracy_layer(tmp_path, layer, value):
+    document = cli_document(accuracy={"strategy": "relative"})
+    case = document["cases"][0]
+    target = case if layer == "case" else case["outputs"]["A"]
+    target["accuracy"] = value
+    with pytest.raises(ValueError, match="accuracy must be an object"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_resolve_accuracy_rejects_unknown_keys_directly():
     with pytest.raises(ValueError, match=r"unknown accuracy key.*rttol"):
         case_decl.resolve_accuracy(
