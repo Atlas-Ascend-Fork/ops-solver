@@ -1731,3 +1731,24 @@ def test_fractional_sampling_limit(tmp_path, limit):
 def test_whole_sampling_limit(tmp_path, limit):
     document = cli_document(accuracy={"max_cols": limit})
     case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+def test_simulate_stages_declared_assets_at_assets_root(tmp_path):
+    repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
+    assets = repo / "tests/fakeop/assets"
+    cases_dir = assets / "cases"
+    cases_dir.mkdir(parents=True, exist_ok=True)
+    (cases_dir / "cases.txt").write_text("case\n", encoding="utf-8")
+    input_dir = assets / "data/input"
+    input_dir.mkdir(parents=True, exist_ok=True)
+    (input_dir / "seed.bin").write_bytes(b"seed")
+
+    staging = runner.stage_data("fakeop", assets / "data", assets)
+    try:
+        staged = staging / "tests/fakeop/assets"
+        assert (staged / "cases/cases.txt").is_file()
+        assert (staged / "data/input/seed.bin").is_file()
+        assert not (staged / "data/cases").exists()
+        assert not (staged / "data/data").exists()
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)

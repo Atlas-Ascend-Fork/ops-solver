@@ -457,18 +457,21 @@ def _device(explicit=None):
     )
 
 
-def _stage_data(op, data_dir, assets_dir):
+def stage_data(op, data_dir, assets_dir):
     """Copy declared data into a temporary repo root so stubs never touch the tree."""
     staging = Path(tempfile.mkdtemp(prefix=f"solver-smoke-{op}-"))
-    target = staging / "tests" / op / "assets" / "data"
-    target.parent.mkdir(parents=True, exist_ok=True)
+    assets_root = staging / "tests" / op / "assets"
+    target = assets_root / "data"
+    assets_root.mkdir(parents=True, exist_ok=True)
     if data_dir.exists():
         shutil.copytree(data_dir, target, dirs_exist_ok=True)
-    shutil.rmtree(target / "output", ignore_errors=True)
-    (target / "output").mkdir(parents=True, exist_ok=True)
     declared_assets = Path(assets_dir)
     if declared_assets.is_dir():
-        shutil.copytree(declared_assets, target, dirs_exist_ok=True)
+        # Restore the repository's assets/ layout (data/ plus static fixtures such
+        # as cases/), not a nested copy under assets/data/.
+        shutil.copytree(declared_assets, assets_root, dirs_exist_ok=True)
+    shutil.rmtree(target / "output", ignore_errors=True)
+    (target / "output").mkdir(parents=True, exist_ok=True)
     return staging
 
 
@@ -523,7 +526,7 @@ def run_suite(
         if not stub.is_file():
             raise FileNotFoundError(f"simulated test executable is missing: {stub}")
         binary = stub.resolve()
-        staging = _stage_data(op, data_dir, assets_dir)
+        staging = stage_data(op, data_dir, assets_dir)
         data_dir = staging / "tests" / op / "assets" / "data"
         cwd = staging
     elif not skip_run and getattr(golden, "ISOLATE_SMOKE_DATA", False):
