@@ -156,6 +156,10 @@ __aicore__ inline void TrsmLoadDiagBlock(const AscendC::GlobalTensor<float>& A, 
     }
     AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+    // rl 之后在 TrsmSolveOneCol 里逐个被标量取值：MTE2_V 只同步 V 流水，
+    // 标量流水还要等 MTE2_S（与 XlarftLoadTau 的约定一致）。
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
 }
 
 /// 块内回代一列：x(i) /= R(i,i)，然后 x(0..i-1) -= x(i)*R(0..i-1, i)。
@@ -179,7 +183,8 @@ __aicore__ inline void TrsmSolveOneCol(const AscendC::LocalTensor<float>& col, c
         if (i > 0)
         {
             // 标量与向量之间来回依赖（下一步的 GetValue 要读这一步 Add 的结果），
-            // 用 PIPE_ALL 屏障最稳：S_V / V_S 这两个 HardEvent 本仓没验证过。
+            // 用 PIPE_ALL 屏障最稳（S_V / V_S 在仓内 real_lu_blocked_kernel.cpp、
+            // cholesky_vector.cpp 等多处已使用；此处仍保守用屏障，不换细粒度事件）。
             AscendC::Muls(tmp, rl[i * nb], -xi, i);
             AscendC::PipeBarrier<PIPE_V>();
             AscendC::Add(col, col, tmp, i);
@@ -213,10 +218,16 @@ __aicore__ inline void TrsmBackSubstVec(const AscendC::GlobalTensor<float>& A, c
         }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        // col 之后在 TrsmSolveOneCol 里被标量取值/回写：MTE2_V 不覆盖标量流水，
+        // 需补 MTE2_S 等待（同上约定）。
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
         if (tail > 0)
         {
             AscendC::Sub(col, col, tmp, rows);
-            AscendC::PipeBarrier<PIPE_V>();
+            // Sub 在向量流水改写 col，而 TrsmSolveOneCol 随后以标量取值读 col：
+            // PIPE_V 不阻塞标量流水，此处需用 PIPE_ALL 屏障保证 V→S（同本文件约定）。
+            AscendC::PipeBarrier<PIPE_ALL>();
         }
         TrsmSolveOneCol(col, rl, tmp, rows, nb);
         AscendC::PipeBarrier<PIPE_ALL>();  // 标量 SetValue 与向量结果都要先落地
