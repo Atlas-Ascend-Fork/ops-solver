@@ -141,6 +141,19 @@ def test_q_unitary_rejects_extra_factor_axis():
     assert "(3, 3, 1)" in detail["reason"]
 
 
+@pytest.mark.parametrize("shape", [(3,), (1, 3, 3)])
+def test_qr_gates_reject_nonmatrix_outputs(shape):
+    output = np.zeros(shape, dtype=np.float32)
+    q = np.eye(3, dtype=np.float32)
+    tau = np.zeros(1, dtype=np.float32)
+    for passed, detail in (
+        compare.q_unitary_residual(output, tau, q),
+        compare.ormqr_backward_residual(output, q, tau, q, "L", "N", q),
+    ):
+        assert not passed
+        assert "shape" in detail["reason"]
+
+
 def test_q_unitary_rejects_too_many_reflectors():
     _source, qr, tau = _factors(4, 2)
     q = np.eye(4, 2, dtype=np.float32)

@@ -770,6 +770,8 @@ def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
         raise ValueError(
             f"q_unitary_residual expects a real/complex Q, got {storage!r}"
         )
+    if actual.ndim != 2:
+        return False, {"reason": f"expected a Q matrix, got shape {actual.shape}"}
     rows, columns = actual.shape
     k = int(tau.size)
     detail = {
@@ -944,6 +946,8 @@ def ormqr_backward_residual(
             f"ormqr_backward_residual expects a real/complex dtype, got {storage!r}"
         )
     is_left = side == "L"
+    if actual.ndim != 2:
+        return False, {"reason": f"expected a product matrix, got shape {actual.shape}"}
     m, n = actual.shape
     nq = m if is_left else n
     detail = {"side": side, "trans": trans, "nq": int(nq), "k": int(tau.size)}
