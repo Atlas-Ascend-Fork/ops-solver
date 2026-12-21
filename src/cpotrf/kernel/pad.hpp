@@ -122,11 +122,24 @@ class SplitRealImagWithTrans
     {
         LocalTensor<T> srcLocal = inQueue.AllocTensor<T>();
         int copyDB = (cols + elementsPerBlock - 1) / elementsPerBlock;
-        DataCopyExtParams intriParams{static_cast<uint16_t>(rows), static_cast<uint16_t>(cols * 2 * sizeof(T)),
-                                      static_cast<uint16_t>((lda - cols) * 2 * sizeof(T)),
-                                      static_cast<uint16_t>((n - cols) * 2 / elementsPerBlock), 0};
+        uint64_t srcStrideBytes = static_cast<uint64_t>(lda - cols) * 2 * sizeof(T);
         DataCopyPadExtParams<T> padParams{false, 0, 0, 0};
-        DataCopyPad(srcLocal, aOrgGlobal[offset], intriParams, padParams);
+        if (rows > 1 && srcStrideBytes > 0xffffULL)
+        {
+            DataCopyExtParams rowParams{1, static_cast<uint16_t>(cols * 2 * sizeof(T)), 0, 0, 0};
+            for (int r = 0; r < rows; ++r)
+            {
+                DataCopyPad(srcLocal[r * n * 2], aOrgGlobal[offset + static_cast<int64_t>(r) * lda * 2], rowParams,
+                            padParams);
+            }
+        }
+        else
+        {
+            DataCopyExtParams intriParams{static_cast<uint16_t>(rows), static_cast<uint16_t>(cols * 2 * sizeof(T)),
+                                          static_cast<uint16_t>(rows > 1 ? srcStrideBytes : 0),
+                                          static_cast<uint16_t>((n - cols) * 2 / elementsPerBlock), 0};
+            DataCopyPad(srcLocal, aOrgGlobal[offset], intriParams, padParams);
+        }
         inQueue.EnQue(srcLocal);
     }
     __aicore__ inline void Compute(int realM, int realN)
@@ -261,12 +274,25 @@ class SplitRealImag
         LocalTensor<T> srcLocal = inQueue.AllocTensor<T>();
         if (N << 1 <= TILE_LENGTH)
         {
-            DataCopyExtParams intriParams{
-                static_cast<uint16_t>(lines), static_cast<uint16_t>(N * 2 * sizeof(T)),
-                static_cast<uint16_t>((srcN * 2 - N * 2) * sizeof(T)),
-                static_cast<uint16_t>(N % elementsPerBlock && N % elementsPerBlock <= elementsPerBlock / 2), 0};
+            uint64_t srcStrideBytes = static_cast<uint64_t>(srcN * 2 - N * 2) * sizeof(T);
             DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(padN), 0};
-            DataCopyPad(srcLocal, srcGlobal[offset], intriParams, padParams);
+            if (lines > 1 && srcStrideBytes > 0xffffULL)
+            {
+                DataCopyExtParams rowParams{1, static_cast<uint16_t>(N * 2 * sizeof(T)), 0, 0, 0};
+                for (int r = 0; r < lines; ++r)
+                {
+                    DataCopyPad(srcLocal[r * alignedN * 2], srcGlobal[offset + static_cast<int64_t>(r) * srcN * 2],
+                                rowParams, padParams);
+                }
+            }
+            else
+            {
+                DataCopyExtParams intriParams{
+                    static_cast<uint16_t>(lines), static_cast<uint16_t>(N * 2 * sizeof(T)),
+                    static_cast<uint16_t>(lines > 1 ? srcStrideBytes : 0),
+                    static_cast<uint16_t>(N % elementsPerBlock && N % elementsPerBlock <= elementsPerBlock / 2), 0};
+                DataCopyPad(srcLocal, srcGlobal[offset], intriParams, padParams);
+            }
         }
         else
         {
