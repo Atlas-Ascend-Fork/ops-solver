@@ -398,6 +398,42 @@ def test_load_rejects_duplicate_operand_files(tmp_path):
         case_decl.load(directory)
 
 
+REFERENCE_CASES = {
+    "input": ("cgetrf", "LU"),
+    "pivots": ("cgetrf", "LU"),
+    "rhs": ("ccgels", "X"),
+    "factors": ("sormqr", "op1"),
+}
+
+
+def test_operand_reference_coverage():
+    assert REFERENCE_CASES.keys() == case_decl.OPERAND_REFERENCES.keys()
+
+
+@pytest.mark.parametrize("key", REFERENCE_CASES)
+@pytest.mark.parametrize("invalid", [[], "", "missing"])
+def test_invalid_operand_reference(tmp_path, key, invalid):
+    op, operand = REFERENCE_CASES[key]
+    path = ROOT / "tests" / op / "st" / "cases.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    output = document["cases"][0]["outputs"][operand]
+    assert key in output
+    output[key] = invalid
+    message = rf"outputs\.{operand}\.{key} must be an operand name"
+    with pytest.raises(ValueError, match=message):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+@pytest.mark.parametrize(("key", "name"), [("input", "W"), ("pivots", "A")])
+def test_lu_reference_in_wrong_group(tmp_path, key, name):
+    document = lu_document()
+    document["cases"][0]["outputs"]["LU"][key] = name
+    with pytest.raises(
+        ValueError, match=rf"outputs\.LU\.{key} must be an operand name"
+    ):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_ormqr_reference_needs_a_separate_output(tmp_path):
     document = cli_document()
     case = document["cases"][0]

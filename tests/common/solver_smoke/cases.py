@@ -142,6 +142,13 @@ AUX_STRATEGIES = ("qr_residual", "q_unitary_residual", "ormqr_backward_residual"
 # 必须声明第二份输入（'factors'，Householder 因子矩阵 A）的策略：sormqr 的乘法后向判据
 # 需要 A 来重建显式 Q 与逐反射子施加路径（SQRT03），与 C（'input'）分列两份输入。
 FACTORS_STRATEGIES = ("ormqr_backward_residual",)
+# runner 按名称读取的操作数及其来源。aux 和 unitary_q 是内联声明。
+OPERAND_REFERENCES = {
+    "input": ("inputs", "needs an existing input name"),
+    "pivots": ("outputs", "needs a 'pivots' output"),
+    "rhs": ("inputs", "needs an 'rhs' input"),
+    "factors": ("inputs", "needs a 'factors' input"),
+}
 # 用例标量参数（side/trans）由 runner 透传给判据，本表只约束 accuracy 块内的可选标量键。
 _CASE_SCALAR_KEYS = ("side", "trans")
 # accuracy 块允许的全部键（与 compare.py 的 accuracy.get 消费点一一对应）：未知/拼写
@@ -575,6 +582,15 @@ def _validate_operands(case, name, source, suite_accuracy):
         _validate_accuracy_block(case_accuracy, f"{source}: case {name!r}.accuracy")
     for operand_name, spec in outputs.items():
         owner = f"{source}: case {name!r} outputs.{operand_name}"
+        for key, (group, requirement) in OPERAND_REFERENCES.items():
+            if key not in spec:
+                continue
+            ref = spec[key]
+            if not isinstance(ref, str) or not ref or ref not in case[group]:
+                raise ValueError(
+                    f"{owner}.{key} must be an operand name in {group} "
+                    f"({requirement}), got {ref!r}"
+                )
         _validate_error_bounds(spec, owner)
         strategy = resolve_accuracy(
             suite_accuracy, case_accuracy, spec, spec.get("dtype"), owner
