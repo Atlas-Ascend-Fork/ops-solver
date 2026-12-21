@@ -21,9 +21,9 @@ These four APIs currently accept only the Ascend950 series, and other architectu
 
 ## Migration Steps
 
-1. Initialize CANN, select the Device, create the solver handle, and set the caller's stream.
-2. Convert the raw Host data to column-major `aclFloatComplex`; allocate Device memory through `aclrtMalloc` and copy the input. Converting only the pointer type does not complete the data migration.
-3. For a single matrix, first query the workspace with a valid Device `A`, and `Lwork` is saved on the Host. The number of allocated bytes is `size_t(Lwork) * sizeof(aclFloatComplex)`; the space can be omitted when the query result is 0.
+1. Initialize CANN, select the Device, and create the solver handle.
+2. For a single matrix, query the workspace before allocating `A` or binding the stream. Both `bufferSize` APIs allow `A=nullptr`, and `Lwork` is written to the Host by the query entry. The number of allocated bytes is `size_t(Lwork) * sizeof(aclFloatComplex)`; the space can be omitted when the query result is 0.
+3. Bind the caller's stream before computation, convert the raw Host data to column-major `aclFloatComplex`, and then allocate Device memory and copy the input. Converting only the pointer type does not complete the data migration.
 4. When inversion is needed, first perform LU factorization, and then pass the factorization result and the corresponding Device pivots to `Cgetri` or `CgetriBatched`. Pass a null pivot pointer for both factorization and inversion without pivoting.
 5. For batched APIs, first construct the Device address list of each matrix, and then copy the list to the Device. Each output matrix is independent, and the input and output do not overlap.
 6. Check the return value against `ACLSOLVER_STATUS_SUCCESS`, then synchronize the stream and read back Device `info`. `info > 0` indicates singularity, and `info < 0` indicates an invalid parameter. The input `info` memory itself must be valid.
@@ -37,9 +37,9 @@ All CANN invocations need to check `ACL_SUCCESS`, and solver invocations need to
 ```cpp
 int luWork = 0;
 int inverseWork = 0;
-aclsolverStatus_t status = aclsolverCgetrf_bufferSize(handle, n, n, dA, lda, &luWork);
+aclsolverStatus_t status = aclsolverCgetrf_bufferSize(handle, n, n, nullptr, lda, &luWork);
 // Check status before using the query result.
-status = aclsolverCgetri_bufferSize(handle, n, dA, lda, &inverseWork);
+status = aclsolverCgetri_bufferSize(handle, n, nullptr, lda, &inverseWork);
 // Check status; the two computations reuse the larger workspace.
 int workElements = luWork > inverseWork ? luWork : inverseWork;
 size_t workBytes = static_cast<size_t>(workElements) * sizeof(aclFloatComplex);
