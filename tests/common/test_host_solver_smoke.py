@@ -1648,3 +1648,16 @@ def test_fixture_failure_attribution_ignores_non_case_numbers(
     }
     assert actual_culprits == expected_culprits
     assert all(not row["passed"] for row in rows)
+
+
+@pytest.mark.parametrize("limit", [0.5, 1.9])
+def test_fractional_sampling_limit(tmp_path, limit):
+    document = cli_document(accuracy={"max_cols": limit})
+    with pytest.raises(ValueError, match="accuracy.max_cols must be a whole number"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+@pytest.mark.parametrize("limit", [0, 1, 2.0])
+def test_whole_sampling_limit(tmp_path, limit):
+    document = cli_document(accuracy={"max_cols": limit})
+    case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))

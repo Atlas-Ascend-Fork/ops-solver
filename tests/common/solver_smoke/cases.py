@@ -493,6 +493,9 @@ def _validate_accuracy_block(block, owner):
     if unknown:
         raise ValueError(f"{owner}: unknown accuracy key(s): {', '.join(unknown)}")
     _validate_accuracy_thresholds(block, owner, ACCURACY_THRESHOLD_KEYS)
+    max_cols = block.get("max_cols")
+    if isinstance(max_cols, float) and not max_cols.is_integer():
+        raise ValueError(f"{owner}: accuracy.max_cols must be a whole number")
     if "mismatch_rate" in block:
         rate = block["mismatch_rate"]
         if not _plain_number(rate) or not 0.0 <= rate <= 1.0:
