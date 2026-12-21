@@ -1018,6 +1018,14 @@ def test_pivot_indices_require_integer_storage(bad):
         assert not detail["pivots_valid"]
 
 
+@pytest.mark.parametrize("shape", [(2,), (2, 2, 2)])
+def test_pivot_range_requires_a_source_matrix(shape):
+    pivots = np.array([1, 2], dtype=np.int32)
+    passed, detail = compare.pivot_range(pivots, np.ones(shape, dtype=np.float32))
+    assert not passed
+    assert not detail["pivots_valid"]
+
+
 def test_compare_pivot_range_accepts_and_rejects():
     """one-based 主元逐位置必须落在 [i+1, rows]；越界 0/rows+1 均判败。"""
     original = np.ones((4, 4), dtype=np.float32)

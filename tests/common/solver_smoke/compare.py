@@ -1376,6 +1376,8 @@ def eigen_residual(values, reference, original, triangle, vectors=None, accuracy
 def pivot_range(pivots, original):
     """Every one-based pivot must stay within ``[i + 1, rows]`` of the source matrix."""
     values = np.asarray(pivots).reshape(-1)
+    if np.ndim(original) != 2:
+        return False, {"pivots_valid": False, "reason": "pivot check needs a matrix"}
     rows = int(np.shape(original)[0])
     detail = {"pivot_count": int(values.size), "pivot_rows": rows}
     if not np.issubdtype(values.dtype, np.integer):
