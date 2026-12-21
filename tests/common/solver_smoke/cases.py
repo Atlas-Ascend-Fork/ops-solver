@@ -597,8 +597,17 @@ def _validate_operands(case, name, source, suite_accuracy):
     case_accuracy = case.get("accuracy", {})
     if "accuracy" in case:
         _validate_accuracy_block(case_accuracy, f"{source}: case {name!r}.accuracy")
+    golden_dtypes = {}
     for operand_name, spec in outputs.items():
         owner = f"{source}: case {name!r} outputs.{operand_name}"
+        golden = spec.get("golden")
+        if golden:
+            dtype = golden_dtypes.setdefault(golden, spec["dtype"])
+            if dtype != spec["dtype"]:
+                raise ValueError(
+                    f"{owner}: golden file {golden!r} has conflicting dtypes "
+                    f"{dtype} and {spec['dtype']}"
+                )
         for key, (group, requirement) in OPERAND_REFERENCES.items():
             if key not in spec:
                 continue

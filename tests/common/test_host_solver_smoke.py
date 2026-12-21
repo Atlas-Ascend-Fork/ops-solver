@@ -394,6 +394,17 @@ def test_eigen_jobz_v_requires_aux(tmp_path):
         case_decl.load(write_suite(tmp_path, _eigen_document("X", True), GOLDEN_STUB))
 
 
+def test_shared_golden_requires_matching_storage_dtype(tmp_path):
+    document = cli_document()
+    outputs = document["cases"][0]["outputs"]
+    outputs["B"] = dict(outputs["A"], file="B_gm.bin")
+    case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+    outputs["B"]["dtype"] = "float64"
+    with pytest.raises(ValueError, match="A_std.bin.*float32.*float64"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_load_rejects_duplicate_operand_files(tmp_path):
     # 同组重名：生成器对 inputs 后写覆盖前写；判据对 outputs 把同一次设备写入
     # 当两个操作数各自的输出。两者都应在加载期被拒绝。
