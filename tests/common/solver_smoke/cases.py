@@ -424,19 +424,37 @@ def _validate_arches(document, source, allowed=ARCHES):
     return requires
 
 
+def _operand_files(operand_name, spec, group):
+    files = [(operand_name, spec["file"])]
+    if group != "outputs":
+        return files
+    for auxiliary in ("aux", "unitary_q"):
+        aux_spec = spec.get(auxiliary)
+        if isinstance(aux_spec, dict) and "file" in aux_spec:
+            files.append((f"{operand_name}.{auxiliary}", aux_spec["file"]))
+    if isinstance(spec.get("rhs_output"), str):
+        files.append((f"{operand_name}.rhs_output", spec["rhs_output"]))
+    return files
+
+
+def _claim_unique_files(files, seen_files, source, name, group):
+    for owner_name, file_name in files:
+        if file_name in seen_files:
+            raise ValueError(
+                f"{source}: case {name!r} {group} operands {seen_files[file_name]!r} "
+                f"and {owner_name!r} share the file {file_name!r}; "
+                "each operand needs a distinct file"
+            )
+        seen_files[file_name] = owner_name
+
+
 def _check_operand_files_unique(case, name, source):
-    """同组操作数不得复用同一文件；须在 _validate_operands 之后调用。"""
+    """同组操作数及输出侧辅助文件不得复用同一文件；须在 _validate_operands 之后调用。"""
     for group in ("inputs", "outputs"):
         seen_files = {}
         for operand_name, spec in case[group].items():
-            file_name = spec["file"]
-            if file_name in seen_files:
-                raise ValueError(
-                    f"{source}: case {name!r} {group} operands {seen_files[file_name]!r} "
-                    f"and {operand_name!r} share the file {file_name!r}; "
-                    "each operand needs a distinct file"
-                )
-            seen_files[file_name] = operand_name
+            files = _operand_files(operand_name, spec, group)
+            _claim_unique_files(files, seen_files, source, name, group)
 
 
 def _validate_case(case, position, profile, source, suite_accuracy):

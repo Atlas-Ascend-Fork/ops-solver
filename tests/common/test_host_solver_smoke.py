@@ -462,6 +462,10 @@ def test_ormqr_reference_needs_a_separate_output(tmp_path):
     }
     case["outputs"] = {"result": result}
     case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+    result["aux"]["file"] = result["file"]
+    with pytest.raises(ValueError, match="aux"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+    result["aux"]["file"] = "tau.bin"
     result["unitary_q"]["file"] = result["file"]
     with pytest.raises(ValueError, match="unitary_q"):
         case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
