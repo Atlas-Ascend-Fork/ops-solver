@@ -167,6 +167,16 @@ def test_ccgels_accepts_cpu_solution_and_rejects_perturbation(shape, kind):
     assert detail["gels_ratio"] > detail["gels_limit"]
 
 
+def test_ccgels_rejects_nonfinite_reference_ratio():
+    # The exact solution is 1e45, outside the complex64 range.
+    source = np.eye(2, dtype=np.complex64) * np.float32(1e-30)
+    rhs = np.full((2, 1), 1e15, dtype=np.complex64)
+    with np.errstate(invalid="ignore"):
+        passed, detail = compare.gels_backward_residual(rhs, source, rhs, rhs.copy())
+    assert not passed
+    assert not np.isfinite(detail["gels_ratio_cpu"])
+
+
 def test_ccgels_rejects_changed_sign_bit_in_b():
     source = np.eye(2, dtype=np.complex64)
     rhs = np.ones((2, 1), dtype=np.complex64)

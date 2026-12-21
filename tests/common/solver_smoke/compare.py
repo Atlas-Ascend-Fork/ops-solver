@@ -1110,7 +1110,9 @@ def _gels_gate_detail(actual, source, right, reference, accuracy):
         "gels_ratio_cpu": ratio_cpu,
         "gels_limit": limit,
     }
-    return bool(ratio <= limit), detail
+    return bool(
+        np.isfinite(ratio_cpu) and np.isfinite(ratio) and ratio <= limit
+    ), detail
 
 
 def gels_backward_residual(x_matrix, original, rhs, rhs_after, accuracy=None):
