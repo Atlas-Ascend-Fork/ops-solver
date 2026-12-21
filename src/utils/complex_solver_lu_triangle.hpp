@@ -86,8 +86,8 @@ class Inverse
             int columns = shape.n - column < 32 ? shape.n - column : 32;
             A::SetFlag<A::HardEvent::V_MTE2>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::V_MTE2>(EVENT_ID0);
-            ComplexSolverKernel::LoadComplexColumns(
-                stage, input[static_cast<uint64_t>(column) * shape.lda * 2], columns, shape.n, shape.lda, pitch);
+            ComplexSolverKernel::LoadComplexColumns(stage, input[static_cast<uint64_t>(column) * shape.lda * 2],
+                                                    columns, shape.n, shape.lda, pitch);
             A::SetFlag<A::HardEvent::MTE2_V>(EVENT_ID0);
             A::WaitFlag<A::HardEvent::MTE2_V>(EVENT_ID0);
             asc_vf_call<Unpack<Upper>>(dim3{256, 1, 1}, Ptr(stage), Ptr(ar), Ptr(ai), shape.n, pitch, column, columns);
@@ -108,11 +108,10 @@ class Inverse
         asc_vf_call<Prepare>(dim3{128, 1, 1}, shape, ComplexSolverKernel::MatrixPointer(a, batch), pivot, Ptr(ar),
                              Ptr(ai), Ptr(xr), Ptr(xi), Ptr(inverse),
                              reinterpret_cast<__ubuf__ int*>(targets.GetPhyAddr()),
-                             reinterpret_cast<__ubuf__ int*>(status.GetPhyAddr()), pitch, Rows, first);
+                             reinterpret_cast<__ubuf__ int*>(status.GetPhyAddr()), info, batch, pitch, Rows, first);
         A::SetFlag<A::HardEvent::V_S>(EVENT_ID0);
         A::WaitFlag<A::HardEvent::V_S>(EVENT_ID0);
         int code = status.GetValue(0);
-        if (first == 0) info[batch] = code;
         if (code != 0) return;
         Load<true>(shape, a, batch, stage, ar, ai, pitch);
         asc_vf_call<Solve<Rows, true>>(Ptr(ar), Ptr(ai), Ptr(xr), Ptr(xi), Ptr(inverse), shape.n, pitch, first);
