@@ -780,8 +780,8 @@ def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
     if not np.isfinite(actual).all() or not np.isfinite(tau).all():
         detail.update({"finite": False, "reason": "non-finite Q output or tau"})
         return False, detail
-    if fac.shape[:2] != (rows, columns):
-        detail["reason"] = f"factor shape {fac.shape[:2]} != Q shape {(rows, columns)}"
+    if fac.shape != actual.shape:
+        detail["reason"] = f"factor shape {fac.shape} != Q shape {actual.shape}"
         return False, detail
     if k > min(rows, columns):
         detail["reason"] = (

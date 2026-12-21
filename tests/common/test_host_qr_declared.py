@@ -133,6 +133,14 @@ def test_q_unitary_accepts_partial_reflectors_and_rejects_bad_q():
     assert not passed and not detail["finite"]
 
 
+def test_q_unitary_rejects_extra_factor_axis():
+    q = np.eye(3, dtype=np.float32)
+    tau = np.zeros(2, dtype=np.float32)
+    passed, detail = compare.q_unitary_residual(q, tau, q[:, :, None])
+    assert not passed
+    assert "(3, 3, 1)" in detail["reason"]
+
+
 def test_q_unitary_rejects_too_many_reflectors():
     _source, qr, tau = _factors(4, 2)
     q = np.eye(4, 2, dtype=np.float32)
