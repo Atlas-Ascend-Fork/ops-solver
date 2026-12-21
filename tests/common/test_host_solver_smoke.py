@@ -766,6 +766,17 @@ def test_relative_complex64_magnitude_stays_finite():
         )[0]
 
 
+@pytest.mark.parametrize("bound", ["max_mere", "max_mare"])
+def test_double_error_bound_keeps_small_reference_scale(bound):
+    reference = np.array([1e-100], dtype=np.float64)
+    actual = np.zeros_like(reference)
+    passed, detail = compare.compare_operand(
+        {bound: 0.5}, actual, reference, accuracy={"strategy": "absolute", "atol": 1e-8}
+    )
+    assert not passed
+    assert detail[bound[4:]] == pytest.approx(1.0)
+
+
 def test_compare_relative_flags_perturbed_factor():
     reference = np.diag(np.arange(1, 6, dtype=np.float32))
     assert compare.relative_compare(reference.copy(), reference, "lower", 1e-4)[0]

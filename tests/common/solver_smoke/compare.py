@@ -152,13 +152,16 @@ def _comparison_array(values):
 
 def elementwise_errors(actual, reference, mask):
     """MERE / MARE over the compared triangle (diagnostics by default)."""
+    floor_dtype = (
+        np.float64 if np.asarray(reference).dtype == np.float64 else np.float32
+    )
     actual = _comparison_array(actual)
     reference = _comparison_array(reference)
     delta = np.abs(actual[mask] - reference[mask])
     if delta.size == 0:
         return 0.0, 0.0
     scale = np.abs(reference[mask])
-    floor = float(np.finfo(np.float32).tiny)
+    floor = float(np.finfo(floor_dtype).tiny)
     mere = float(np.max(delta / np.maximum(scale, floor)))
     mare = float(np.max(delta)) / max(float(np.max(scale)), floor)
     return mere, mare
