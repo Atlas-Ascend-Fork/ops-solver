@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "../../utils/aclsolver_handle_internal.h"
+#include "../../utils/cholesky/cholesky.h"
 #include "../../utils/complex_solver_host.h"
 #include "../../utils/host_common.h"
 #include "cann_ops_solver.h"
@@ -58,7 +59,10 @@ int MatrixError(int u, int n, const void *a, int ld, bool used)
     if (!ValidUplo(u)) return 1;
     if (n < 0 || n > 4096) return 2;
     if (used && !a) return 3;
-    if (ld < std::max(1, n)) return 4;
+    // ld 超上界与下界共用错误码 4：kernel 内 DataCopyExtParams 行间隙以 uint16 字节计数
+    // 承载，ld 超出 MAX_LEADING_DIMENSION 时 (ld - 列宽) * 4 回绕、行地址错乱（issue #1657，
+    // 口径同 spotrf/cpotrf 910B 守卫）。
+    if (ld < std::max(1, n) || ld > MAX_LEADING_DIMENSION) return 4;
     return 0;
 }
 // Runtime retains a thread error until the caller clears it. Do not hide it or
@@ -542,7 +546,8 @@ extern "C"
         {
             return 6;
         }
-        if (ldb < std::max(1, n))
+        // ldb 上界口径同 MatrixError（issue #1657）：行间隙 uint16 计数承载，超界回绕。
+        if (ldb < std::max(1, n) || ldb > Cholesky::MAX_LEADING_DIMENSION)
         {
             return 7;
         }
@@ -570,7 +575,8 @@ extern "C"
         {
             return 4;
         }
-        if (lda < std::max(1, n))
+        // lda 上界口径同 MatrixError（issue #1657）：行间隙 uint16 计数承载，超界回绕。
+        if (lda < std::max(1, n) || lda > Cholesky::MAX_LEADING_DIMENSION)
         {
             return 5;
         }
@@ -625,7 +631,8 @@ extern "C"
         {
             return 4;
         }
-        if (lda < std::max(1, n))
+        // lda 上界口径同 MatrixError（issue #1657）：行间隙 uint16 计数承载，超界回绕。
+        if (lda < std::max(1, n) || lda > Cholesky::MAX_LEADING_DIMENSION)
         {
             return 5;
         }

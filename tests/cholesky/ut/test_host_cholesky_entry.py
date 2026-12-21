@@ -83,17 +83,19 @@ STUB(Solve, (const MatrixBatch&, const MatrixBatch&, int, int*, aclrtStream, flo
 }  // namespace Cholesky
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t handle, aclrtStream* stream) {
     *stream = handle; return ACLSOLVER_STATUS_SUCCESS; }
-int main() { for (int mode = 0; mode < 28; ++mode) {
+int main() { for (int mode = 0; mode < 33; ++mode) {
         g_fills = g_kernels = 0; g_info[0] = g_info[1] = -99; aclsolverHandle_t handle = &g_handle;
         g_attr = {{0, 0}}; g_span = 1 << 20; g_attr_target = g_span_target = nullptr;
         g_list[0] = g_a; g_list[1] = g_a + 1024; g_blist[0] = g_b; g_blist[1] = g_b + 512;
         int n = 200, nrhs = 1, count = 2, lwork = 0; aclsolverFillMode_t uplo = ACLSOLVER_FILL_MODE_UPPER;
-        int queried = -7, lda = n; int* lw = &queried; int* info = g_info; float* w = g_w; float* b = g_b;
+        int queried = -7, lda = n, ldb = n; int* lw = &queried; int* info = g_info; float* w = g_w; float* b = g_b;
         if (mode == 0) uplo = aclsolverFillMode_t(2); if (mode == 1) lw = nullptr; if (mode == 3) n = 4097;
         if (mode == 4 || mode == 5) lwork = 1; if (mode == 5) w = nullptr; if (mode == 6) lwork = 86655;
         if (mode == 7 || mode == 8 || mode == 9 || (mode >= 14 && mode <= 22)) n = 4; if (mode == 14) nrhs = 2;  // 小形状 / nrhs≠1
         if (mode == 8) info = nullptr; if (mode == 10) nrhs = 129; if (mode == 12) b = nullptr;
         if (mode == 11) lda = 1; if (mode == 13) info = (int*)((char*)g_info + 2); aclsolverStatus_t status;
+        if (mode == 28 || mode == 29 || mode == 30 || mode == 32) lda = 16385;  // lda 超 uint16 行间隙上界（issue #1657）
+        if (mode == 31) ldb = 16385;
         if (mode == 17) g_list[1] = g_a + 2;  // 17: batched Aarray 槽位矩阵足迹重叠（issue #1181）
         if (mode == 18) g_attr_target = g_list;  // 18: Aarray 为 Host 指针，非 Device 归属
         if (mode == 19) { g_span_target = (void*)g_list; }  // 19: Aarray 容量不足 count*8 字节
@@ -115,6 +117,11 @@ int main() { for (int mode = 0; mode < 28; ++mode) {
             status = aclsolverSpotrfBatched(handle, uplo, n, g_list, n, info, count);
         else if (mode < 14) status = aclsolverSpotrs(handle, uplo, n, nrhs, g_a, lda, b, n, info);
         else if (mode == 16) { g_span = 0; status = aclsolverSpotrs(handle, uplo, n, nrhs, g_a, lda, b, n, info); }
+        else if (mode == 28) status = aclsolverSpotrf(handle, uplo, n, g_a, lda, w, lwork, info);
+        else if (mode == 29) status = aclsolverSpotrfBatched(handle, uplo, n, g_list, lda, info, count);
+        else if (mode == 30) status = aclsolverSpotrs(handle, uplo, n, nrhs, g_a, lda, b, n, info);
+        else if (mode == 31) status = aclsolverSpotrsBatched(handle, uplo, n, nrhs, g_list, n, g_blist, ldb, info, count);
+        else if (mode == 32) status = aclsolverSpotrf_bufferSize(handle, uplo, n, g_a, lda, lw);
         else status = aclsolverSpotrsBatched(handle, uplo, n, nrhs, g_list, n, g_blist, n, info, count);
         std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), g_info[0], queried, g_fills, g_kernels);
     }
@@ -175,7 +182,7 @@ def cholesky_output(tmp_path_factory):
     dma_rows = [
         line.split() for line in run.stdout.splitlines() if line.startswith("DMA ")
     ]
-    assert len(result_rows) == 28, run.stdout + run.stderr
+    assert len(result_rows) == 33, run.stdout + run.stderr
     assert len(dma_rows) == 5, run.stdout + run.stderr
     return {
         "RESULT": {int(row[1]): " ".join(row[2:]) for row in result_rows},
@@ -199,11 +206,14 @@ def cholesky_binary(cholesky_output):
 # 23~25（issue #1248）：bufferSize 查询 A=nullptr（n>0）返回 SUCCESS 且查询值与非空调用一致（Spotrf 86655 /
 # Spotri 129919，与模式 2 对照）；执行入口 Spotrf A=nullptr 维持拒绝（info=-3，不下发）。
 # 26~27：设备 Lwork 返回 INVALID_VALUE，查询哨兵值保持不变。
+# 28~32（issue #1657）：ld 超 uint16 行间隙上界 16384 的负向拒绝 —— Spotrf 执行 / SpotrfBatched 执行（错误码 4，info=-4）
+# / Spotrs 执行（错误码 5）/ SpotrsBatched 执行（ldb 超界，错误码 7）全量回写且不下发；bufferSize 查询同拒、Lwork 不回写。
 CHOLESKY_EXPECTED = (
     "3 -99 -7 0 0|3 -99 -7 0 0|0 -99 129919 0 0|3 -99 -7 0 0|3 -6 -7 1 0|3 -5 -7 1 0|3 -6 -7 1 0|0 -99 -7 0 1|"
     "3 -99 -7 0 0|0 -99 -7 0 1|3 -3 -7 1 0|3 -5 -7 1 0|3 -6 -7 1 0|3 -99 -7 0 0|3 -3 -7 1 0|0 0 -7 1 1|3 -99 -7 0 0|"
     "3 -3 -7 1 0|3 -3 -7 1 0|3 -3 -7 1 0|3 -6 -7 1 0|0 -99 -7 0 1|0 0 -7 1 1|"
-    "0 -99 86655 0 0|0 -99 129919 0 0|3 -3 -7 1 0|3 -99 -7 0 0|3 -99 -7 0 0"
+    "0 -99 86655 0 0|0 -99 129919 0 0|3 -3 -7 1 0|3 -99 -7 0 0|3 -99 -7 0 0|"
+    "3 -4 -7 1 0|3 -4 -7 1 0|3 -5 -7 1 0|3 -7 -7 1 0|3 -99 -7 0 0"
 )
 
 # CheckBatchedArrays D2H DMA 故障注入期望：<status> <fills> <kernels> <sync_calls> <free_host_calls> <unsafe_free_host>
@@ -216,7 +226,7 @@ DMA_EXPECTED = {
 }
 
 
-@pytest.mark.parametrize("mode", range(28))
+@pytest.mark.parametrize("mode", range(33))
 def test_cholesky_host_entry_guards(cholesky_binary, mode):
     expected = dict(enumerate(CHOLESKY_EXPECTED.split("|")))
     assert cholesky_binary.get(mode) == expected.get(mode)

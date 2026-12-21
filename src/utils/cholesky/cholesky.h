@@ -19,6 +19,10 @@ namespace Cholesky
 constexpr int MAX_ORDER = 4096;
 constexpr int MAX_RHS = 128;
 constexpr int MAX_BATCH = 1000000;
+// DataCopyExtParams 的行间隙以 uint16_t 字节计数承载：行间隙 (ld - 列宽) * 元素字节
+// 超过 65535 时回绕、各行读写地址错乱（issue #1657/#1658）。与 spotrf_host/cpotrf_host
+// 的 910B 守卫口径对齐，约束 ld 上界为 16384；更大 ld 需另行改造 kernel 间隙拆分方案。
+constexpr int MAX_LEADING_DIMENSION = 16384;
 
 inline bool IsUpper(aclsolverFillMode_t uplo) { return uplo == ACLSOLVER_FILL_MODE_UPPER; }
 inline bool ValidUplo(aclsolverFillMode_t uplo)
@@ -39,7 +43,7 @@ inline int FactorArg(aclsolverFillMode_t uplo, int n, const void* a, int lda, bo
     {
         return 3;
     }
-    if (lda < (n > 0 ? n : 1))
+    if (lda < (n > 0 ? n : 1) || lda > MAX_LEADING_DIMENSION)
     {
         return 4;
     }
@@ -64,7 +68,7 @@ inline int SolveArg(aclsolverFillMode_t uplo, int n, int nrhs, const void* a, in
     {
         return 4;
     }
-    if (lda < (n > 0 ? n : 1))
+    if (lda < (n > 0 ? n : 1) || lda > MAX_LEADING_DIMENSION)
     {
         return 5;
     }
@@ -72,7 +76,7 @@ inline int SolveArg(aclsolverFillMode_t uplo, int n, int nrhs, const void* a, in
     {
         return 6;
     }
-    if (ldb < (n > 0 ? n : 1))
+    if (ldb < (n > 0 ? n : 1) || ldb > MAX_LEADING_DIMENSION)
     {
         return 7;
     }
