@@ -563,7 +563,7 @@ def _qr_reconstruction_metrics(source, q_matrix, upper, real_dtype, accuracy):
     mismatches = passed_elements.size - np.count_nonzero(passed_elements)
     rate = mismatches / passed_elements.size if passed_elements.size else 1.0
     norm_ok = bool(
-        np.linalg.norm(diff, ord="fro")
+        np.linalg.norm(_comparison_array(diff), ord="fro")
         <= float(np.sqrt(np.sum(np.square(tolerance.astype(np.float64)))))
     )
     reconstruction_ok = bool(

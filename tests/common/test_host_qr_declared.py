@@ -100,6 +100,18 @@ def test_dqrt01_large_complex_input_keeps_nonzero_ratio():
     assert ratio == pytest.approx(expected)
 
 
+def test_complex_qr_preserves_small_reconstruction_errors():
+    source = np.diag([1.0, 1e-25]).astype(np.complex64)
+    factors = source.copy()
+    factors[1, 1] = 0
+    tau = np.zeros(2, dtype=np.complex64)
+    accuracy = {"atol": 0.0, "rtol": 0.0}
+    passed, detail = compare.qr_residual(factors, tau, source, accuracy)
+    assert not passed
+    assert not detail["reconstruction_passed"]
+    assert compare.qr_residual(source, tau, source, accuracy)[0]
+
+
 def test_complex_qr_keeps_three_gates():
     source = np.array([[1 + 2j, 3 - 1j], [-2 + 0.5j, 4 + 1j]], dtype=np.complex64)
     from scipy.linalg import lapack
