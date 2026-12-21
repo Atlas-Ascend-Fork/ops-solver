@@ -185,6 +185,20 @@ def test_arch35_cholesky_consumers(filename, extra):
     assert select_module.select_ops(changed, {"cpotrf"}) == (["cpotrf"], "selected")
 
 
+@pytest.mark.parametrize(
+    "filename",
+    ["cgetri_kernel.cpp", "cgetri_blocked_kernel.cpp"],
+)
+def test_shared_cgetri_kernel_consumers(filename):
+    available = select_module.discover_ops(ROOT)
+    changed = [f"src/cgetri/{filename}"]
+    assert select_module.select_ops(changed, available) == (
+        ["cgetri", "cgetri_batched", "complex_solver"],
+        "selected",
+    )
+    assert select_module.select_ops(changed, {"cgetri"}) == (["cgetri"], "selected")
+
+
 def test_selector_rejects_unknown_operator():
     with pytest.raises(ValueError, match="no test CMakeLists"):
         select_module.select_ops(["src/not_an_operator/kernel.cpp"], AVAILABLE)

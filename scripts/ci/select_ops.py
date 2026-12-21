@@ -40,6 +40,12 @@ CHOLESKY_CONSUMERS = {
     "src/cpotrf/arch35/cholesky_factor.cpp": {"cpotrf_batched"},
     "src/cpotrf/arch35/cholesky_panel.cpp": {"cpotrf_batched"},
 }
+# Shared cgetri kernels are called by cgetri_batched and exercised by complex_solver.
+CGETRI_SHARED_OPS = {"cgetri_batched", "complex_solver"}
+CGETRI_KERNEL_SOURCES = {
+    "src/cgetri/cgetri_kernel.cpp",
+    "src/cgetri/cgetri_blocked_kernel.cpp",
+}
 REAL_QR_MIX_OPS = {"sgels", "sgeqrf", "sorgqr", "sormqr", "xlarft"}
 # The five MIX kernels include mix_common.hpp and its three local headers.
 REAL_QR_MIX_HEADERS = {
@@ -116,6 +122,8 @@ def _add_source_consumers(
         path.startswith("src/cpotrf/arch35/") for path in paths
     ):
         selected.add("cpotrf_950")
+    if CGETRI_KERNEL_SOURCES.intersection(paths):
+        selected.update(CGETRI_SHARED_OPS & available)
 
 
 def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
