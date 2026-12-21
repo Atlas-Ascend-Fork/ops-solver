@@ -1116,7 +1116,9 @@ extern "C"
  *          dimension lda; on return, contains the factor U (if uplo='U') or L (if uplo='L') in the
  *          specified triangular part; the other triangular part is unchanged.
  * @param lda Leading dimension of A; must be at least max(1, n) and at most 16384.
- * @param info result info; not written in current version
+ * @param info Host output; written as 0 on successful return (non-positive definiteness
+ *             is not detected), and left unmodified on failure paths; must be a valid
+ *             non-null pointer
  * @return aclError ACL_SUCCESS on success, ACL_ERROR_INVALID_PARAM on invalid input
  */
 aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_t n, std::complex<float>* A,
