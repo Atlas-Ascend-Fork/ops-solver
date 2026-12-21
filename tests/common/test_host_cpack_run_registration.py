@@ -101,7 +101,13 @@ def packaged_run(cmake_binaries, makeself_directory, tmp_path):
         pytest.skip(CMAKE_BINARIES_MISSING)
     if makeself_directory is None:
         pytest.skip(MAKESELF_MISSING)
-    binaries, makeself = cmake_binaries, makeself_directory
+    binaries = cmake_binaries
+    # An offline source copy may retain the contents without the executable bit.
+    makeself = tmp_path / "offline"
+    makeself.mkdir()
+    for script in MAKESELF_SCRIPTS:
+        shutil.copyfile(makeself_directory / script, makeself / script)
+        (makeself / script).chmod(0o444)
     project = tmp_path / "project"
     write_host_project(project, makeself)
     # The real script needs its help/startup files present in the staging tree.
