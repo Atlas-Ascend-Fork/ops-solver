@@ -500,3 +500,20 @@ def test_incomplete_offline_source_dir_fails_at_configure(cmake_binaries, tmp_pa
 
     assert run.returncode != 0
     assert "Provided makeself source directory must contain" in run.stdout + run.stderr
+
+
+def test_pack_rejects_mismatched_host_compiler(cmake_binaries, tmp_path):
+    if cmake_binaries is None or not shutil.which("c++"):
+        pytest.skip("CMake and a native C++ compiler are required")
+    other = {"x86_64": "aarch64", "aarch64": "x86_64"}.get(platform.machine())
+    if other is None:
+        pytest.skip("requires x86_64 or aarch64")
+    project = tmp_path / "mismatch"
+    _write_pack_probe(
+        project,
+        "ascend910b",
+        pre_pack=f"enable_language(CXX)\nset(CMAKE_SYSTEM_PROCESSOR {other})\n",
+    )
+    run = _configure_probe(cmake_binaries, tmp_path, project)
+    assert run.returncode != 0
+    assert "Cannot verify C++ compiler target" in run.stdout + run.stderr

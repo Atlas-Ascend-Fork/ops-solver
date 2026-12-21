@@ -92,6 +92,20 @@ function(pack _soc_version)
   if("${CMAKE_SYSTEM_PROCESSOR}" STREQUAL "")
     message(FATAL_ERROR "Set CMAKE_SYSTEM_PROCESSOR to the target architecture before packaging.")
   endif()
+  if(CMAKE_CXX_COMPILER_LOADED AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|aarch64)$")
+    # Check the C++ target without linking or running cross-built code.
+    include(CheckCXXSourceCompiles)
+    set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
+    unset(OPS_SOLVER_PACKAGE_ARCH_MATCHES CACHE)
+    check_cxx_source_compiles("
+      #ifndef __${CMAKE_SYSTEM_PROCESSOR}__
+      #error Package processor differs from compiler target
+      #endif
+      int main() { return 0; }" OPS_SOLVER_PACKAGE_ARCH_MATCHES)
+    if(NOT OPS_SOLVER_PACKAGE_ARCH_MATCHES)
+      message(FATAL_ERROR "Cannot verify C++ compiler target for ${CMAKE_SYSTEM_PROCESSOR}. Check the toolchain file.")
+    endif()
+  endif()
   set(CPACK_PACKAGE_FILE_NAME "cann-${CPACK_CHIP_SHORT}-ops-solver_${OPS_SOLVER_RUN_VERSION}_linux-${CMAKE_SYSTEM_PROCESSOR}")
   message(STATUS "CPACK_PACKAGE_FILE_NAME=${CPACK_PACKAGE_FILE_NAME} (SOC=${_soc_version} -> ${CPACK_CHIP_SHORT})")
 
