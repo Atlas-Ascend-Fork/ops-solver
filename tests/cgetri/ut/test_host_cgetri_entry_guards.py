@@ -29,8 +29,9 @@ extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream
     return ACLSOLVER_STATUS_SUCCESS;
 }
 int main() {
-    for (int mode = 0; mode < 13; ++mode) {
+    for (int mode = 0; mode < 14; ++mode) {
         g_fills = g_kernels = 0;
+        g_launch_error = 0;
         g_attr.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
         aclsolverHandle_t handle = &g_fills;
         auto* a = g_block;  // A [0,128)，pivots [128,144)，Workspace [256,384)
@@ -51,9 +52,10 @@ int main() {
         if (mode == 6) { g_attr.location.type = 1; devInfo = &g_hostInfo; }  // devInfo 为 Host 指针
         if (mode == 7) pivots = nullptr;  // devIpiv 可空
         if (mode == 8) { n = 0; lda = 1; lwork = 0; a = nullptr; work = nullptr; pivots = nullptr; }  // n=0
+        if (mode == 13) g_launch_error = 96;  // 逆变换核入队失败（issue #1681）
         devInfo[0] = -99;
         aclsolverStatus_t status;
-        if (mode < 9) status = aclsolverCgetri(handle, n, a, lda, pivots, work, lwork, devInfo);
+        if (mode < 9 || mode == 13) status = aclsolverCgetri(handle, n, a, lda, pivots, work, lwork, devInfo);
         else status = aclsolverCgetri_bufferSize(handle, n, a, lda, lworkOut);
         std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), devInfo[0], queried, g_fills, g_kernels);
     }
@@ -79,21 +81,21 @@ def cgetri_guards(tmp_path_factory):
     run = subprocess.run([str(out)], capture_output=True, text=True, check=True)
     rows = [line.split() for line in run.stdout.splitlines()]
     results = {int(row[1]): " ".join(row[2:]) for row in rows}
-    assert len(results) == 13, run.stdout + run.stderr
+    assert len(results) == 14, run.stdout + run.stderr
     return results, dict(enumerate(CGETRI_EXPECTED.split("|")))
 
 
 # 场景 → 期望的 RESULT 字段。0：正向对照（devInfo 由计算 kernel 回写，桩不模拟）；1：空句柄；2：未绑定流；3：n 超上限
 # 回写 -1；4：lda<n 回写 -3；5：Lwork<n*n 回写 -6；6：devInfo 为 Host 指针，不下发；7：devIpiv 可空，照常下发；8：n=0
 # 回写 0；9~12：查询入口——空句柄同样拒绝，未绑定流的 handle 可用并写回 Lwork=n*n，Lwork 为空 / 形状非法返回
-# INVALID_VALUE 且不写回。
+# INVALID_VALUE 且不写回；13：逆变换核入队失败（issue #1681）——EXECUTION_FAILED 且不再下发回拷核（kernels=1 仅 Getri）。
 CGETRI_EXPECTED = (
     "0 -99 -7 0 2|9 -99 -7 0 0|3 -99 -7 0 0|3 -1 -7 1 0|3 -3 -7 1 0|3 -6 -7 1 0|3 -99 -7 0 0|0 -99 -7 0 2|"
-    "0 0 -7 1 0|9 -99 -7 0 0|0 -99 16 0 0|3 -99 -7 0 0|3 -99 -7 0 0"
+    "0 0 -7 1 0|9 -99 -7 0 0|0 -99 16 0 0|3 -99 -7 0 0|3 -99 -7 0 0|5 -99 -7 0 1"
 )
 
 
-@pytest.mark.parametrize("mode", range(13))
+@pytest.mark.parametrize("mode", range(14))
 def test_cgetri_entry_guards(cgetri_guards, mode):
     # 守卫被回退时：越界形状 / 不足的工作区不再回写 -1 / -3 / -6，Host 指针的 devInfo 与未绑定流的 handle 被放行。
     results, expected = cgetri_guards

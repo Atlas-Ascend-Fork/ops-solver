@@ -95,6 +95,10 @@ aclsolverStatus_t aclsolverCgetri(aclsolverHandle_t handle, int n, aclFloatCompl
     status = ValidateBuffers(n, lda, A, devIpiv, Workspace, devInfo, stream, blocks);
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     ComplexSolverGetri({n, n, lda, n, 1}, A, devIpiv, Workspace, devInfo, false, blocks, stream);
+    // 回拷前消费逆变换核入队状态（issue #1681，对齐实数侧 0a54a68/#1642 口径）：
+    // 入队失败时不再下发回拷核，避免陈旧/未初始化的 Workspace 覆写调用方输入矩阵 A。
+    status = ComplexSolver::LaunchStatus(OP_NAME);
+    if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     ComplexSolverCopyInverse(n, lda, Workspace, A, devInfo, blocks, stream);
     return ComplexSolver::CompleteGetri(devIpiv, devInfo, 1, stream, OP_NAME);
 }

@@ -41,7 +41,9 @@ static int aclrtMemGetAddressRange(void* p, void** b, size_t* n)
     return ACL_SUCCESS;
 }
 static const char* aclrtGetSocName() { return "Ascend950PR"; }
-static int aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
+// 故障注入开关（issue #1681 用例置非零值模拟核入队失败；缺省 0 不改变既有用例行为）。
+static int g_launch_error = 0;
+static int aclrtPeekAtLastError(int) { return g_launch_error ? g_launch_error : ACL_SUCCESS; }
 static int aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
 static int aclrtMemcpyAsync(void* dst, size_t capacity, const void* src, size_t count, int, aclrtStream)
 {
