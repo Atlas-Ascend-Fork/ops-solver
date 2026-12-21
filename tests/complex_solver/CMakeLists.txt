@@ -8,6 +8,11 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
+if(SOLVER_TEST_ARCH AND NOT SOLVER_TEST_ARCH STREQUAL "arch35")
+    message(WARNING "complex_solver tests require Ascend950, skipping on ${SOC_VERSION_LOWER}")
+    return()
+endif()
+
 add_executable(complex_solver_test
     complex_solver_test.cpp
 )
