@@ -839,6 +839,22 @@ def test_double_error_bound_keeps_small_reference_scale(bound):
     assert detail[bound[4:]] == pytest.approx(1.0)
 
 
+@pytest.mark.parametrize("strategy", ["relative", "absolute"])
+def test_large_batch_member_cannot_mask_imaginary_diagonal(strategy):
+    factors = np.stack([np.eye(2, dtype=np.complex64)] * 2)
+    factors[0] *= 1e6
+    factors[1, 0, 0] += 0.5j
+    accuracy = case_decl.resolve_accuracy(
+        {"strategy": strategy}, {}, {}, "complex64", "A"
+    )
+    for data in (factors[1], factors):
+        passed, detail = compare.compare_operand(
+            {"triangle": "lower"}, data, data, accuracy=accuracy
+        )
+        assert not passed
+        assert not detail["diagonal_positive_real"]
+
+
 def test_compare_relative_flags_perturbed_factor():
     reference = np.diag(np.arange(1, 6, dtype=np.float32))
     assert compare.relative_compare(reference.copy(), reference, "lower", 1e-4)[0]

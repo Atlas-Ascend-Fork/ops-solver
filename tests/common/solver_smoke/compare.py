@@ -1436,11 +1436,11 @@ def _diagonal_positive(kept, mask):
     diagonal = np.diagonal(kept, axis1=-2, axis2=-1)
     if diagonal.size == 0:
         return False, 0.0
-    scale = float(np.max(np.abs(kept[mask]))) if np.any(mask) else 0.0
+    scale = np.max(np.abs(kept), axis=(-2, -1), where=mask, initial=0)
     ok = bool(np.all(np.real(diagonal) > 0)) and bool(
-        np.all(np.abs(np.imag(diagonal)) <= scale * 1e-4)
+        np.all(np.abs(np.imag(diagonal)) <= scale[..., None] * 1e-4)
     )
-    return ok, scale
+    return ok, float(np.max(scale))
 
 
 def _threshold_compare(actual, reference, mask, threshold, mismatch_rate):
