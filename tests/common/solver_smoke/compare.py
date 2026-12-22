@@ -1269,6 +1269,16 @@ def orthogonality_error(vectors):
     return worst
 
 
+def _nonfinite_eigen_input(matrix, output, reference):
+    if not np.isfinite(matrix).all():
+        return "non-finite Hermitian input"
+    if not np.isfinite(output).all():
+        return "non-finite output eigenvalues cannot pass verification"
+    if not np.isfinite(reference).all():
+        return "non-finite reference eigenvalues cannot pass verification"
+    return None
+
+
 def eigen_residual(values, reference, original, triangle, vectors=None, accuracy=None):
     """Hermitian eigen-solver gate: ordering, spectrum, residual and unitarity.
 
@@ -1312,14 +1322,10 @@ def eigen_residual(values, reference, original, triangle, vectors=None, accuracy
     output_w_wide = output_w.real.astype(np.float64)
     golden_w_wide = golden_w.real.astype(np.float64)
 
-    output_finite = bool(np.isfinite(output_w).all())
-    golden_finite = bool(np.isfinite(golden_w).all())
-    detail["finite"] = output_finite and golden_finite
-    if not output_finite:
-        detail["reason"] = "non-finite output eigenvalues cannot pass verification"
-        return False, detail
-    if not golden_finite:
-        detail["reason"] = "non-finite reference eigenvalues cannot pass verification"
+    reason = _nonfinite_eigen_input(matrix, output_w, golden_w)
+    detail["finite"] = reason is None
+    if reason:
+        detail["reason"] = reason
         return False, detail
 
     sort_atol = float(accuracy.get("sort_atol", 1e-5))

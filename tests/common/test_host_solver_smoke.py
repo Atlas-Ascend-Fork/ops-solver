@@ -1793,6 +1793,18 @@ def test_simulate_stages_declared_assets_at_assets_root(tmp_path):
         shutil.rmtree(staging, ignore_errors=True)
 
 
+def test_eigen_requires_finite_stored_triangle():
+    values = np.ones(2)
+    matrix = np.eye(2, dtype=np.complex64)
+    matrix[0, 1] = np.nan
+    assert compare.eigen_residual(values, values, matrix, "lower")[0]
+    for bad in (np.inf, np.nan):
+        matrix[1, 0] = bad
+        passed, detail = compare.eigen_residual(values, values, matrix, "lower")
+        assert not passed
+        assert not detail["finite"]
+
+
 def test_shared_golden_requires_equal_element_counts(tmp_path):
     document = cli_document()
     outputs = document["cases"][0]["outputs"]
