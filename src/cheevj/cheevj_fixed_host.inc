@@ -319,7 +319,8 @@ aclError CopyFixedEigenvectors(const FixedMatrixSlices& matrix, const FixedWorks
 
 aclError LaunchCompleteVector(const FixedMatrixSlices& matrix, const FixedPanelSlices& panel, uint8_t* reflectorReal,
                               uint8_t* reflectorImag, uint8_t* bounds, uint8_t* eigenvalues,
-                              uint8_t* commandWorkspace, uint8_t* deviceInfo, int64_t n, aclrtStream stream)
+                              uint8_t* commandWorkspace, uint8_t* deviceInfo, int64_t n, aclrtStream stream,
+                              bool& canReleaseWorkspaces)
 {
     cheevj_fixed_kernel_do(matrix.real, matrix.imag, matrix.packedReal, matrix.packedImag, panel.panelVReal,
                            panel.panelVImag, panel.panelWReal, panel.panelWImag, panel.wHReal, panel.wHImag,
@@ -328,17 +329,15 @@ aclError LaunchCompleteVector(const FixedMatrixSlices& matrix, const FixedPanelS
                            reflectorImag, bounds, eigenvalues, matrix.packedImag, matrix.updateReal, matrix.real,
                            commandWorkspace, matrix.imag, matrix.packedReal, deviceInfo, static_cast<int>(n), true,
                            stream);
-    // Kernel launches are asynchronous; a failed enqueue must surface instead of
-    // falling through to the success copy-out. Wait for the stages already
-    // enqueued before returning so the caller's cleanup can free buffers
-    // without racing the in-flight kernels.
+    // Wait for the stages already enqueued, even if a later enqueue failed.
     const aclError launchError = aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+    const aclError syncStatus = aclrtSynchronizeStream(stream);
+    canReleaseWorkspaces = syncStatus == ACL_SUCCESS;
     if (launchError != ACL_SUCCESS)
     {
-        (void)aclrtSynchronizeStream(stream);
         return launchError;
     }
-    CHEEVJ_CHECK_ACLRT(aclrtSynchronizeStream(stream), ((void)0));
+    CHEEVJ_CHECK_ACLRT(syncStatus, ((void)0));
     return ACL_SUCCESS;
 }
 

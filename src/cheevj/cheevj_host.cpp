@@ -1242,8 +1242,8 @@ aclError RunCompleteVector(std::vector<Complex>* packedA, int64_t n, float* w, i
     uint8_t* matrixWorkspace = nullptr;
     uint8_t* auxiliaryWorkspace = nullptr;
     uint8_t* deviceInfo = nullptr;
-    // Release all three device workspaces on any failure so error paths no
-    // longer leak the buffers acquired before the failure (issue #121).
+    // Release the workspaces acquired before setup failures, or after the
+    // launch stream has synchronized successfully.
     auto releaseWorkspaces = [&]()
     {
         if (matrixWorkspace != nullptr)
@@ -1283,12 +1283,17 @@ aclError RunCompleteVector(std::vector<Complex>* packedA, int64_t n, float* w, i
         releaseWorkspaces());
     CHEEVJ_CHECK_ACLRT(aclrtMemset(deviceInfo, infoBytes, 0, infoBytes), releaseWorkspaces());
 
-    if (const aclError launchStatus = LaunchCompleteVector(matrix, panel, reflectorReal, reflectorImag, bounds,
-                                                           eigenvalues, commandWorkspace, deviceInfo, n, stream);
+    bool canReleaseWorkspaces = false;
+    if (const aclError launchStatus =
+            LaunchCompleteVector(matrix, panel, reflectorReal, reflectorImag, bounds, eigenvalues, commandWorkspace,
+                                 deviceInfo, n, stream, canReleaseWorkspaces);
         launchStatus != ACL_SUCCESS)
     {
         *info = 1;
-        releaseWorkspaces();
+        if (canReleaseWorkspaces)
+        {
+            releaseWorkspaces();
+        }
         return launchStatus;
     }
 
