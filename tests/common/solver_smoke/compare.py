@@ -781,6 +781,10 @@ def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
     if actual.ndim != 2:
         return False, {"reason": f"expected a Q matrix, got shape {actual.shape}"}
     rows, columns = actual.shape
+    if columns > rows:
+        return False, {
+            "reason": f"Q cannot have more columns than rows: {actual.shape}"
+        }
     k = int(tau.size)
     detail = {
         "q_rows": int(rows),

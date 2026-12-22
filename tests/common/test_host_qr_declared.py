@@ -365,3 +365,12 @@ def test_runner_routes_sormqr_inputs_and_inline_auxiliaries(tmp_path):
         generator.write_matrix(tmp_path / "output" / name, values, "float32")
     results = runner.compare_cli_case("sormqr", case, tmp_path, case["outputs"])
     assert len(results) == 1 and results[0]["passed"], results
+
+
+@pytest.mark.parametrize("dtype", [np.float32, np.complex64])
+def test_q_unitary_rejects_more_columns_than_rows(dtype):
+    q = np.eye(2, 3, dtype=dtype)
+    tau = np.zeros(2, dtype=dtype)
+    passed, detail = compare.q_unitary_residual(q, tau, q, {"max_cols": 1})
+    assert not passed
+    assert "(2, 3)" in detail["reason"]
