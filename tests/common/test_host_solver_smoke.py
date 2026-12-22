@@ -1814,3 +1814,16 @@ def test_shared_golden_requires_equal_element_counts(tmp_path):
     outputs["B"]["shape"] = ["n"]
     with pytest.raises(ValueError, match="A_std.bin.*16.*4"):
         case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+@pytest.mark.parametrize("scale", [1e-200, 1.0, 1e200])
+def test_eigen_residual_is_scale_invariant(scale):
+    values = np.array([scale, 2 * scale])
+    matrix = np.diag(values)
+    basis = np.eye(2)
+    assert compare.eigen_residual(values, values, matrix, "lower", basis)[0]
+    passed, detail = compare.eigen_residual(
+        values, values, matrix, "lower", basis[::-1]
+    )
+    assert not passed
+    assert detail["eigenvector_residual"] == pytest.approx(np.sqrt(2 / 5))

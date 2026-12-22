@@ -1246,6 +1246,19 @@ def apply_hermitian(matrix, vectors, matrix_kind):
     return matrix @ vectors
 
 
+def _relative_frobenius(residual, matrix):
+    """Use a common scale so squaring small or large entries stays in range."""
+    scale = float(np.max(np.abs(matrix), initial=0))
+    if scale == 0:
+        return float(np.linalg.norm(residual, ord="fro"))
+    if not np.isfinite(scale):
+        return float("nan")
+    return float(
+        np.linalg.norm(np.abs(residual) / scale, ord="fro")
+        / np.linalg.norm(np.abs(matrix) / scale, ord="fro")
+    )
+
+
 def orthogonality_error(vectors):
     """``max|VᴴV − I|`` computed in column blocks with O(n·block) workspace.
 
@@ -1369,11 +1382,7 @@ def eigen_residual(values, reference, original, triangle, vectors=None, accuracy
         ) - vectors_wide * output_w_wide.reshape(1, -1)
         # 残差按 ‖A‖_F 归一，仅零矩阵回落到 1：此前 max(‖A‖_F, 1.0) 在 ‖A‖_F<1 时
         # 把容差放大 1/‖A‖_F（1e-6 量级的矩阵旋转 1.2 rad 的错误特征向量也能通过）。
-        matrix_norm = float(np.linalg.norm(matrix_wide, ord="fro"))
-        residual_norm = float(
-            np.linalg.norm(residual, ord="fro")
-            / (matrix_norm if matrix_norm > 0 else 1.0)
-        )
+        residual_norm = _relative_frobenius(residual, matrix_wide)
         residual_tol = float(accuracy.get("residual_tol", 1e-2))
         residual_ok = bool(np.isfinite(residual_norm) and residual_norm <= residual_tol)
         ortho_tol = float(accuracy.get("ortho_tol", 1e-2))
