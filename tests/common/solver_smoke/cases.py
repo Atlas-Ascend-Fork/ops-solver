@@ -99,6 +99,8 @@ import math
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from solver_smoke.operands import operand_shape
+
 CASES_DIR = "st"
 CASES_FILENAME = "cases.json"
 CLI_PROFILE = "cli"
@@ -598,6 +600,7 @@ def _validate_operands(case, name, source, suite_accuracy):
     if "accuracy" in case:
         _validate_accuracy_block(case_accuracy, f"{source}: case {name!r}.accuracy")
     golden_dtypes = {}
+    golden_counts = {}
     for operand_name, spec in outputs.items():
         owner = f"{source}: case {name!r} outputs.{operand_name}"
         golden = spec.get("golden")
@@ -607,6 +610,13 @@ def _validate_operands(case, name, source, suite_accuracy):
                 raise ValueError(
                     f"{owner}: golden file {golden!r} has conflicting dtypes "
                     f"{dtype} and {spec['dtype']}"
+                )
+            count = math.prod(operand_shape(spec, case))
+            previous = golden_counts.setdefault(golden, count)
+            if previous != count:
+                raise ValueError(
+                    f"{owner}: golden file {golden!r} has conflicting element counts "
+                    f"{previous} and {count}"
                 )
         for key, (group, requirement) in OPERAND_REFERENCES.items():
             if key not in spec:

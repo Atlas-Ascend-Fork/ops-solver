@@ -1791,3 +1791,14 @@ def test_simulate_stages_declared_assets_at_assets_root(tmp_path):
         assert not (staged / "data/data").exists()
     finally:
         shutil.rmtree(staging, ignore_errors=True)
+
+
+def test_shared_golden_requires_equal_element_counts(tmp_path):
+    document = cli_document()
+    outputs = document["cases"][0]["outputs"]
+    outputs["B"] = dict(outputs["A"], file="B_gm.bin", shape=[16])
+    case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+    outputs["B"]["shape"] = ["n"]
+    with pytest.raises(ValueError, match="A_std.bin.*16.*4"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
