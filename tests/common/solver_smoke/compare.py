@@ -804,6 +804,12 @@ def q_unitary_residual(q_matrix, aux, factors, accuracy=None):
         return False, detail
     eps = float(accuracy.get("eps", _QR_EPSILON.get(storage, 2.0**-24)))
     max_cols = int(accuracy.get("max_cols", 0) or 0)
+    if (
+        np.isrealobj(actual)
+        and np.iscomplexobj(fac)
+        and np.any(np.tril(fac[:, :k].imag, -1))
+    ):
+        return False, {"reason": "real Q requires real Householder factors"}
     ratio, exact = _qrt02_ratio(actual, eps, max_cols)
     q_cpu = build_unitary_q(fac, tau, storage, reflectors=k)
     if q_cpu is None:

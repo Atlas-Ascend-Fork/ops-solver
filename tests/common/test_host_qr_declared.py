@@ -374,3 +374,15 @@ def test_q_unitary_rejects_more_columns_than_rows(dtype):
     passed, detail = compare.q_unitary_residual(q, tau, q, {"max_cols": 1})
     assert not passed
     assert "(2, 3)" in detail["reason"]
+
+
+def test_real_q_rejects_imaginary_reflector_tail():
+    factors = np.eye(2, dtype=np.complex64)
+    factors[1, 0] = 1j
+    tau = np.ones(1, dtype=np.float32)
+    q = np.eye(2, dtype=np.float32)
+    passed, detail = compare.q_unitary_residual(q, tau, factors)
+    assert not passed
+    assert "factor" in detail["reason"]
+    factors[1, 0] = 1
+    assert compare.q_unitary_residual(q, tau, factors.real)[0]
