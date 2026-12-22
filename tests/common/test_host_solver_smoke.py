@@ -1827,3 +1827,17 @@ def test_eigen_residual_is_scale_invariant(scale):
     )
     assert not passed
     assert detail["eigenvector_residual"] == pytest.approx(np.sqrt(2 / 5))
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+def test_generate_shared_golden_for_equal_size_views(tmp_path, reverse):
+    document = cli_document()
+    case = document["cases"][0]
+    outputs = case["outputs"]
+    outputs["B"] = dict(outputs["A"], file="B_gm.bin", shape=[16])
+    if reverse:
+        case["outputs"] = {"B": outputs["B"], "A": outputs["A"]}
+    repo = _fake_repository(tmp_path, document, STUB_COPY_GOLDEN)
+    runner.run_suite(repo, "fakeop", repo / "build", skip_run=True)
+    values = np.fromfile(repo / DATA / "golden/A_std.bin", dtype=np.float32)
+    np.testing.assert_array_equal(values, (3 * np.eye(4)).ravel())

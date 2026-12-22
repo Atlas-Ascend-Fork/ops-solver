@@ -102,13 +102,19 @@ def generate_cli_case(op, golden, case, data_dir):
             f"{owner}.{name}",
         )
     references = golden.golden(case, arrays)
+    # A single row-major file may back several equal-size output views.
+    views = {}
     for name, operand in case["outputs"].items():
         declared = operand.get("golden")
-        if not declared:
-            continue
+        if declared:
+            views.setdefault(declared, []).append((name, operand))
+    for declared, outputs in views.items():
         if declared not in references:
             raise ValueError(f"{owner}: golden.golden omitted reference {declared!r}")
-        _check_shape(references[declared], operand, case, f"{owner}.outputs.{name}")
+        name, operand = outputs[0]
+        shape = np.shape(references[declared])
+        if not any(operands.operand_shape(spec, case) == shape for _, spec in outputs):
+            _check_shape(references[declared], operand, case, f"{owner}.outputs.{name}")
         write_matrix(
             Path(data_dir)
             / "golden"
