@@ -105,6 +105,25 @@ def test_real_qr_defaults_preserve_dtype_specific_thresholds():
     assert complex_defaults["ortho_tol"] == 1e-4
 
 
+def test_real_qr_residual_avoids_intermediate_overflow():
+    source = np.eye(2) * 1e308
+    tau = np.zeros(2)
+    assert compare.qr_residual(source, tau, source)[0]
+    passed, detail = compare.qr_residual(source / 2, tau, source)
+    assert not passed
+    assert detail["dqrt01_ratio"] == pytest.approx(0.5 / (2 * 2.0**-53))
+
+
+def test_real_qr_rejects_nonfinite_normalization():
+    source = np.eye(2)
+    with np.errstate(over="ignore"):
+        passed, detail = compare.qr_residual(
+            source / 2, np.zeros(2), source, {"eps": 1e308}
+        )
+    assert not passed
+    assert not np.isfinite(detail["dqrt01_ratio"])
+
+
 def test_dqrt01_large_complex_input_keeps_nonzero_ratio():
     source = np.array([[3e38 + 3e38j]], dtype=np.complex64)
     q = np.eye(1, dtype=np.complex64)

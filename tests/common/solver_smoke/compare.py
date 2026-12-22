@@ -188,9 +188,11 @@ def cholesky_residual(original, factor, triangle, limit=16.0):
     residual = reconstructed - selected
     diagonal_ok, _scale = _diagonal_positive(kept, mask)
     finite_ok = bool(np.isfinite(residual).all()) and bool(np.isfinite(kept).all())
-    divisor = factor.shape[0] * float(np.linalg.norm(selected, 1)) * epsilon
+    divisor = (factor.shape[0] * epsilon) * float(np.linalg.norm(selected, 1))
     normalized = (
-        float(np.linalg.norm(residual, 1)) / divisor if divisor > 0 else float("inf")
+        float(np.linalg.norm(residual, 1)) / divisor
+        if 0 < divisor < float("inf")
+        else float("inf")
     )
     passed = bool(finite_ok and diagonal_ok and normalized <= limit)
     return passed, {
@@ -507,7 +509,9 @@ def dqrt01_ratio(original, q_matrix, upper, eps):
     qh_a = q_matrix.conj().T @ original
     residual = upper - qh_a
     rows = original.shape[0]
-    denominator = np.float64(rows) * _matrix_one_norm(original) * np.float64(eps)
+    denominator = (np.float64(rows) * np.float64(eps)) * _matrix_one_norm(original)
+    if not np.isfinite(denominator):
+        return float("nan")
     residual_norm = _matrix_one_norm(residual)
     if denominator == 0:
         return 0.0 if residual_norm == 0 else float("inf")

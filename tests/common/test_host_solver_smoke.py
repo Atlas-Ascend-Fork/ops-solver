@@ -729,6 +729,18 @@ def test_eigen_checks_require_a_complete_spectrum():
         assert passed == (count == 2)
 
 
+@pytest.mark.parametrize("triangle", ["lower", "upper"])
+def test_cholesky_residual_avoids_intermediate_overflow(triangle):
+    source = np.eye(2) * 1e308
+    factor = np.eye(2) * 1e154
+    assert compare.cholesky_residual(source, factor, triangle)[0]
+    passed, detail = compare.cholesky_residual(source, factor / 2, triangle)
+    assert not passed
+    assert detail["normalized_residual"] == pytest.approx(
+        0.75 / (2 * np.finfo(float).eps)
+    )
+
+
 def test_compare_cholesky_residual_accepts_and_rejects():
     rng = np.random.default_rng(7)
     x = rng.standard_normal((12, 12)).astype(np.float32)
