@@ -721,11 +721,10 @@ def _validate_operands(case, name, source, suite_accuracy):
                 )
         # sormqr 的 op(Q) 方向由用例标量 side/trans 声明，runner 透传给判据。
         for scalar_key in _CASE_SCALAR_KEYS:
-            scalar_value = case.get(scalar_key)
-            if scalar_value is None:
+            if scalar_key not in case:
                 continue
             allowed = ("L", "R") if scalar_key == "side" else ("N", "T", "C")
-            if scalar_value not in allowed:
+            if case[scalar_key] not in allowed:
                 raise ValueError(
                     f"{source}: case {name!r} {scalar_key} must be one of {allowed}"
                 )

@@ -476,6 +476,14 @@ def test_lu_reference_in_wrong_group(tmp_path, key, name):
         case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
 
 
+@pytest.mark.parametrize("key", ["side", "trans"])
+def test_cli_rejects_explicit_null_direction(tmp_path, key):
+    document = cli_document()
+    document["cases"][0][key] = None
+    with pytest.raises(ValueError, match=key):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_ormqr_reference_needs_a_separate_output(tmp_path):
     document = cli_document()
     case = document["cases"][0]
