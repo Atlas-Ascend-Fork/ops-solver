@@ -680,6 +680,13 @@ def test_invalid_scalar_template_reports_case_and_token(token):
     assert token in str(error.value)
 
 
+def test_build_argv_reports_character_overflow():
+    suite = case_decl.Suite(profile="cli", argv=("{code:c}",))
+    with pytest.raises(ValueError, match="case tiny: argv token"):
+        runner.build_argv(suite, {"name": "tiny", "code": 0x110000}, 0)
+    assert runner.build_argv(suite, {"name": "tiny", "code": 65}, 0) == ["A"]
+
+
 def test_build_argv_renders_scalars_and_rejects_injection():
     suite = case_decl.Suite(profile="cli", cases=[], argv=("{device}", "{n}", "{uplo}"))
     case = {"name": "x", "n": 16, "uplo": "L"}
