@@ -748,6 +748,8 @@ def _qrt02_ratio(q_matrix, eps, max_cols=0):
             return float("inf"), step == 1
         worst = max(worst, col_sum)
     denominator = float(rows) * float(eps)
+    if not np.isfinite(denominator):
+        return float("inf"), step == 1
     ratio = (
         worst / denominator
         if denominator != 0

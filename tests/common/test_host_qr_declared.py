@@ -178,6 +178,16 @@ def test_q_unitary_accepts_partial_reflectors_and_rejects_bad_q():
     assert not passed and not detail["finite"]
 
 
+def test_q_unitary_rejects_overflowing_normalization():
+    q = np.eye(2, dtype=np.float64)
+    tau = np.zeros(2)
+    passed, detail = compare.q_unitary_residual(
+        np.zeros_like(q), tau, q, {"eps": 1e308}
+    )
+    assert not passed
+    assert not detail["finite"]
+
+
 def test_q_unitary_rejects_extra_factor_axis():
     q = np.eye(3, dtype=np.float32)
     tau = np.zeros(2, dtype=np.float32)
