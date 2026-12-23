@@ -84,7 +84,10 @@ def _check_shape(array, spec, case, owner):
 def generate_cli_case(op, golden, case, data_dir):
     """Write the declared inputs and golden references for one CLI-profile case."""
     owner = f"{op}/{case['name']}"
-    rng = np.random.default_rng(case.get("seed", 0))
+    try:
+        rng = np.random.default_rng(case.get("seed", 0))
+    except (TypeError, ValueError) as error:
+        raise ValueError(f"{owner}: invalid seed: {error}") from error
     arrays = dict(golden.gen_inputs(case, rng))
     for name, operand in case["inputs"].items():
         if name not in arrays:

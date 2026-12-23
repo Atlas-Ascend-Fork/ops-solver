@@ -1145,6 +1145,15 @@ STUB_COPY_GOLDEN = _copy_operand_stub("fakeop", "golden")
 STUB_COPY_INPUT = _copy_operand_stub("fakeop", "input")
 
 
+@pytest.mark.parametrize("seed", ["bad", -1, 1.5])
+def test_invalid_generator_seed_reports_case(tmp_path, seed):
+    document = cli_document()
+    document["cases"][0]["seed"] = seed
+    repo = _fake_repository(tmp_path, document, STUB_COPY_GOLDEN)
+    with pytest.raises(ValueError, match="fakeop/tiny.*seed"):
+        runner.run_suite(repo, "fakeop", repo / "build", skip_run=True)
+
+
 @pytest.mark.parametrize("group", ["inputs", "outputs"])
 def test_runner_rejects_wrong_generated_shape(tmp_path, group):
     document = cli_document()
