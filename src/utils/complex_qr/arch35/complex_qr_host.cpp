@@ -25,6 +25,10 @@ aclsolverStatus_t Report(aclrtStream stream, int* info, int error)
     if (info)
     {
         ComplexQrInfo(info, -error, stream);
+        if (aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL) != ACL_SUCCESS)
+        {
+            return ACLSOLVER_STATUS_EXECUTION_FAILED;
+        }
     }
     return ACLSOLVER_STATUS_INVALID_VALUE;
 }
@@ -101,6 +105,10 @@ aclsolverStatus_t ValidateDeviceInput(const ComplexQrPolicy& policy, const Compl
 {
     policy.validate(reinterpret_cast<const float*>(c.a), reinterpret_cast<const float*>(c.tau),
                     reinterpret_cast<const float*>(c.b), info, shape, stream);
+    if (aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL) != ACL_SUCCESS)
+    {
+        return ACLSOLVER_STATUS_EXECUTION_FAILED;
+    }
     // Required to return INVALID_VALUE for nonfinite Device input, as specified by the task.
     if (aclrtSynchronizeStream(stream) != ACL_SUCCESS)
     {
