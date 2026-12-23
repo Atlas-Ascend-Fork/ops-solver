@@ -271,6 +271,26 @@ def test_ormqr_rejects_overflow_in_cpu_reference():
     assert detail["reason"] == "non-finite CPU SQRT03 residual"
 
 
+@pytest.mark.parametrize("shape", [(1, 2), (3, 1), (3,), (3, 2, 1)])
+def test_ormqr_rejects_incomplete_reflector_storage(shape):
+    c = np.eye(3, dtype=np.float32)
+    factors = np.zeros(shape, dtype=np.float32)
+    tau = np.zeros(2, dtype=np.float32)
+    passed, detail = compare.ormqr_backward_residual(c, factors, tau, c, "L", "N", c)
+    assert not passed
+    assert str(shape) in detail["reason"]
+    assert "(3, 2)" in detail["reason"]
+
+
+def test_ormqr_rejects_more_reflectors_than_q_order():
+    c = np.eye(3, dtype=np.float32)
+    factors = np.zeros((3, 4), dtype=np.float32)
+    tau = np.zeros(4, dtype=np.float32)
+    passed, detail = compare.ormqr_backward_residual(c, factors, tau, c, "L", "N", c)
+    assert not passed
+    assert "tau length 4 exceeds Q order 3" in detail["reason"]
+
+
 def test_ormqr_rejects_bad_outputs_and_device_q():
     _source, qr, tau = _factors(6, 3)
     q = _explicit_q(qr, tau)

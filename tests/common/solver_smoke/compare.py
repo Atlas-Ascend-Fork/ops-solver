@@ -995,6 +995,14 @@ def ormqr_backward_residual(
     if not np.isfinite(q_device).all():
         detail.update({"finite": False, "reason": "non-finite device explicit Q"})
         return False, detail
+    if tau.size > nq:
+        detail["reason"] = f"tau length {tau.size} exceeds Q order {nq}"
+        return False, detail
+    if fac.ndim != 2 or fac.shape[0] < nq or fac.shape[1] < tau.size:
+        detail["reason"] = (
+            f"Householder factor shape {fac.shape} must be at least {(nq, tau.size)}"
+        )
+        return False, detail
     q_matrix = _explicit_q(fac, tau, nq)
     if q_matrix is None:
         detail["reason"] = "LAPACK orgqr failed to rebuild CPU reference Q"
