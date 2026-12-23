@@ -169,19 +169,34 @@
 
     __aicore__ inline void NormalizeClusterColumn(LocalTensor<float> vReal, LocalTensor<float> vImag, int n, int col)
     {
-        float norm2 = 0.0f;
+        float maxAbs = 0.0f;
         for (int row = 0; row < n; ++row)
         {
             const int offset = PlanarOffset(row, col, n);
-            const float real = vReal.GetValue(offset);
-            const float imag = vImag.GetValue(offset);
-            norm2 += real * real + imag * imag;
+            maxAbs = MaxFloat(maxAbs, AbsFloat(vReal.GetValue(offset)));
+            maxAbs = MaxFloat(maxAbs, AbsFloat(vImag.GetValue(offset)));
         }
-        const float invNorm = norm2 > CHEEVJ_MIN_PIVOT ? 1.0f / SqrtApprox(norm2) : 1.0f;
+        if (!(maxAbs > 0.0f) || !(maxAbs - maxAbs == 0.0f))
+        {
+            return;
+        }
+        float scaledNorm2 = 0.0f;
         for (int row = 0; row < n; ++row)
         {
             const int offset = PlanarOffset(row, col, n);
-            vReal.SetValue(offset, vReal.GetValue(offset) * invNorm);
-            vImag.SetValue(offset, vImag.GetValue(offset) * invNorm);
+            const float sr = vReal.GetValue(offset) / maxAbs;
+            const float si = vImag.GetValue(offset) / maxAbs;
+            scaledNorm2 += sr * sr + si * si;
+        }
+        const float unitNorm = SqrtApprox(scaledNorm2);
+        if (!(unitNorm > 0.0f))
+        {
+            return;
+        }
+        for (int row = 0; row < n; ++row)
+        {
+            const int offset = PlanarOffset(row, col, n);
+            vReal.SetValue(offset, (vReal.GetValue(offset) / maxAbs) / unitNorm);
+            vImag.SetValue(offset, (vImag.GetValue(offset) / maxAbs) / unitNorm);
         }
     }

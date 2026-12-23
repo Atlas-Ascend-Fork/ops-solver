@@ -154,29 +154,34 @@
             return;
         }
 
-        const float traceHalf = 0.5f * (a00 + a11);
-        const float diffHalf = 0.5f * (a00 - a11);
+        const float traceHalf = 0.5f * a00 + 0.5f * a11;
+        const float diffHalf = 0.5f * a00 - 0.5f * a11;
         // 半径改缩放口径：radius = scaleR·√((diffHalf/scaleR)² + (absB/scaleR)²)，防平方上溢
         const float scaleR = MaxFloat(AbsFloat(diffHalf), absB);
         float radius = 0.0f;
+        float halfRadVal = 0.0f;
         if (scaleR > 0.0f && scaleR - scaleR == 0.0f)
         {
             const float dScaled = diffHalf / scaleR;
             const float bScaled = absB / scaleR;
-            radius = scaleR * SqrtApprox(dScaled * dScaled + bScaled * bScaled);
+            const float unitRad = SqrtApprox(dScaled * dScaled + bScaled * bScaled);
+            radius = scaleR * unitRad;
+            halfRadVal = (0.5f * scaleR) * unitRad;
         }
         else
         {
             radius = scaleR;
+            halfRadVal = 0.5f * scaleR;
         }
-        const float lambda0 = traceHalf - radius;
-        const float lambda1 = traceHalf + radius;
+        const bool radiusOverflow = (radius - radius != 0.0f) && (halfRadVal - halfRadVal == 0.0f);
+        const float lambda0 = radiusOverflow ? (2.0f * (0.5f * traceHalf - halfRadVal)) : (traceHalf - radius);
+        const float lambda1 = radiusOverflow ? (2.0f * (0.5f * traceHalf + halfRadVal)) : (traceHalf + radius);
         wLocal.SetValue(0, lambda0);
         wLocal.SetValue(1, lambda1);
 
         if (computeVectors)
         {
-            WriteTinyEigenvectors(outLocal, n, upper01, a00, lambda0, lambda1);
+            WriteTinyEigenvectors(outLocal, n, upper01, diffHalf, radius, halfRadVal);
         }
     }
 
@@ -200,36 +205,42 @@
         SetOutputComplex(outLocal, 0, 1, n, MakeComplex(1.0f, 0.0f));
     }
 
-    __aicore__ inline void WriteTinyEigenvectors(LocalTensor<float> outLocal, int n, Complex32 upper01, float a00,
-                                                 float lambda0, float lambda1)
+    __aicore__ inline void WriteTinyEigenvectors(LocalTensor<float> outLocal, int n, Complex32 upper01, float diffHalf,
+                                                 float radius, float halfRadVal)
     {
         for (int idx = 0; idx < n * n * 2; ++idx)
         {
             outLocal.SetValue(idx, 0.0f);
         }
-        WriteTinyEigenvector(outLocal, n, 0, upper01, lambda0 - a00);
-        WriteTinyEigenvector(outLocal, n, 1, upper01, lambda1 - a00);
+        const bool needHalfScale =
+            (AbsFloat(diffHalf) > 0x1p126f) || (radius > 0x1p126f) || (radius - radius != 0.0f);
+        const Complex32 scaledUpper =
+            needHalfScale ? MakeComplex(0.5f * upper01.real, 0.5f * upper01.imag) : upper01;
+        const float halfDiff = needHalfScale ? (0.5f * diffHalf) : diffHalf;
+        const float halfRad = needHalfScale ? halfRadVal : radius;
+        WriteTinyEigenvector(outLocal, n, 0, scaledUpper, -halfDiff - halfRad);
+        WriteTinyEigenvector(outLocal, n, 1, scaledUpper, -halfDiff + halfRad);
     }
 
     __aicore__ inline void WriteTinyEigenvector(LocalTensor<float> outLocal, int n, int col, Complex32 upper01,
                                                 float secondReal)
     {
-        // 缩放口径（issue #1531）：按最大分量先除后平方求 norm，防大元素平方上溢；
-        // NaN 输入分量透传 NaN，Inf 输入与原未缩放口径一致（norm=Inf → invNorm=0）
+        // 按最大分量直接归一化 (br, bi, sr) / unitNorm，避免 maxC * unitNorm 上溢与次正规 1 / norm 上溢。
         const float maxC = MaxFloat(MaxFloat(AbsFloat(upper01.real), AbsFloat(upper01.imag)), AbsFloat(secondReal));
-        float norm = 0.0f;
         if (maxC > 0.0f && maxC - maxC == 0.0f)
         {
             const float br = upper01.real / maxC;
             const float bi = upper01.imag / maxC;
             const float sr = secondReal / maxC;
-            norm = maxC * SqrtApprox(br * br + bi * bi + sr * sr);
+            const float unitNorm = SqrtApprox(br * br + bi * bi + sr * sr);
+            if (unitNorm > 0.0f)
+            {
+                SetOutputComplex(outLocal, 0, col, n, MakeComplex(br / unitNorm, bi / unitNorm));
+                SetOutputComplex(outLocal, 1, col, n, MakeComplex(sr / unitNorm, 0.0f));
+                return;
+            }
         }
-        else
-        {
-            norm = maxC;
-        }
-        const float invNorm = norm > 0.0f ? 1.0f / norm : 1.0f;
+        const float invNorm = maxC > 0.0f ? 1.0f / maxC : 1.0f;
         SetOutputComplex(outLocal, 0, col, n, MakeComplex(upper01.real * invNorm, upper01.imag * invNorm));
         SetOutputComplex(outLocal, 1, col, n, MakeComplex(secondReal * invNorm, 0.0f));
     }
