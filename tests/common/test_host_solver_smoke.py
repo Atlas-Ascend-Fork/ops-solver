@@ -394,6 +394,17 @@ def test_eigen_jobz_v_requires_aux(tmp_path):
         case_decl.load(write_suite(tmp_path, _eigen_document("X", True), GOLDEN_STUB))
 
 
+@pytest.mark.parametrize("dtype", ["float32", "complex64"])
+def test_storage_overflow_keeps_existing_file(tmp_path, dtype):
+    path = tmp_path / "data.bin"
+    path.write_bytes(b"previous")
+    with pytest.raises(ValueError, match="overflow"):
+        runner.generator.write_matrix(path, np.array([1e100]), dtype)
+    assert path.read_bytes() == b"previous"
+    runner.generator.write_matrix(path, np.array([1.25]), dtype)
+    assert np.fromfile(path, dtype=dtype).item() == 1.25
+
+
 def test_shared_golden_requires_matching_storage_dtype(tmp_path):
     document = cli_document()
     outputs = document["cases"][0]["outputs"]

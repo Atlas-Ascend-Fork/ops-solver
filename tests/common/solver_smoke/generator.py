@@ -82,7 +82,11 @@ def _storage_array(array, dtype_name, owner):
             values != np.trunc(values)
         ):
             raise ValueError(f"{owner}: fractional value cannot be stored as int32")
-    return np.asarray(array, dtype=dtype)
+    try:
+        with np.errstate(over="raise"):
+            return np.asarray(array, dtype=dtype)
+    except (FloatingPointError, OverflowError) as error:
+        raise ValueError(f"{owner}: overflow converting to {dtype_name}") from error
 
 
 def write_matrix(path, array, dtype_name, owner="operand"):
