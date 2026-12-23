@@ -405,6 +405,15 @@ def test_shared_golden_requires_matching_storage_dtype(tmp_path):
         case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
 
 
+@pytest.mark.parametrize("field", ["aux", "unitary_q"])
+@pytest.mark.parametrize("value", ["Q.bin", {"file": "Q.bin"}])
+def test_optional_inline_outputs_are_validated(tmp_path, field, value):
+    document = cli_document()
+    document["cases"][0]["outputs"]["A"][field] = value
+    with pytest.raises(ValueError, match=field):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def test_load_rejects_duplicate_operand_files(tmp_path):
     # 同组重名：生成器对 inputs 后写覆盖前写；判据对 outputs 把同一次设备写入
     # 当两个操作数各自的输出。两者都应在加载期被拒绝。

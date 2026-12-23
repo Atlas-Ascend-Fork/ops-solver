@@ -586,6 +586,12 @@ def _validate_error_bounds(spec, owner):
             raise ValueError(f"{owner}: {key} needs a golden reference")
 
 
+def _validate_inline_outputs(spec, owner):
+    for key in ("aux", "unitary_q"):
+        if spec.get(key) is not None:
+            _validate_operand(spec[key], f"{owner}.{key}", key)
+
+
 def _validate_operands(case, name, source, suite_accuracy):
     inputs, outputs = case.get("inputs"), case.get("outputs")
     if not isinstance(inputs, dict) or not inputs:
@@ -627,6 +633,7 @@ def _validate_operands(case, name, source, suite_accuracy):
                     f"{owner}.{key} must be an operand name in {group} "
                     f"({requirement}), got {ref!r}"
                 )
+        _validate_inline_outputs(spec, owner)
         _validate_error_bounds(spec, owner)
         strategy = resolve_accuracy(
             suite_accuracy, case_accuracy, spec, spec.get("dtype"), owner
@@ -670,8 +677,6 @@ def _validate_operands(case, name, source, suite_accuracy):
                         f"{owner}: strategy {strategy} with jobz='V' needs an inline "
                         "'aux' operand for the eigenvector residual/orthogonality gates"
                     )
-            else:
-                _validate_operand(aux, f"{owner}.aux", "aux")
         if strategy == "gels_backward_residual":
             rhs = spec.get("rhs")
             rhs_spec = inputs.get(rhs) if rhs else None
@@ -705,7 +710,6 @@ def _validate_operands(case, name, source, suite_accuracy):
                     f"{owner}: {strategy} needs an inline 'unitary_q' operand "
                     "(file/dtype/shape) with the device sorgqr explicit Q"
                 )
-            _validate_operand(unitary, f"{owner}.unitary_q", "unitary_q")
             if unitary["file"] == spec["file"]:
                 raise ValueError(
                     f"{owner}: unitary_q and the tested output need distinct files"
