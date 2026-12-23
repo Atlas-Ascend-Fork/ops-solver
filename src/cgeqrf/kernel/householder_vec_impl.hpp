@@ -489,11 +489,24 @@ __aicore__ inline void HouseholderQR_VEC::FinishPanel(const RowCtx& ctx, LocalTe
 {
     NotifyPanelDone();
 
-    DataCopyParams aDataCopyOutParams{static_cast<uint16_t>(ctx.columns), static_cast<uint16_t>(ctx.alignedRows / 8),
-                                      static_cast<uint16_t>((ctx.stride - ctx.alignedRows) / 8),
-                                      static_cast<uint16_t>((padM - ctx.rows) / 8)};
-    DataCopy(aGlobalReal[ctx.offsetA], aLocalReal, aDataCopyOutParams);
-    DataCopy(aGlobalImag[ctx.offsetA], aLocalImag, aDataCopyOutParams);
+    if (ctx.columns > 1 && padM >= ctx.rows && static_cast<uint64_t>(padM - ctx.rows) / 8 > 0xffffULL)
+    {
+        DataCopyParams aDataCopyOutParams{1, static_cast<uint16_t>(ctx.alignedRows / 8), 0, 0};
+        for (int c = 0; c < ctx.columns; ++c)
+        {
+            const int64_t gmOffset = static_cast<int64_t>(ctx.offsetA) + static_cast<int64_t>(c) * padM;
+            DataCopy(aGlobalReal[gmOffset], aLocalReal[c * ctx.stride], aDataCopyOutParams);
+            DataCopy(aGlobalImag[gmOffset], aLocalImag[c * ctx.stride], aDataCopyOutParams);
+        }
+    }
+    else
+    {
+        DataCopyParams aDataCopyOutParams{
+            static_cast<uint16_t>(ctx.columns), static_cast<uint16_t>(ctx.alignedRows / 8),
+            static_cast<uint16_t>((ctx.stride - ctx.alignedRows) / 8), static_cast<uint16_t>((padM - ctx.rows) / 8)};
+        DataCopy(aGlobalReal[ctx.offsetA], aLocalReal, aDataCopyOutParams);
+        DataCopy(aGlobalImag[ctx.offsetA], aLocalImag, aDataCopyOutParams);
+    }
 
     CrossCoreSetFlag<0x0, PIPE_MTE3>(0x0);
     CrossCoreWaitFlag(0x0);
