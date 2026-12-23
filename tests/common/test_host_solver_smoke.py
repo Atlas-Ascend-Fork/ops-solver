@@ -768,6 +768,13 @@ def test_cholesky_residual_avoids_intermediate_overflow(triangle):
     )
 
 
+def test_cholesky_residual_preserves_tiny_norm():
+    source = np.array([[2.0**-1060]])
+    factor = np.sqrt(source)
+    assert compare.cholesky_residual(source, factor, "lower")[0]
+    assert not compare.cholesky_residual(source, factor / 2, "lower")[0]
+
+
 def test_compare_cholesky_residual_accepts_and_rejects():
     rng = np.random.default_rng(7)
     x = rng.standard_normal((12, 12)).astype(np.float32)

@@ -188,10 +188,10 @@ def cholesky_residual(original, factor, triangle, limit=16.0):
     residual = reconstructed - selected
     diagonal_ok, _scale = _diagonal_positive(kept, mask)
     finite_ok = bool(np.isfinite(residual).all()) and bool(np.isfinite(kept).all())
-    divisor = (factor.shape[0] * epsilon) * float(np.linalg.norm(selected, 1))
+    matrix_norm = float(np.linalg.norm(selected, 1))
     normalized = (
-        float(np.linalg.norm(residual, 1)) / divisor
-        if 0 < divisor < float("inf")
+        float(np.linalg.norm(residual, 1)) / matrix_norm / (factor.shape[0] * epsilon)
+        if 0 < matrix_norm < float("inf")
         else float("inf")
     )
     passed = bool(finite_ok and diagonal_ok and normalized <= limit)
