@@ -8,6 +8,42 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 
+    struct LocalJacobiRotation
+    {
+        float t;
+        float c;
+        Complex32 s;
+    };
+
+    __aicore__ inline LocalJacobiRotation ComputeLocalJacobiRotation(float app, float aqq, Complex32 apq, float absPq)
+    {
+        constexpr float LARGE_TAU_THRESHOLD = 0x1p63f;
+        if (!(absPq > 0.0f))
+        {
+            return {0.0f, 1.0f, MakeComplex(0.0f, 0.0f)};
+        }
+        const float halfDiff = 0.5f * aqq - 0.5f * app;
+        const float tau = halfDiff / absPq;
+        const float signTau = tau >= 0.0f ? 1.0f : -1.0f;
+        const float absTau = AbsFloat(tau);
+        float t = 0.0f;
+        if (absTau > LARGE_TAU_THRESHOLD)
+        {
+            t = (0.5f * signTau) / absTau;
+        }
+        else
+        {
+            const float denom = absTau + SqrtApprox(1.0f + tau * tau);
+            t = denom > 0.0f ? signTau / denom : 0.0f;
+        }
+        const float cDenom = SqrtApprox(1.0f + t * t);
+        const float c = cDenom > 0.0f ? 1.0f / cDenom : 1.0f;
+        const float sinMag = t * c;
+        const float ur = apq.real / absPq;
+        const float ui = apq.imag / absPq;
+        return {t, c, MakeComplex(ur * sinMag, ui * sinMag)};
+    }
+
     __aicore__ inline bool RunJacobi(LocalTensor<float> aReal, LocalTensor<float> aImag, LocalTensor<float> vReal,
                                      LocalTensor<float> vImag, int n, bool computeVectors)
     {
@@ -31,18 +67,12 @@
 
                     const float app = aReal.GetValue(PlanarOffset(p, p, n));
                     const float aqq = aReal.GetValue(PlanarOffset(q, q, n));
-                    const float tau = (aqq - app) / (2.0f * absPq);
-                    const float signTau = tau >= 0.0f ? 1.0f : -1.0f;
-                    const float absTau = AbsFloat(tau);
-                    const float t = signTau / (absTau + SqrtApprox(1.0f + tau * tau));
-                    const float c = 1.0f / SqrtApprox(1.0f + t * t);
-                    const float scale = absPq > 0.0f ? t * c / absPq : 0.0f;
-                    const Complex32 s = MakeComplex(apq.real * scale, apq.imag * scale);
+                    const LocalJacobiRotation rot = ComputeLocalJacobiRotation(app, aqq, apq, absPq);
 
-                    ApplyMatrixRotation(aReal, aImag, n, p, q, absPq, t, c, s);
+                    ApplyMatrixRotation(aReal, aImag, n, p, q, absPq, rot.t, rot.c, rot.s);
                     if (computeVectors)
                     {
-                        ApplyVectorRotation(vReal, vImag, n, p, q, c, s);
+                        ApplyVectorRotation(vReal, vImag, n, p, q, rot.c, rot.s);
                     }
                 }
             }
