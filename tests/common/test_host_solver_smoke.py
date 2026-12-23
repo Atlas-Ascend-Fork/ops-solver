@@ -997,6 +997,20 @@ def test_qr_mismatch_budget_counts_exact_boundary(errors):
     assert detail["mismatch_rate"] == errors / 100
 
 
+@pytest.mark.parametrize("error, expected", [(1e-202, True), (1e-200, False)])
+def test_qr_norm_gate_preserves_tiny_complex128_error(error, expected):
+    original = np.eye(2, dtype=np.complex128)
+    factors = original.copy()
+    factors[0, 1] = error
+    tau = np.zeros(2, dtype=np.complex128)
+    passed, detail = compare.qr_residual(
+        factors, tau, original, {"rtol": 0.0, "atol": 1e-202}
+    )
+    assert detail["dqrt01_passed"] and detail["orthogonality_passed"]
+    assert detail["norm_gate_passed"] == expected
+    assert passed == expected
+
+
 def test_compare_relative_mismatch_rate_budget():
     reference = np.ones((10, 10), dtype=np.float32)
     np.fill_diagonal(reference, 2.0)
