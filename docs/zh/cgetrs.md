@@ -102,7 +102,7 @@
     <tr>
         <td align="center">handle</td>
         <td align="center">输入</td>
-        <td align="left">solver handle，通过aclsolverCreate创建，且须先通过aclsolverSetStream绑定非空stream（未绑定返回ACL_ERROR_INVALID_PARAM）</td>
+        <td align="left">solver handle，通过aclsolverCreate创建，且须先通过aclsolverSetStream绑定非空stream（优先于其余参数与ipiv校验；未绑定返回ACL_ERROR_INVALID_PARAM，不修改info）</td>
     </tr>
     <tr>
         <td align="center">trans</td>
@@ -169,9 +169,9 @@
 | 返回 | 含义 |
 | --- | --- |
 | `ACL_SUCCESS` | 调用成功；`info` 写入 0 |
-| `ACL_ERROR_INVALID_PARAM` | handle 未绑定 stream 或 handle、trans、n、nrhs、lda、ldb、`ipiv`、`info` 等参数非法；`ipiv` 越界时写入 `info = -4`，其他参数被拒绝时不修改 `info` |
+| `ACL_ERROR_INVALID_PARAM` | handle 未绑定 stream 或 handle、trans、n、nrhs、lda、ldb、`ipiv`、`info` 等参数非法（入口先校验 handle 与 stream）；`ipiv` 越界时写入 `info = -4`，其他参数被拒绝时不修改 `info` |
 | `ACL_ERROR_RT_FEATURE_NOT_SUPPORT` | 设备 AI Core 核数查询为 0（当前环境不支持） |
-| 其他 ACL 运行时错误码 | 底层 `aclrtMalloc` / `aclrtMemcpy` / `aclrtSynchronizeStream` 等调用失败时透传返回 |
+| 其他 ACL 运行时错误码 | 底层 `aclsolverGetStream` / `aclrtMalloc` / `aclrtMemcpy` / `aclrtSynchronizeStream` 等调用失败时透传返回 |
 
 ## 调用示例
 

@@ -104,6 +104,15 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
                          const int64_t lda, std::complex<float>* tau, int32_t* info)
 {
     SOLVER_ECHECK(handle != nullptr, "aclsolverCgeqrf invalid param: handle is nullptr.", ACL_ERROR_INVALID_PARAM);
+    aclrtStream stream = nullptr;
+    // GetStream 失败被吞时 stream 落 nullptr，随后被误报为 invalid param 而非透传底层错误码；
+    // 这里校验返回值并透传，对齐 getrs/spotrf 家族的修复口径（issue #311/#326，本修复见 #345），
+    // 且先于参数与 Device 指针查询校验，避免坏流/空流误吞流错误码并提前触发
+    // aclrtPointerGetAttributes（issue #1552）。
+    const aclError streamRet = aclsolverGetStream(handle, &stream);
+    SOLVER_ECHECK(streamRet == ACL_SUCCESS, "aclsolverCgeqrf failed to get stream from handle.", streamRet);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverCgeqrf invalid param: handle has no bound stream.",
+                  ACL_ERROR_INVALID_PARAM);
     SOLVER_ECHECK(m > 0 && n > 0 && lda >= m && A != nullptr && tau != nullptr && info != nullptr,
                   "aclsolverCgeqrf invalid param: m, n <= 0, or lda < m, or A, tau, info is nullptr.",
                   ACL_ERROR_INVALID_PARAM);
@@ -115,13 +124,6 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
                   ACL_ERROR_INVALID_PARAM);
     SOLVER_ECHECK(lda <= INT64_MAX / static_cast<int64_t>(sizeof(complex64)) / n,
                   "aclsolverCgeqrf invalid param: n * lda * sizeof(complex64) overflows.", ACL_ERROR_INVALID_PARAM);
-    aclrtStream stream = nullptr;
-    // GetStream 失败被吞时 stream 落 nullptr，随后被误报为 invalid param 而非透传底层错误码；
-    // 这里校验返回值并透传，对齐 getrs/spotrf 家族的修复口径（issue #311/#326，本修复见 #345）。
-    const aclError streamRet = aclsolverGetStream(handle, &stream);
-    SOLVER_ECHECK(streamRet == ACL_SUCCESS, "aclsolverCgeqrf failed to get stream from handle.", streamRet);
-    SOLVER_ECHECK(stream != nullptr, "aclsolverCgeqrf invalid param: handle has no bound stream.",
-                  ACL_ERROR_INVALID_PARAM);
     uint32_t numBlocks = GetAiCoreNumOrZero();
     SOLVER_ECHECK(numBlocks > 0, "No available AIcore found on current device.", ACL_ERROR_RT_FEATURE_NOT_SUPPORT);
     int64_t M, N, minMN, padM, padN;

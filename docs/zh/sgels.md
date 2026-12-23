@@ -181,7 +181,7 @@
   - **元素量级窗口**：内部 QR 与 aclsolverSgeqrf 同一约束，要求 `5e-20 < max|dA| < 1.8e19`。
   - **满列秩假设**：A 须满列秩（`rank(A)=n`）。实现不做秩亏检测；若 QR 得到的 R 存在精确零对角元，回代会按 IEEE 语义使受影响的 dX 列出现 Inf/NaN，dinfo 不报告秩亏。调用方需要自行检查 dX 的有限性。
   - 仅支持超定/方阵情形 <strong>m >= n</strong>；m < n 返回参数错误。
-  - m、n、nrhs 任一为 0 时 lwork_bytes = 0，主入口写 dinfo = 0 后返回成功。
+  - m、n、nrhs 任一为 0 时 lwork_bytes = 0，主入口在完成 handle、已绑定流及 dinfo/niter 基本指针检查后写 dinfo = 0 并返回成功。
   - 两个入口仅在 m、n、nrhs 均非零时检查 m 和 n 的上限 4096 以及 nrhs 的上限 128。
   - 非空问题中，<strong>dX 与 dB、dA 的存储区间均不得重叠</strong>（按 ld×列数计算，返回 ACLSOLVER_STATUS_INVALID_VALUE，dinfo = -8）；dB 是只读输入，内部先整块拷入 workspace；dX 与 dA 重叠会覆盖 QR 因子。
   - 内部按 aclsolverSgeqrf -> aclsolverSormqr(LEFT, OP_T) -> 上三角回代三步实现，前两步直接调用本仓公开接口。

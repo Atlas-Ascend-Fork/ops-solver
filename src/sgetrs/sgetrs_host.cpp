@@ -167,22 +167,23 @@ static aclError CheckSgetrsArgs(const uint64_t trans, const int64_t n, const int
 aclError aclsolverSgetrs(aclsolverHandle_t handle, const uint64_t trans, const int64_t n, const int64_t nrhs, float *A,
                          const int64_t lda, int32_t *ipiv, float *B, const int64_t ldb, int32_t *info)
 {
-    const aclError check = CheckSgetrsArgs(trans, n, nrhs, lda, ldb, A, B, ipiv, info);
-    if (check != ACL_SUCCESS)
-    {
-        return check;
-    }
-
     SOLVER_ECHECK(handle != nullptr, "aclsolverSgetrs invalid param: handle is nullptr.", ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
     // GetStream 失败被吞时 stream 落 nullptr，kernel 同步静默改用默认流，破坏调用方
     // 流语义（issue #311）；这里校验返回值并透传底层错误码，对齐 cheevj GetCheevjStream
     // 的 #255 修复口径；空流守卫对齐 cgeqrf 家族双段校验口径（issue #810/#811），
-    // 绑定空流或未绑定流的 handle 一律拒绝，不再静默改跑默认流。
+    // 绑定空流或未绑定流的 handle 一律拒绝，不再静默改跑默认流；且须先于 CheckSgetrsArgs
+    // 执行，避免空句柄/坏流时吞掉流错误码或由 ValidatePivots 误改写 *info（issue #1548）。
     const aclError streamRet = aclsolverGetStream(handle, &stream);
     SOLVER_ECHECK(streamRet == ACL_SUCCESS, "aclsolverSgetrs failed to get stream from handle.", streamRet);
     SOLVER_ECHECK(stream != nullptr, "aclsolverSgetrs invalid param: handle has no bound stream.",
                   ACL_ERROR_INVALID_PARAM);
+
+    const aclError check = CheckSgetrsArgs(trans, n, nrhs, lda, ldb, A, B, ipiv, info);
+    if (check != ACL_SUCCESS)
+    {
+        return check;
+    }
 
     // 核数防护对齐 cgeqrf/cpotrf 家族口径（issue #362）：平台实例获取失败与核数为 0
     // 都以 0 返回，统一在下方 SOLVER_ECHECK 拦截，避免 blockDim=0 直接下发 kernel。

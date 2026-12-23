@@ -138,7 +138,7 @@
   - `A`、`tau`和`info`必须为非空Host指针；其中`info`参数在当前版本实际未启用，不会写入分解结果。
   - 输入矩阵A按列主序存储。
 
-- 返回值：参数校验通过且分解成功时返回`ACL_SUCCESS`；参数不合法（含handle未绑定stream）时返回`ACL_ERROR_INVALID_PARAM`。其他运行时或流错误按实际错误码返回。
+- 返回值：入口优先校验`handle`及已绑定`stream`，再执行维度、溢出与Host指针校验；校验通过且分解成功时返回`ACL_SUCCESS`，参数不合法（含`handle`未绑定`stream`）返回`ACL_ERROR_INVALID_PARAM`，其他运行时或流错误按实际错误码返回。
 
 - 调用实现
 

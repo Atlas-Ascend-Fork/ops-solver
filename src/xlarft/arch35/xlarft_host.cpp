@@ -175,16 +175,10 @@ bool IsDevicePointer(const void *ptr)
 ///
 /// MIX kernel 的 blockDim 以 AIC 块数为单位（每块配 2 个 AIV）。kernel 里 T 的行按
 /// AIV 核号轮转分配、UB 只给 32 行 ⇒ 要求 2*numBlocks*32 >= k。
-aclsolverStatus_t XlarftLaunch(aclsolverHandle_t handle, aclsolverDirectMode_t direct, int64_t n, int64_t k,
-                               const void *V, int64_t ldv, const void *tau, void *T, int64_t ldt, void *bufferOnDevice,
+aclsolverStatus_t XlarftLaunch(aclrtStream stream, aclsolverDirectMode_t direct, int64_t n, int64_t k, const void *V,
+                               int64_t ldv, const void *tau, void *T, int64_t ldt, void *bufferOnDevice,
                                const WsLayout &ws)
 {
-    aclrtStream stream = nullptr;
-    // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，
-    // 未绑定流的 handle 在消费点拒绝执行，不再静默改跑默认流。
-    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
-    SOLVER_ECHECK(stream != nullptr, "aclsolverXlarft: aclsolverGetStream 失败或 handle 未绑定流。", stRt);
-
     const auto platform = platform_ascendc::PlatformAscendCManager::GetInstance();
     SOLVER_ECHECK(platform != nullptr, "aclsolverXlarft: 取平台信息失败。", ACLSOLVER_STATUS_INTERNAL_ERROR);
     const uint32_t numBlocks = platform->GetCoreNumAic();
@@ -214,6 +208,10 @@ aclsolverStatus_t aclsolverXlarft(aclsolverHandle_t handle, aclsolverParams_t pa
 {
     (void)bufferOnHost;  // host workspace 尺寸恒为 0，不读
     SOLVER_ECHECK(handle != nullptr, "aclsolverXlarft: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
+    aclrtStream stream = nullptr;
+    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
+    SOLVER_ECHECK(stRt == ACLSOLVER_STATUS_SUCCESS, "aclsolverXlarft: aclsolverGetStream 失败。", stRt);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverXlarft: handle 未绑定流。", ACLSOLVER_STATUS_INVALID_VALUE);
     const aclsolverStatus_t stChk =
         CheckArgs(params, direct, storev, n, k, dataTypeV, ldv, dataTypeTau, dataTypeT, ldt, computeType);
     if (stChk != ACLSOLVER_STATUS_SUCCESS)
@@ -260,5 +258,5 @@ aclsolverStatus_t aclsolverXlarft(aclsolverHandle_t handle, aclsolverParams_t pa
         QRDeviceSpan(nullptr, bufferOnDevice, need, alignof(float), "aclsolverXlarft", 16) == ACLSOLVER_STATUS_SUCCESS,
         "aclsolverXlarft: bufferOnDevice 必须是当前 Device 上的指针且范围充足。", ACLSOLVER_STATUS_INVALID_VALUE);
 
-    return XlarftLaunch(handle, direct, n, k, V, ldv, tau, T, ldt, bufferOnDevice, ws);
+    return XlarftLaunch(stream, direct, n, k, V, ldv, tau, T, ldt, bufferOnDevice, ws);
 }

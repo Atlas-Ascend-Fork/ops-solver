@@ -346,6 +346,16 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
                          const int64_t lda, int32_t *info)
 {
     SOLVER_ECHECK(handle != nullptr, "aclsolverSpotrf invalid param: handle is nullptr.", ACL_ERROR_INVALID_PARAM);
+    aclrtStream stream = nullptr;
+    // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
+    // getrs/cheevj 家族的修复口径一致（issue #326）；空流守卫对齐 cgeqrf 家族双段校验
+    // 口径（issue #810/#811），先于参数与 Device 指针查询校验，避免坏流/空流场景
+    // 误吞流错误码并提前触发 aclrtPointerGetAttributes（issue #1549）。
+    const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
+    SOLVER_ECHECK(streamRet == ACLSOLVER_STATUS_SUCCESS, "aclsolverSpotrf: failed to get stream from handle.",
+                  streamRet);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverSpotrf invalid param: handle has no bound stream.",
+                  ACL_ERROR_INVALID_PARAM);
     // Cholesky 分解要求 A 为 n 阶方阵，m 必须等于 n（issue #267）；n 上界与 aclsolverSgetrf
     // 的文档口径（valid range [1, 8192]）保持一致。
     // kernel 内以 uint16_t 承载 DataCopyExtParams 行间隙字节数。uplo == 'U' 时成员列数逐轮
@@ -359,15 +369,6 @@ aclError aclsolverSpotrf(aclsolverHandle_t handle, const char uplo, const int64_
     // A、info 按契约均为 Host 缓冲，误传 Device 指针时在入口按参数错误拒绝（口径同 cgeqrf / getrs / cheevj）。
     SOLVER_ECHECK(!HasDeviceBuffer(A, info, nullptr, nullptr),
                   "aclsolverSpotrf invalid param: A and info must be host pointers.", ACL_ERROR_INVALID_PARAM);
-    aclrtStream stream = nullptr;
-    // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
-    // getrs/cheevj 家族的修复口径一致（issue #326）；空流守卫对齐 cgeqrf 家族双段校验
-    // 口径（issue #810/#811），绑定空流或未绑定流的 handle 一律拒绝，不再静默改跑默认流。
-    const aclsolverStatus_t streamRet = aclsolverGetStream(handle, &stream);
-    SOLVER_ECHECK(streamRet == ACLSOLVER_STATUS_SUCCESS, "aclsolverSpotrf: failed to get stream from handle.",
-                  streamRet);
-    SOLVER_ECHECK(stream != nullptr, "aclsolverSpotrf invalid param: handle has no bound stream.",
-                  ACL_ERROR_INVALID_PARAM);
     bool isTranse = false;
     if (uplo == 'L')
     {

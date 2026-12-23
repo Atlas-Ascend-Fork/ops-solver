@@ -97,7 +97,7 @@ Sgetrs 的输入为 Host 行主序 LU 因子和对应主元。仓内 Sgetrs 样�
     <tr>
         <td align="center">handle</td>
         <td align="center">输入</td>
-        <td align="left">solver handle，通过aclsolverCreate创建</td>
+        <td align="left">solver handle，通过aclsolverCreate创建，且须先通过aclsolverSetStream绑定非空stream（优先于其余参数与ipiv校验；未绑定或取流失败时直接返回错误，不修改info）</td>
     </tr>
     <tr>
         <td align="center">trans</td>
@@ -163,7 +163,7 @@ Sgetrs 的输入为 Host 行主序 LU 因子和对应主元。仓内 Sgetrs 样�
 | 返回 | 含义 |
 | --- | --- |
 | `ACL_SUCCESS` | 调用成功；`info` 写入 0 |
-| `ACL_ERROR_INVALID_PARAM` | handle、trans、n、nrhs、lda、ldb、`ipiv` 或 `info` 等参数非法；`ipiv` 元素越界时写入 `info = -4`，其他参数被拒绝时不修改 `info` |
+| `ACL_ERROR_INVALID_PARAM` | handle 未绑定 stream 或 handle、trans、n、nrhs、lda、ldb、`ipiv`、`info` 等参数非法（入口先校验 handle 与 stream）；`ipiv` 元素越界时写入 `info = -4`，其他参数被拒绝时不修改 `info` |
 | `ACL_ERROR_RT_FEATURE_NOT_SUPPORT` | 设备 AI Core 核数查询为 0（当前环境不支持） |
 | 其他错误码 | 流查询及 `aclrtMalloc`、`aclrtMemcpy`、`aclrtSynchronizeStream` 等运行时调用失败时，返回对应的错误码。 |
 

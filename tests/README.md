@@ -143,6 +143,10 @@ tests/<op>/
 | tests/common/complex_qr/test_host_complex_qr_dma_stride.py | ComplexQrTransfer::Read/Write 超出 16 位 DataCopyExtParams stride 或 blockCount 时降级逐块搬运防回绕回归 | HostUT | src/utils/complex_qr/arch35/complex_qr_transfer.h、测试自身 |
 | tests/common/complex_qr/test_host_complex_qr_divide_range.py | ComplexQr::Divide 独立双端 2 的幂预缩放 Smith 除法（#1516）：对分子与分母分别执行无舍入误差的 2 的幂缩放到正常区间后再除，防止大分子小分母溢出并保持不等次正规分母精度（在 Host 编译头文件验证，需 g++，缺失自动 skip） | HostUT | src/utils/complex_qr/arch35/complex_qr_device_helpers.h、测试自身 |
 | tests/ccgels/ut/test_host_ccgels_solve_panel_divide.py | ccgels SolvePanel 复数除法 Smith 预缩放（#1547）：对分子与分母分别按 2 的幂（0.25 / 2^64）独立预缩放，防止大分子小分母溢出为 Inf 并避免不等次正规分母精度退化（逐字抽取 PrescaleComplexPair 与 DividePanelEntry 在 Host 编译执行，需 g++，缺失自动 skip） | HostUT | src/ccgels/arch35/ccgels_kernel.cpp、测试自身 |
+| tests/sgels/ut/test_host_sgels_xlarft_empty_stream_guard.py | aclsolverSSgels / aclsolverXlarft 在空问题早退前强制校验已绑定流与 ResolveEntryStream 返回值回归 | HostUT | src/sgels/arch35/sgels_host.cpp、src/xlarft/arch35/xlarft_host.cpp、测试自身 |
+| tests/common/test_host_getrs_handle_order.py | aclsolverSgetrs/aclsolverCgetrs 在 CheckArgs 与 ValidatePivots 前先校验 handle 与 stream（#1548） | HostUT | src/sgetrs/sgetrs_host.cpp、src/cgetrs/cgetrs_host.cpp、测试自身 |
+| tests/spotrf/ut/test_host_spotrf_handle_stream_order.py | aclsolverSpotrf 在参数与 Device 指针查询前先校验 handle 与 stream（#1549） | HostUT | src/spotrf/spotrf_host.cpp、测试自身 |
+| tests/cgeqrf/ut/test_host_cgeqrf_handle_stream_order.py | aclsolverCgeqrf 在参数与 Device 指针查询前先校验 handle 与 stream（#1552） | HostUT | src/cgeqrf/cgeqrf_host.cpp、测试自身 |
 
 上表「PreSmoke 选择锚」列列出各测试判定对象涉及的仓库资产：这些路径的变更会经
 `scripts/ci/select_ops.py` 触发对应算子（或全量）的 PreSmoke 设备冒烟，从而在 PR 阶段

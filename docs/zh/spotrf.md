@@ -190,7 +190,7 @@ bash build.sh --soc=ascend950 --ops=cholesky --run
     <tr>
         <td align="center">handle</td>
         <td align="center">输入</td>
-        <td align="left">solver handle，通过aclsolverCreate创建</td>
+        <td align="left">solver handle，通过aclsolverCreate创建，且须先通过aclsolverSetStream绑定非空stream（先于形状与Host指针查询校验）</td>
     </tr>
     <tr>
         <td align="center">uplo</td>

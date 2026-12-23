@@ -292,6 +292,10 @@ aclsolverStatus_t aclsolverSSgels(aclsolverHandle_t handle, int m, int n, int nr
     SOLVER_ECHECK(dinfo != nullptr, "aclsolverSSgels invalid param 13: dinfo is nullptr.",
                   ACLSOLVER_STATUS_INVALID_VALUE);
     SOLVER_ECHECK(handle != nullptr, "aclsolverSSgels: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
+    aclrtStream stream = nullptr;
+    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
+    SOLVER_ECHECK(stRt == ACLSOLVER_STATUS_SUCCESS, "aclsolverSSgels: aclsolverGetStream 失败。", stRt);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverSSgels: handle 未绑定流。", ACLSOLVER_STATUS_INVALID_VALUE);
     // dinfo 按 CANN/算子 API 契约必须为 Device 指针（无法向非法 dinfo 写回，故 DeviceSpan 失败直接返回
     // INVALID_VALUE）；通过后再校验 niter 为 Host 指针（失败时写回 -12），避免 *niter = 0 触发 SIGSEGV。
     SOLVER_ECHECK(ComplexSolver::DeviceSpan(dinfo, sizeof(int32_t), alignof(int32_t), "aclsolverSSgels", 13) ==
@@ -344,12 +348,6 @@ aclsolverStatus_t aclsolverSSgels(aclsolverHandle_t handle, int m, int n, int nr
                       ACLSOLVER_STATUS_SUCCESS,
                   "aclsolverSSgels: workspace/设备指针校验失败（详见上方日志与 dinfo）。",
                   ACLSOLVER_STATUS_INVALID_VALUE);
-
-    aclrtStream stream = nullptr;
-    // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，
-    // 未绑定流的 handle 在消费点拒绝执行，不再静默改跑默认流。
-    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
-    SOLVER_ECHECK(stream != nullptr, "aclsolverSSgels: aclsolverGetStream 失败或 handle 未绑定流。", stRt);
 
     return GelsRunPhases(handle, stream, m, n, nrhs, ldda, lddb, lddx, dA, dB, dX, dWorkspace, ws, dinfo);
 }
