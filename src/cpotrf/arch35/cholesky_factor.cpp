@@ -132,7 +132,7 @@ __simt_callee__ inline int FactorSmallPivot(
     float original = asc_shfl(re[k], shuffleBase + c);
     float corrected = asc_shfl(diagonalState.high + diagonalState.low, shuffleBase + c);
     float p = fabsf(original) < FINITE_ROOT_BOUND ? corrected : original;
-    if (!(p > 0.0f)) {
+    if (!(p > 0.0f && p < INFINITY)) {
         return c + 1;
     }
     float inverse = 0;
@@ -376,8 +376,10 @@ __simd_callee__ inline void WholeNormalizeColumn(
         AscendC::Reg::RegTensor<float> pivot, diagonal, inverse, zero, v0, v1;
         AscendC::Reg::Duplicate(index, column);
         SelectFactorPivot(pivot, real, diagonalHigh, diagonalLow, index, components);
-        AscendC::Reg::MaskReg positive, bad, next;
+        AscendC::Reg::MaskReg positive, finite, bad, next;
         AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(positive, pivot, 0.0f, components);
+        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(finite, pivot, INFINITY, components);
+        AscendC::Reg::And(positive, positive, finite, components);
         AscendC::Reg::Not(bad, positive, components);
         AscendC::Reg::And(bad, bad, active, components);
         AscendC::Reg::Duplicate(failureIndex, offset + column + 1);
@@ -827,8 +829,10 @@ __simd_vf__ inline void FactorLowerVF(__ubuf__ float* matrix, __ubuf__ uint32_t*
         AscendC::Reg::DeInterleave(real, imag, value, value);
         AscendC::Reg::Duplicate(index, static_cast<uint32_t>(k));
         SelectFactorPivot(pivot, real, diagonalHigh, diagonalLow, index, components);
-        AscendC::Reg::MaskReg positive, bad, next;
+        AscendC::Reg::MaskReg positive, finite, bad, next;
         AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::GT>(positive, pivot, 0.0f, components);
+        AscendC::Reg::CompareScalar<float, AscendC::CMPMODE::LT>(finite, pivot, INFINITY, components);
+        AscendC::Reg::And(positive, positive, finite, components);
         AscendC::Reg::Not(bad, positive, components);
         AscendC::Reg::And(bad, bad, active, components);
         AscendC::Reg::Duplicate(failureIndex, offset + k + 1);
@@ -986,7 +990,7 @@ __simt_vf__ __aicore__ __launch_bounds__(VF_THREADS) void FactorDiagonalVF(
                 float original = asc_shfl(re[k], shuffleBase + k);
                 float corrected = asc_shfl(diagonalState.high + diagonalState.low, shuffleBase + k);
                 float pivot = fabsf(original) < FINITE_ROOT_BOUND ? corrected : original;
-                if (!(pivot > 0.0f)) {
+                if (!(pivot > 0.0f && pivot < INFINITY)) {
                     failure = k + 1;
                     continue;
                 }

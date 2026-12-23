@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <new>
 #include <vector>
@@ -327,6 +328,26 @@ struct BatchedInterval
     uintptr_t end;
     size_t view;
 };
+// 收集非空指针槽位的逻辑足迹区间；任一槽位上界加法发生 uintptr_t 回绕时置 *bad 并返回 false。
+bool CollectIntervals(const uint64_t *slots, int count, const BatchedArrayView *views, size_t viewCount,
+                      std::vector<BatchedInterval> &intervals, int *bad)
+{
+    for (size_t v = 0; v < viewCount; ++v)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            if (slots[v * count + i] == 0) continue;
+            auto begin = static_cast<uintptr_t>(slots[v * count + i]);
+            if (views[v].footprint > std::numeric_limits<uintptr_t>::max() - begin)
+            {
+                *bad = views[v].argument;
+                return false;
+            }
+            intervals.push_back({begin, begin + views[v].footprint, v});
+        }
+    }
+    return true;
+}
 // 非空槽逻辑足迹重叠比对（issue #1181，对齐实数 batched 家族 CheckIntervals 的全区间
 // 口径与 CheckRanges 的排序线性扫描复杂度）：nullptr 空槽维持现状放行（Device 侧仍按
 // info=-3/-4/-6 语义逐矩阵回写）；区间按 begin 排序后线性扫掠，读-读同向重叠不构成
@@ -345,14 +366,9 @@ aclsolverStatus_t OverlapBadSlot(const uint64_t *slots, int count, const Batched
     {
         return ACLSOLVER_STATUS_ALLOC_FAILED;
     }
-    for (size_t v = 0; v < viewCount; ++v)
+    if (!CollectIntervals(slots, count, views, viewCount, intervals, bad))
     {
-        for (int i = 0; i < count; ++i)
-        {
-            if (slots[v * count + i] == 0) continue;
-            auto begin = static_cast<uintptr_t>(slots[v * count + i]);
-            intervals.push_back({begin, begin + views[v].footprint, v});
-        }
+        return ACLSOLVER_STATUS_INVALID_VALUE;
     }
     std::sort(intervals.begin(), intervals.end(), [](const BatchedInterval &x, const BatchedInterval &y)
               { return x.begin < y.begin || (x.begin == y.begin && x.view < y.view); });

@@ -77,7 +77,7 @@ __global__ __launch_bounds__(512) void SmallFactorKernel(float *aSingle, float *
                 float f = p[Offset(lda, upper, k, t)];
                 d = fmaf(-f, f, d);
             }
-            if (!(d > 0))
+            if (!(d > 0.0f) || !isfinite(d))
             {
                 failure = k + 1;
                 break;

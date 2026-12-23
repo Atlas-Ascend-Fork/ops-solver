@@ -377,6 +377,13 @@ aclError LaunchCpotrf(CpotrfBuffers& buf, bool transpose, int64_t N, int64_t lda
     return ACL_SUCCESS;
 }
 
+static bool ValidateCpotrfHostPointers(const void* a, const int32_t* info)
+{
+    return !HasDeviceBuffer(a, nullptr, nullptr, info) &&
+           (reinterpret_cast<uintptr_t>(a) % alignof(std::complex<float>)) == 0U &&
+           (reinterpret_cast<uintptr_t>(info) % alignof(int32_t)) == 0U;
+}
+
 aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_t n, std::complex<float>* A,
                          const int64_t lda, int32_t* info)
 {
@@ -389,8 +396,9 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
                   "aclsolverCpotrf invalid param: uplo != 'U'/'L', n out of [1, 8192], lda < n, lda > 16384, "
                   "or A, info is nullptr.",
                   ACL_ERROR_INVALID_PARAM);
-    SOLVER_ECHECK(!HasDeviceBuffer(A, info, nullptr, nullptr),
-                  "aclsolverCpotrf invalid param: A and info must be host pointers.", ACL_ERROR_INVALID_PARAM);
+    SOLVER_ECHECK(ValidateCpotrfHostPointers(A, info),
+                  "aclsolverCpotrf invalid param: A and info must be aligned Host buffers.",
+                  ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
     // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
     // getrs/cheevj 家族的修复口径一致（issue #326）；空流守卫对齐 cgeqrf 家族双段校验
@@ -403,9 +411,13 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
     auto ascendcPlatform = platform_ascendc::PlatformAscendCManager::GetInstance();
     uint32_t numBlocks = 0;
     if (ascendcPlatform != nullptr)
+    {
         numBlocks = ascendcPlatform->GetCoreNumAic();
+    }
     else
+    {
         return ACL_ERROR_RT_INTERNAL_ERROR;
+    }
     SOLVER_ECHECK(numBlocks > 0, "No available AIcore found on current device.", ACL_ERROR_RT_FEATURE_NOT_SUPPORT);
 
     int64_t N = n, padN = ((N + 127) / 128) * 128;
