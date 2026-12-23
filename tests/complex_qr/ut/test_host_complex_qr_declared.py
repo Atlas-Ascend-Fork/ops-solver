@@ -131,6 +131,19 @@ def test_cunmqr_matches_device_q_for_every_direction(side, trans):
     )
 
 
+def test_cunmqr_rejects_imaginary_only_error():
+    factors, tau = _complex_factors(6, 3)
+    q = _complex_q(factors, tau)
+    c = np.eye(6, dtype=np.complex64)
+    actual = compare.apply_householder_reflectors(factors, tau, "L", "N", c)
+    actual[0, 0] += 1j
+    passed, detail = compare.ormqr_backward_residual(
+        actual, factors, tau, c, "L", "N", q
+    )
+    assert not passed
+    assert detail["multiply_ratio"] > detail["multiply_limit"]
+
+
 def test_cunmqr_rejects_bad_output_and_explicit_q():
     factors, tau = _complex_factors(6, 3)
     q = _complex_q(factors, tau)

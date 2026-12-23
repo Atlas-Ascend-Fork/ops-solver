@@ -1006,7 +1006,7 @@ def ormqr_backward_residual(
     op2_cpu = (q_op_cpu @ c0) if is_left else (c0 @ q_op_cpu)
     # SQRT03：列 1-范数最大值（max_cols>0 时等步长抽样，得真范数下界）
     step = ((n + max_cols - 1) // max_cols) if max_cols > 0 and n > max_cols else 1
-    diff = (op2 - actual).astype(np.float64)
+    diff = _comparison_array(op2 - actual)
     if not np.isfinite(diff).all():
         detail.update({"finite": False, "reason": "non-finite SQRT03 residual"})
         return False, detail
@@ -1027,7 +1027,7 @@ def ormqr_backward_residual(
     if op1_cpu is None:
         detail["reason"] = "LAPACK unmqr failed to rebuild CPU reference output"
         return False, detail
-    diff_cpu = (op2_cpu - op1_cpu).astype(np.float64)
+    diff_cpu = _comparison_array(op2_cpu - op1_cpu)
     if not np.isfinite(diff_cpu).all():
         detail.update({"finite": False, "reason": "non-finite CPU SQRT03 residual"})
         return False, detail
