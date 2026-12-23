@@ -1788,6 +1788,21 @@ def test_whole_sampling_limit(tmp_path, limit):
     case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
 
 
+def test_failed_staging_removes_partial_copy(tmp_path, monkeypatch):
+    staging = tmp_path / "staging"
+    assets = tmp_path / "assets"
+    assets.mkdir()
+    monkeypatch.setattr(runner.tempfile, "mkdtemp", lambda **kwargs: str(staging))
+
+    def fail_copy(*args, **kwargs):
+        raise OSError("copy failed")
+
+    monkeypatch.setattr(shutil, "copytree", fail_copy)
+    with pytest.raises(OSError, match="copy failed"):
+        runner.stage_data("fakeop", assets / "data", assets)
+    assert not staging.exists()
+
+
 def test_simulate_stages_declared_assets_at_assets_root(tmp_path):
     repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
     assets = repo / "tests/fakeop/assets"

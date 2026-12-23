@@ -467,6 +467,15 @@ def _device(explicit=None):
 def stage_data(op, data_dir, assets_dir):
     """Copy declared data into a temporary repo root so stubs never touch the tree."""
     staging = Path(tempfile.mkdtemp(prefix=f"solver-smoke-{op}-"))
+    try:
+        _copy_assets(staging, op, data_dir, assets_dir)
+    except OSError:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+    return staging
+
+
+def _copy_assets(staging, op, data_dir, assets_dir):
     assets_root = staging / "tests" / op / "assets"
     target = assets_root / "data"
     assets_root.mkdir(parents=True, exist_ok=True)
@@ -479,7 +488,6 @@ def stage_data(op, data_dir, assets_dir):
         shutil.copytree(declared_assets, assets_root, dirs_exist_ok=True)
     shutil.rmtree(target / "output", ignore_errors=True)
     (target / "output").mkdir(parents=True, exist_ok=True)
-    return staging
 
 
 def _select_for_arch(suite, only, arch, gate_name):
