@@ -14,6 +14,7 @@ set -euo pipefail
 ROOT_PATH=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "${ROOT_PATH}"
 BUILD_OPS=$(IFS=,; echo "$*")
+BUILD_ONLY_OPS=()
 
 # build.sh compiles the complete library but only creates selected test executables.
 # Preserve configure warnings to distinguish a declared SoC skip from a broken build.
@@ -121,9 +122,38 @@ for op in "$@"; do
                 run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${binary}"
             fi
             ;;
+        complex_solver)
+            # complex_solver 依赖 aclsolverCgetri（仅 Ascend950/arch35 实现），在其它 SoC
+            # 上执行会以 "requires Ascend950" 失败，因此按 SoC 门控跳过。
+            cs_soc=$(echo "${SOC_VERSION}" | tr '[:upper:]' '[:lower:]')
+            if [[ "${cs_soc}" != ascend950* ]]; then
+                echo "[INFO] complex_solver requires Ascend950 (actual ${SOC_VERSION}), skip."
+                continue
+            fi
+            # complex_solver_test 的 CLI 只接受 --panel-regression 等显式模式（未知参数
+            # 会以用法错误非零退出），运行前先校验参数契约：--help 的用法输出须包含
+            # --panel-regression；随后显式检查退出码，失败/超时（124）都按原始退出码报错，
+            # 不允许静默跳过或假 PASS。用例子集为 1000x100/800x64/1000x40 × 主元开关，
+            # 规模可控，仍在单算子冒烟预算（SMOKE_TEST_TIMEOUT_SECONDS）内。
+            help_output=$("${binary}" --help 2>&1 || true)
+            case "${help_output}" in
+                *--panel-regression*) ;;
+                *)
+                    echo "[ERROR] complex_solver: test binary does not support --panel-regression" >&2
+                    exit 1
+                    ;;
+            esac
+            rc=0
+            run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${binary}" --panel-regression || rc=$?
+            if [ "${rc}" -ne 0 ]; then
+                echo "[ERROR] complex_solver: --panel-regression cases failed (exit=${rc}, 124=timeout)" >&2
+                exit "${rc}"
+            fi
+            ;;
         *)
             if [ ! -f "${gen_script}" ] || [ ! -f "${verify_script}" ]; then
-                echo "[INFO] ${op}: data scripts are absent; build-only check, skip execution."
+                echo "[WARN] ${op}: data scripts are absent; only the build was checked, case execution is SKIPPED." >&2
+                BUILD_ONLY_OPS+=("${op}")
                 continue
             else
                 # These binaries take device ID first and default to zero when it is omitted.
@@ -143,3 +173,8 @@ for op in "$@"; do
     esac
     echo "[PASS] ${op}"
 done
+
+if [ "${#BUILD_ONLY_OPS[@]}" -ne 0 ]; then
+    # 静默降级为“只编译”会让算子看起来有冒烟覆盖，这里显式汇总，避免被忽略。
+    echo "[WARN] operators executed in build-only mode (no case execution): ${BUILD_ONLY_OPS[*]}" >&2
+fi

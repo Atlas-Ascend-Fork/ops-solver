@@ -476,11 +476,28 @@ def test_real_lu_suite_passes_device_to_both_binaries(tmp_path, monkeypatch, dev
 
 def test_suite_without_data_scripts_is_build_only(tmp_path):
     make_smoke_repository(tmp_path)
-    add_operator(tmp_path, "complex_solver")
-    result = run_smoke(tmp_path, "complex_solver")
+    add_operator(tmp_path, "cgetrf")
+    result = run_smoke(tmp_path, "cgetrf")
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "build-only check" in result.stdout
+    assert "[WARN]" in result.stderr and "SKIPPED" in result.stderr
     assert not (tmp_path / "execution.log").exists()
+
+
+def test_complex_solver_requires_ascend950(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "complex_solver")
+    result = run_smoke(tmp_path, "complex_solver", soc="ascend910b3")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "complex_solver requires Ascend950" in result.stdout
+    assert not (tmp_path / "execution.log").exists()
+
+
+def test_complex_solver_rejects_binary_without_panel_regression(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "complex_solver")
+    result = run_smoke(tmp_path, "complex_solver", soc="ascend950")
+    assert result.returncode != 0
+    assert "does not support --panel-regression" in result.stderr
 
 
 @pytest.mark.parametrize("contents", ["", "\n \r\n\t\n", "\ufeff", "\ufeff \t\r\n"])
