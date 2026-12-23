@@ -17,9 +17,10 @@ using namespace AscendC;
 template <HardEvent Event>
 __aicore__ inline void Sync()
 {
-    auto id = static_cast<event_t>(GetTPipePtr()->FetchEventID(Event));
-    SetFlag<Event>(id);
-    WaitFlag<Event>(id);
+    const auto id = GetTPipePtr()->AllocEventID<Event>();
+    SetFlag<Event>(static_cast<event_t>(id));
+    WaitFlag<Event>(static_cast<event_t>(id));
+    GetTPipePtr()->ReleaseEventID<Event>(id);
 }
 
 struct CopyLayout
@@ -35,9 +36,11 @@ __aicore__ inline CopyLayout BuildCopyLayout(uint32_t blocks, uint32_t width, ui
 {
     const uint32_t aligned = (width + 7U) / 8U * 8U;
     const uint32_t blockBytes = width * static_cast<uint32_t>(sizeof(float));
-    const uint64_t gmGapBytes = (gmPitch - width) * static_cast<uint64_t>(sizeof(float));
-    const uint32_t ubGapBlocks = (ubPitch - aligned) / 8U;
-    const bool strided = blocks == 1U || (blocks <= 0xffffU && gmGapBytes <= 0xffffULL && ubGapBlocks <= 0xffffU);
+    const bool pitchValid = gmPitch >= static_cast<uint64_t>(width) && ubPitch >= aligned;
+    const uint64_t gmGapBytes = pitchValid ? (gmPitch - width) * static_cast<uint64_t>(sizeof(float)) : 0U;
+    const uint32_t ubGapBlocks = pitchValid ? (ubPitch - aligned) / 8U : 0U;
+    const bool strided =
+        blocks == 1U || (pitchValid && blocks <= 0xffffU && gmGapBytes <= 0xffffULL && ubGapBlocks <= 0xffffU);
     return {
         aligned,
         blockBytes,
@@ -59,16 +62,16 @@ __aicore__ inline void Read(LocalTensor<float> dst, GlobalTensor<float> src, uin
     const DataCopyPadExtParams<float> padding{true, 0, static_cast<uint8_t>(layout.aligned - width), 0.0f};
     if (layout.strided)
     {
-        DataCopyExtParams params(static_cast<uint16_t>(blocks), layout.blockBytes,
-                                 layout.gmStride, layout.ubStride, 0U);
+        DataCopyExtParams params(static_cast<uint16_t>(blocks), layout.blockBytes, layout.gmStride, layout.ubStride,
+                                 0U);
         DataCopyPad(dst, src[offset], params, padding);
         return;
     }
     const DataCopyExtParams single(1U, layout.blockBytes, 0U, 0U, 0U);
     for (uint32_t b = 0U; b < blocks; ++b)
     {
-        DataCopyPad(dst[static_cast<size_t>(b) * ubPitch], src[offset + static_cast<uint64_t>(b) * gmPitch],
-                    single, padding);
+        DataCopyPad(dst[static_cast<size_t>(b) * ubPitch], src[offset + static_cast<uint64_t>(b) * gmPitch], single,
+                    padding);
     }
 }
 
@@ -82,16 +85,15 @@ __aicore__ inline void Write(GlobalTensor<float> dst, uint64_t offset, LocalTens
     const CopyLayout layout = BuildCopyLayout(blocks, width, gmPitch, ubPitch);
     if (layout.strided)
     {
-        DataCopyExtParams params(static_cast<uint16_t>(blocks), layout.blockBytes,
-                                 layout.ubStride, layout.gmStride, 0U);
+        DataCopyExtParams params(static_cast<uint16_t>(blocks), layout.blockBytes, layout.ubStride, layout.gmStride,
+                                 0U);
         DataCopyPad(dst[offset], src, params);
         return;
     }
     const DataCopyExtParams single(1U, layout.blockBytes, 0U, 0U, 0U);
     for (uint32_t b = 0U; b < blocks; ++b)
     {
-        DataCopyPad(dst[offset + static_cast<uint64_t>(b) * gmPitch], src[static_cast<size_t>(b) * ubPitch],
-                    single);
+        DataCopyPad(dst[offset + static_cast<uint64_t>(b) * gmPitch], src[static_cast<size_t>(b) * ubPitch], single);
     }
 }
 

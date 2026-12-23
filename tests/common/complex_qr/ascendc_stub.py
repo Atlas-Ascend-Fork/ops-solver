@@ -18,7 +18,15 @@ _KERNEL_OP_PREFIX = r"""#pragma once
 #define __ubuf__
 namespace AscendC {
 enum class HardEvent { MTE2_V, MTE3_V, V_MTE2, V_MTE3 };
-struct TPipe { uint32_t FetchEventID(HardEvent) { return 0U; } };
+inline int g_event_allocs = 0;
+inline int g_event_releases = 0;
+struct TPipe {
+    uint32_t FetchEventID(HardEvent) { return 0U; }
+    template <HardEvent>
+    uint32_t AllocEventID() { return static_cast<uint32_t>(g_event_allocs++); }
+    template <HardEvent>
+    void ReleaseEventID(uint32_t) { ++g_event_releases; }
+};
 inline TPipe g_pipe;
 inline TPipe* GetTPipePtr() { return &g_pipe; }
 template <HardEvent> inline void SetFlag(uint32_t) {}

@@ -61,6 +61,7 @@ __global__ __aicore__ void IdentityWeightsKernel(__gm__ const float* ah, __gm__ 
             const uint64_t source = uint64_t(row) * 2 * rows + column;
             Read(high, sourceHigh, source, 1, valid, valid, 256);
             Read(low, sourceLow, source, 1, valid, valid, 256);
+            Sync<HardEvent::MTE2_MTE3>();
         }
         Sync<HardEvent::MTE2_V>();
         Sync<HardEvent::V_MTE3>();
