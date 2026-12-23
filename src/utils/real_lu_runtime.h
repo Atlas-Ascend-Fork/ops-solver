@@ -292,7 +292,12 @@ inline int InverseBatchChunk(int n, int batch)
         return 0;
     }
     constexpr size_t limit = 2UL * 1024 * 1024 * 1024;
-    size_t perMatrix = static_cast<size_t>(InverseWorkspace(n)) * sizeof(float);
+    const int workspace = InverseWorkspace(n);
+    if (workspace <= 0)
+    {
+        return 0;
+    }
+    size_t perMatrix = static_cast<size_t>(workspace) * sizeof(float);
     if (perMatrix == 0)
     {
         return 0;
