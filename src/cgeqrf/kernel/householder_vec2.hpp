@@ -243,12 +243,26 @@ class HouseholderQR_VEC2 : public HouseholderQRCommon
     __aicore__ inline void LoadPanel(const PanelCtx& ctx, LocalTensor<float>& a, int offsetA)
     {
         int32_t eventIDMTE2ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE2_V));
-        DataCopyParams aCopyParams{static_cast<uint16_t>(ctx.columns), static_cast<uint16_t>(ctx.curM * sizeof(float)),
-                                   static_cast<uint16_t>((padM - ctx.curM) * sizeof(float)),
-                                   static_cast<uint16_t>((ctx.offset - ctx.aligned_M) / 8)};
-        DataCopyPadParams aPadParams{true, 0, static_cast<uint8_t>(ctx.aligned_M - ctx.curM), 0};
-        DataCopyPad(a, aGlobalReal[offsetA + padM * ctx.blockIdx * ctx.columns], aCopyParams, aPadParams);
-        DataCopyPad(a[8192], aGlobalImag[offsetA + padM * ctx.blockIdx * ctx.columns], aCopyParams, aPadParams);
+        const uint64_t srcStrideBytes = static_cast<uint64_t>(padM - ctx.curM) * sizeof(float);
+        const uint32_t blockLenBytes = static_cast<uint32_t>(static_cast<uint64_t>(ctx.curM) * sizeof(float));
+        const int64_t baseOffset =
+            static_cast<int64_t>(offsetA) + static_cast<int64_t>(padM) * ctx.blockIdx * ctx.columns;
+        DataCopyPadExtParams<float> aPadParams{true, 0, static_cast<uint8_t>(ctx.aligned_M - ctx.curM), 0};
+        if (ctx.columns > 1 && srcStrideBytes > 0xffffULL) {
+            DataCopyExtParams lineParams{1, blockLenBytes, 0, 0, 0};
+            for (int c = 0; c != ctx.columns; c++) {
+                const int64_t colOffset = baseOffset + static_cast<int64_t>(c) * padM;
+                DataCopyPad<float>(a[c * ctx.offset], aGlobalReal[colOffset], lineParams, aPadParams);
+                DataCopyPad<float>(a[c * ctx.offset + 8192], aGlobalImag[colOffset], lineParams, aPadParams);
+            }
+        } else {
+            DataCopyExtParams aCopyParams{
+                static_cast<uint16_t>(ctx.columns), blockLenBytes,
+                static_cast<uint32_t>(ctx.columns > 1 ? srcStrideBytes : 0),
+                static_cast<uint32_t>((ctx.offset - ctx.aligned_M) / 8), 0};
+            DataCopyPad<float>(a, aGlobalReal[baseOffset], aCopyParams, aPadParams);
+            DataCopyPad<float>(a[8192], aGlobalImag[baseOffset], aCopyParams, aPadParams);
+        }
         AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
         AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(eventIDMTE2ToV);
         // 逐列清零尾部补零区：原先用 6 参 Duplicate 带 dstRepeatStride(offset / 8)，
