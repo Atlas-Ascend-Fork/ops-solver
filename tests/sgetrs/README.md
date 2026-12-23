@@ -16,6 +16,7 @@ Solver Sgetrs算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── sgetrs_test.cpp     // 算子调用样例
+│   ├── ut                  // Host 单元测试目录
 │   └── st                  // 声明式冒烟用例目录
 │       ├── cases.json      // 用例参数 + accuracy 精度声明
 │       └── golden.py       // 数值构造与 CPU 参考

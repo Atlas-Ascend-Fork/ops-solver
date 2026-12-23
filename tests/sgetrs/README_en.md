@@ -16,6 +16,7 @@ Solver Sgetrs operator implementation.
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── sgetrs_test.cpp     // Operator invocation sample
+│   ├── ut                  // Host unit tests directory
 │   └── st                  // Declared smoke cases directory
 │       ├── cases.json      // Case parameters + accuracy declaration
 │       └── golden.py       // Numeric construction and CPU reference

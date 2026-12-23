@@ -20,6 +20,7 @@
 #include "kernel_operator.h"
 
 #include "../../utils/getrs_trsm_helpers.hpp"
+#include "trsm_diag_scale.hpp"
 
 using namespace AscendC;
 using namespace matmul;
@@ -113,8 +114,8 @@ class SolveTrsmUpper
             Brcb(tmpLocal, triangularLocal[rowIdx * blockM], blockM / 8, {1, 8});
             if (trans == 1)
             {
-                T tempScalar = unit ? -1.f : -1.f / triangularLocal.GetValue(rowIdx * blockM + rowIdx);
-                Muls(matALocal[blockN * rowIdx], matALocal[blockN * rowIdx], tempScalar, blockN);
+                ScaleTrsmDiagRow(matALocal[blockN * rowIdx], triangularLocal.GetValue(rowIdx * blockM + rowIdx),
+                                 blockN, unit);
             }
             for (int i = 0; i < blockN; i += 64)
             {
@@ -128,8 +129,8 @@ class SolveTrsmUpper
             }
             if (trans == 0)
             {
-                T tempScalar = unit ? -1.f : -1.f / triangularLocal.GetValue(rowIdx * blockM + rowIdx);
-                Muls(matALocal[blockN * rowIdx], matALocal[blockN * rowIdx], tempScalar, blockN);
+                ScaleTrsmDiagRow(matALocal[blockN * rowIdx], triangularLocal.GetValue(rowIdx * blockM + rowIdx),
+                                 blockN, unit);
             }
         }
 

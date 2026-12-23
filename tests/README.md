@@ -134,6 +134,7 @@ tests/<op>/
 
 | tests/cpotrs/ut/test_host_cpotrs_null_handle_order.py | aclsolverCpotrs / aclsolverCpotrsBatched 先校验 handle 非空并返回 NOT_INITIALIZED，避免误先触发 Host info 的 DeviceSpan 报错 | HostUT | src/cpotrs/arch35/cpotrs.cpp、src/cpotrs_batched/arch35/cpotrs_batched.cpp、测试自身 |
 | tests/cgetrs/ut/test_host_cgetrs_diag_reciprocal_range.py | ComputeNegatedReciprocal / TrsmScaleDiagRow 极大/极小/零/NaN/Inf 对角元素复数倒数缩放精度与边界传播 Host 回归 | HostUT | src/cgetrs/kernel/trsm_column_ops.hpp、测试自身 |
+| tests/sgetrs/ut/test_host_sgetrs_diag_scale.py | sgetrs TRSM ScaleTrsmDiagRow 对次正规对角元预缩放防倒数溢出并显式处理零/单位/NaN 对角元 Host 回归 | HostUT | src/sgetrs/kernel/trsm_diag_scale.hpp、trsm_custom.hpp、trsm_upper_custom.hpp、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_host_guards.py | A2/A3 aclsolverCgeqrf 拒绝 Device 指针（HasDeviceBuffer）及 H2D/D2H aclrtMemcpy2dAsync 失败同步滞留防 UAF 回归（需 Host g++，环境缺失自动 skip） | HostUT | src/cgeqrf/cgeqrf_host.cpp、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_split_merge_large_m.py | cgeqrf 的 RunSplitComplex / RunMergeRealImag 按 4096 行分条切分并防护 DataCopy/DataCopyExtParams 16 位步长截断（逐字抽取生产代码编译验证） | HostUT | src/cgeqrf/cgeqrf_kernel.cpp、src/cgeqrf/kernel/pad.hpp、测试自身 |
 | tests/cholesky/ut/test_host_cpotrf_batched_empty_n.py | aclsolverCpotrfBatched 在 n == 0, batch > 0 时按契约允许 Aarray == nullptr 且保留未绑定流拒接语义 | HostUT | src/cpotrf_batched/arch35/cpotrf_batched.cpp、测试自身 |
