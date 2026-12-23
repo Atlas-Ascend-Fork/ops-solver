@@ -1850,3 +1850,12 @@ def test_generate_shared_golden_for_equal_size_views(tmp_path, reverse):
     runner.run_suite(repo, "fakeop", repo / "build", skip_run=True)
     values = np.fromfile(repo / DATA / "golden/A_std.bin", dtype=np.float32)
     np.testing.assert_array_equal(values, (3 * np.eye(4)).ravel())
+
+
+@pytest.mark.parametrize("field", ["2.0", "3.0"])
+def test_real_storage_rejects_imaginary_data(tmp_path, field):
+    repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
+    source = GOLDEN_STUB.replace("* " + field, "* (1 + 2j)")
+    write_suite(repo / "tests/fakeop", cli_document(), source)
+    with pytest.raises(ValueError, match="imaginary"):
+        runner.run_suite(repo, "fakeop", repo / "build", skip_run=True)

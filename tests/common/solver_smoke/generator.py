@@ -65,12 +65,21 @@ def clear_output(data_dir):
     stale.mkdir(parents=True, exist_ok=True)
 
 
+def _storage_array(array, dtype_name, owner):
+    dtype = numpy_dtype(dtype_name, owner)
+    if np.iscomplexobj(array) and not np.issubdtype(dtype, np.complexfloating):
+        if np.any(np.imag(array)):
+            raise ValueError(
+                f"{owner}: imaginary part cannot be stored as {dtype_name}"
+            )
+        array = np.real(array)
+    return np.asarray(array, dtype=dtype)
+
+
 def write_matrix(path, array, dtype_name, owner="operand"):
     """Cast to the declared storage dtype and write a raw row-major binary file."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.ascontiguousarray(
-        np.asarray(array, dtype=numpy_dtype(dtype_name, owner))
-    ).tofile(path)
+    np.ascontiguousarray(_storage_array(array, dtype_name, owner)).tofile(path)
     return path
 
 
@@ -93,9 +102,7 @@ def generate_cli_case(op, golden, case, data_dir):
         if name not in arrays:
             raise ValueError(f"{owner}: golden.gen_inputs omitted input {name!r}")
         # Reference calculations must start from the values the binary reads.
-        arrays[name] = np.asarray(
-            arrays[name], dtype=numpy_dtype(operand["dtype"], f"{owner}.{name}")
-        )
+        arrays[name] = _storage_array(arrays[name], operand["dtype"], f"{owner}.{name}")
         file = case_decl.operand_file(operand, f"{owner}.inputs.{name}")
         _check_shape(arrays[name], operand, case, f"{owner}.inputs.{name}")
         write_matrix(
