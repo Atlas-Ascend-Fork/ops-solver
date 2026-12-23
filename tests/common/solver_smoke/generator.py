@@ -73,6 +73,15 @@ def _storage_array(array, dtype_name, owner):
                 f"{owner}: imaginary part cannot be stored as {dtype_name}"
             )
         array = np.real(array)
+    if dtype == np.int32:
+        values = np.asarray(array)
+        limits = np.iinfo(dtype)
+        if not np.all((values >= limits.min) & (values < int(limits.max) + 1)):
+            raise ValueError(f"{owner}: value outside int32 range")
+        if np.issubdtype(values.dtype, np.floating) and np.any(
+            values != np.trunc(values)
+        ):
+            raise ValueError(f"{owner}: fractional value cannot be stored as int32")
     return np.asarray(array, dtype=dtype)
 
 

@@ -1866,3 +1866,14 @@ def test_real_storage_rejects_imaginary_data(tmp_path, field):
     write_suite(repo / "tests/fakeop", cli_document(), source)
     with pytest.raises(ValueError, match="imaginary"):
         runner.run_suite(repo, "fakeop", repo / "build", skip_run=True)
+
+
+@pytest.mark.parametrize("bad", [1.5, 2**31, np.float32(2**31), -(2**31) - 1, np.nan])
+def test_int32_storage_rejects_lossy_values(tmp_path, bad):
+    path = tmp_path / "pivots.bin"
+    with pytest.raises(ValueError, match="int32"):
+        runner.generator.write_matrix(path, np.array([bad]), "int32")
+    assert not path.exists()
+    limits = np.array([-(2**31), 2**31 - 1], dtype=np.int64)
+    runner.generator.write_matrix(path, limits, "int32")
+    np.testing.assert_array_equal(np.fromfile(path, dtype=np.int32), limits)
