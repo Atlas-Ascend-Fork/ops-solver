@@ -26,6 +26,7 @@
 // acl/acl.h、cann_ops_solver.h 以及 algorithm / chrono / random / string / vector
 // 这批都由 qr_test_utils.h 统一提供，这里只列本文件额外要的。
 #include <cmath>
+#include <limits>
 
 #include "../../src/sgeqrf/kernel/householder.hpp"
 #include "../utils/qr_file_case.h"
@@ -48,9 +49,14 @@ double Sqrt02(int m, int n, int lda, const std::vector<float> &Q, int maxCols, b
     double worst = 0.0;
     for (int b = 0; b < n; b += step)
     {
-        worst = std::max(worst, OrthColumnSum(m, n, lda, Q, b));
+        const double col = OrthColumnSum(m, n, lda, Q, b);
+        if (!std::isfinite(col))
+        {
+            return std::numeric_limits<double>::infinity();
+        }
+        worst = std::max(worst, col);
     }
-    return worst / (static_cast<double>(m) * kEpsF32);
+    return SafeDiv(worst, static_cast<double>(m) * kEpsF32);
 }
 
 /// 造 orgqr 的合法输入：先用 CPU Geqr2 分解，得到 (A 下梯形里的 v, tau)
@@ -88,6 +94,35 @@ bool AllocFor(Buffers &buf, size_t aElems, int k, int lwork)
     return true;
 }
 
+bool OrgqrRunOnce(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int k, int lda, int lwork,
+                  const Buffers &buf, const std::vector<float> &fac, std::vector<float> *out, int32_t *repInfo)
+{
+    if (aclrtMemcpy(buf.A, fac.size() * sizeof(float), fac.data(), fac.size() * sizeof(float),
+                    ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+    {
+        return false;
+    }
+    const aclsolverStatus_t st = aclsolverSorgqr(
+        handle, m, n, k, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<const float *>(buf.tau),
+        reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
+    if (st != ACLSOLVER_STATUS_SUCCESS)
+    {
+        printf("  m=%-5d n=%-5d k=%-5d  aclsolverSorgqr 返回 %d\n", m, n, k, static_cast<int>(st));
+        return false;
+    }
+    if (aclrtSynchronizeStream(stream) != ACL_SUCCESS)
+    {
+        return false;
+    }
+    out->assign(fac.size(), 0.0f);
+    if (aclrtMemcpy(out->data(), out->size() * sizeof(float), buf.A, out->size() * sizeof(float),
+                    ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
+    {
+        return false;
+    }
+    return aclrtMemcpy(repInfo, sizeof(*repInfo), buf.info, sizeof(*repInfo), ACL_MEMCPY_DEVICE_TO_HOST) == ACL_SUCCESS;
+}
+
 /// 连跑两次 Sorgqr，两次的输出都带回来用于比 bit-wise。失败时已打印原因。
 bool OrgqrRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, int k, int lda, int lwork,
                    const std::vector<float> &fac, const std::vector<float> &tau, std::vector<float> *out, int32_t *info)
@@ -107,33 +142,15 @@ bool OrgqrRunTwice(aclsolverHandle_t handle, aclrtStream stream, int m, int n, i
     }
     for (int rep = 0; rep < 2; ++rep)
     {
-        if (aclrtMemcpy(buf.A, fac.size() * sizeof(float), fac.data(), fac.size() * sizeof(float),
-                        ACL_MEMCPY_HOST_TO_DEVICE) != ACL_SUCCESS)
+        int32_t repInfo = -12345;
+        if (!OrgqrRunOnce(handle, stream, m, n, k, lda, lwork, buf, fac, &out[rep], &repInfo))
         {
             buf.Free();
             return false;
         }
-        const aclsolverStatus_t st = aclsolverSorgqr(
-            handle, m, n, k, reinterpret_cast<float *>(buf.A), lda, reinterpret_cast<const float *>(buf.tau),
-            reinterpret_cast<float *>(buf.ws), lwork, reinterpret_cast<int *>(buf.info));
-        if (st != ACLSOLVER_STATUS_SUCCESS)
+        if (rep == 0 || *info == 0)
         {
-            printf("  m=%-5d n=%-5d k=%-5d  aclsolverSorgqr 返回 %d\n", m, n, k, static_cast<int>(st));
-            buf.Free();
-            return false;
-        }
-        if (aclrtSynchronizeStream(stream) != ACL_SUCCESS)
-        {
-            buf.Free();
-            return false;
-        }
-        out[rep].assign(fac.size(), 0.0f);
-        if (aclrtMemcpy(out[rep].data(), out[rep].size() * sizeof(float), buf.A, out[rep].size() * sizeof(float),
-                        ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS ||
-            aclrtMemcpy(info, sizeof(*info), buf.info, sizeof(*info), ACL_MEMCPY_DEVICE_TO_HOST) != ACL_SUCCESS)
-        {
-            buf.Free();
-            return false;
+            *info = repInfo;
         }
     }
     buf.Free();
