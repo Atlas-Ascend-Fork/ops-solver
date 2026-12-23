@@ -19,6 +19,7 @@ from common.cpp_source import compile_driver
 
 ROOT = Path(__file__).resolve().parents[3]
 HEADER = ROOT / "src/sgeqrf/kernel/householder.hpp"
+MIX_HEADER = ROOT / "src/sgeqrf/kernel/geqrf_mix.hpp"
 
 DRIVER = r"""
 #include <cmath>
@@ -168,6 +169,29 @@ int main() {
     failures += CheckNanZeroTailCase(qnan);
     failures += CheckNanCase("nan_alpha_nonzero_tail", qnan, {1.0f});
     failures += CheckNanCase("nan_tail", 1.0f, {qnan});
+
+    // PREC-1: verify shared constants and upper den = norm2 + diag * alpha overflow case
+    // (diag = 1.7e19, tail = 3.3e18 => norm2 ~= 3.0e38, 2*norm2 would overflow FLT_MAX if usable <= 3.0e38f)
+    static_assert(QrCore::SGEQRF_NORM2_SAFE_MIN == 0x1p-120f, "shared min norm2 must match 2^-120");
+    static_assert(QrCore::SGEQRF_NORM2_SAFE_MAX <= 1.7e38f, "shared max norm2 must keep 2*norm2 < FLT_MAX");
+    failures += CheckCase("prec1_upper_den_overflow", 1.7e19f, {3.3e18f});
+    {
+        const float diag = 1.7e19f;
+        const float tail = 3.3e18f;
+        const float norm2 = diag * diag + tail * tail;
+        const bool usable = (norm2 >= QrCore::SGEQRF_NORM2_SAFE_MIN) && (norm2 <= QrCore::SGEQRF_NORM2_SAFE_MAX);
+        if (usable) {
+            std::printf("FAIL prec1_gate_upper: norm2=%g should route to scaled path\n", norm2);
+            ++failures;
+        }
+        const float subNorm2 = 1.0e-40f;
+        const bool subUsable =
+            (subNorm2 >= QrCore::SGEQRF_NORM2_SAFE_MIN) && (subNorm2 <= QrCore::SGEQRF_NORM2_SAFE_MAX);
+        if (subUsable) {
+            std::printf("FAIL subnormal_gate_lower: norm2=%g should route to scaled path\n", subNorm2);
+            ++failures;
+        }
+    }
     return failures == 0 ? 0 : 1;
 }
 """
@@ -188,3 +212,10 @@ def test_sgeqrf_larfg_scaled_overflow_and_subnormal(optimization, tmp_path):
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+def test_sgeqrf_mix_guards_subnormal_norm2():
+    source = MIX_HEADER.read_text(encoding="utf-8")
+    assert "(norm2 >= 0.0f) && (norm2 <= 3.0e38f)" not in source
+    assert "QrCore::SGEQRF_NORM2_SAFE_MIN" in source
+    assert "QrCore::SGEQRF_NORM2_SAFE_MAX" in source

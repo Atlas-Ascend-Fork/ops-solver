@@ -34,6 +34,18 @@
 
 namespace QrCore {
 
+template <class T>
+constexpr T Norm2SafeMin()
+{
+    return std::numeric_limits<T>::min() * T(64);
+}
+
+// Shared norm2 usable bounds for CPU reference and MIX kernel:
+// lower bound (2^-120) avoids subnormal sumSq underflow and 1/(norm2 + diag*alpha) overflow;
+// upper bound (1.7e38f) ensures den = norm2 + diag*alpha <= 2*norm2 stays strictly below FLT_MAX.
+constexpr float SGEQRF_NORM2_SAFE_MIN = Norm2SafeMin<float>();
+constexpr float SGEQRF_NORM2_SAFE_MAX = 1.7e38f;
+
 /// 列主序取元素
 template <class T>
 inline T& ColMajorAt(T* base, int ld, int r, int c)
@@ -127,9 +139,10 @@ inline void Larfg(int n, T& alpha, T* x2, T& tau)
         }
     }
     const T lim = std::numeric_limits<T>::max();
+    const T minScaledSumSq = Norm2SafeMin<T>();
     const bool sumOk = (sumSq >= T(0)) && (sumSq <= lim);
     const bool totOk = sumOk && ((alpha * alpha + sumSq) <= lim);
-    if (!totOk || (sumSq == T(0) && anyBelow)) {
+    if (!totOk || (anyBelow && sumSq < minScaledSumSq)) {
         LarfgScaled(n, alpha, x2, tau, anyBelow);
         return;
     }

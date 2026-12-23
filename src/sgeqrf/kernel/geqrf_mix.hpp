@@ -245,9 +245,10 @@ __aicore__ inline bool GeqrfScaledReflector(
 /// 定下第 i 列的反射子三元组 (alpha, v0, tauPrime)：正常 / 退化 / 定标兜底三条路。
 __aicore__ inline void GeqrfColumnReflector(PanelCtx& cx, int i, float norm2, float diag)
 {
-    // norm2 是平方和，正常情形恒 >= 0；用区间比较同时挡住 Inf 与 NaN
-    // （NaN 的所有比较都为假），不写 isfinite 以免被 fast-math 化简掉。
-    const bool usable = (norm2 >= 0.0f) && (norm2 <= 3.0e38f);
+    // norm2 下界取 QrCore::SGEQRF_NORM2_SAFE_MIN (2^-120) 以避开次正规平方和精度损失及
+    // 1/(norm2 + diag*alpha) 上溢；上界取 QrCore::SGEQRF_NORM2_SAFE_MAX (1.7e38f) 避免
+    // den = norm2 + diag*alpha <= 2*norm2 上溢为 +Inf；NaN 的所有比较恒假同时被挡住。
+    const bool usable = (norm2 >= QrCore::SGEQRF_NORM2_SAFE_MIN) && (norm2 <= QrCore::SGEQRF_NORM2_SAFE_MAX);
     // norm2 这里包含对角元（Duplicate 只清掉对角**以上**），所以减一次 diag^2
     // 估计对角以下的平方和；差值为零时由定标分支直接检查尾项。
     const float sumSqBelow = norm2 - diag * diag;
