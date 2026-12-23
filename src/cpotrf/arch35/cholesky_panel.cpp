@@ -369,13 +369,24 @@ __aicore__ inline void StorePanel(bool upper, int completed, int validRows, int 
 {
     uint32_t outputElements = upper ? completed : validRows;
     uint16_t outputBlocks = upper ? validRows : completed;
+    int64_t dstStrideBytes = (static_cast<int64_t>(lda) - outputElements) * COMPLEX_BYTES;
+    auto output = upper ? rawPanelLocal : panelLocal;
+    if (outputBlocks > 1 && dstStrideBytes > 0xffffULL)
+    {
+        AscendC::DataCopyExtParams rowOut{1, outputElements * COMPLEX_BYTES, 0, 0, 0};
+        for (uint16_t b = 0; b < outputBlocks; ++b)
+        {
+            AscendC::DataCopyPad(global[(first + static_cast<int64_t>(b) * lda) * 2],
+                                 output[b * SIMD_PANEL_STRIDE * COMPLEX_COMPONENTS], rowOut);
+        }
+        return;
+    }
     AscendC::DataCopyExtParams copyOut{
         outputBlocks, outputElements * COMPLEX_BYTES,
         static_cast<uint32_t>((SIMD_PANEL_STRIDE - (outputElements + DMA_COMPLEX_ALIGNMENT - 1) /
                                                        DMA_COMPLEX_ALIGNMENT * DMA_COMPLEX_ALIGNMENT) /
                               DMA_COMPLEX_ALIGNMENT),
-        (static_cast<int64_t>(lda) - outputElements) * COMPLEX_BYTES, 0};
-    auto output = upper ? rawPanelLocal : panelLocal;
+        static_cast<uint32_t>(outputBlocks > 1 ? dstStrideBytes : 0), 0};
     AscendC::DataCopyPad(global[first * 2], output, copyOut);
 }
 
@@ -387,13 +398,24 @@ __aicore__ inline int64_t LoadPanel(bool upper, int validRows, int width, int ld
     uint32_t elements = upper ? width : validRows;
     int64_t first = upper ? static_cast<int64_t>(offset + width + tile) * lda + offset
                           : static_cast<int64_t>(offset) * lda + offset + width + tile;
+    int64_t srcStrideBytes = (static_cast<int64_t>(lda) - elements) * COMPLEX_BYTES;
+    auto loadTarget = upper ? rawPanelLocal : panelLocal;
+    if (blocks > 1 && srcStrideBytes > 0xffffULL)
+    {
+        AscendC::DataCopyExtParams rowCopy{1, elements * COMPLEX_BYTES, 0, 0, 0};
+        for (uint16_t b = 0; b < blocks; ++b)
+        {
+            AscendC::DataCopyPad(loadTarget[b * SIMD_PANEL_STRIDE * COMPLEX_COMPONENTS],
+                                 global[(first + static_cast<int64_t>(b) * lda) * 2], rowCopy, padding);
+        }
+        return first;
+    }
     AscendC::DataCopyExtParams panelCopy{
-        blocks, elements * COMPLEX_BYTES, (static_cast<int64_t>(lda) - elements) * COMPLEX_BYTES,
+        blocks, elements * COMPLEX_BYTES, static_cast<uint32_t>(blocks > 1 ? srcStrideBytes : 0),
         static_cast<uint32_t>((SIMD_PANEL_STRIDE -
                                (elements + DMA_COMPLEX_ALIGNMENT - 1) / DMA_COMPLEX_ALIGNMENT * DMA_COMPLEX_ALIGNMENT) /
                               DMA_COMPLEX_ALIGNMENT),
         0};
-    auto loadTarget = upper ? rawPanelLocal : panelLocal;
     AscendC::DataCopyPad(loadTarget, global[first * 2], panelCopy, padding);
     return first;
 }
