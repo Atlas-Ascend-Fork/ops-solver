@@ -179,6 +179,22 @@ def test_generation_failure_preserves_existing_output(repository):
     assert not (data / "golden").exists()
 
 
+@pytest.mark.parametrize("test_exit", [0, 3])
+def test_run_preserves_existing_golden_directory(tmp_path, test_exit):
+    root, shims = make_repository(
+        tmp_path, gen_data="", test_exit=test_exit, layout=("cholesky", True, None)
+    )
+    golden = root / "tests/cholesky/data/golden"
+    golden.mkdir()
+    notes = golden / "notes.txt"
+    notes.write_bytes(b"previous run")
+
+    result = run_build(root, shims, "cholesky", "ascend950")
+
+    assert result.returncode == int(test_exit != 0)
+    assert notes.read_bytes() == b"previous run"
+
+
 # --run 的汇总退出码：任一算子进入 FAILED_OPS 即 exit 1，全部通过为 exit 0
 RUN_CASES = [
     ("binary-missing", "", "", None, "[ERROR] Test binary not found", 1),
