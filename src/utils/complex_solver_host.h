@@ -480,4 +480,15 @@ inline aclsolverStatus_t RequireAscend950(const char* op)
     }
     return ACLSOLVER_STATUS_SUCCESS;
 }
+
+inline bool HostOutput(const void* pointer)
+{
+    if (pointer == nullptr)
+    {
+        return false;
+    }
+    aclrtPtrAttributes attributes{};
+    return aclrtPointerGetAttributes(pointer, &attributes) != ACL_SUCCESS ||
+           attributes.location.type != ACL_MEM_LOCATION_TYPE_DEVICE;
+}
 }  // namespace ComplexSolver

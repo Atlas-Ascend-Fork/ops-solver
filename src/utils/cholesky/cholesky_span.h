@@ -98,11 +98,10 @@ struct BatchedPointerView
     uint64_t footprint;
 };
 
-// 指针表下载（issue #1212，对齐实数 batched 家族 CheckBatchedArrays 的下载口径）：缓冲先
-// 清零防部分下载失败时残留值参与比对，逐视图异步拷贝后统一同步；拷贝中途失败也无条件
-// 同步排空 stream，保证调用方释放 host 缓冲时不存在在飞 D2H DMA（对齐 ReadPointerArrays
-// 的无条件同步口径）；失败属执行层故障（对齐 ReadPointerArrays 的 #672 口径）返回
-// EXECUTION_FAILED，成功经 slots 带回下载结果。
+// 指针表下载（issue #1212，对齐 ReadPointerArrays 口径）：缓冲先清零防部分下载失败时
+// 残留值参与比对；仅在至少一次异步拷贝成功入队后同步 stream，若同步失败则置空 *slots
+// 滞留仍在途 D2H DMA 的 pinned Host 缓冲以防 UAF（对齐 #958 口径）；失败属执行层
+// 故障返回 EXECUTION_FAILED，成功经 slots 带回下载结果。
 inline aclsolverStatus_t DownloadPointerArrays(const BatchedPointerView* views, size_t viewCount, int batch,
                                                aclrtStream stream, const char* op, uint64_t** slots)
 {
@@ -114,15 +113,24 @@ inline aclsolverStatus_t DownloadPointerArrays(const BatchedPointerView* views, 
     }
     std::fill_n(*slots, pointerBytes * viewCount / sizeof(uint64_t), 0U);
     aclError copy = ACL_SUCCESS;
+    bool enqueued = false;
     for (size_t v = 0; copy == ACL_SUCCESS && v < viewCount; ++v)
     {
         copy = aclrtMemcpyAsync(*slots + static_cast<size_t>(v) * batch, pointerBytes, views[v].array, pointerBytes,
                                 ACL_MEMCPY_DEVICE_TO_HOST, stream);
+        if (copy == ACL_SUCCESS)
+        {
+            enqueued = true;
+        }
     }
-    aclError sync = aclrtSynchronizeStream(stream);
+    const aclError sync = enqueued ? aclrtSynchronizeStream(stream) : ACL_SUCCESS;
     if (copy != ACL_SUCCESS || sync != ACL_SUCCESS)
     {
         OP_LOGE(op, "pointer metadata copy/sync failed: %d/%d", copy, sync);
+        if (enqueued && sync != ACL_SUCCESS)
+        {
+            *slots = nullptr;
+        }
         return ACLSOLVER_STATUS_EXECUTION_FAILED;
     }
     return ACLSOLVER_STATUS_SUCCESS;

@@ -41,7 +41,7 @@ aclsolverStatus_t aclsolverCgetrf_bufferSize(aclsolverHandle_t handle, int m, in
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
     int bad = InvalidShape(m, n, lda);
     if (bad != 0) return ComplexSolver::Reject(OP_NAME, bad, nullptr, 0, stream, blocks);
-    if (Lwork == nullptr) return ComplexSolver::Reject(OP_NAME, 5, nullptr, 0, stream, blocks);
+    if (!ComplexSolver::HostOutput(Lwork)) return ComplexSolver::Reject(OP_NAME, 5, nullptr, 0, stream, blocks);
     // A 不参与 workspace 尺寸推导（既不读内容也不读地址），允许传 nullptr，
     // 对齐 aclsolverCgetri_bufferSize 与 QR/Cholesky 家族两段式调用口径。
     (void)A;

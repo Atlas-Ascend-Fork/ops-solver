@@ -52,9 +52,10 @@ int main() {
         if (mode == 13) handle = &g_unbound;  // 未绑定流
         if (mode == 14) m = -1; if (mode == 15) n = -1;  // 负形状
         devInfo[0] = -99;
+        g_attr.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
         aclsolverStatus_t status;
         if (mode < 10 || mode >= 14) status = aclsolverCgetrf(handle, m, n, a, lda, work, pivots, devInfo);
-        else status = aclsolverCgetrf_bufferSize(handle, m, n, a, lda, lworkOut);
+        else { g_attr.location.type = 1; status = aclsolverCgetrf_bufferSize(handle, m, n, a, lda, lworkOut); }
         std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), devInfo[0], queried, g_fills, g_kernels);
     }
 }

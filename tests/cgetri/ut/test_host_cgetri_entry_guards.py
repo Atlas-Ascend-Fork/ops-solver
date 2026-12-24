@@ -56,7 +56,7 @@ int main() {
         devInfo[0] = -99;
         aclsolverStatus_t status;
         if (mode < 9 || mode == 13) status = aclsolverCgetri(handle, n, a, lda, pivots, work, lwork, devInfo);
-        else status = aclsolverCgetri_bufferSize(handle, n, a, lda, lworkOut);
+        else { g_attr.location.type = 1; status = aclsolverCgetri_bufferSize(handle, n, a, lda, lworkOut); }
         std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), devInfo[0], queried, g_fills, g_kernels);
     }
 }
