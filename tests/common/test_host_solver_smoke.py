@@ -1817,10 +1817,22 @@ def test_fixture_failure_attribution_ignores_non_case_numbers(
     monkeypatch.setattr(
         runner.generator, "generate_fixture_suite", lambda *args: mapping
     )
-    monkeypatch.setattr(runner, "run_binary", lambda *args: (True, "ok", 0.0))
 
+    def run_binary(binary, argv, cwd, budget):
+        assert argv == ["1"]
+        return True, "ok", 0.0
+
+    monkeypatch.setattr(runner, "run_binary", run_binary)
     rows = runner.run_fixture_suite(
-        "spotrf", object(), selected, tmp_path, binary, 10, False, tmp_path
+        "spotrf",
+        object(),
+        selected,
+        tmp_path,
+        binary,
+        10,
+        False,
+        tmp_path,
+        device=" 1 ",
     )
     actual_culprits = {
         row["case"]
@@ -1857,6 +1869,27 @@ def test_failed_staging_removes_partial_copy(tmp_path, monkeypatch):
     with pytest.raises(OSError, match="copy failed"):
         runner.stage_data("fakeop", assets / "data", assets)
     assert not staging.exists()
+
+
+@pytest.mark.parametrize("device", [-1, 2**31, None])
+def test_invalid_device_preserves_output(tmp_path, monkeypatch, device):
+    repo = _fake_repository(tmp_path, cli_document(), STUB_COPY_GOLDEN)
+    previous = repo / DATA / "output/previous.bin"
+    previous.parent.mkdir()
+    previous.write_bytes(b"previous")
+    monkeypatch.setenv("NPU_DEVICE_ID", "invalid")
+    with pytest.raises(ValueError, match="device"):
+        runner.run_suite(repo, "fakeop", repo / "build", device=device)
+    assert previous.read_bytes() == b"previous"
+
+
+@pytest.mark.parametrize("device", ["abc", -1, 2**31])
+def test_direct_suites_validate_device_before_generation(tmp_path, device):
+    args = ("fakeop", None, [], tmp_path, tmp_path / "binary", 10, False, tmp_path)
+    with pytest.raises(ValueError, match="device"):
+        runner.run_fixture_suite(*args, device=device)
+    with pytest.raises(ValueError, match="device"):
+        runner.run_cli_suite("fakeop", None, *args[1:], device=device)
 
 
 def test_simulate_stages_declared_assets_at_assets_root(tmp_path):

@@ -370,6 +370,8 @@ def run_fixture_suite(
     op, golden, selected, data_dir, binary, budget, skip_run, cwd, device=None
 ):
     """Generate once, execute once and verify the whole declared manifest."""
+    if not skip_run:
+        device = _device(device)
     fixtures = load_fixtures()
     mapping = generator.generate_fixture_suite(op, golden, selected, data_dir, fixtures)
     if skip_run:
@@ -385,7 +387,7 @@ def run_fixture_suite(
             }
             for name in mapping
         ]
-    passed, detail, _elapsed = run_binary(binary, [str(_device(device))], cwd, budget)
+    passed, detail, _elapsed = run_binary(binary, [str(device)], cwd, budget)
     if not passed:
         return [{"case": name, "passed": False, "detail": detail} for name in mapping]
     try:
@@ -415,6 +417,8 @@ def run_cli_suite(
     op, suite, golden, selected, data_dir, binary, budget, skip_run, cwd, device=None
 ):
     """Generate, execute and compare each declared CLI case independently."""
+    if not skip_run:
+        device = _device(device)
     results = []
     spent = 0.0
     for case in selected:
@@ -433,7 +437,7 @@ def run_cli_suite(
             detail = f"missing test executable: {binary}"
             results.append({**record, "passed": False, "detail": detail})
             continue
-        argv = build_argv(suite, case, _device(device))
+        argv = build_argv(suite, case, device)
         passed, detail, elapsed = run_binary(binary, argv, cwd, remaining)
         spent += elapsed
         record = {**record, "passed": passed, "detail": detail}
@@ -457,11 +461,16 @@ def run_cli_suite(
 
 def _device(explicit=None):
     """Device id: explicit ``--device`` argument wins over the CI environment."""
-    return int(
-        explicit
-        if explicit is not None
-        else os.environ.get("NPU_DEVICE_ID", os.environ.get("DEVICE_ID", "0"))
-    )
+    value = explicit
+    if value is None:
+        value = os.environ.get("NPU_DEVICE_ID", os.environ.get("DEVICE_ID", "0"))
+    try:
+        device = int(value)
+    except ValueError as error:
+        raise ValueError(f"invalid device id: {value!r}") from error
+    if not 0 <= device <= 2**31 - 1:
+        raise ValueError(f"device id must fit a non-negative int32, got {device}")
+    return device
 
 
 def stage_data(op, data_dir, assets_dir):
@@ -531,6 +540,7 @@ def run_suite(
         gate_name = arch
     selected = _select_for_arch(suite, only, arch, gate_name)
     budget = deadline_seconds(suite, timeout)
+    device = None if skip_run else _device(device)
     assets_dir = op_dir / "assets"
     data_dir = assets_dir / "data"
     binary = binary_path(build_dir, op, suite).resolve()
