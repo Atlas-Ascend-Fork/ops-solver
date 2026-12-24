@@ -1,0 +1,203 @@
+# Copyright (c) 2026 Huawei Technologies Co., Ltd.
+# This program is free software, you can redistribute it and/or modify it under the terms and conditions of
+# CANN Open Software License Agreement Version 2.0 (the "License").
+# Please refer to the License for details. You may not use this file except in compliance with the License.
+# THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
+# INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
+# See LICENSE in the root of the software repository for the full text of the License.
+
+"""Check the actual CMake source selection without an Ascend compiler or device."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+PROBE = """cmake_minimum_required(VERSION 3.16)
+project(selection NONE)
+set(ARCH_SPECIFIC_DIRS arch35 arch20)
+add_subdirectory("${SOLVER_ROOT}/src" src)
+file(WRITE "${CMAKE_BINARY_DIR}/sources" "${ALL_SOLVER_SRC_FILES}")
+file(WRITE "${CMAKE_BINARY_DIR}/catlass" "${SOLVER_NEEDS_CATLASS}")
+file(WRITE "${CMAKE_BINARY_DIR}/configs" "${SOLVER_TARGET_CONFIGS}")
+"""
+
+
+def select(tmp_path, cmake_binary, ops, arch="arch35", tests=True, root=ROOT):
+    (tmp_path / "CMakeLists.txt").write_text(PROBE, encoding="utf-8")
+    build = tmp_path / "build"
+    run = subprocess.run(
+        [
+            cmake_binary,
+            "-S",
+            str(tmp_path),
+            "-B",
+            str(build),
+            f"-DSOLVER_ROOT={root}",
+            f"-DSOC_ARCH_DIRS={arch}",
+            f"-DSOLVER_OPS={ops}",
+            f"-DTEST_NAMES={ops}",
+            "-DBUILD_TEST=" + ("ON" if tests else "OFF"),
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert run.returncode == 0, run.stdout + run.stderr
+    paths = (build / "sources").read_text(encoding="utf-8").split(";")
+    assert len(paths) == len(set(paths))
+    return {Path(path).relative_to(root / "src").as_posix() for path in paths}
+
+
+def test_single_operator_excludes_unrelated_kernels(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "sgetrs", arch="")
+    assert sources == {
+        "sgetrs/sgetrs_host.cpp",
+        "sgetrs/sgetrs_kernel.cpp",
+        "utils/aclsolver_auxiliary.cpp",
+        "utils/aclsolver_scratch.cpp",
+    }
+
+
+@pytest.mark.parametrize(
+    "ops,expected",
+    [
+        ("sgetrf", "sgetrf"),
+        ("sgetri_batched;sgetri", "sgetrf sgetri sgetri_batched"),
+        ("sgetrs;cgetrs", "sgetrs cgetrs"),
+        ("cgetri_batched", "cgetrf cgetri cgetri_batched"),
+        ("complex_solver", "cgetrf cgetri cgetri_batched cmatinv_batched"),
+        ("cungqr", "ccgels cgeqrf cungqr cunmqr"),
+        ("complex_qr", "ccgels cgeqrf cungqr cunmqr"),
+        ("cpotrf_950", "cpotrf cpotrs cpotri cpotrf_batched cpotrs_batched"),
+        ("sgels", "sgels sgeqrf sormqr sorgqr xlarft"),
+        ("cholesky", "cholesky cpotrf cpotrs cpotrs_batched"),
+    ],
+)
+def test_selection_includes_link_dependencies(tmp_path, cmake_binary, ops, expected):
+    sources = select(tmp_path, cmake_binary, ops)
+    assert {path.split("/")[0] for path in sources} == {"utils", *expected.split()}
+
+
+@pytest.mark.parametrize(
+    "ops,expected",
+    [
+        ("sgetrs", set()),
+        ("spotrf", {"cholesky"}),
+        ("cpotrs", {"cpotrf"}),
+        ("sgetrf", {"sgetrf"}),
+        ("sgetri_batched", {"sgetrf", "sgetri"}),
+        ("spotrf;cpotri", {"cholesky", "cpotrf"}),
+    ],
+)
+def test_only_selected_operators_load_local_rules(
+    tmp_path, cmake_binary, ops, expected
+):
+    select(tmp_path, cmake_binary, ops, tests=False)
+    configs = (tmp_path / "build/configs").read_text(encoding="utf-8").split(";")
+    assert len(configs) == len(set(configs))
+    assert {Path(path) for path in configs} == {
+        ROOT / "src" / op / "CMakeLists.txt" for op in {"utils", *expected}
+    }
+
+
+@pytest.fixture
+def solver_tree(tmp_path):
+    root = tmp_path / "solver"
+    (root / "src").mkdir(parents=True)
+    shutil.copyfile(ROOT / "src/CMakeLists.txt", root / "src/CMakeLists.txt")
+    return root
+
+
+def test_local_rules_use_only_the_selected_cmakelists(
+    tmp_path, cmake_binary, solver_tree
+):
+    src = solver_tree / "src"
+    for op in ("plain", "custom", "unselected"):
+        (src / op).mkdir()
+        (src / op / "source.cpp").touch()
+    (src / "custom/CMakeLists.txt").touch()
+    (src / "custom/cmake").mkdir()
+    (src / "custom/cmake/helper.cmake").touch()
+    (src / "unselected/CMakeLists.txt").touch()
+
+    sources = select(tmp_path, cmake_binary, "plain;custom", root=solver_tree)
+    assert sources == {"plain/source.cpp", "custom/source.cpp"}
+    configs = (tmp_path / "build/configs").read_text(encoding="utf-8")
+    assert configs == str(src / "custom/CMakeLists.txt")
+
+
+def test_direct_inverse_only_uses_the_shared_info_kernel(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "cmatinv_batched")
+    assert {path.split("/")[0] for path in sources} == {"cmatinv_batched", "utils"}
+    assert "cmatinv_batched/cmatinv_batched_kernel.cpp" in sources
+    assert "utils/complex_solver_kernel.cpp" in sources
+    assert "utils/complex_solver_cube.cpp" not in sources
+
+
+@pytest.mark.parametrize(
+    "ops,expected",
+    [
+        ("sgetrs", False),
+        ("syevj", True),
+        ("sgetrs;sygvj", True),
+        ("syevj_batched", True),
+        ("", True),
+    ],
+)
+def test_jacobi_info_is_shared_only_by_its_solvers(
+    tmp_path, cmake_binary, ops, expected, solver_tree
+):
+    # Exercise the family selection even when individual solvers are absent.
+    for op in ("sgetrs", "syevj", "sygvj", "syevj_batched", "utils/jacobi"):
+        directory = solver_tree / "src" / op
+        directory.mkdir(parents=True)
+        (directory / "source.cpp").touch()
+    sources = select(tmp_path, cmake_binary, ops, root=solver_tree)
+    assert ("utils/jacobi/source.cpp" in sources) == expected
+
+
+@pytest.mark.parametrize(
+    "ops,arch,expected",
+    [
+        ("cmatinv_batched", "arch35", "OFF"),
+        ("sgetrs", "arch35", "OFF"),
+        ("cgeqrf", "arch35", "OFF"),
+        ("sgeqrf", "arch35", "ON"),
+        ("cmatinv_batched;cpotrs", "arch35", "ON"),
+        ("cholesky", "", "OFF"),
+        ("", "arch35", "ON"),
+    ],
+)
+def test_catlass_follows_selected_sources(tmp_path, cmake_binary, ops, arch, expected):
+    select(tmp_path, cmake_binary, ops, arch, tests=False)
+    assert (tmp_path / "build/catlass").read_text(encoding="utf-8") == expected
+
+
+def test_library_only_omits_test_dependencies(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "cgetri", tests=False)
+    assert "utils/complex_solver_cube.cpp" in sources
+    assert "utils/complex_solver_kernel.cpp" in sources
+    assert not any(path.startswith("cgetrf/") for path in sources)
+
+
+def test_library_only_resolves_complex_qr_cycle(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "cungqr", tests=False)
+    assert {path.split("/")[0] for path in sources} == {"utils", "cungqr", "cunmqr"}
+
+
+def test_non_950_uses_stub_and_legacy_implementation(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "spotrf", arch="")
+    assert "cholesky/cholesky_unsupported.cpp" in sources
+    assert "spotrf/spotrf_host.cpp" in sources
+    assert not any("/arch35/" in path for path in sources)
+
+
+def test_no_selection_builds_all_operators(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "")
+    assert "cheevj/cheevj_host.cpp" in sources
+    assert "sgetri/sgetri_kernel.cpp" in sources
+    assert "cholesky/arch35/cholesky_host.cpp" in sources
+    assert "utils/complex_solver_kernel.cpp" in sources

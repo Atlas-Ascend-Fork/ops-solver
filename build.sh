@@ -67,14 +67,14 @@ for arg in "$@"; do
             echo "Unknown option: $arg"
             echo "Usage:"
             echo "  bash build.sh --soc=<芯片版本>                              # 只编译库（<芯片版本> 替换为实际机型，如 ascend910b / ascend910_93 / ascend950）"
-            echo "  bash build.sh --soc=<芯片版本> --ops=cmatinv_batched        # 编译库及指定算子测试"
-            echo "  bash build.sh --soc=<芯片版本> --ops=op1,op2                # 编译库及多个算子测试（逗号分隔）"
+            echo "  bash build.sh --soc=<芯片版本> --ops=cmatinv_batched        # 编译指定算子、依赖及其测试"
+            echo "  bash build.sh --soc=<芯片版本> --ops=op1,op2                # 编译多个算子、依赖及其测试（逗号分隔）"
             echo "  bash build.sh --soc=<芯片版本> --run                        # 编译并运行全部 test"
             echo "  --soc=<芯片版本>                                            # 目标芯片（ascend910b / ascend910_93 / ascend950 / ascend310p）；未指定时默认 ascend910b，与实际机型不符会编出错误目标包"
             echo "  bash build.sh --soc=<芯片版本> --ops=cmatinv_batched --run  # 编译并运行指定算子测试"
             echo "  bash build.sh --soc=<芯片版本> --pkg                        # 编译并打包 run 包"
             echo "  bash build.sh --pkg --soc=ascend950                         # 打包指定 SOC 的 run 包（示例）"
-            echo "  --ops 仅筛选测试项目；库和 run 包仍包含当前 SOC 的全部算子源码；示例中的 --soc 必须按实际机型替换，否则默认按 ascend910b 编译。"
+            echo "  --ops 同时筛选库、测试和 run 包，自动包含所需依赖。省略 --ops 时编译当前 SOC 的完整库。"
             exit 1
             ;;
     esac
@@ -232,6 +232,10 @@ if [ -n "${BUILD_OPS}" ]; then
     # 将逗号分隔转换为分号分隔（CMake 列表格式）
     TEST_NAMES_CMAKE="${BUILD_OPS//,/;}"
     CMAKE_OPTIONS+=("-DBUILD_TEST=ON" "-DTEST_NAMES=${TEST_NAMES_CMAKE}")
+    # --run 自动发现的测试列表不限制库的源码范围。
+    if [ "${OPS_EXPLICIT}" == "TRUE" ]; then
+        CMAKE_OPTIONS+=("-DSOLVER_OPS=${TEST_NAMES_CMAKE}")
+    fi
 fi
 
 if [ "${ENABLE_PACKAGE}" == "TRUE" ]; then

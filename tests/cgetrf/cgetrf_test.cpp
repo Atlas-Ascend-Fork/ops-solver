@@ -149,7 +149,7 @@ int main(int argc, char** argv)
         if (perf)
         {
             // 性能模式（issue #1398）：仅跑一次分解路径的计时，跳过负向守卫用例。
-            RunPerfSingle(session, false, m, n, "cgetrf");
+            RunPerfSingle<false>(session, m, n, "cgetrf");
             return 0;
         }
         CheckQueryExecStreamGuard();
@@ -164,7 +164,7 @@ int main(int argc, char** argv)
             CheckFinitePanelUpdate(session, 2048, 8, imaginary);
             CheckFinitePanelUpdate(session, 4096, 9, imaginary);
         }
-        RunSingle(session, false, m, n, "cgetrf");
+        RunSingle<false>(session, m, n, "cgetrf");
         return 0;
     }
     catch (const std::exception& error)

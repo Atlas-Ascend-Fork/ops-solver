@@ -19,7 +19,7 @@ Prerequisites:
 Taking the `cmatinv_batched` operator as an example, the minimal verification flow is as follows (input matrix generation, test data generation, and result verification are all completed automatically by the test project):
 
 ```bash
-# 1. Compile the Solver library and the operator test project (on success the run package is generated in the build_out directory)
+# 1. Build the selected operator, dependencies and test, then package the library in build_out. Omit --ops for a full package.
 bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched
 
 # 2. Compile and run the operator sample: automatically generates a 3x3 input matrix, calls aclsolverCmatinvBatched to invert it, and verifies the result

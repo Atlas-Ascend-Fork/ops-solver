@@ -34,7 +34,20 @@ Python 依赖（`numpy`、`scipy` 等）用于测试数据生成与结果校验�
 
 环境准备好后（注意软件与源码版本配套），进入环境并访问项目源码根目录，编译Solver库和指定算子的测试项目。
 
-通用编译命令格式：`bash build.sh --pkg --soc=<芯片版本> --ops=<算子名>`。`--ops`仅筛选`tests/<算子名>/`测试项目，不裁剪Solver库的算子源码；库和run包仍包含当前SOC对应的全部算子。多个算子用逗号分隔，重复项自动去重、空项忽略（如`--ops=sgetrf,,cgetrf,sgetrf`等价于`--ops=sgetrf,cgetrf`）；全部为空时在清理`build/`之前报错退出。以cmatinv_batched算子为例，编译命令如下：
+用 `--soc` 指定芯片，用 `--ops` 选择算子或测试套件。构建会包含公共代码、所选算子及其编译和测试依赖。例如，选择 `sgetri_batched` 会自动编入 `sgetri` 和 `sgetrf`，只构建 `sgetri_batched` 的测试。省略 `--ops` 时编译该芯片的完整库。
+
+```bash
+# 单算子
+bash build.sh --ops=sgetrs --soc=ascend910b
+# 多算子
+bash build.sh --ops=sgetrs,cgetrs --soc=ascend910b
+# 完整库
+bash build.sh --soc=ascend910b
+```
+
+多个名称用逗号分隔。重复项自动去重，空项忽略。如果全部为空，脚本会在清理 `build/` 前退出。直接调用 CMake 时，可用 `-DSOLVER_OPS="sgetrs;cgetrs"` 选择库源码，单独设置 `TEST_NAMES` 仍只选择测试。
+
+`--run` 可运行所选测试，`--pkg` 可打包所选库。**按需构建与全量构建使用相同的包名、库名和公共头文件**，链接时只能调用库中实际编入的接口。如需发布完整包，请省略 `--ops`。以下命令打包 `cmatinv_batched`。
 
 ```bash
 bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched
@@ -67,10 +80,10 @@ ARCH=$(uname -m)
 安装后，用户工程按以下布局消费（以默认路径为例）：
 
 - 头文件：`/usr/local/Ascend/cann/include/cann_ops_solver.h`、`cann_ops_solver_common.h`（编译加 `-I/usr/local/Ascend/cann/include`）；
-- 库文件：`/usr/local/Ascend/cann/lib64/libops_solver.so`（950 构建另有 `libcholesky_simt.so`，与主库同目录；主库按 `DT_NEEDED` 依赖它，且按安全编译要求不携带 RPATH/RUNPATH）；
+- 主库为 `/usr/local/Ascend/cann/lib64/libops_solver.so`。Ascend 950 构建包含实数 Cholesky 内核时，同目录下还有主库依赖的 `libcholesky_simt.so`。
 - 运行时库查找：`export LD_LIBRARY_PATH=/usr/local/Ascend/cann/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}`（或使用 rpath）。
 
-链接时只给 `-L/usr/local/Ascend/cann/lib64 -lops_solver` 在 GNU ld 下会失败：GNU ld 不会到 `-L` 目录查找主库的间接依赖（binutils 2.42 实测），报
+如果主库依赖 `libcholesky_simt.so`，GNU ld 可能无法通过 `-L/usr/local/Ascend/cann/lib64 -lops_solver` 找到间接依赖，报错包含
 `libcholesky_simt.so, needed by libops_solver.so, not found` 与 `undefined reference to Cholesky::...`。
 须再用 `-Wl,-rpath-link` 指明安装目录与 CANN 的 `lib64`（主库依赖的 `libascendcl.so` / `libruntime.so` 等也在其中），`ASCEND_HOME_PATH` 为 CANN 安装目录：
 
@@ -110,7 +123,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 >
 > 已迁入声明式冒烟框架的算子（`tests/<算子名>/st/cases.json`，如 spotrf、cpotrf/cpotrs/cpotri 族、sgetrs/cgetrs、cgetrf、求逆族 cgetri/cgetri_batched/cmatinv_batched/sgetri）无需手工造数：生成、执行与精度判定统一由公共 runner 完成，直接运行二进制前先执行 `python3 tests/common/solver_smoke/runner.py --op <算子名> --build build --soc <SoC>`（或在仓库根目录重跑 `bash build.sh --run`）。
 >
-> 运行二进制时需带上 `LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` 前缀（与 `bash build.sh --run` 内部一致）：按安全编译要求库产物不携带 RPATH/RUNPATH，而 ascend950 构建的 `libops_solver.so` 依赖只存在于构建树中的 `libcholesky_simt.so`，不带该前缀会报 `error while loading shared libraries: libcholesky_simt.so`（退出码 127）。
+> 库产物不携带 RPATH/RUNPATH。直接运行测试二进制时，请像 `bash build.sh --run` 一样设置 `LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}`，确保加载本次构建的主库及其依赖（如 Ascend 950 上的 `libcholesky_simt.so`）。
 >
 > 测试二进制的首参数是**设备号**（默认 0，见"常见问题排查"的设备检查清单）：
 > 参数依次为 `设备号、矩阵阶数 n、批量大小 batch`，后两个需与造数输入（声明式套件即
@@ -1649,7 +1662,7 @@ int main(int argc, char** argv)
         int batch = argc > 3 ? std::atoi(argv[3]) : 2;
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
-        RunBatched(session, true, n, batch, "cmatinv_batched");
+        RunBatched<true>(session, n, batch, "cmatinv_batched");
         return 0;
     }
     catch (const std::exception& error)
@@ -1704,7 +1717,7 @@ target_link_libraries(cmatinv_batched_test PRIVATE
 
 ## 编译说明
 
-Solver库和CmatinvBatched测试项目的编译步骤如下（`--ops`不裁剪库中的其他算子）：
+以下步骤编译包含 `cmatinv_batched` 及其依赖的 Solver 库和对应测试。
 
 1. 确保已安装CANN开发环境和必要的依赖
 2. 在项目根目录下执行编译命令：

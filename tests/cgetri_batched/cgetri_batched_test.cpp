@@ -29,10 +29,10 @@ int main(int argc, char** argv)
         Session session(device);
         if (perf)
         {
-            RunPerfBatched(session, false, n, batch, "cgetri_batched");
+            RunPerfBatched<false>(session, n, batch, "cgetri_batched");
             return 0;
         }
-        RunBatched(session, false, n, batch, "cgetri_batched");
+        RunBatched<false>(session, n, batch, "cgetri_batched");
         return 0;
     }
     catch (const std::exception& error)

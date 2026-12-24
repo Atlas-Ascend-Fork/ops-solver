@@ -10,42 +10,154 @@
 
 cmake_minimum_required(VERSION 3.16)
 
-# 收集当前目录下的基础源文件
-file(GLOB BASE_SRC_FILES ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
+set(SOLVER_COMPLEX_QR_OPS cgeqrf cungqr cunmqr ccgels)
+set(SOLVER_CATLASS_OPS cholesky cpotrf sgeqrf sorgqr sormqr sgels xlarft)
+set(SOLVER_JACOBI_INFO_OPS syevj syevj_batched sygvj)
 
-# 自动收集所有算子目录的源文件（支持子目录中的架构特定目录）
-set(OP_SRC_FILES "")
-file(GLOB children RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/*)
-foreach(child ${children})
-    if(IS_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/${child})
-        # 递归收集非架构特定源码，避免与 archXX 目录重复收集
-        file(GLOB_RECURSE dir_srcs ${CMAKE_CURRENT_SOURCE_DIR}/${child}/*.cpp)
-        foreach(src_file ${dir_srcs})
-            set(is_arch_specific FALSE)
-            foreach(arch_dir ${ARCH_SPECIFIC_DIRS})
-                if(src_file MATCHES "/${arch_dir}/")
-                    set(is_arch_specific TRUE)
-                    break()
-                endif()
-            endforeach()
-            if(NOT is_arch_specific)
-                list(APPEND OP_SRC_FILES ${src_file})
-            endif()
+# Suites can select multiple directories. Keep library dependencies separate
+# from the extra operators needed only to link the requested tests.
+function(solver_select_dirs out)
+    set(complex_cholesky cpotrf cpotrs cpotri cpotrf_batched cpotrs_batched)
+
+    # Direct dependencies. The queue below resolves transitive and cyclic edges.
+    set(deps_sgetri sgetrf)
+    set(deps_sgetri_batched sgetri)
+    set(deps_smatinv_batched sgetri)
+    set(deps_cgetri_batched cgetri)
+    set(deps_sgels sgeqrf sormqr)
+    # The C API lives alongside its unsupported-SoC stub in cholesky/.
+    set(deps_spotrf cholesky)
+    set(deps_complex_solver cgetrf cgetri cgetri_batched cmatinv_batched)
+    set(deps_complex_qr ${SOLVER_COMPLEX_QR_OPS})
+    set(deps_cpotrf_950 ${complex_cholesky})
+
+    if("arch35" IN_LIST SOC_ARCH_DIRS)
+        set(deps_cgeqrf cunmqr)
+        set(deps_cungqr cunmqr)
+        set(deps_cunmqr cungqr)
+        set(deps_ccgels cgeqrf cungqr cunmqr)
+    endif()
+    # The complex QR runner resolves all eight ABI symbols together, including
+    # the unsupported-architecture stubs. Library-only builds skip this step.
+    foreach(op IN LISTS SOLVER_COMPLEX_QR_OPS)
+        set(test_deps_${op} ${SOLVER_COMPLEX_QR_OPS})
+    endforeach()
+    foreach(op IN LISTS complex_cholesky)
+        if("arch35" IN_LIST SOC_ARCH_DIRS)
+            set(deps_${op} cpotrf)
+        else()
+            set(deps_${op} cholesky)  # shared unsupported-architecture stubs
+        endif()
+    endforeach()
+    if("arch35" IN_LIST SOC_ARCH_DIRS)
+        # File tests factor the input or generate a reference Q. The SGELS
+        # memory test queries all five workspaces. The complex Cholesky
+        # fixture dispatches to all five entries from one translation unit.
+        set(test_deps_cholesky cpotrs cpotrs_batched)
+        set(test_deps_cgetri cgetrf)
+        set(test_deps_cgetri_batched cgetrf)
+        set(test_deps_sormqr sgeqrf sorgqr)
+        set(test_deps_sgels sorgqr xlarft)
+        foreach(op IN ITEMS cpotri cpotrs cpotrf_batched cpotrs_batched)
+            set(test_deps_${op} ${complex_cholesky})
         endforeach()
     endif()
-endforeach()
 
-# 收集子目录中的架构特定源文件
+    set(dirs utils)
+    if("${SOLVER_OPS}" STREQUAL "")
+        file(GLOB children RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/*")
+        foreach(child IN LISTS children)
+            if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${child}")
+                list(APPEND dirs "${child}")
+            endif()
+        endforeach()
+    else()
+        set(pending ${SOLVER_OPS})
+        if(BUILD_TEST)
+            foreach(test IN LISTS TEST_NAMES)
+                list(APPEND pending "${test}" ${test_deps_${test}})
+            endforeach()
+        endif()
+        set(visited "")
+        while(NOT "${pending}" STREQUAL "")
+            list(POP_FRONT pending op)
+            if(op IN_LIST visited)
+                continue()
+            endif()
+            list(APPEND visited "${op}")
+            if(NOT op MATCHES "^[A-Za-z0-9_]+$" OR op STREQUAL "utils")
+                message(FATAL_ERROR "Invalid solver operator: ${op}")
+            elseif(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${op}")
+                list(APPEND dirs "${op}")
+            elseif(NOT DEFINED deps_${op})
+                message(FATAL_ERROR "Unknown solver operator: ${op}")
+            endif()
+            list(APPEND pending ${deps_${op}})
+        endwhile()
+    endif()
+
+    list(REMOVE_DUPLICATES dirs)
+    list(SORT dirs)
+    set(${out} "${dirs}" PARENT_SCOPE)
+endfunction()
+
+# Resolve the selection before scanning sources or loading local build rules.
+solver_select_dirs(solver_dirs)
+message(STATUS "Solver source directories: ${solver_dirs}")
+
+file(GLOB BASE_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")
+set(OP_SRC_FILES "")
 set(ARCH_SRC_FILES "")
-foreach(arch_dir ${SOC_ARCH_DIRS})
-    file(GLOB_RECURSE arch_dir_srcs
-        ${CMAKE_CURRENT_SOURCE_DIR}/*/${arch_dir}/*.cpp
-    )
-    list(APPEND ARCH_SRC_FILES ${arch_dir_srcs})
+set(target_configs "")
+set(qr_dirs "")
+set(needs_catlass OFF)
+set(needs_jacobi_info OFF)
+foreach(child IN LISTS solver_dirs)
+    # The root project includes these files once the shared library target exists.
+    set(op_cmake "${CMAKE_CURRENT_SOURCE_DIR}/${child}/CMakeLists.txt")
+    if(EXISTS "${op_cmake}")
+        list(APPEND target_configs "${op_cmake}")
+    endif()
+
+    if("arch35" IN_LIST SOC_ARCH_DIRS AND child IN_LIST SOLVER_CATLASS_OPS)
+        set(needs_catlass ON)
+    endif()
+    if(child IN_LIST SOLVER_JACOBI_INFO_OPS)
+        set(needs_jacobi_info ON)
+    endif()
+    file(GLOB_RECURSE dir_srcs "${CMAKE_CURRENT_SOURCE_DIR}/${child}/*.cpp")
+    foreach(arch_dir IN LISTS ARCH_SPECIFIC_DIRS)
+        list(FILTER dir_srcs EXCLUDE REGEX "/${arch_dir}/")
+    endforeach()
+    if(child IN_LIST SOLVER_COMPLEX_QR_OPS)
+        list(APPEND qr_dirs "${child}")
+        # utils/CMakeLists.txt adds the selected ABI stubs as native C++ sources.
+        list(FILTER dir_srcs EXCLUDE REGEX "/${child}_unsupported[.]cpp$")
+    endif()
+    list(APPEND OP_SRC_FILES ${dir_srcs})
+    foreach(arch_dir IN LISTS SOC_ARCH_DIRS)
+        file(GLOB_RECURSE arch_srcs "${CMAKE_CURRENT_SOURCE_DIR}/${child}/${arch_dir}/*.cpp")
+        list(APPEND ARCH_SRC_FILES ${arch_srcs})
+    endforeach()
 endforeach()
 
-# Select the unsupported-architecture ABI source in complex_qr.cmake.
-list(FILTER OP_SRC_FILES EXCLUDE REGEX "/(cgeqrf|cungqr|cunmqr|ccgels)_unsupported[.]cpp$")
+# The Jacobi parameter API is shared only by solvers using the same info object.
+if(NOT "${SOLVER_OPS}" STREQUAL "" AND NOT needs_jacobi_info)
+    list(FILTER OP_SRC_FILES EXCLUDE REGEX "/utils/jacobi/")
+endif()
+
+# cmatinv_batched provides its own vector inverse in cmatinv_batched_kernel.cpp.
+# It shares ComplexSolverFillInfo with complex LU, but never calls the Cube updates.
+if(NOT "cgetrf" IN_LIST solver_dirs AND NOT "cgetri" IN_LIST solver_dirs)
+    list(FILTER OP_SRC_FILES EXCLUDE REGEX "/utils/complex_solver_cube[.]cpp$")
+    if(NOT "cmatinv_batched" IN_LIST solver_dirs)
+        list(FILTER OP_SRC_FILES EXCLUDE REGEX "/utils/complex_solver_kernel[.]cpp$")
+    endif()
+endif()
+
+set(SOLVER_TARGET_CONFIGS "${target_configs}" PARENT_SCOPE)
+set(SOLVER_NEEDS_CATLASS "${needs_catlass}" PARENT_SCOPE)
+set(SOLVER_COMPLEX_QR_DIRS "${qr_dirs}" PARENT_SCOPE)
 
 set(ALL_SOLVER_SRC_FILES
     ${BASE_SRC_FILES}

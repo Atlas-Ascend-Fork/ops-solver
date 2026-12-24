@@ -16,7 +16,7 @@ cd "${ROOT_PATH}"
 BUILD_OPS=$(IFS=,; echo "$*")
 BUILD_ONLY_OPS=()
 
-# build.sh compiles the complete library but only creates selected test executables.
+# build.sh builds the selected operators, their dependencies and the requested test executables.
 # Preserve configure warnings to distinguish a declared SoC skip from a broken build.
 BUILD_DIR=$(mktemp -d)
 trap 'rm -rf "${BUILD_DIR}"' EXIT

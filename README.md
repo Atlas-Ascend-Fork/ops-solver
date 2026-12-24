@@ -18,7 +18,7 @@ ops-solver 是基于昇腾NPU芯片的高级数值求解算子库，提供包括
 以 `cmatinv_batched` 算子为例，最小验证流程如下（输入矩阵、测试数据生成与结果校验均由测试工程自动完成）：
 
 ```bash
-# 1. 编译 Solver 库与算子测试工程（成功后 run 包生成于 build_out 目录）
+# 1. 编译指定算子、依赖及测试，并在 build_out 生成按需构建的 run 包。打全量包时省略 --ops。
 bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched
 
 # 2. 编译并运行算子样例：自动生成 3x3 输入矩阵、调用 aclsolverCmatinvBatched 求逆并校验

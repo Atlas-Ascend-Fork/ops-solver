@@ -135,6 +135,7 @@ def test_complete_driver_preserves_paths_and_cmake_list(driver, kind, pack):
     assert configure[:4] == ["-S", str(repo), "-B", str(repo / "build")]
     assert "-DASCEND_CANN_PACKAGE_PATH=" + str(sdk) in configure
     assert "-DTEST_NAMES=sgetrf;cgetri" in configure
+    assert "-DSOLVER_OPS=sgetrf;cgetri" in configure
     assert calls[1] == ["--build", str(repo / "build"), "-j"]
     assert calls[2] == (
         ["--build", str(repo / "build"), "--target", "package"]
@@ -162,6 +163,7 @@ def test_run_discovers_current_test_tree(driver, operators):
     assert "-DBUILD_TEST=ON" in configure
     expected_names = ";".join(sorted(operators))
     assert f"-DTEST_NAMES={expected_names}" in configure
+    assert not any(arg.startswith("-DSOLVER_OPS=") for arg in configure)
 
 
 def test_multi_config_installs_the_built_variant(tmp_path):
@@ -448,6 +450,7 @@ def test_ops_list_is_normalized_for_cmake(driver, ops, expected):
     assert run.returncode == 0, run.stderr
     configure = recorded_calls(env)[0]
     assert f"-DTEST_NAMES={expected}" in configure
+    assert f"-DSOLVER_OPS={expected}" in configure
 
 
 @pytest.mark.parametrize(

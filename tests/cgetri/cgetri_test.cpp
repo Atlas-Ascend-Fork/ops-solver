@@ -57,11 +57,11 @@ int main(int argc, char** argv)
         Session session(device);
         if (perf)
         {
-            RunPerfSingle(session, true, m, n, "cgetri");
+            RunPerfSingle<true>(session, m, n, "cgetri");
             return 0;
         }
         CheckQueryExecStreamGuard();
-        RunSingle(session, true, m, n, "cgetri");
+        RunSingle<true>(session, m, n, "cgetri");
         return 0;
     }
     catch (const std::exception& error)

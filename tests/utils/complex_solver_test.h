@@ -187,7 +187,9 @@ inline std::string DataDirectory(const std::string& op)
     return "./tests/" + op + (UsesDeclaredData(op) ? "/assets/data/" : "/data/");
 }
 
-inline void RunSingle(const Session& session, bool inverse, int m, int n, const std::string& op)
+// Only reference APIs used by this test, including in unoptimized subset builds.
+template <bool inverse>
+inline void RunSingle(const Session& session, int m, int n, const std::string& op)
 {
     const std::string directory = DataDirectory(op);
     auto matrix = ReadMatrix(directory + "input/A_gm.bin", m, n, 1);
@@ -195,7 +197,7 @@ inline void RunSingle(const Session& session, bool inverse, int m, int n, const 
     DeviceBuffer a(bytes), pivots(std::min(m, n) * sizeof(int)), info(sizeof(int));
     a.Upload(matrix.data(), bytes);
     Factor(session, m, n, a.As<aclFloatComplex>(), m, pivots.As<int>(), info.As<int>());
-    if (inverse)
+    if constexpr (inverse)
     {
         int elements = 0;
         Check(aclsolverCgetri_bufferSize(session.handle, n, a.As<aclFloatComplex>(), m, &elements), "getri query");
@@ -208,7 +210,7 @@ inline void RunSingle(const Session& session, bool inverse, int m, int n, const 
     }
     a.Download(matrix.data(), bytes);
     WriteMatrix(directory + "output/A_gm.bin", matrix, m, n, 1);
-    if (!inverse)
+    if constexpr (!inverse)
     {
         std::vector<int> values(std::min(m, n));
         pivots.Download(values.data(), values.size() * sizeof(int));
@@ -219,7 +221,8 @@ inline void RunSingle(const Session& session, bool inverse, int m, int n, const 
     }
 }
 
-inline void RunBatched(const Session& session, bool direct, int n, int batch, const std::string& op)
+template <bool direct>
+inline void RunBatched(const Session& session, int n, int batch, const std::string& op)
 {
     auto matrix = ReadMatrix(DataDirectory(op) + "input/A_gm.bin", n, n, batch);
     size_t bytes = matrix.size() * sizeof(aclFloatComplex);
@@ -232,11 +235,11 @@ inline void RunBatched(const Session& session, bool direct, int n, int batch, co
     {
         inputs[b] = a.As<aclFloatComplex>() + static_cast<size_t>(b) * n * n;
         outputs[b] = c.As<aclFloatComplex>() + static_cast<size_t>(b) * n * n;
-        if (!direct) Factor(session, n, n, inputs[b], n, pivots.As<int>() + b * n, info.As<int>() + b);
+        if constexpr (!direct) Factor(session, n, n, inputs[b], n, pivots.As<int>() + b * n, info.As<int>() + b);
     }
     aArray.Upload(inputs.data(), batch * sizeof(void*));
     cArray.Upload(outputs.data(), batch * sizeof(void*));
-    if (direct)
+    if constexpr (direct)
         Check(aclsolverCmatinvBatched(session.handle, n, aArray.As<const aclFloatComplex*>(), n,
                                       cArray.As<aclFloatComplex*>(), n, info.As<int>(), batch),
               "CmatinvBatched");
@@ -252,15 +255,17 @@ inline void RunBatched(const Session& session, bool direct, int n, int batch, co
 
 // 性能模式（issue #1398）：LU 会话族共用的计时入口，避免各测试 main 复制相同代码。
 // 计时口径为端到端（RunSingle/RunBatched 内含输入读取与结果校验）。
-inline void RunPerfSingle(const Session& session, bool inverse, int m, int n, const std::string& op)
+template <bool inverse>
+inline void RunPerfSingle(const Session& session, int m, int n, const std::string& op)
 {
     SolverPerf::Measure("op=" + op + " m=" + std::to_string(m) + " n=" + std::to_string(n),
-                        [&]() { RunSingle(session, inverse, m, n, op); });
+                        [&]() { RunSingle<inverse>(session, m, n, op); });
 }
 
-inline void RunPerfBatched(const Session& session, bool direct, int n, int batch, const std::string& op)
+template <bool direct>
+inline void RunPerfBatched(const Session& session, int n, int batch, const std::string& op)
 {
     SolverPerf::Measure("op=" + op + " n=" + std::to_string(n) + " batch=" + std::to_string(batch),
-                        [&]() { RunBatched(session, direct, n, batch, op); });
+                        [&]() { RunBatched<direct>(session, n, batch, op); });
 }
 }  // namespace ComplexSolverTest

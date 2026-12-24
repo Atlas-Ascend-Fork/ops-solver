@@ -232,13 +232,14 @@ namespace
 {
 namespace real_lu_test
 {
-inline int FileWorkspace(Runtime& runtime, int m, int n, DeviceBuffer& matrix, bool inverse)
+template <bool inverse>
+inline int FileWorkspace(Runtime& runtime, int m, int n, DeviceBuffer& matrix)
 {
     int workElements = 0;
     Require(aclsolverSgetrf_bufferSize(runtime.handle, m, n, matrix.As<float>(), m, &workElements) ==
                 ACLSOLVER_STATUS_SUCCESS,
             "factor workspace query failed");
-    if (inverse)
+    if constexpr (inverse)
     {
         int inverseWork = 0;
         Require(aclsolverSgetri_bufferSize(runtime.handle, n, matrix.As<float>(), m, &inverseWork) ==
@@ -290,7 +291,8 @@ inline void SaveFilePivots(const std::string& directory, int m, int n, DeviceBuf
     WriteBinary(directory + "output/W_gm.bin", hostPivots);
 }
 
-inline void RunFileCase(Runtime& runtime, int m, int n, bool inverse)
+template <bool inverse>
+inline void RunFileCase(Runtime& runtime, int m, int n)
 {
     const std::string name = inverse ? "sgetri" : "sgetrf";
     // sgetri 已迁入声明式冒烟框架（tests/sgetri/st/），数据读写在 assets/data/；
@@ -304,10 +306,10 @@ inline void RunFileCase(Runtime& runtime, int m, int n, bool inverse)
     Require(aclrtMemcpy(matrix.value, bytes, columnMajor.data(), bytes, ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
             "input upload failed");
     Require(aclrtMemset(info.value, sizeof(int), 0xA5, sizeof(int)) == ACL_SUCCESS, "INFO initialization failed");
-    const int workElements = FileWorkspace(runtime, m, n, matrix, inverse);
+    const int workElements = FileWorkspace<inverse>(runtime, m, n, matrix);
     DeviceBuffer workspace(static_cast<size_t>(workElements) * sizeof(float), runtime.stream);
     int actualInfo = FileFactor(runtime, m, n, matrix, workspace, pivots, info);
-    if (inverse)
+    if constexpr (inverse)
     {
         Require(actualInfo == 0, "file-mode Sgetrf reported INFO=" + std::to_string(actualInfo));
         actualInfo = FileInverse(runtime, n, workElements, matrix, workspace, pivots, info);
@@ -319,7 +321,7 @@ inline void RunFileCase(Runtime& runtime, int m, int n, bool inverse)
     std::filesystem::create_directories(directory + "output");
     WriteBinary(directory + "output/A_gm.bin", input);
     WriteBinary(directory + "output/INFO_gm.bin", std::vector<int>{actualInfo});
-    if (!inverse)
+    if constexpr (!inverse)
     {
         SaveFilePivots(directory, m, n, pivots);
     }

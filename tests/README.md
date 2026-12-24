@@ -17,6 +17,7 @@ tests/<op>/
 | 测试文件 | 覆盖面 | 运行门禁 | PreSmoke 选择锚 |
 |---|---|---|---|
 | tests/common/test_host_build_path_arguments.py | build.sh 驱动契约：路径含空格的参数保真、CMake 选项 argv 边界、三阶段退出码透传（#214/#445）；tests/*/CMakeLists.txt 的 SoC 门控消息格式与 build.sh Skipped 正则互匹配、门控条件与消息 SoC 族一致（#745）；--run 与 complex_qr 两个 run 脚本导出的 LD_LIBRARY_PATH 前置构建目录且不留尾随空项（#865） | HostUT | build.sh、tests/complex_qr/run_tests.sh、run_package.sh、tests/*/CMakeLists.txt、测试自身 |
+| tests/common/test_host_solver_op_selection.py | 单算子、多算子与全量构建的源码范围、架构选择、共享内核和测试依赖 | HostUT | src/CMakeLists.txt, `src/<op>/CMakeLists.txt` |
 | tests/common/test_host_build_run_cleanup.py | build.sh --run 在 gen_data.py 中途失败后清理 tests/{op}/data/{input,output,golden}，不残留半成品（#945 回归；最小仓库 + cmake 桩） | HostUT | build.sh、测试自身 |
 | tests/common/test_host_ci_smoke.py | PR 变更到算子的增量映射、文档跳过、公共代码回退、复杂 QR 展开，以及 16x16 Spotrf 样例的单次构建、数据生成/执行/校验和逐算子超时（构建桩，不访问 NPU） | HostUT | scripts/ci、.gitcode/workflows、测试自身 |
 | tests/common/test_host_solver_smoke.py | 声明式冒烟框架（tests/common/solver_smoke）：st/cases.json 契约校验负例、十一策略精度判据（relative/absolute/residual/lu_residual/pivot/inverse_residual/qr_residual/q_unitary_residual/ormqr_backward_residual/gels_backward_residual/eigen_residual + dtype 默认值）正/负样本、argv 模板注入防护、requires_arch 架构门控（soc→arch 映射）、runner 端到端（桩二进制 + --simulate）与 smoke_suite.sh 分流、24 个真实声明套件与 CMake SOLVER_TEST_ARCH 门控一致性，以及实数 QR 声明后 basic、复数 QR 四件套声明后包运行器第二执行 | HostUT | scripts/ci、.gitcode/workflows、tests/common/solver_smoke、cholesky fixtures、算子 st/cases.json、st/golden.py、测试自身 |

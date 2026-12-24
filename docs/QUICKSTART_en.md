@@ -40,7 +40,20 @@ The purpose of this phase is to **quickly experience the standard process of the
 
 After the environment is ready (ensure the software and source code versions match), enter the environment and go to the source code root directory of the project, and compile the Solver library and the test project of the specified operator.
 
-General build command format: `bash build.sh --pkg --soc=<chip version> --ops=<operator name>`. `--ops` only filters the `tests/<operator name>/` test projects and does not prune operator source code from the Solver library. The library and run package still contain all operators corresponding to the current SOC. Separate multiple operators with commas. Duplicate items are automatically deduplicated, and empty items are ignored (for example, `--ops=sgetrf,,cgetrf,sgetrf` is equivalent to `--ops=sgetrf,cgetrf`). If all items are empty, the command reports an error and exits before cleaning `build/`. Taking the cmatinv_batched operator as an example, the build command is as follows:
+Use `--soc` to select the chip and `--ops` to select operators or test suites. The build includes common code and the dependencies of the selected operators and tests. For example, `sgetri_batched` pulls in `sgetri` and `sgetrf` and builds only the `sgetri_batched` test. Omit `--ops` to build the full library for the chip.
+
+```bash
+# One operator
+bash build.sh --ops=sgetrs --soc=ascend910b
+# Multiple operators
+bash build.sh --ops=sgetrs,cgetrs --soc=ascend910b
+# Full library
+bash build.sh --soc=ascend910b
+```
+
+Separate names with commas. The script ignores duplicates and empty entries. If all entries are empty, it exits before cleaning `build/`. When invoking CMake directly, use `-DSOLVER_OPS="sgetrs;cgetrs"` to select library sources. Setting `TEST_NAMES` alone still selects only tests.
+
+Use `--run` to run the selected tests or `--pkg` to package the selected library. **Partial and full builds share the same package name, library name and public headers.** Only the APIs compiled into the library are available at link time. Omit `--ops` to distribute a full package. The following command packages `cmatinv_batched`.
 
 ```bash
 bash build.sh --pkg --soc=ascend950 --ops=cmatinv_batched
@@ -72,10 +85,10 @@ Uninstallation removes only the header files (`cann_ops_solver*.h`), the `libops
 After installation, user projects consume the artifacts in the following layout (using the default path as an example):
 
 - Header files: `/usr/local/Ascend/cann/include/cann_ops_solver.h` and `cann_ops_solver_common.h` (add `-I/usr/local/Ascend/cann/include` during compilation);
-- Library files: `/usr/local/Ascend/cann/lib64/libops_solver.so` (a 950 build additionally has `libcholesky_simt.so` in the same directory as the main library; the main library depends on it via `DT_NEEDED`, and per secure-compilation requirements it carries no RPATH/RUNPATH);
+- The main library is `/usr/local/Ascend/cann/lib64/libops_solver.so`. Ascend 950 builds that include the real Cholesky kernels also install `libcholesky_simt.so` in the same directory as a dependency of the main library.
 - Runtime library search: `export LD_LIBRARY_PATH=/usr/local/Ascend/cann/lib64${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` (or use rpath).
 
-Linking with only `-L/usr/local/Ascend/cann/lib64 -lops_solver` fails under GNU ld: GNU ld does not search the `-L` directories for the main library's indirect dependencies (verified with binutils 2.42), reporting
+If the main library depends on `libcholesky_simt.so`, GNU ld may fail to locate the indirect dependency with `-L/usr/local/Ascend/cann/lib64 -lops_solver` alone and report
 `libcholesky_simt.so, needed by libops_solver.so, not found` and `undefined reference to Cholesky::...`.
 You must additionally use `-Wl,-rpath-link` to point at the installation directory and the CANN `lib64` (the `libascendcl.so` / `libruntime.so` etc. that the main library depends on are also there); `ASCEND_HOME_PATH` is the CANN installation directory:
 
@@ -115,7 +128,7 @@ The expected output includes the data generation prompt of step 1 and the `[Succ
 >
 > Operators that have moved into the declared smoke framework (`tests/<operator name>/st/cases.json`, e.g. spotrf, the cpotrf/cpotrs/cpotri family, sgetrs/cgetrs, cgetrf, and the inverse family cgetri/cgetri_batched/cmatinv_batched/sgetri) do not need manual data generation: the common runner performs the generation, execution and accuracy verdict. Before running the binary directly, execute `python3 tests/common/solver_smoke/runner.py --op <operator name> --build build --soc <SoC>` (or simply re-run `bash build.sh --run` from the repository root).
 >
-> When running the binary, you need to add the `LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` prefix (consistent with the internals of `bash build.sh --run`): per secure compilation requirements, library artifacts do not carry RPATH/RUNPATH, and the `libops_solver.so` built for ascend950 depends on `libcholesky_simt.so` which exists only in the build tree. Without this prefix, `error while loading shared libraries: libcholesky_simt.so` (exit code 127) is reported.
+> The libraries have no RPATH/RUNPATH. To load the newly built library and its dependencies (such as `libcholesky_simt.so` on Ascend 950), set `LD_LIBRARY_PATH=build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}` when running the binary directly, just as `bash build.sh --run` does.
 >
 > The first parameter of the test binary is the **device ID** (default 0, see the device checklist in "Troubleshooting"):
 > the parameters are `*device ID, matrix order n, batch size batch*` in order, and the last two must be consistent with
@@ -1655,7 +1668,7 @@ int main(int argc, char** argv)
         int batch = argc > 3 ? std::atoi(argv[3]) : 2;
         Require(m > 0 && n > 0 && batch > 0, "positive dimensions required");
         Session session(device);
-        RunBatched(session, true, n, batch, "cmatinv_batched");
+        RunBatched<true>(session, n, batch, "cmatinv_batched");
         return 0;
     }
     catch (const std::exception& error)
@@ -1710,7 +1723,7 @@ The test binary runs silently: RunBatched from the shared header complex_solver_
 
 ## Compilation Instructions
 
-The compilation steps of the Solver library and the CmatinvBatched test project are as follows (`--ops` does not prune other operators in the library):
+The following steps build the Solver library with `cmatinv_batched` and its dependencies, along with the corresponding test.
 
 1. Ensure that the CANN development environment and necessary dependencies have been installed
 2. Run the build command in the project root directory:

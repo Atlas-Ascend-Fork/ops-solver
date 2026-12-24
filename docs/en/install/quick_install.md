@@ -112,7 +112,7 @@ The basic dependencies of this project are as follows. Note that the version num
 - gcc >= 7.3.0. When using GCC to build the test programs of sgetrf, sgetri, sgetri_batched, and smatinv_batched, g++ of GCC 9 or later and the matching libstdc++ are required. These programs use std::filesystem of C++17, and the current test targets do not additionally link libstdc++fs.
 - cmake >= 3.16.0; cmake >= 3.18 is required in the following two cases:
   1. Running `bash build.sh --run` that includes the tests of sgetrf, sgetri, sgetri_batched, and smatinv_batched — the CMakeLists of these four test directories explicitly declare `cmake_minimum_required(3.18)`, and use the `REQUIRED` parameter newly added in CMake 3.18 in `find_path`/`find_library`;
-  2. Builds of Ascend 950 series SOCs (including compiling only the library) — `cmake/third_party/catlass-fetch.cmake` uses the `SOURCE_SUBDIR` option of FetchContent (newly added in CMake 3.18).
+  2. Ascend 950 builds with real QR or Cholesky kernels, including full builds. The FetchContent `SOURCE_SUBDIR` option used in `cmake/third_party/catlass-fetch.cmake` requires CMake 3.18.
 
   The `TARGET_DIRECTORY` source property is used only by the cheevj test and has a `CMAKE_VERSION` guard, so 3.16 can configure it, only losing the -O2/-O3 source-level optimizations.
 - pigz (optional; the .run package of this repository is generated with makeself `--nocomp` and is not compressed, and the current build chain does not use pigz, so it can be skipped)

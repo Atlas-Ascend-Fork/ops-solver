@@ -318,16 +318,22 @@ inline const char* TestName()
 
 inline int InvalidOperation(aclsolverHandle_t handle, int* info)
 {
-    switch (TEST_OPERATION)
+    // A runtime switch can keep references to every LU API in Debug builds.
+    if constexpr (TEST_OPERATION == TestOperation::Sgetrf)
     {
-        case TestOperation::Sgetrf:
-            return aclsolverSgetrf(handle, -1, 2, nullptr, 1, nullptr, nullptr, info);
-        case TestOperation::Sgetri:
-            return aclsolverSgetri(handle, -1, nullptr, 1, nullptr, nullptr, 0, info);
-        case TestOperation::SgetriBatched:
-            return aclsolverSgetriBatched(handle, -1, nullptr, 1, nullptr, nullptr, 1, info, 1);
-        default:
-            return aclsolverSmatinvBatched(handle, 33, nullptr, 33, nullptr, 33, info, 1);
+        return aclsolverSgetrf(handle, -1, 2, nullptr, 1, nullptr, nullptr, info);
+    }
+    else if constexpr (TEST_OPERATION == TestOperation::Sgetri)
+    {
+        return aclsolverSgetri(handle, -1, nullptr, 1, nullptr, nullptr, 0, info);
+    }
+    else if constexpr (TEST_OPERATION == TestOperation::SgetriBatched)
+    {
+        return aclsolverSgetriBatched(handle, -1, nullptr, 1, nullptr, nullptr, 1, info, 1);
+    }
+    else
+    {
+        return aclsolverSmatinvBatched(handle, 33, nullptr, 33, nullptr, 33, info, 1);
     }
 }
 
@@ -356,7 +362,7 @@ inline void CheckThinGapLimit(Runtime& runtime)
 // 单矩阵校验 bufferSize 与 exec（INFO 回填 -3），批量校验 exec 的 lda/ldc（-3 / -6）。
 inline void CheckInverseGapLimit(Runtime& runtime)
 {
-    if (!MODE.batched)
+    if constexpr (!MODE.batched)
     {
         const int n = 64, lda = n + 16384;
         int lwork = 0;
@@ -412,7 +418,7 @@ inline void RunBasicCases(Runtime& runtime)
     }
     CheckInvalid(runtime, InvalidOperation);
     CheckStreamGuard();
-    if (MODE.factor)
+    if constexpr (MODE.factor)
     {
         // 瘦板路径（m<=32 且 n>128 且 n>m）行间隙边界（issue #953）：
         // lda-m == 16383（间隙 65532 字节）恰好允许，须全量跑通；lda-m == 16384 必须拒绝。
@@ -423,7 +429,7 @@ inline void RunBasicCases(Runtime& runtime)
         // 三角回写与重构残差，避免新放开的路径只有分发断言而没有数值覆盖。
         RunCase(runtime, MODE, 8193, 64, 1, true, false);
     }
-    if (MODE.inputLu)
+    if constexpr (MODE.inputLu)
     {
         // blocked 求逆（n>32）行间隙边界（issue #954）：lda/ldc-n == 16383（间隙 65532 字节）
         // 恰好允许，须全量跑通；超限在 bufferSize（单矩阵）/exec（单矩阵与批量）显式拒绝。
@@ -471,7 +477,7 @@ inline void RunBatchedFileCase(Runtime& runtime, int n, int batch)
     Require(aclrtMemcpy(cArray.value, arrayBytes, outputs.data(), arrayBytes, ACL_MEMCPY_HOST_TO_DEVICE) == ACL_SUCCESS,
             "batched file output pointer array upload failed");
     Require(aclrtMemset(info.value, infoBytes, 0xA5, infoBytes) == ACL_SUCCESS, "batched file INFO reset failed");
-    if (MODE.inputLu)
+    if constexpr (MODE.inputLu)
     {
         // 输入文件是原矩阵：逐 batch 先 getrf（同一 workspace/stream 串行复用），
         // 再一次性提交批量求逆，与单矩阵 RunFileCase 的契约口径一致。
@@ -578,13 +584,13 @@ inline void RunProgram(int argc, char** argv)
     runtime.Init(args.device);
     if (args.files)
     {
-        if (MODE.batched)
+        if constexpr (MODE.batched)
         {
             RunBatchedFileCase(runtime, args.n, args.batch);
         }
         else
         {
-            RunFileCase(runtime, args.m, args.n, !MODE.factor);
+            RunFileCase<!MODE.factor>(runtime, args.m, args.n);
         }
         return;
     }
