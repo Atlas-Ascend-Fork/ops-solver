@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -228,7 +229,8 @@ inline int LoadGenerate(char **argv, FileCase *test)
 inline int LoadApply(char **argv, FileCase *test)
 {
     auto &declared = test->declared;
-    if ((declared.side != 'L' && declared.side != 'R') || (declared.trans != 'N' && declared.trans != 'C') ||
+    if (std::strlen(argv[5]) != 1 || std::strlen(argv[6]) != 1 ||
+        (declared.side != 'L' && declared.side != 'R') || (declared.trans != 'N' && declared.trans != 'C') ||
         !QrFileCase::ParseInt(argv[4], 1, 1 << 20, &test->k))
     {
         return 2;

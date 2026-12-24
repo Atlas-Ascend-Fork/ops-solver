@@ -275,7 +275,25 @@ int RunOperator()
         return 5;
     }
     g_solverMode = 0;
-    return g_applyCalls == 4 && g_generateCalls == 4 ? 0 : 6;
+    if (g_applyCalls != 4 || g_generateCalls != 4)
+    {
+        return 6;
+    }
+    for (const char *badSide : {"", "Left", "RIGHT", "Lx"})
+    {
+        if (Invoke({"cunmqr_test", "--files", "4", "3", "2", badSide, "N", "3"}) != 2)
+        {
+            return 7;
+        }
+    }
+    for (const char *badTrans : {"", "Normal", "Conj", "Nx"})
+    {
+        if (Invoke({"cunmqr_test", "--files", "4", "3", "2", "L", badTrans, "3"}) != 2)
+        {
+            return 8;
+        }
+    }
+    return 0;
 }
 #else
 int RunOperator()
