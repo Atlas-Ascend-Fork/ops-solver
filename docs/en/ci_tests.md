@@ -6,6 +6,13 @@ The Test phase of the PR pipeline executes Host UT and NPU smoke in parallel. Th
 
 Checks are split across three layers: `.pre-commit-config.yaml` keeps only commit-quality hooks (formatting, spelling, and open-source compliance) (#1545); Host test regressions run in full under the HostUT gate of this stage; operator function and accuracy regressions run incrementally under the PreSmoke gate according to the PR changed-file list. The Host test hooks formerly hooked into pre-commit were slimmed away with #1545; those tests run only through HostUT/PreSmoke and must not flow back into pre-commit (guarded by `tests/common/test_host_pre_commit_hooks.py`).
 
+## Performance regression (optional, manual)
+
+- Entry: `bash scripts/ci/run_perf.sh [op ...]` (requires a performance environment), defaults to `sgeqrf xlarft sorgqr sormqr sgels cheevj`; override with `PERF_OPS` or arguments.
+- Coverage: sgeqrf (`perfsweep <cases>`), xlarft (`perf`), sorgqr/sormqr/sgels (`perfsweep`), cheevj (`cheevj_benchmark`). The cholesky native benchmark needs a config file and is run manually per `tests/cholesky/README.md`.
+- Not wired into the PR pipeline: performance is not a PR gate (issue #1399); results are archived only. This flow is the prerequisite for baseline thresholds.
+- `.gitcode/workflows` is maintained by the CI engineering team; once a performance environment and image are ready, the CI team can add a manual workflow that invokes the entry above (issue #1399).
+
 ## Host UT
 
 - workflow: `.gitcode/workflows/ut_action.yml`.

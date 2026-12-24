@@ -32,6 +32,13 @@ PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。下文的超时
 - 与 `build.sh --run` 一致：Real LU/QR 独立套件运行自带小规模功能与边界用例，Sgetrf 还执行次正规数回归；其他缺少数据脚本的套件只做编译检查并明确跳过执行。
 - 一次构建后逐个运行算子。总预算 2340 秒、单算子执行预算 240 秒，另有 30 秒强制退出宽限；脚本默认与 workflow 注入一致，两个值分别可用 `SMOKE_TIMEOUT_SECONDS` 和 `SMOKE_TEST_TIMEOUT_SECONDS` 调整。总预算从启动 smoke_suite.sh 时开始，覆盖构建和所选测试的执行。文件清单下载、算子选择和后续日志归档均在计时范围之外。
 
+## 性能回归（可选，手动触发）
+
+- 入口：`bash scripts/ci/run_perf.sh [op ...]`（需性能验收环境）；默认执行 `sgeqrf xlarft sorgqr sormqr sgels cheevj` 的性能模式，`PERF_OPS`/参数可覆盖。
+- 覆盖：sgeqrf（`perfsweep <cases>`）、xlarft（`perf`）、sorgqr/sormqr/sgels（`perfsweep`）、cheevj（`cheevj_benchmark`）。cholesky 的 native benchmark 需配置文件，按 `tests/cholesky/README.md` 手工执行。
+- 未接入 PR 流水线：性能数据不作为 PR 门禁（见 issue #1399），结果只归档；本流程是后续建立基线阈值的前提。
+- `.gitcode/workflows` 由 CI 工程维护；性能环境与镜像就绪后，可由 CI 工程维护者新增手动触发的 workflow 调用上述入口（issue #1399）。
+
 本地示例：
 
 ```bash
