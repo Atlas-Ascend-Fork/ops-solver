@@ -21,6 +21,7 @@
 #endif
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #ifdef __cplusplus
 #include <complex>
 #endif
@@ -83,6 +84,153 @@ extern "C"
      *         ACLSOLVER_STATUS_INVALID_VALUE stream output parameter is null
      */
     aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t handle, aclrtStream* stream);
+
+    /**
+     * @brief Create a parameter object for the generic (X-prefixed) interfaces
+     *
+     * The object is created with default values: every routine selects ACLSOLVER_ALG_0. It is host
+     * memory, opaque to users, and released by aclsolverDestroyParams. The previous content of
+     * @p *params is overwritten.
+     *
+     * @param params Output parameter to receive the created object (void**)
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_INVALID_VALUE params is null or points to Device memory
+     *         ACLSOLVER_STATUS_ALLOC_FAILED memory allocation failed
+     */
+    aclsolverStatus_t aclsolverCreateParams(aclsolverParams_t* params);
+
+    /**
+     * @brief Destroy a parameter object created by aclsolverCreateParams
+     *
+     * Only objects returned by aclsolverCreateParams are destroyed. Any other pointer, including
+     * an object that was already destroyed, is rejected without being accessed.
+     *
+     * @param params The parameter object to destroy (void*)
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_INVALID_VALUE params is null or is not a live object created by
+     *         aclsolverCreateParams
+     */
+    aclsolverStatus_t aclsolverDestroyParams(aclsolverParams_t params);
+
+    /**
+     * @brief Select the algorithm of one routine in a parameter object
+     *
+     * The selection is stored in @p params and takes effect when a generic interface that reads the
+     * parameter object is called with it. The accepted routine and algorithm combinations are:
+     * - ACLSOLVER_FUNC_GETRF, ACLSOLVER_FUNC_SYEVBATCHED, ACLSOLVER_FUNC_GESVD and
+     *   ACLSOLVER_FUNC_GEEV: ACLSOLVER_ALG_0 or ACLSOLVER_ALG_1
+     * - ACLSOLVER_FUNC_SYEVD: ACLSOLVER_ALG_0, ACLSOLVER_ALG_1 or ACLSOLVER_ALG_2
+     * - ACLSOLVER_FUNC_POTRF and ACLSOLVER_FUNC_GEQRF: ACLSOLVER_ALG_0
+     * Any other combination is a wrong combination. nullptr in place of the object is not accepted
+     * here because there is nothing to configure.
+     *
+     * @param params Parameter object created by aclsolverCreateParams (void*)
+     * @param function The routine to be configured
+     * @param algo The algorithm to select
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_INVALID_VALUE params is null or is not a live object created by
+     *         aclsolverCreateParams, or function and algo form a wrong combination
+     */
+    aclsolverStatus_t aclsolverSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
+                                             aclsolverAlgMode_t algo);
+
+    /**
+     * @brief Set the logging callback function
+     *
+     * Once set, log messages are delivered to @p callback instead of the log file. Passing nullptr
+     * removes the callback and restores file or standard output logging.
+     *
+     * @note The callback runs on the thread that logs. If it throws, the exception is discarded and the
+     *       message is written to the file instead. Messages logged from inside the callback are
+     *       written to the file instead of invoking the callback again. A call that has already
+     *       started in another thread may still run the previous callback after this function
+     *       returns, so the callback code must stay valid until such calls have finished. The
+     *       @p message pointer is valid only during the call. Messages that the library logs while it
+     *       is releasing resources of a handle are written to the file instead of invoking the
+     *       callback, because the callback must not call aclsolver APIs on that handle.
+     *
+     * @param callback The callback function, or nullptr to remove it
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     */
+    aclsolverStatus_t aclsolverLoggerSetCallback(aclsolverLoggerCallback_t callback);
+
+    /**
+     * @brief Set the logging output file
+     *
+     * @note The caller owns @p file and must keep it open for write until logging is redirected or
+     *       the process ends; aclsolver never closes it. It must be an ordinary file stream such as
+     *       the result of fopen, not a stream with user-defined write functions. The path or stream
+     *       must not come from an untrusted source in a privileged process.
+     *
+     * @note The call waits until messages still being written to the previous output have finished,
+     *       so the caller may close the previous stream once it returns. The caller must not hold the
+     *       lock of the current logging output stream (for example after flockfile on standard output)
+     *       while calling it: messages that other threads are writing to that stream cannot finish and
+     *       the call does not return.
+     *
+     * @param file An open file with write permission; nullptr is rejected
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_INVALID_VALUE file is null
+     */
+    aclsolverStatus_t aclsolverLoggerSetFile(FILE* file);
+
+    /**
+     * @brief Open a logging output file
+     *
+     * The file is created or truncated at @p logFile and owned by aclsolver: it is closed when
+     * logging is redirected by this function or aclsolverLoggerSetFile. @p logFile must not come
+     * from an untrusted source in a privileged process.
+     *
+     * @note The call waits until messages still being written to the previous output have finished, so
+     *       the caller may close the previous stream once it returns. The caller must not hold the lock
+     *       of the current logging output stream (for example after flockfile on standard output) while
+     *       calling it: messages that other threads are writing to that stream cannot finish and the
+     *       call does not return.
+     *
+     * @param logFile Path of the logging output file; nullptr is rejected
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_INVALID_VALUE logFile is null
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR the file cannot be opened
+     */
+    aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile);
+
+    /**
+     * @brief Set the maximum logging level
+     *
+     * Messages above @p level are discarded. A message is emitted only when its level is at most
+     * @p level and its bit is present in the logging mask.
+     *
+     * Logging is off by default. It can also be enabled before the process starts through the
+     * environment variables ACLSOLVERDN_LOG_LEVEL (0 to 5), ACLSOLVERDN_LOG_MASK (bitwise or of
+     * aclsolverLogMask_t values) and ACLSOLVERDN_LOG_FILE (output path; the first "%i" is replaced
+     * with the process id). An invalid level or mask leaves logging off. When a file is named but
+     * cannot be opened, standard output is used. The file is created readable and writable by the
+     * current user only; an existing file is appended to. Calls of the logging API override the
+     * environment. In a privileged process the environment is not read.
+     *
+     * @param level One of aclsolverLogLevel_t
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_INVALID_VALUE level is outside [0, 5]
+     */
+    aclsolverStatus_t aclsolverLoggerSetLevel(int level);
+
+    /**
+     * @brief Set the logging mask
+     *
+     * @param mask Bitwise or of aclsolverLogMask_t values
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     */
+    aclsolverStatus_t aclsolverLoggerSetMask(int mask);
+
+    /**
+     * @brief Disable logging for the entire run
+     *
+     * No message is emitted through the logging API after this call, and later logging settings
+     * cannot re-enable it.
+     *
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     */
+    aclsolverStatus_t aclsolverLoggerForceDisable(void);
 
     /**
      * FLOAT32 dense real solver C APIs. Matrix, workspace, pivot and info buffers

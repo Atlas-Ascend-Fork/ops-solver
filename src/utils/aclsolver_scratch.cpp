@@ -11,6 +11,7 @@
 #include <new>
 
 #include "aclsolver_handle_internal.h"
+#include "aclsolver_logger.h"
 #include "assert.h"
 #include "cholesky/cholesky.h"
 
@@ -18,6 +19,10 @@ namespace Cholesky
 {
 aclsolverStatus_t ReportError(aclsolverStatus_t status, const char* message)
 {
+    if (status != ACLSOLVER_STATUS_SUCCESS)
+    {
+        AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_ERROR, "aclsolver", message);
+    }
     SOLVER_ECHECK(status == ACLSOLVER_STATUS_SUCCESS, message, status);
     return status;
 }

@@ -57,6 +57,8 @@ def test_single_operator_excludes_unrelated_kernels(tmp_path, cmake_binary):
         "sgetrs/sgetrs_host.cpp",
         "sgetrs/sgetrs_kernel.cpp",
         "utils/aclsolver_auxiliary.cpp",
+        "utils/aclsolver_logger.cpp",
+        "utils/aclsolver_params.cpp",
         "utils/aclsolver_scratch.cpp",
     }
 

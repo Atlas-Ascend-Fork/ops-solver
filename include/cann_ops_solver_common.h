@@ -117,6 +117,53 @@ extern "C"
         ACLSOLVER_C_32F = 1  /**< aligned with CUDA_C_32F */
     } aclsolverDataType_t;
 
+    /*! \brief Algorithm selected for a generic (X-prefixed) interface.
+     * The routines that support each value are listed with aclsolverSetAdvOptions.
+     */
+    typedef enum
+    {
+        ACLSOLVER_ALG_0 = 0, /**< default algorithm */
+        ACLSOLVER_ALG_1 = 1, /**< alternate algorithm */
+        ACLSOLVER_ALG_2 = 2  /**< alternate algorithm */
+    } aclsolverAlgMode_t;
+
+    /*! \brief Routine configured through aclsolverSetAdvOptions */
+    typedef enum
+    {
+        ACLSOLVER_FUNC_GETRF = 0,       /**< LU factorization */
+        ACLSOLVER_FUNC_POTRF = 1,       /**< Cholesky factorization */
+        ACLSOLVER_FUNC_SYEVBATCHED = 2, /**< batched symmetric eigendecomposition */
+        ACLSOLVER_FUNC_GEQRF = 3,       /**< QR factorization */
+        ACLSOLVER_FUNC_SYEVD = 4,       /**< symmetric eigendecomposition */
+        ACLSOLVER_FUNC_GESVD = 5,       /**< singular value decomposition */
+        ACLSOLVER_FUNC_GEEV = 6         /**< nonsymmetric eigendecomposition */
+    } aclsolverFunction_t;
+
+    /*! \brief Logging level */
+    typedef enum
+    {
+        ACLSOLVER_LOG_LEVEL_OFF = 0,      /**< logging is disabled (default) */
+        ACLSOLVER_LOG_LEVEL_ERROR = 1,    /**< only errors are logged */
+        ACLSOLVER_LOG_LEVEL_TRACE = 2,    /**< kernel-launching calls log their parameters */
+        ACLSOLVER_LOG_LEVEL_HINTS = 3,    /**< performance hints */
+        ACLSOLVER_LOG_LEVEL_INFO = 4,     /**< general information about the library execution */
+        ACLSOLVER_LOG_LEVEL_API_TRACE = 5 /**< API calls log their parameters */
+    } aclsolverLogLevel_t;
+
+    /*! \brief Logging mask bits; combine with bitwise or */
+    typedef enum
+    {
+        ACLSOLVER_LOG_MASK_OFF = 0,
+        ACLSOLVER_LOG_MASK_ERROR = 1,
+        ACLSOLVER_LOG_MASK_TRACE = 2,
+        ACLSOLVER_LOG_MASK_HINTS = 4,
+        ACLSOLVER_LOG_MASK_INFO = 8,
+        ACLSOLVER_LOG_MASK_API_TRACE = 16
+    } aclsolverLogMask_t;
+
+    /*! \brief Logging callback */
+    typedef void (*aclsolverLoggerCallback_t)(int logLevel, const char* functionName, const char* message);
+
 #ifdef __cplusplus
 }
 #endif

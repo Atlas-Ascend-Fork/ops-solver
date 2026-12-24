@@ -18,6 +18,7 @@
 #include <new>
 
 #include "aclsolver_handle_internal.h"
+#include "aclsolver_logger.h"
 #include "cann_ops_solver.h"
 #include "cholesky/cholesky.h"
 
@@ -32,7 +33,7 @@ inline _aclsolver_handle* ToInternal(aclsolverHandle_t handle) { return reinterp
 /**
  * @brief 判断指针是否指向 Device 内存（口径同实数 LU 族的 real_lu::Device，此处自包含以便独立编译）。
  */
-inline bool PointsToDeviceMemory(const void *pointer)
+inline bool PointsToDeviceMemory(const void* pointer)
 {
     if (pointer == nullptr)
     {
@@ -129,6 +130,9 @@ inline aclsolverStatus_t ReleaseHandleWorkspaces(_aclsolver_handle& handle)
 
 inline aclsolverStatus_t ReleaseCholeskyWorkspaces(_aclsolver_handle& handle)
 {
+    // A log message raised below must not reach the user callback while references into the handle
+    // are live: the callback could call back into the library on the same handle.
+    AclsolverLogger::CallbackSuppression suppressCallback;
     aclsolverStatus_t status = ACLSOLVER_STATUS_SUCCESS;
     auto rememberError = [&status](aclsolverStatus_t error, const char* message)
     {

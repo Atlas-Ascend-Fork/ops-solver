@@ -6,7 +6,14 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-set_source_files_properties("${CMAKE_CURRENT_LIST_DIR}/aclsolver_auxiliary.cpp" PROPERTIES LANGUAGE CXX)
+# Pure host translation units: compiled as C++ so that the standard library facilities they use
+# (std::mutex, thread_local, getenv) never depend on the ASC host compiler.
+set_source_files_properties(
+    "${CMAKE_CURRENT_LIST_DIR}/aclsolver_auxiliary.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/aclsolver_scratch.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/aclsolver_logger.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/aclsolver_params.cpp"
+    PROPERTIES LANGUAGE CXX)
 
 if(NOT SOLVER_COMPLEX_QR_DIRS)
     return()
