@@ -240,6 +240,22 @@ def test_sgetrs_rechecks_the_failed_stream(host_binary, failure, retained):
     assert frees == allocated - retained and duplicate == unsafe == 0, line
 
 
+@pytest.mark.parametrize("host_binary", ["cgetrs"], indirect=True)
+@pytest.mark.parametrize(
+    "failure,retained", [("sync_complete", 0), ("sync_query_error", 8)]
+)
+def test_cgetrs_rechecks_the_failed_stream(host_binary, failure, retained):
+    _, binary = host_binary
+    run = subprocess.run(
+        [str(binary), failure, "1"], capture_output=True, text=True, check=True
+    )
+    line = next(line for line in run.stdout.splitlines() if line.startswith("RESULT "))
+    status, allocated, frees, duplicate, unsafe, live, info = map(int, line.split()[1:])
+    assert status == 93 and info == -99, line
+    assert allocated == 8 and live == retained, line
+    assert frees == allocated - retained and duplicate == unsafe == 0, line
+
+
 # sgetrs_test / cgetrs_test 的 "neg" 负向守卫模式（issue #810/#811）：测试程序在 Host 编译，算子与 ACL
 # 运行时按公开契约打桩（空 handle / 未绑定流 → ACL_ERROR_INVALID_PARAM，SetStream(nullptr) → INVALID_VALUE）
 NEG_ACL_STUB = (

@@ -82,6 +82,16 @@ void ReleaseCgetrsBuffers(CgetrsBuffers &buf)
     if (buf.gatherHost) aclrtFreeHost(buf.gatherHost);
 }
 
+// 仅在原流确认完成后释放。查询失败或任务仍在执行时，按 #442 保留缓冲。
+void ReleaseCgetrsBuffersIfComplete(CgetrsBuffers &buf, aclrtStream stream)
+{
+    aclrtStreamStatus state = ACL_STREAM_STATUS_NOT_READY;
+    if (aclrtStreamQuery(stream, &state) == ACL_SUCCESS && state == ACL_STREAM_STATUS_COMPLETE)
+    {
+        ReleaseCgetrsBuffers(buf);
+    }
+}
+
 // 行宽向上取整到 cache line，2 的整数次幂达到阈值时再 pad 一个 cache line，提高访存效率
 int CalcPadStride(int x)
 {
@@ -223,17 +233,9 @@ aclError aclsolverCgetrs(aclsolverHandle_t handle, const uint64_t trans, const i
         }
         return enqueueStatus;
     }
-    // 同步失败时 kernel 未确认落定，滞留防 UAF（issue #442，对齐 cpotrf/spotrf 口径）；
+    // 同步失败后先复核原流状态，仅确认完成后释放，其余按 #442 保留防 UAF；
     // 成功后的 D2H 回拷失败时 kernel 已落定，释放安全。
-    const aclError syncStatus = aclrtSynchronizeStream(stream);
-    if (syncStatus != ACL_SUCCESS)
-    {
-        if (aclrtSynchronizeDevice() == ACL_SUCCESS)
-        {
-            ReleaseCgetrsBuffers(buf);
-        }
-        return syncStatus;
-    }
+    CHECK_ACLRT(aclrtSynchronizeStream(stream), ReleaseCgetrsBuffersIfComplete(buf, stream));
 
     size_t bMatrixFileSize = static_cast<size_t>(N) * static_cast<size_t>(ldb) * sizeof(float) * 2U;
     CHECK_ACLRT(
