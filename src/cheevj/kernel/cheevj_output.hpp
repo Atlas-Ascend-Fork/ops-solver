@@ -166,17 +166,16 @@ class CheevjPlanarOutputWriter
         }
     }
 
-    __aicore__ inline void WritePlanarToCompactByGlobalColumnMap(GlobalTensor<float> realPlane,
-                                                                 GlobalTensor<float> imagPlane,
-                                                                 GlobalTensor<float> columnMapGlobal)
+    __aicore__ inline void WritePlanarToCompactByGlobalColumnMap(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, GlobalTensor<float> columnMapGlobal)
     {
         PrepareInterleaveGather();
+        CleanDataCacheRange(columnMapGlobal, 0, planar.layout.n);
         const int rowTileCount = RowTileCount();
         const int activeRowTileCount = rowTileCount > 0 ? rowTileCount : 1;
         const int taskCount = planar.layout.n * rowTileCount;
         const int workerCount = CheevjWorkspaceWorkerCount();
-        for (int taskIdx = GetBlockIdx(); taskIdx < taskCount; taskIdx += workerCount)
-        {
+        for (int taskIdx = GetBlockIdx(); taskIdx < taskCount; taskIdx += workerCount) {
             const int dstCol = taskIdx / activeRowTileCount;
             const int srcCol = static_cast<int>(columnMapGlobal.GetValue(dstCol));
             const int rowTile = taskIdx - dstCol * rowTileCount;
@@ -232,6 +231,23 @@ class CheevjPlanarOutputWriter
     __aicore__ inline int PlanarOffset(int row, int col) const { return col * planar.layout.strideN + row; }
 
     __aicore__ inline int CompactComplexOffset(int row, int col) const { return (row + col * planar.layout.n) * 2; }
+
+    __aicore__ inline void CleanDataCacheRange(GlobalTensor<float> tensor, int baseOffset, int count) const
+    {
+        if (count <= 0) {
+            return;
+        }
+        constexpr int cacheLineFloats = 16; // 64-byte scalar D-cache line
+        for (int offset = 0; offset < count; offset += cacheLineFloats) {
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                tensor[baseOffset + offset]);
+        }
+        if ((count - 1) % cacheLineFloats != 0) {
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                tensor[baseOffset + count - 1]);
+        }
+        PipeBarrier<PIPE_ALL>();
+    }
 
     __aicore__ inline void CopyDiagonalToLocal(LocalTensor<float> values)
     {
@@ -314,51 +330,65 @@ class CheevjPlanarOutputWriter
 
     __aicore__ inline void WriteVectorOutputFromLocalColumnMap()
     {
+        if (planar.layout.n > CHEEVJ_OUTPUT_LOCAL_SORT_MAX_N) {
+            return;
+        }
         LocalTensor<float> columnMap = columnMapBuf.Get<float>();
         WritePlanarToCompactByLocalColumnMap(planar.vReal, planar.vImag, columnMap);
     }
 
     __aicore__ inline void WriteSortedEigenvaluesScalar(bool storeColumnMap)
     {
-        for (int col = 0; col < planar.layout.n; ++col)
-        {
+        for (int col = 0; col < planar.layout.n; ++col) {
+            DataCacheCleanAndInvalid<float, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(
+                planar.aReal[PlanarOffset(col, col)]);
+        }
+        PipeBarrier<PIPE_ALL>();
+        const bool storeLocalColumnMap = !storeColumnMap && planar.layout.n <= CHEEVJ_OUTPUT_LOCAL_SORT_MAX_N;
+        LocalTensor<float> localColumnMap = columnMapBuf.Get<float>();
+        for (int col = 0; col < planar.layout.n; ++col) {
             const float value = planar.aReal.GetValue(PlanarOffset(col, col));
             int insertAt = col;
-            while (insertAt > 0 && wOut.GetValue(insertAt - 1) > value)
-            {
+            while (insertAt > 0 && wOut.GetValue(insertAt - 1) > value) {
                 wOut.SetValue(insertAt, wOut.GetValue(insertAt - 1));
-                if (storeColumnMap)
-                {
+                if (storeColumnMap) {
                     planar.scratch0.SetValue(insertAt, planar.scratch0.GetValue(insertAt - 1));
+                } else if (storeLocalColumnMap) {
+                    localColumnMap.SetValue(insertAt, localColumnMap.GetValue(insertAt - 1));
                 }
                 --insertAt;
             }
             wOut.SetValue(insertAt, value);
-            if (storeColumnMap)
-            {
+            if (storeColumnMap) {
                 planar.scratch0.SetValue(insertAt, static_cast<float>(col));
+            } else if (storeLocalColumnMap) {
+                localColumnMap.SetValue(insertAt, static_cast<float>(col));
             }
+        }
+        CleanDataCacheRange(wOut, 0, planar.layout.n);
+        if (storeColumnMap) {
+            CleanDataCacheRange(planar.scratch0, 0, planar.layout.n);
         }
     }
 
-    __aicore__ inline void WritePlanarToCompactByGlobalColumnMapScalar(GlobalTensor<float> realPlane,
-                                                                       GlobalTensor<float> imagPlane,
-                                                                       GlobalTensor<float> columnMapGlobal)
+    __aicore__ inline void WritePlanarToCompactByGlobalColumnMapScalar(
+        GlobalTensor<float> realPlane, GlobalTensor<float> imagPlane, GlobalTensor<float> columnMapGlobal)
     {
-        if (GetBlockIdx() != 0)
-        {
+        if (GetBlockIdx() != 0) {
             return;
         }
-        for (int dstCol = 0; dstCol < planar.layout.n; ++dstCol)
-        {
+        CleanDataCacheRange(columnMapGlobal, 0, planar.layout.n);
+        for (int dstCol = 0; dstCol < planar.layout.n; ++dstCol) {
             const int srcCol = static_cast<int>(columnMapGlobal.GetValue(dstCol));
-            for (int row = 0; row < planar.layout.n; ++row)
-            {
+            CleanDataCacheRange(realPlane, PlanarOffset(0, srcCol), planar.layout.n);
+            CleanDataCacheRange(imagPlane, PlanarOffset(0, srcCol), planar.layout.n);
+            for (int row = 0; row < planar.layout.n; ++row) {
                 const int srcOffset = PlanarOffset(row, srcCol);
                 const int dstOffset = CompactComplexOffset(row, dstCol);
                 compact.SetValue(dstOffset, realPlane.GetValue(srcOffset));
                 compact.SetValue(dstOffset + 1, imagPlane.GetValue(srcOffset));
             }
+            CleanDataCacheRange(compact, CompactComplexOffset(0, dstCol), planar.layout.n * 2);
         }
     }
 
