@@ -82,14 +82,14 @@ class laswpCustom
             {
                 if (N * 2 <= TILE_LENGTH)
                 {
-                    CopyIn(p * srcN * 2, alignedN * 2);
+                    CopyIn(p * srcN * 2, alignedN * 2, N * 2);
                     Compute(1, 1, 0, alignedN * 2);
                 }
                 else
                 {
-                    CopyIn(p * srcN * 2, TILE_LENGTH);
+                    CopyIn(p * srcN * 2, TILE_LENGTH, TILE_LENGTH);
                     Compute(1, 0, 0, TILE_LENGTH);
-                    CopyIn(p * srcN * 2 + TILE_LENGTH, alignedN * 2 - TILE_LENGTH);
+                    CopyIn(p * srcN * 2 + TILE_LENGTH, alignedN * 2 - TILE_LENGTH, N * 2 - TILE_LENGTH);
                     Compute(0, 1, TILE_LENGTH / 2, alignedN * 2 - TILE_LENGTH);
                 }
                 CopyOut(i * dstN, N);
@@ -137,10 +137,21 @@ class laswpCustom
         DataCopyPad(pGlobal, pLocal, copyOutParams);
         outQueueDst.FreeTensor(pLocal);
     }
-    __aicore__ inline void CopyIn(int offset, int length)
+    // length 为对齐到 8 元素的缓冲长度，validLength 为源行内实际有效元素数；
+    // 尾部按 DataCopyPad 补零，避免行宽不是 8 的倍数时越界读取下一行/分配尾部。
+    __aicore__ inline void CopyIn(int offset, int length, int validLength)
     {
         LocalTensor<T> srcLocal = inQueueSrc.AllocTensor<T>();
-        DataCopy(srcLocal, srcGlobal[offset], length);
+        if (validLength == length)
+        {
+            DataCopy(srcLocal, srcGlobal[offset], length);
+        }
+        else
+        {
+            DataCopyExtParams copyInParams{1, static_cast<uint32_t>(validLength * sizeof(T)), 0, 0, 0};
+            DataCopyPadExtParams<T> padParams{true, 0, static_cast<uint8_t>(length - validLength), 0};
+            DataCopyPad(srcLocal, srcGlobal[offset], copyInParams, padParams);
+        }
         inQueueSrc.EnQue(srcLocal);
     }
     __aicore__ inline void Compute(int first, int last, int calcedLength, int length)
