@@ -730,3 +730,13 @@ def test_declared_suite_followup_runners_preserve_exit_code(tmp_path):
     assert cgeqrf_res.returncode == 11, cgeqrf_res.stdout + cgeqrf_res.stderr
     assert "complex_qr package runner failed" in cgeqrf_res.stderr
     assert "Smoke failed with exit code 11" in cgeqrf_res.stderr
+
+
+def test_cgetrf_selects_complex_panel_regression():
+    changed = ["src/cgetrf/cgetrf_host.cpp"]
+    available = select_module.discover_ops(ROOT)
+    assert select_module.select_ops(changed, available) == (
+        ["cgetrf", "complex_solver"],
+        "selected",
+    )
+    assert select_module.select_ops(changed, {"cgetrf"}) == (["cgetrf"], "selected")

@@ -113,6 +113,11 @@ def _add_source_consumers(
     # Sormqr's file cases use Sorgqr to construct the explicit reference Q.
     if "sormqr" in available and any(path.startswith("src/sorgqr/") for path in paths):
         selected.add("sormqr")
+    # The complex_solver panel regression calls aclsolverCgetrf.
+    if "complex_solver" in available and any(
+        path.startswith("src/cgetrf/") for path in paths
+    ):
+        selected.add("complex_solver")
     if REAL_QR_MIX_HEADERS.intersection(paths):
         selected.update(REAL_QR_MIX_OPS & available)
     for source in CHOLESKY_CONSUMERS.keys() & set(paths):
