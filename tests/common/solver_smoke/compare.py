@@ -1519,8 +1519,14 @@ def relative_compare(
     if scale == 0:
         detail.update({"reason": "reference is all zero", "mismatch_rate": 1.0})
         return False, detail
+    threshold = detail["element_threshold"]
+    if np.isinf(threshold) and finite_ok and np.isfinite(scale):
+        # Compare in reference units before subtracting opposite-sign extremes.
+        actual_view = actual_view / scale
+        reference_view = reference_view / scale
+        threshold = float(rtol)
     rate, ratio = _threshold_compare(
-        actual_view, reference_view, mask, float(rtol) * scale, mismatch_rate
+        actual_view, reference_view, mask, threshold, mismatch_rate
     )
     detail.update({"mismatch_rate": ratio, "mismatch_limit": float(mismatch_rate)})
     gates = [finite_ok, rate]

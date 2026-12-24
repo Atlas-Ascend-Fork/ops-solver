@@ -909,6 +909,13 @@ def test_large_batch_member_cannot_mask_imaginary_diagonal(strategy):
         assert not detail["diagonal_positive_real"]
 
 
+def test_relative_compare_overflow_keeps_threshold_boundary():
+    reference = np.array([np.finfo(np.float64).max])
+    with np.errstate(over="ignore"):
+        assert not compare.relative_compare(-reference, reference, None, 1.5)[0]
+        assert compare.relative_compare(-reference, reference, None, 2.0)[0]
+
+
 def test_compare_relative_flags_perturbed_factor():
     reference = np.diag(np.arange(1, 6, dtype=np.float32))
     assert compare.relative_compare(reference.copy(), reference, "lower", 1e-4)[0]
