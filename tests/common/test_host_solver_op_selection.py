@@ -51,6 +51,21 @@ def select(tmp_path, cmake_binary, ops, arch="arch35", tests=True, root=ROOT):
     return {Path(path).relative_to(root / "src").as_posix() for path in paths}
 
 
+def test_arch_directory_above_checkout_does_not_filter_sources(tmp_path, cmake_binary):
+    root = tmp_path / "arch35" / "solver"
+    for path in (
+        "CMakeLists.txt",
+        "sgetrs/sgetrs_host.cpp",
+        "utils/aclsolver_auxiliary.cpp",
+    ):
+        target = root / "src" / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "src" / path, target)
+    sources = select(tmp_path, cmake_binary, "sgetrs", arch="", root=root)
+    assert "sgetrs/sgetrs_host.cpp" in sources
+    assert "utils/aclsolver_auxiliary.cpp" in sources
+
+
 def test_single_operator_excludes_unrelated_kernels(tmp_path, cmake_binary):
     sources = select(tmp_path, cmake_binary, "sgetrs", arch="")
     assert sources == {
