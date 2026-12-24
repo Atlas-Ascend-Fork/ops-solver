@@ -8,6 +8,7 @@
 
 """Host 单测：ComplexQrQueryBytes 与 ComplexQrQuery 拒绝 Device 侧 lwork 输出指针。"""
 
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -61,7 +62,7 @@ OK(aclrtMemcpy, (void*, size_t, const void*, size_t, int))
 OK(aclrtMemcpyAsync, (void*, size_t, const void*, size_t, int, aclrtStream))
 OK(aclrtFree, (void* p), std::free(p))
 OK(aclrtQueryEventStatus, (aclrtEvent, aclrtEventRecordedStatus* s), *s = ACL_EVENT_RECORDED_STATUS_COMPLETE)
-inline const char* aclrtGetSocName() { return "Ascend950PR"; }
+inline const char* aclrtGetSocName() { const char* soc = std::getenv("STUB_SOC"); return soc != nullptr ? soc : "Ascend950PR"; }
 inline int aclrtCreateEvent(aclrtEvent* e) { *e = (void*)0x1; return ACL_SUCCESS; }
 inline int aclrtMalloc(void** p, size_t size, int) { *p = std::malloc(size); return *p == nullptr; }
 namespace platform_ascendc {
@@ -115,6 +116,12 @@ int main(int argc, char** argv) {
     } else if (std::strcmp(mode, "fail_query_elems") == 0) {
         st = ComplexQrQuery(policy, &g_handle, call, &fail_query_elems);
         out_val = static_cast<size_t>(fail_query_elems);
+    } else if (std::strcmp(mode, "soc_bytes") == 0) {
+        st = ComplexQrQueryBytes(policy, &g_handle, call, &host_bytes);
+        out_val = host_bytes;
+    } else if (std::strcmp(mode, "soc_elems") == 0) {
+        st = ComplexQrQuery(policy, &g_handle, call, &host_elems);
+        out_val = static_cast<size_t>(host_elems);
     } else {
         st = ComplexQrQuery(policy, &g_handle, call, &host_elems);
         out_val = static_cast<size_t>(host_elems);
@@ -176,3 +183,16 @@ def test_complex_qr_query_device_lwork(complex_qr_query_binary, mode, expected):
     """Device lwork/bytes 指针返回 INVALID_VALUE 且不触发 Host 解引用崩溃。"""
     run = _run_mode(complex_qr_query_binary, mode)
     assert run.stdout.split() == expected
+
+
+@pytest.mark.parametrize("mode", ["soc_bytes", "soc_elems"])
+def test_complex_qr_query_rejects_non_ascend950(complex_qr_query_binary, mode):
+    """非 Ascend950 SoC 上 bufferSize/查询入口返回 ARCH_MISMATCH 且不写输出。"""
+    run = subprocess.run(
+        [complex_qr_query_binary, mode],
+        capture_output=True,
+        text=True,
+        check=True,
+        env=dict(os.environ, STUB_SOC="Ascend910B"),
+    )
+    assert run.stdout.split() == ["RESULT", "8", "0"], run.stdout + run.stderr

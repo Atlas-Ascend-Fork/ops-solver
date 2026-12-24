@@ -195,6 +195,12 @@ aclsolverStatus_t ComplexQrQueryBytes(const ComplexQrPolicy& policy, aclsolverHa
     {
         return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
     }
+    // 查询入口与执行入口共享 Ascend950 运行时归属守卫（issue #1146 契约）：非 950 SoC
+    // 不访问输入/输出，直接返回 ARCH_MISMATCH，避免 bufferSize 在错误硬件上成功返回。
+    if (const auto soc = ComplexSolver::RequireAscend950(policy.op); soc != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return soc;
+    }
     if (!QRHostOutput(bytes) || policy.check(call, true))
     {
         return ACLSOLVER_STATUS_INVALID_VALUE;
@@ -212,6 +218,10 @@ aclsolverStatus_t ComplexQrQuery(const ComplexQrPolicy& policy, aclsolverHandle_
     if (!handle)
     {
         return ACLSOLVER_STATUS_HANDLE_IS_NULLPTR;
+    }
+    if (const auto soc = ComplexSolver::RequireAscend950(policy.op); soc != ACLSOLVER_STATUS_SUCCESS)
+    {
+        return soc;
     }
     if (!QRHostOutput(elements))
     {
