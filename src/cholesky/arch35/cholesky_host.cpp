@@ -257,6 +257,26 @@ aclsolverStatus_t GuardInfoSpan(const int *info, const char *op, int argument)
     if (!info) return ACLSOLVER_STATUS_SUCCESS;
     return CheckInfoSpan(info, 1, op, argument);
 }
+// 单矩阵数据缓冲视图与设备归属/容量校验（对齐 cpotrf/cpotrs #1212 及本文件 batched #1181 口径）：
+// kernel 按设备地址语义访存 A/Workspace/B，Host 指针或容量不足须在下发前拒绝并经 Error() 回写
+// 对应负参数序号，不再进入 kernel。空指针或零字节视图不产生访存、直接放行。
+struct SingleDataView
+{
+    const void* ptr;
+    uint64_t bytes;
+    int argument;
+};
+aclsolverStatus_t CheckSingleDataSpans(const char* op, Handle* h, int* info, const SingleDataView* views, size_t count)
+{
+    for (size_t i = 0; i < count; ++i)
+    {
+        if (!views[i].ptr || views[i].bytes == 0) continue;
+        auto span = ComplexSolver::DeviceSpan(views[i].ptr, views[i].bytes, alignof(float), op, views[i].argument);
+        if (span == ACLSOLVER_STATUS_INVALID_VALUE) return Error(h, info, views[i].argument);
+        if (span != ACLSOLVER_STATUS_SUCCESS) return span;
+    }
+    return ACLSOLVER_STATUS_SUCCESS;
+}
 // 执行入口入参校验错误码（1..4 见 MatrixError；5=workspace 缺失、6=lwork 不足、
 // 7=info 缺失）。独立成函数保持 Compute 圈复杂度在阈值内（同 !201 BatchedErrorCount
 // 整改口径），校验顺序与错误码语义保持不变；首段错误码非零时立即透传，
@@ -284,7 +304,8 @@ aclsolverStatus_t Compute(aclsolverHandle_t handle, int u, int n, float *a, int 
     // info 回写前校验设备范围（issue #690，对齐 cpotrf/#670 复数单矩阵口径）：Error()/
     // SetInfo 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会产生设备侧越界
     // 写；校验失败直接返回，不下发设备写。空问题与正常路径的回写同被此校验覆盖。
-    auto span = GuardInfoSpan(info, inverse ? "aclsolverSpotri" : "aclsolverSpotrf", 7);
+    const char* op = inverse ? "aclsolverSpotri" : "aclsolverSpotrf";
+    auto span = GuardInfoSpan(info, op, 7);
     if (span != ACLSOLVER_STATUS_SUCCESS) return span;
     if (error) return Error(h, info, error);
     if (!n)
@@ -292,6 +313,12 @@ aclsolverStatus_t Compute(aclsolverHandle_t handle, int u, int n, float *a, int 
         SetInfo(info, 0, 1, stream);
         return LaunchStatus();
     }
+    const SingleDataView views[] = {
+        {a, static_cast<uint64_t>(ld) * static_cast<uint64_t>(n) * sizeof(float), 3},
+        {w, static_cast<uint64_t>(Required(n, inverse)) * sizeof(float), 5},
+    };
+    auto dataSpan = CheckSingleDataSpans(op, h, info, views, 2);
+    if (dataSpan != ACLSOLVER_STATUS_SUCCESS) return dataSpan;
     MatrixBatch batch{a, nullptr, n, ld, u, 0, 1};
     if (inverse)
         Invert(batch, Align(w), Pitch(n), info, stream);
@@ -621,6 +648,15 @@ extern "C"
         auto span = GuardInfoSpan(info, "aclsolverSpotrs", 8);
         if (span != ACLSOLVER_STATUS_SUCCESS) return span;
         if (error) return Error(h, info, error);
+        if (n && nrhs)
+        {
+            const SingleDataView views[] = {
+                {a, static_cast<uint64_t>(lda) * static_cast<uint64_t>(n) * sizeof(float), 4},
+                {b, static_cast<uint64_t>(ldb) * static_cast<uint64_t>(nrhs) * sizeof(float), 6},
+            };
+            auto dataSpan = CheckSingleDataSpans("aclsolverSpotrs", h, info, views, 2);
+            if (dataSpan != ACLSOLVER_STATUS_SUCCESS) return dataSpan;
+        }
         SetInfo(info, 0, 1, stream);
         if (n > 128 && nrhs > 1)
         {
