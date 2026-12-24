@@ -51,6 +51,9 @@ extern "C"
 
     typedef void* aclsolverHandle_t;
 
+    /*! \brief Opaque Host parameters and convergence results for Jacobi eigensolvers. */
+    typedef struct aclsolverSyevjInfo* aclsolverSyevjInfo_t;
+
     /*! \brief Two consecutive FP32 components, matching std::complex<float> storage.
      * Device buffers may be reused by C and C++ APIs; host objects must not be accessed
      * through an unrelated type. Copy host values or initialize components explicitly.

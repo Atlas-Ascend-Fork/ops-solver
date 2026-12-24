@@ -268,6 +268,23 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 
 日志默认关闭，也可以在进程启动前通过环境变量开启：`ACLSOLVERDN_LOG_LEVEL`（级别，0到5）、`ACLSOLVERDN_LOG_MASK`（掩码）和`ACLSOLVERDN_LOG_FILE`（输出文件路径，其中第一个`%i`会被替换为进程号）。级别和掩码都有效时才会有日志输出，取值无效时日志保持关闭；指定的文件无法打开时，日志输出到标准输出。通过环境变量指定的文件在创建时仅赋予当前用户读写权限；文件已存在且属于当前用户时，日志追加写入。日志接口的设置优先于环境变量；特权进程不读取这些环境变量。
 
+### Jacobi 特征值求解参数
+
+以下 C 接口使用 Host 上的 `aclsolverSyevjInfo_t`，返回 `aclsolverStatus_t`。同一参数对象的操作须串行执行。
+
+| 接口 | 说明 |
+|------|------|
+| `aclsolverDnCreateSyevjInfo(&info)` | 创建独立的参数对象。调用前将 `info` 初始化为 `NULL`，分配失败返回 `ACLSOLVER_STATUS_ALLOC_FAILED`。 |
+| `aclsolverDnDestroySyevjInfo(info)` | 释放该对象。销毁后若要复用变量，先将其置为 `NULL`。 |
+| `aclsolverDnXsyevjSetTolerance(info, tolerance)` | 设置双精度相对容差。默认值 0 表示按计算精度选用机器精度。 |
+| `aclsolverDnXsyevjSetMaxSweeps(info, maxSweeps)` | 设置 Jacobi 扫描次数上限，必须为正数，默认为 100。 |
+| `aclsolverDnXsyevjSetSortEig(info, sortEig)` | 仅影响 `syevjBatched`，0 关闭排序，非零启用升序排序（默认）。单矩阵始终升序。 |
+| `aclsolverDnXsyevjGetResidual(handle, info, &residual)` | 用 `double` 返回最后一次单矩阵求解结束时非对角部分的 Frobenius 范数。 |
+| `aclsolverDnXsyevjGetSweeps(handle, info, &executedSweeps)` | 用 `int` 返回最后一次单矩阵求解实际完成的扫描次数。 |
+
+查询使用 `aclsolverHandle_t` 和 Host 输出指针。尚无计算结果时返回 `ACLSOLVER_STATUS_INTERNAL_ERROR`，批量求解后返回 `ACLSOLVER_STATUS_NOT_SUPPORTED`，查询失败时保留输出原值。
+当前公开的 `aclsolverCheevj` 不接收该参数对象，调用它不会更新查询结果。
+
 ### 算子计算接口
 
 | 接口 | 说明 |

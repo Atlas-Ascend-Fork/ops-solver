@@ -233,6 +233,35 @@ extern "C"
     aclsolverStatus_t aclsolverLoggerForceDisable(void);
 
     /**
+     * @brief Create Jacobi eigensolver parameters in a Host output slot initialized to NULL.
+     * Defaults are machine accuracy, 100 sweeps and ascending eigenvalue order.
+     * Returns ALLOC_FAILED on allocation failure. Serialize all uses of the same object.
+     */
+    aclsolverStatus_t aclsolverDnCreateSyevjInfo(aclsolverSyevjInfo_t* info);
+
+    /** Release the object created by aclsolverDnCreateSyevjInfo. */
+    aclsolverStatus_t aclsolverDnDestroySyevjInfo(aclsolverSyevjInfo_t info);
+
+    /** Set the relative Jacobi convergence tolerance. Zero selects machine accuracy. */
+    aclsolverStatus_t aclsolverDnXsyevjSetTolerance(aclsolverSyevjInfo_t info, double tolerance);
+
+    /** Set a strictly positive upper bound on the number of Jacobi sweeps. */
+    aclsolverStatus_t aclsolverDnXsyevjSetMaxSweeps(aclsolverSyevjInfo_t info, int maxSweeps);
+
+    /** Zero disables sorting for syevjBatched. Single-matrix syevj and sygvj always sort in ascending order. */
+    aclsolverStatus_t aclsolverDnXsyevjSetSortEig(aclsolverSyevjInfo_t info, int sortEig);
+
+    /**
+     * Query the last single-matrix Jacobi result on the Host. Both queries return NOT_SUPPORTED
+     * after syevjBatched and INTERNAL_ERROR before a result is available. Errors leave outputs unchanged.
+     * The residual is the Frobenius norm of the off-diagonal part after the last sweep.
+     */
+    aclsolverStatus_t aclsolverDnXsyevjGetResidual(aclsolverHandle_t handle, aclsolverSyevjInfo_t info,
+                                                   double* residual);
+    aclsolverStatus_t aclsolverDnXsyevjGetSweeps(aclsolverHandle_t handle, aclsolverSyevjInfo_t info,
+                                                 int* executedSweeps);
+
+    /**
      * FLOAT32 dense real solver C APIs. Matrix, workspace, pivot and info buffers
      * are Device memory. Matrices use column-major storage with caller-provided
      * leading dimensions. Lwork is a Host output, measured in float elements;

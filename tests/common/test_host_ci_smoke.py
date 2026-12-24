@@ -474,6 +474,17 @@ def test_real_lu_suite_passes_device_to_both_binaries(tmp_path, monkeypatch, dev
     ]
 
 
+def test_syevj_smoke_runs_the_c_api_check_without_data_scripts(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "syevj")
+    result = run_smoke(tmp_path, "syevj")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[PASS] syevj" in result.stdout
+    assert (tmp_path / "execution.log").read_text().splitlines() == [
+        f"{tmp_path}/build/tests/syevj/syevj_test"
+    ]
+
+
 def test_suite_without_data_scripts_is_build_only(tmp_path):
     make_smoke_repository(tmp_path)
     add_operator(tmp_path, "cgetrf")

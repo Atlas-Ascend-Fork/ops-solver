@@ -371,13 +371,12 @@ if [ "${RUN_TEST}" == "ON" ]; then
             continue
         fi
 
-        # Real LU tests prepare small inputs and check actual Device results in
-        # the executable. Full official cases are run by the separate selftest
-        # project against the supplied package and fixed adapter libraries.
+        # These executables check their own results without data scripts.
+        # The SyevjInfo C API check runs on the Host on every supported SoC.
         # 已迁入 st/cases.json 的批量求逆与实数 QR 走上方声明分支并保留 basic 二次执行，
         # 不再列于本回退分支。
         case "${op}" in
-            sgetrf|xlarft|sgels)
+            sgetrf|xlarft|sgels|syevj)
                 if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${TEST_BIN}"; then
                     if [ "${op}" == "sgetrf" ]; then
                         SUBNORMAL_TEST_BIN="${BUILD_DIR}/tests/sgetrf/sgetrf_subnormal_pivot_test"

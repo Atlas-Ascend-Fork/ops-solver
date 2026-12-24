@@ -597,6 +597,17 @@ def test_run_passes_library_path_without_trailing_empty_entry(
     assert recorded.read_text() == str(repo / "build") + suffix
 
 
+@pytest.mark.parametrize("args", [(), ("--ops=syevj",)])
+def test_run_executes_syevj_without_data_scripts(driver, args):
+    repo, _, _, env = driver("plain", operators=("syevj",))
+    tools = Path(env["PATH"].split(os.pathsep)[0])
+    recorded = cmake_recorder_creating_binary(tools, repo, "syevj")
+    run = _run_driver(repo, preset_library_path(env, None), "--run", *args)
+    assert run.returncode == 0, run.stdout + run.stderr
+    assert "Passed: 1 - syevj" in run.stdout
+    assert recorded.read_text() == str(repo / "build")
+
+
 @pytest.mark.parametrize("preset,suffix", PATH_PRESETS)
 def test_complex_qr_run_tests_exports_library_path_without_empty_entry(
     tmp_path, preset, suffix

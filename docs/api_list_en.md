@@ -268,6 +268,23 @@ ops-solver provides cuSolver-style C APIs, managing the context through a handle
 
 Logging is off by default and can also be enabled before the process starts through the environment variables `ACLSOLVERDN_LOG_LEVEL` (level, 0 to 5), `ACLSOLVERDN_LOG_MASK` (mask) and `ACLSOLVERDN_LOG_FILE` (output path, in which the first "%i" is replaced with the process id). Messages appear only when both the level and the mask are valid; an invalid value leaves logging off, and log messages are written to the standard output when the specified file cannot be opened. A file specified through the environment variables is created readable and writable by the current user only; when the file already exists, messages are appended only if the file belongs to the current user. Settings made through the logging APIs take precedence over the environment variables, which are not read in a privileged process.
 
+### Jacobi eigensolver parameters
+
+These C APIs use a Host object of type `aclsolverSyevjInfo_t` and return `aclsolverStatus_t`. Serialize all uses of one object.
+
+| API | Description |
+|------|------|
+| `aclsolverDnCreateSyevjInfo(&info)` | Initialize `info` to `NULL` before creating an independent parameter object. Allocation failure returns `ACLSOLVER_STATUS_ALLOC_FAILED`. |
+| `aclsolverDnDestroySyevjInfo(info)` | Release the object. Reset the variable to `NULL` before reusing it for creation. |
+| `aclsolverDnXsyevjSetTolerance(info, tolerance)` | Set the relative tolerance as a `double`. The default of zero selects machine accuracy for the computation type. |
+| `aclsolverDnXsyevjSetMaxSweeps(info, maxSweeps)` | Set the positive sweep limit. The default is 100. |
+| `aclsolverDnXsyevjSetSortEig(info, sortEig)` | For `syevjBatched`, zero disables sorting and any other value enables ascending order (the default). Single-matrix solves always sort in ascending order. |
+| `aclsolverDnXsyevjGetResidual(handle, info, &residual)` | Return the Frobenius norm of the off-diagonal part at the end of the last single-matrix solve as a `double`. |
+| `aclsolverDnXsyevjGetSweeps(handle, info, &executedSweeps)` | Return the number of sweeps performed by the last single-matrix solve as an `int`. |
+
+Both queries take an `aclsolverHandle_t` and a Host output pointer. They return `ACLSOLVER_STATUS_INTERNAL_ERROR` before a result is available and `ACLSOLVER_STATUS_NOT_SUPPORTED` after a batched solve. Errors leave the output unchanged.
+The current public `aclsolverCheevj` API takes no parameter object and leaves these results unchanged.
+
 ### Operator Computation APIs
 
 | API | Description |

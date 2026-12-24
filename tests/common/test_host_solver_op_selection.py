@@ -146,19 +146,16 @@ def test_direct_inverse_only_uses_the_shared_info_kernel(tmp_path, cmake_binary)
         ("syevj", True),
         ("sgetrs;sygvj", True),
         ("syevj_batched", True),
+        ("syevj;syevj_batched;sygvj", True),
         ("", True),
     ],
 )
+@pytest.mark.parametrize("arch", ["", "arch35"])
 def test_jacobi_info_is_shared_only_by_its_solvers(
-    tmp_path, cmake_binary, ops, expected, solver_tree
+    tmp_path, cmake_binary, arch, ops, expected
 ):
-    # Exercise the family selection even when individual solvers are absent.
-    for op in ("sgetrs", "syevj", "sygvj", "syevj_batched", "utils/jacobi"):
-        directory = solver_tree / "src" / op
-        directory.mkdir(parents=True)
-        (directory / "source.cpp").touch()
-    sources = select(tmp_path, cmake_binary, ops, root=solver_tree)
-    assert ("utils/jacobi/source.cpp" in sources) == expected
+    sources = select(tmp_path, cmake_binary, ops, arch=arch, tests=False)
+    assert ("utils/jacobi/syevj_info.cpp" in sources) == expected
 
 
 @pytest.mark.parametrize(

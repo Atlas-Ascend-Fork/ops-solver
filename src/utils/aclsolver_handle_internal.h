@@ -95,6 +95,6 @@ struct _aclsolver_handle
     std::vector<Scratch> choleskyScratch;
 
     // Independent event-backed scratch for the real Cholesky interfaces.
-    void* solverScratch = nullptr;
-    void (*releaseScratch)(void*) = nullptr;
+    void *solverScratch = nullptr;
+    void (*releaseScratch)(void *) = nullptr;
 };

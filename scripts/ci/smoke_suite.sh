@@ -108,8 +108,8 @@ for op in "$@"; do
     # Batched inverses and real QR have declared suites now and route through the runner
     # branch above; keep only the remaining basic-mode ops in this legacy fallback.
     case "${op}" in
-        sgetrf|xlarft|sgels)
-            # Match build.sh: these suites prepare small inputs and verify Device results internally.
+        sgetrf|xlarft|sgels|syevj)
+            # Match build.sh for self-checking executables, including the Host SyevjInfo check.
             if [ "${op}" = sgetrf ]; then
                 subnormal_binary="${ROOT_PATH}/build/tests/sgetrf/sgetrf_subnormal_pivot_test"
                 if [ ! -x "${subnormal_binary}" ]; then
