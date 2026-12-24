@@ -1,6 +1,6 @@
 {
   "profile": "cholesky",
-  "deadline": 200,
+  "deadline": 300,
   "cases": [
     {
       "name": "cpotrf_950_33_upper",
@@ -33,6 +33,27 @@
       "lda": 32,
       "expected_status": 3,
       "expected_info": -4
+    },
+    {
+      "name": "cpotrf_950_lda16384_n17",
+      "description": "lower register tile with a 131136-byte GM row gap: the 16-bit MTE stride limit must fall back to per-row copies (issue #1744)",
+      "n": 17,
+      "upper": false,
+      "padding": 16367
+    },
+    {
+      "name": "cpotrf_950_lda16384_n64",
+      "description": "upper whole tile with a 130560-byte GM row gap: the transpose store must fall back to per-row copies (issue #1744)",
+      "n": 64,
+      "upper": true,
+      "padding": 16320
+    },
+    {
+      "name": "cpotrf_950_lda16384_n100",
+      "description": "panel diagonal and Schur gram tiles with a 130272-byte GM row gap must stay aligned (issue #1744)",
+      "n": 100,
+      "upper": false,
+      "padding": 16284
     }
   ],
   "requires_arch": [

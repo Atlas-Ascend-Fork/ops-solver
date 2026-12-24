@@ -184,6 +184,13 @@ CHOLESKY_POLICY_FUNC constexpr int UbPaddingBlocks(int stride, int elements)
     int aligned = (elements + DMA_COMPLEX_ALIGNMENT - 1) / DMA_COMPLEX_ALIGNMENT * DMA_COMPLEX_ALIGNMENT;
     return (stride - aligned) / DMA_COMPLEX_ALIGNMENT;
 }
+// Blocked DataCopyExtParams transfers address rows with a 16-bit GM byte stride; a complex
+// row gap beyond 0xffff silently wraps and misaligns every tile row (issue #1744). Callers
+// fall back to per-row copies once more than one row must cross such a gap.
+CHOLESKY_POLICY_FUNC constexpr bool GmRowStrideOverflows(int64_t strideBytes, int blocks)
+{
+    return blocks > 1 && strideBytes > 0xffff;
+}
 #undef CHOLESKY_POLICY_FUNC
 
 static_assert(COMPLEX_BYTES == COMPLEX_COMPONENTS * sizeof(float), "complex component layout");

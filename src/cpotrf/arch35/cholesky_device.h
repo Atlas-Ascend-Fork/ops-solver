@@ -10,6 +10,7 @@
 
 #pragma once
 #include "../../utils/cholesky/cholesky.h"
+#include "../../utils/cholesky/cholesky_copy_fallback.h"
 #include "../../utils/cholesky/cholesky_update.h"
 #include "kernel_operator.h"
 #include "simt_api/asc_simt.h"

@@ -606,14 +606,9 @@ __aicore__ inline void ProcessPanelTiles(
         auto pointer = array ? reinterpret_cast<__gm__ aclsolverFloatComplex*>(array[m]) : a;
         AscendC::GlobalTensor<float> global;
         global.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pointer));
-        AscendC::DataCopyExtParams diagonalCopy{static_cast<uint16_t>(width),
-                                                static_cast<uint32_t>(width * COMPLEX_BYTES),
-                                                (static_cast<int64_t>(lda) - width) * COMPLEX_BYTES,
-                                                static_cast<uint32_t>(UbPaddingBlocks(SIMD_PANEL_STRIDE, width)), 0};
         AscendC::DataCopyPadExtParams<float> padding{false, 0, 0, 0};
-        AscendC::DataCopyPad(rawDiagonalLocal,
-                             global[static_cast<int64_t>(offset) * (static_cast<int64_t>(lda) + 1) * 2], diagonalCopy,
-                             padding);
+        LoadTileRows(global, static_cast<int64_t>(offset) * (static_cast<int64_t>(lda) + 1) * 2, width, lda,
+                     SIMD_PANEL_STRIDE, rawDiagonalLocal, padding);
         // Diagonal and panel copies are independent; the panel barrier waits for both.
         for (int tile = core % groups * SIMD_PANEL_ROWS; tile < padded; tile += groups * SIMD_PANEL_ROWS)
         {
@@ -1087,13 +1082,10 @@ __aicore__ inline void LoadPackedDiagonal(__gm__ aclsolverFloatComplex* a, __gm_
     auto pointer = array ? reinterpret_cast<__gm__ aclsolverFloatComplex*>(array[m]) : a;
     AscendC::GlobalTensor<float> global;
     global.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pointer));
-    AscendC::DataCopyExtParams copy{static_cast<uint16_t>(width), static_cast<uint32_t>(width * COMPLEX_BYTES),
-                                    (static_cast<int64_t>(lda) - width) * COMPLEX_BYTES,
-                                    static_cast<uint32_t>(UbPaddingBlocks(SIMD_PANEL_STRIDE, width)), 0};
     AscendC::DataCopyPadExtParams<float> padding{false, 0, 0, 0};
     auto local = storage.ReinterpretCast<float>()[static_cast<int64_t>(m - first) * PACKED_DIAGONAL_STRIDE * 2];
-    AscendC::DataCopyPad(local, global[static_cast<int64_t>(offset) * (static_cast<int64_t>(lda) + 1) * 2], copy,
-                         padding);
+    LoadTileRows(global, static_cast<int64_t>(offset) * (static_cast<int64_t>(lda) + 1) * 2, width, lda,
+                 SIMD_PANEL_STRIDE, local, padding);
 }
 
 __aicore__ inline void PreparePackedPanel(__gm__ aclsolverFloatComplex* a, __gm__ const uint64_t* array,

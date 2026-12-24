@@ -10,6 +10,7 @@
 
 #define K_MAX_SHAPE_DIM 0
 #include "../../utils/cholesky/cholesky.h"
+#include "../../utils/cholesky/cholesky_copy_fallback.h"
 #include "../../utils/cholesky/cholesky_update.h"
 #include "catlass/arch/arch.hpp"
 #include "catlass/arch/resource.hpp"
@@ -77,11 +78,20 @@ __aicore__ inline void ApplyGramTile(__gm__ aclsolverFloatComplex* single, __gm_
     auto pointer = array ? reinterpret_cast<__gm__ aclsolverFloatComplex*>(array[m]) : single;
     a.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pointer));
     int64_t matrixOffset = 2 * (static_cast<int64_t>(offset + major) * lda + offset + minor);
+    int64_t tileStrideBytes = (static_cast<int64_t>(lda) - count) * COMPLEX_BYTES;
     AscendC::DataCopyExtParams matrixCopy{static_cast<uint16_t>(columns), count * COMPLEX_BYTES,
-                                          (static_cast<int64_t>(lda) - count) * COMPLEX_BYTES,
+                                          static_cast<uint32_t>(columns > 1 ? tileStrideBytes : 0),
                                           static_cast<uint32_t>(UbPaddingBlocks(TILE, count)), 0};
     AscendC::DataCopyPadExtParams<float> padding{false, 0, 0, 0};
-    AscendC::DataCopyPad(matrix, a[matrixOffset], matrixCopy, padding);
+    if (GmRowStrideOverflows(tileStrideBytes, columns))
+    {
+        LoadRowsIndividually(a, matrixOffset, static_cast<int64_t>(lda) * COMPLEX_COMPONENTS, columns,
+                             count * COMPLEX_BYTES, matrix, TILE * COMPLEX_COMPONENTS, padding);
+    }
+    else
+    {
+        AscendC::DataCopyPad(matrix, a[matrixOffset], matrixCopy, padding);
+    }
     bool compensated = offset == FACTOR_BLOCK && !upper;
     if (compensated)
     {
@@ -95,9 +105,17 @@ __aicore__ inline void ApplyGramTile(__gm__ aclsolverFloatComplex* single, __gm_
         count, columns, row == col, upper, sub * half, reinterpret_cast<__ubuf__ float*>(first.GetPhyAddr()),
         reinterpret_cast<__ubuf__ float*>(first.GetPhyAddr()) + SCHUR_COLUMN_HIGH, compensated);
     AscendC::PipeBarrier<PIPE_ALL>();
-    AscendC::DataCopyExtParams copyOut{static_cast<uint16_t>(columns), count * COMPLEX_BYTES, matrixCopy.dstStride,
-                                       (static_cast<int64_t>(lda) - count) * COMPLEX_BYTES, 0};
-    AscendC::DataCopyPad(a[matrixOffset], matrix, copyOut);
+    if (GmRowStrideOverflows(tileStrideBytes, columns))
+    {
+        StoreRowsIndividually(a, matrixOffset, static_cast<int64_t>(lda) * COMPLEX_COMPONENTS, columns,
+                              count * COMPLEX_BYTES, matrix, TILE * COMPLEX_COMPONENTS);
+    }
+    else
+    {
+        AscendC::DataCopyExtParams copyOut{static_cast<uint16_t>(columns), count * COMPLEX_BYTES, matrixCopy.dstStride,
+                                           static_cast<uint32_t>(columns > 1 ? tileStrideBytes : 0), 0};
+        AscendC::DataCopyPad(a[matrixOffset], matrix, copyOut);
+    }
 }
 
 template <uint32_t TILE>

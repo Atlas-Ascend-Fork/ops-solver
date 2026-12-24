@@ -695,20 +695,15 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void WholeTransposeVF(
 
 __aicore__ inline void StoreWholeTile(
     int n, int lda, bool upper, __ubuf__ aclsolverFloatComplex* address, AscendC::LocalTensor<float>& matrix,
-    AscendC::LocalTensor<float>& upperMatrix, AscendC::GlobalTensor<float>& a, AscendC::DataCopyExtParams& copy)
+    AscendC::LocalTensor<float>& upperMatrix, AscendC::GlobalTensor<float>& a)
 {
-    AscendC::DataCopyExtParams copyOut{
-        static_cast<uint16_t>(n), static_cast<uint32_t>(static_cast<size_t>(n) * COMPLEX_BYTES), copy.dstStride,
-        (static_cast<int64_t>(lda) - n) * COMPLEX_BYTES, 0};
     if (upper) {
         asc_vf_call<WholeTransposeVF>(
             dim3(THREADS), reinterpret_cast<__ubuf__ aclsolverFloatComplex*>(upperMatrix.GetPhyAddr()), address, n,
             true);
         AscendC::PipeBarrier<PIPE_ALL>();
-        AscendC::DataCopyPad(a, upperMatrix, copyOut);
-    } else {
-        AscendC::DataCopyPad(a, matrix, copyOut);
     }
+    StoreTileRows(a, 0, n, lda, SIMD_PANEL_STRIDE, upper ? upperMatrix : matrix);
     AscendC::PipeBarrier<PIPE_ALL>();
 }
 
@@ -722,20 +717,14 @@ __aicore__ inline void FactorWholeTile(
                    static_cast<int64_t>(offset) * (static_cast<int64_t>(lda) + 1);
     AscendC::GlobalTensor<float> a;
     a.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pointer));
-    AscendC::DataCopyExtParams copy{
-        static_cast<uint16_t>(n), static_cast<uint32_t>(static_cast<size_t>(n) * COMPLEX_BYTES),
-        (static_cast<int64_t>(lda) - n) * COMPLEX_BYTES, static_cast<uint32_t>(UbPaddingBlocks(SIMD_PANEL_STRIDE, n)),
-        0};
     AscendC::DataCopyPadExtParams<float> padding{false, 0, 0, 0};
     auto address = reinterpret_cast<__ubuf__ aclsolverFloatComplex*>(matrix.GetPhyAddr());
+    LoadTileRows(a, 0, n, lda, SIMD_PANEL_STRIDE, upper ? upperMatrix : matrix, padding);
     if (upper) {
-        AscendC::DataCopyPad(upperMatrix, a, copy, padding);
         AscendC::PipeBarrier<PIPE_ALL>();
         asc_vf_call<WholeTransposeVF>(
             dim3(THREADS), reinterpret_cast<__ubuf__ aclsolverFloatComplex*>(upperMatrix.GetPhyAddr()), address, n,
             false);
-    } else {
-        AscendC::DataCopyPad(matrix, a, copy, padding);
     }
     AscendC::PipeBarrier<PIPE_ALL>();
     asc_vf_call<FactorWholeCombinedVF>(
@@ -749,7 +738,7 @@ __aicore__ inline void FactorWholeTile(
         AscendC::DataCopyExtParams copyLow{1, static_cast<uint32_t>(static_cast<size_t>(n) * COMPLEX_BYTES), 0, 0, 0};
         AscendC::DataCopyPad(first, low, copyLow);
     }
-    StoreWholeTile(n, lda, upper, address, matrix, upperMatrix, a, copy);
+    StoreWholeTile(n, lda, upper, address, matrix, upperMatrix, a);
 }
 
 __aicore__ inline void WholeUBFactor(
@@ -889,21 +878,15 @@ __aicore__ inline void FactorLower(
         AscendC::GlobalTensor<float> a;
         a.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(pointer));
         int64_t first = 2 * (static_cast<int64_t>(offset) * lda + offset);
-        AscendC::DataCopyExtParams copy{
-            static_cast<uint16_t>(n), static_cast<uint32_t>(static_cast<size_t>(n) * COMPLEX_BYTES),
-            (static_cast<int64_t>(lda) - n) * COMPLEX_BYTES, static_cast<uint32_t>(UbPaddingBlocks(WARP_SIZE, n)), 0};
         AscendC::DataCopyPadExtParams<float> padding{false, 0, 0, 0};
-        AscendC::DataCopyPad(matrix, a[first], copy, padding);
+        LoadTileRows(a, first, n, lda, WARP_SIZE, matrix, padding);
         AscendC::PipeBarrier<PIPE_ALL>();
         asc_vf_call<FactorLowerVF>(
             reinterpret_cast<__ubuf__ float*>(matrix.GetPhyAddr()),
             reinterpret_cast<__ubuf__ uint32_t*>(localInfo.GetPhyAddr()), n, offset);
         AscendC::PipeBarrier<PIPE_ALL>();
         info[m] = localInfo.GetValue(0);
-        AscendC::DataCopyExtParams copyOut{
-            static_cast<uint16_t>(n), static_cast<uint32_t>(static_cast<size_t>(n) * COMPLEX_BYTES), copy.dstStride,
-            (static_cast<int64_t>(lda) - n) * COMPLEX_BYTES, 0};
-        AscendC::DataCopyPad(a[first], matrix, copyOut);
+        StoreTileRows(a, first, n, lda, WARP_SIZE, matrix);
         AscendC::PipeBarrier<PIPE_ALL>();
     }
 }
