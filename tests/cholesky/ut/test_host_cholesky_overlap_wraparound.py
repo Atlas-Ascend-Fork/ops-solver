@@ -45,6 +45,7 @@ inline int aclrtMemGetAddressRange(void* p, void** b, size_t* n) {
     return ACL_SUCCESS;
 }
 inline int aclrtGetDevice(int* id) { *id = 0; return ACL_SUCCESS; }
+inline int aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline int aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline int aclrtMallocHost(void** p, size_t n) {
     *p = std::malloc(n);

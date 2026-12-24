@@ -81,7 +81,8 @@ aclsolverStatus_t LaunchInverse(aclsolverHandle_t handle, int n, float *a, int l
         {
             real_lu_inverse_do(a, workspace, piv, info, n, lda, n, 1, false, false, stream);
         }
-        if (real_lu::Launched() != ACLSOLVER_STATUS_SUCCESS) {
+        if (real_lu::Launched() != ACLSOLVER_STATUS_SUCCESS)
+        {
             return ACLSOLVER_STATUS_EXECUTION_FAILED;
         }
         real_lu_copy_do(workspace, a, info, n, lda, stream);
@@ -99,6 +100,8 @@ aclsolverStatus_t aclsolverSgetri(aclsolverHandle_t handle, int n, float *A, int
     aclrtStream stream = nullptr;
     const aclsolverStatus_t guard = real_lu::GuardStream(handle, stream);
     if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
+    // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     int arg = InverseArgument(n, A, lda, devIpiv, Workspace, Lwork, devInfo);
     if (arg)
     {

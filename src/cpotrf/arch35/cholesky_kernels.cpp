@@ -1688,6 +1688,8 @@ aclsolverStatus_t Finish(aclsolverHandle_t handle, int* info, int argument)
     {
         return ReportError(ACLSOLVER_STATUS_ARCH_MISMATCH, "Cholesky requires available Ascend950 AIV/AIC and UB");
     }
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     InfoKernel<<<1, nullptr, stream>>>(info, -argument);
     // Kernel launches are asynchronous; do not report success when enqueueing failed
     // (issue #366)：info 预写失败时接口不得按已写入 info 的口径返回。

@@ -353,6 +353,8 @@ aclError AllocCpotrfBuffers(CpotrfBuffers& buf, int64_t N, int64_t lda, size_t a
 aclError LaunchCpotrf(CpotrfBuffers& buf, bool transpose, int64_t N, int64_t lda, uint32_t blockDim, aclrtStream stream)
 {
     CHECK_ACLRT(aclrtGetHardwareSyncAddr((void**)(&buf.sync)), SyncAndReleaseBuffers(buf, stream));
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     cpotrf_kernel_do(buf.sync, transpose, static_cast<int>(N), static_cast<int>(N), buf.aDevice, buf.aDeviceWork,
                      buf.offsetDevice1, buf.offsetDevice2, buf.offsetDevice3, buf.offsetIdxDevice, buf.gatherDevice,
                      blockDim, stream);
@@ -397,8 +399,7 @@ aclError aclsolverCpotrf(aclsolverHandle_t handle, const char uplo, const int64_
                   "or A, info is nullptr.",
                   ACL_ERROR_INVALID_PARAM);
     SOLVER_ECHECK(ValidateCpotrfHostPointers(A, info),
-                  "aclsolverCpotrf invalid param: A and info must be aligned Host buffers.",
-                  ACL_ERROR_INVALID_PARAM);
+                  "aclsolverCpotrf invalid param: A and info must be aligned Host buffers.", ACL_ERROR_INVALID_PARAM);
     aclrtStream stream = nullptr;
     // GetStream 失败时向上报错而非静默改用默认流，与 950 Device 路径及
     // getrs/cheevj 家族的修复口径一致（issue #326）；空流守卫对齐 cgeqrf 家族双段校验

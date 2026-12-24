@@ -151,6 +151,21 @@ aclsolverStatus_t CheckDeviceSpans(int32_t *devInfo, int32_t m, int32_t n, int32
     return ACLSOLVER_STATUS_SUCCESS;
 }
 
+/// 下发 sgeqrf kernel 并归因本次入队状态（issue #1580）：下发前清线程陈旧错误，
+/// 历史线程级错误不得经 Peek 误判本次合法下发（clear-then-launch-then-peek）。
+aclsolverStatus_t LaunchSgeqrfAndCheck(uint32_t numBlocks, aclrtStream stream, float *A, float *TAU, float *Workspace,
+                                       int32_t mi, int32_t ni, int32_t ldai, const WsLayout &ws, int *devInfo)
+{
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
+    sgeqrf_kernel_do(numBlocks, stream, reinterpret_cast<GM_ADDR>(A), reinterpret_cast<GM_ADDR>(TAU),
+                     reinterpret_cast<GM_ADDR>(Workspace), mi, ni, ldai, ws.ldy, QR_COLUMNS, QR_ALIGN_BD, ws.offY,
+                     ws.offT, ws.offPanelW, ws.offW, reinterpret_cast<GM_ADDR>(devInfo));
+    // Kernel launches are asynchronous; do not report success when enqueueing
+    // failed. Device execution errors are still observed by stream synchronization.
+    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL) == ACL_SUCCESS ? ACLSOLVER_STATUS_SUCCESS
+                                                                    : ACLSOLVER_STATUS_EXECUTION_FAILED;
+}
+
 }  // namespace
 
 aclsolverStatus_t aclsolverSgeqrf_bufferSize(aclsolverHandle_t handle, int m, int n, float *A, int lda, int *Lwork)
@@ -256,12 +271,5 @@ aclsolverStatus_t aclsolverSgeqrf(aclsolverHandle_t handle, int m, int n, float 
     const uint32_t numBlocks = platform->GetCoreNumAic();
     SOLVER_ECHECK(numBlocks > 0, "aclsolverSgeqrf: AIC 核数为 0。", ACLSOLVER_STATUS_INTERNAL_ERROR);
 
-    sgeqrf_kernel_do(numBlocks, stream, reinterpret_cast<GM_ADDR>(A), reinterpret_cast<GM_ADDR>(TAU),
-                     reinterpret_cast<GM_ADDR>(Workspace), mi, ni, ldai, ws.ldy, QR_COLUMNS, QR_ALIGN_BD, ws.offY,
-                     ws.offT, ws.offPanelW, ws.offW, reinterpret_cast<GM_ADDR>(devInfo));
-
-    // Kernel launches are asynchronous; do not report success when enqueueing
-    // failed. Device execution errors are still observed by stream synchronization.
-    return aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL) == ACL_SUCCESS ? ACLSOLVER_STATUS_SUCCESS
-                                                                    : ACLSOLVER_STATUS_EXECUTION_FAILED;
+    return LaunchSgeqrfAndCheck(numBlocks, stream, A, TAU, Workspace, mi, ni, ldai, ws, devInfo);
 }

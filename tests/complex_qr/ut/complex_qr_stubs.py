@@ -31,6 +31,7 @@ inline int aclrtMalloc(void **p, size_t n, int) { *p = std::malloc(n); deviceRan
 inline int aclrtMemcpy(void *d, size_t, const void *s, size_t n, int) { std::memcpy(d, s, n); return ACL_SUCCESS; }
 inline int aclrtMemcpyAsync(void *d, size_t, const void *s, size_t n, int, aclrtStream) { std::memcpy(d, s, n); return ACL_SUCCESS; }
 inline int aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
+inline int aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline int aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline int aclrtGetDevice(int *d) { *d = 0; return ACL_SUCCESS; }
 inline int aclrtPointerGetAttributes(const void *p, aclrtPtrAttributes *a)

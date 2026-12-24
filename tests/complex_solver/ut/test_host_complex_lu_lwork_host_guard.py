@@ -46,6 +46,7 @@ inline int aclrtPointerGetAttributes(const void* p, aclrtPtrAttributes* attr) {
     return ACL_SUCCESS;
 }
 inline const char* aclrtGetSocName() { return "Ascend950PR"; }
+inline int aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline int aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline int aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
 inline int aclrtMemcpyAsync(void*, size_t, const void*, size_t, int, aclrtStream) { return ACL_SUCCESS; }

@@ -26,7 +26,7 @@ constexpr int ACL_SUCCESS = 0, ACL_RT_THREAD_LEVEL = 0, ACL_MEM_LOCATION_TYPE_DE
 constexpr int ACL_MEMCPY_DEVICE_TO_HOST = 1, ACL_MEMCPY_HOST_TO_DEVICE = 0; OK(aclrtGetDevice, (int* id), *id = 0)
 struct aclrtPtrAttributes { struct { int type; long long id; } location; };
 bool IsTestDeviceBuffer(const void* pointer);
-OK(aclrtMemcpy, (void* d, size_t, const void* s, size_t, int), __builtin_memcpy(d,s,4)) OK(aclrtPeekAtLastError, (int))
+OK(aclrtMemcpy, (void* d, size_t, const void* s, size_t, int), __builtin_memcpy(d,s,4)) OK(aclrtGetLastError, (int)) OK(aclrtPeekAtLastError, (int))
 OK(aclrtMemGetAddressRange, (void* p, void** b, size_t* n), *b = p, *n = 1 << 20) OK(aclrtFree, (void* p), std::free(p))
 OK(aclrtMemcpyAsync, (void*, size_t, const void*, size_t, int, aclrtStream)) OK(aclrtFreeHost, (void* p), std::free(p))
 OK(aclrtGetMemInfo, (int, size_t* f, size_t* t), *f = *t = 1 << 30) OK(aclrtSynchronizeStream, (aclrtStream))

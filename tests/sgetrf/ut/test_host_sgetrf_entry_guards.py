@@ -27,6 +27,8 @@ SGETRF_STUB = r"""#include <algorithm>
 using aclsolverHandle_t = void *; using aclrtStream = void *;
 enum aclsolverStatus_t { ACLSOLVER_STATUS_SUCCESS = 0, ACLSOLVER_STATUS_INVALID_VALUE = 3,
                           ACLSOLVER_STATUS_EXECUTION_FAILED = 5, ACLSOLVER_STATUS_HANDLE_IS_NULLPTR = 9 };
+enum aclrtLastErrLevel { ACL_RT_THREAD_LEVEL = 0 };
+inline int aclrtGetLastError(int) { return 0; }
 static float g_a[1 << 12], g_ws[1 << 12], g_host_a[4], g_host_ws[4];
 static int g_piv[64], g_info[1], g_host_piv[4], g_host_info[1], g_h = 0;
 static int g_fills = 0, g_checks = 0, g_kernels = 0, g_fail = 0;

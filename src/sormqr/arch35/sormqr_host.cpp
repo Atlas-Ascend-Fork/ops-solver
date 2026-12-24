@@ -217,6 +217,8 @@ aclsolverStatus_t SormqrLaunch(aclsolverHandle_t handle, bool isLeft, aclsolverO
 
     // 实数下 ACLSOLVER_OP_C 与 OP_T 等价（共轭转置 = 转置），kernel 只认 0/1
     const uint32_t transFlag = (trans == ACLSOLVER_OP_N) ? 0u : 1u;
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     sormqr_kernel_do(numBlocks, stream, reinterpret_cast<GM_ADDR>(const_cast<float *>(A)),
                      reinterpret_cast<GM_ADDR>(const_cast<float *>(tau)), reinterpret_cast<GM_ADDR>(C),
                      reinterpret_cast<GM_ADDR>(work), reinterpret_cast<GM_ADDR>(devInfo), mi, ni, ki, ldai, ldci, ws.nb,
@@ -263,8 +265,8 @@ aclsolverStatus_t CheckSormqrEntry(aclsolverHandle_t handle, aclsolverSideMode_t
     SOLVER_ECHECK(handle != nullptr, "aclsolverSormqr: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
     // devInfo must be a current-device pointer before any WriteInfoSync path runs.
     const auto stInfo = ComplexSolver::DeviceSpan(devInfo, sizeof(int32_t), alignof(int32_t), "aclsolverSormqr", 13);
-    SOLVER_ECHECK(stInfo == ACLSOLVER_STATUS_SUCCESS,
-                  "aclsolverSormqr invalid param 13: devInfo must be a Device ptr.", ACLSOLVER_STATUS_INVALID_VALUE);
+    SOLVER_ECHECK(stInfo == ACLSOLVER_STATUS_SUCCESS, "aclsolverSormqr invalid param 13: devInfo must be a Device ptr.",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
 
     int32_t badIdx = 0;
     if (CheckShape(side, trans, mi, ni, ki, ldai, ldci, &badIdx) != ACLSOLVER_STATUS_SUCCESS)

@@ -64,6 +64,7 @@ inline aclError aclrtMemcpy2dAsync(
     return ACL_SUCCESS;
 }
 inline aclError aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
+inline aclError aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtGetHardwareSyncAddr(void** addr) {
     static int sync_token = 1;

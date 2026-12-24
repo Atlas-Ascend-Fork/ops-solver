@@ -115,8 +115,7 @@ aclError CheckCgetrsArgs(const uint64_t trans, const int64_t n, const int64_t nr
     // A、B、ipiv、info 按契约是 Host 缓冲（cann_ops_solver.h），入口会在 Host 侧读取与回写；
     // 指向 Device 内存的指针不在库内解引用，直接按参数错误拒绝
     SOLVER_ECHECK(!HasDeviceBuffer(A, B, ipiv, info),
-                  "aclsolverCgetrs invalid param: A, B, ipiv and info must be Host buffers.",
-                  ACL_ERROR_INVALID_PARAM);
+                  "aclsolverCgetrs invalid param: A, B, ipiv and info must be Host buffers.", ACL_ERROR_INVALID_PARAM);
     SOLVER_ECHECK(reinterpret_cast<uintptr_t>(info) % alignof(int32_t) == 0,
                   "aclsolverCgetrs invalid param: info is not aligned for int32_t.", ACL_ERROR_INVALID_PARAM);
     // ipiv 内容校验对齐 getri 链路防御口径（issue #299），实现见 utils/pivot_check.h
@@ -217,6 +216,8 @@ aclError aclsolverCgetrs(aclsolverHandle_t handle, const uint64_t trans, const i
     CHECK_ACLRT(aclrtMemcpy(buf.gatherDevice, gatherSize, buf.gatherHost, gatherSize, ACL_MEMCPY_HOST_TO_DEVICE),
                 ReleaseCgetrsBuffers(buf));
 
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     cgetrs_kernel_do(N, NRHS, trans, lda, ldb, blockM, buf.aMatrixDevice, buf.aMatrixDeviceWork, buf.wDevice,
                      buf.pDevice, buf.bMatrixDevice, buf.bMatrixDeviceWork, buf.gatherDevice, blockDim, stream);
 

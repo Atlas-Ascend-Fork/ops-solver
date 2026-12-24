@@ -45,7 +45,7 @@ int aclrtPointerGetAttributes(const void* ptr, aclrtPtrAttributes* attr);
     inline int name arguments { __VA_ARGS__; return ACL_SUCCESS; }
 OK(aclrtGetDevice, (int* id), *id = 0)
 OK(aclrtMemGetAddressRange, (void* p, void** b, size_t* n), *b = p, *n = 1 << 20)
-OK(aclrtPeekAtLastError, (int))
+OK(aclrtGetLastError, (int)) OK(aclrtPeekAtLastError, (int))
 OK(aclrtMallocHost, (void** p, size_t n), *p = std::malloc(n))
 OK(aclrtFreeHost, (void* p), std::free(p))
 OK(aclrtSynchronizeStream, (aclrtStream))

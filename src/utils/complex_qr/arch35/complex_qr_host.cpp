@@ -245,6 +245,8 @@ aclsolverStatus_t ComplexQrRun(const ComplexQrPolicy& policy, aclsolverHandle_t 
                                void* workspace, size_t bytes, int* info, int* niter)
 {
     aclrtStream stream = nullptr;
+    // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     const auto prepStatus = PrepareEntry(policy, handle, c, workspace, bytes, info, niter, stream);
     if (prepStatus != ACLSOLVER_STATUS_SUCCESS)
     {

@@ -322,6 +322,9 @@ aclError LaunchCompleteVector(const FixedMatrixSlices& matrix, const FixedPanelS
                               uint8_t* commandWorkspace, uint8_t* deviceInfo, int64_t n, aclrtStream stream,
                               bool& canReleaseWorkspaces)
 {
+    // Clear stale thread errors before the launch (issue #1580): the peek below
+    // must attribute only this enqueue.
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     cheevj_fixed_kernel_do(matrix.real, matrix.imag, matrix.packedReal, matrix.packedImag, panel.panelVReal,
                            panel.panelVImag, panel.panelWReal, panel.panelWImag, panel.wHReal, panel.wHImag,
                            panel.wHImagNeg, matrix.updateReal, matrix.updateImag, panel.diagonal, panel.offDiagonal,
@@ -418,6 +421,9 @@ aclError RunCompleteNoVector(const std::vector<Complex>& packedA, int64_t n, flo
     // All numeric stages are enqueued through one fixed-shape dispatcher.
     // The stage launches remain separate because AIV, AIC, and global
     // synchronization boundaries have different execution contracts.
+    // Clear stale thread errors before the launch (issue #1580): the peek below
+    // must attribute only this enqueue.
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     cheevj_fixed_kernel_do(matrix.real, matrix.imag, matrix.packedReal, matrix.packedImag, panel.panelVReal,
                            panel.panelVImag, panel.panelWReal, panel.panelWImag, panel.wHReal, panel.wHImag,
                            panel.wHImagNeg, matrix.updateReal, matrix.updateImag, panel.diagonal, panel.offDiagonal,

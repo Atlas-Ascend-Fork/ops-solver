@@ -233,6 +233,8 @@ aclsolverStatus_t GelsRunPhases(aclsolverHandle_t handle, aclrtStream stream, in
     const uint32_t numBlocks = platform->GetCoreNumAic();
     SOLVER_ECHECK(numBlocks > 0, "aclsolverSSgels: AIC 核数为 0。", ACLSOLVER_STATUS_INTERNAL_ERROR);
     const int32_t nb = std::min(GELS_TRSM_NB, std::max(ni, 1));
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     strsm_kernel_do(numBlocks, stream, reinterpret_cast<GM_ADDR>(dA), reinterpret_cast<GM_ADDR>(Bw),
                     reinterpret_cast<GM_ADDR>(dX), reinterpret_cast<GM_ADDR>(dWorkspace), ni, ri, lda, ldb, ldx,
                     static_cast<int32_t>(AlignUp64(nb, 8)), ws.offW, ws.offP, ws.capP);

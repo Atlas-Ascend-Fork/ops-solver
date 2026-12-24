@@ -90,6 +90,7 @@ inline aclError aclrtSynchronizeStream(aclrtStream) {
     g_in_flight = false;
     return ACL_SUCCESS;
 }
+inline aclError aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtGetHardwareSyncAddr(void** a) {
     *a = reinterpret_cast<void*>(0x1);

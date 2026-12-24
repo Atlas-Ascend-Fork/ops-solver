@@ -30,7 +30,7 @@ inline int aclrtPointerGetAttributes(CV p, aclrtPtrAttributes* a) {
     *a = aclrtPtrAttributes{{(g_infoHost && p == g_info) || (g_hostPtr && p == g_hostPtr) ? 1 : ACL_MEM_LOCATION_TYPE_DEVICE, 0}};
     return ACL_SUCCESS; }
 OK(aclrtMemGetAddressRange, (V p, V* b, size_t* n), *b = p, *n = g_span) OK(aclrtGetDevice, (int* id), *id = 0)
-OK(aclrtPeekAtLastError, (int)) inline const char* aclrtGetSocName() { return "Ascend950PR"; }
+OK(aclrtGetLastError, (int)) OK(aclrtPeekAtLastError, (int)) inline const char* aclrtGetSocName() { return "Ascend950PR"; }
 OK(aclrtMemcpy, (V, size_t, CV, size_t, int)) OK(aclrtMallocHost, (V* p, size_t n), *p = std::malloc(n))
 inline int aclrtMemcpyAsync(V d, size_t, CV s, size_t n, int, aclrtStream) { std::memcpy(d, s, n); return ACL_SUCCESS; }
 OK(aclrtSynchronizeStream, (aclrtStream)) OK(aclrtGetMemInfo, (int, size_t* f, size_t* t), *f = *t = 1 << 30) OK(aclrtFree, (V p), std::free(p))

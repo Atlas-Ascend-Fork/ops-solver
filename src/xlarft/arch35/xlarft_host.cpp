@@ -186,6 +186,8 @@ aclsolverStatus_t XlarftLaunch(aclrtStream stream, aclsolverDirectMode_t direct,
     SOLVER_ECHECK(static_cast<int64_t>(numBlocks) * 2 * 32 >= k, "aclsolverXlarft: AIV 核数不足以放下 T 的行。",
                   ACLSOLVER_STATUS_INTERNAL_ERROR);
 
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     xlarft_kernel_do(numBlocks, stream, reinterpret_cast<GM_ADDR>(const_cast<void *>(V)),
                      reinterpret_cast<GM_ADDR>(const_cast<void *>(tau)), reinterpret_cast<GM_ADDR>(T),
                      reinterpret_cast<GM_ADDR>(bufferOnDevice), static_cast<int32_t>(n), static_cast<int32_t>(k),

@@ -58,6 +58,7 @@ inline aclError aclrtRecordEvent(aclrtEvent, aclrtStream) {
 inline aclError aclrtStreamWaitEvent(aclrtStream, aclrtEvent) {
     return ACL_SUCCESS;
 }
+inline aclError aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtPointerGetAttributes(const void*, aclrtPtrAttributes* a) {
     a->location.type = 0;

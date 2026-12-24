@@ -43,6 +43,7 @@ inline int g_span_copy_calls = 0;
 inline int g_span_sync_calls = 0;
 inline bool g_span_sync_fail = false;
 inline const char* aclrtGetSocName() { return "Ascend950PR"; }
+inline aclError aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtMallocHost(void** ptr, size_t n) {
     ++g_span_allocs;

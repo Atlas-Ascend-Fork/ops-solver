@@ -1819,6 +1819,8 @@ aclError RunGenericDevice(std::vector<Complex>* packedA, Complex* a, int64_t lda
     CHEEVJ_CHECK_ACLRT(aclrtMemset(workSpace, config.workspaceSize, 0, config.workspaceSize), releaseDeviceBuffers());
     uint8_t* sync = nullptr;
     CHEEVJ_CHECK_ACLRT(aclrtGetHardwareSyncAddr((void**)&sync), releaseDeviceBuffers());
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     cheevj_kernel_do(sync, d_A, d_W, d_info, workSpace, tilingDevice, numBlocks, stream);
     // Kernel launches are asynchronous; do not report success when enqueueing failed
     // (issue #363，对齐 fixed 后端 #349 与 cpotrf #350 口径)。失败路径的释放语义：先等

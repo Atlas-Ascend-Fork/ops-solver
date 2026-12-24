@@ -51,6 +51,7 @@ inline int aclrtMemcpyAsync(void*, size_t, const void*, size_t, int, aclrtStream
     return 0;
 }
 inline int aclrtSynchronizeStream(aclrtStream) { return 0; }
+inline int aclrtGetLastError(int) { return 0; }
 inline int aclrtPeekAtLastError(int) { return 0; }
 """
 

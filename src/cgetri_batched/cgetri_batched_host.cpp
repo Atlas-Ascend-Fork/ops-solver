@@ -39,6 +39,8 @@ aclsolverStatus_t aclsolverCgetriBatched(aclsolverHandle_t handle, int n, const 
     uint32_t blocks = 0;
     auto status = ComplexSolver::Context(handle, stream, blocks, OP_NAME);
     if (status != ACLSOLVER_STATUS_SUCCESS) return status;
+    // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     int bad = InvalidShape(n, lda, ldc, batchSize);
     if (bad != 0)
         return ComplexSolver::Reject(

@@ -116,6 +116,8 @@ aclsolverStatus_t aclsolverSgetrf(aclsolverHandle_t handle, int m, int n, float 
     aclrtStream stream = nullptr;
     const aclsolverStatus_t guard = real_lu::GuardStream(handle, stream);
     if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
+    // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     int arg = FactorArgument(m, n, A, lda, Workspace, devIpiv, devInfo);
     if (arg)
     {

@@ -278,6 +278,8 @@ aclsolverStatus_t Compute(aclsolverHandle_t handle, int u, int n, float *a, int 
     const aclsolverStatus_t guard = GuardStream(handle, stream);
     if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
     auto *h = static_cast<Handle *>(handle);
+    // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     int error = ComputeError(u, n, a, ld, w, lw, info, inverse);
     // info 回写前校验设备范围（issue #690，对齐 cpotrf/#670 复数单矩阵口径）：Error()/
     // SetInfo 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会产生设备侧越界
@@ -491,6 +493,8 @@ extern "C"
         if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
         auto *h = static_cast<_aclsolver_handle *>(handle);
         int error = BatchedError(u, n, a, ld, info, count);
+        // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+        (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
         // infoArray 设备范围校验前置到任何 info 回写之前（issue #493）：非法参数错误路径
         // 经 Error()/BatchedErrorCount 同样按 count 全量回写 info，若 info 分配小于
         // count*sizeof(int) 会造成设备越界写；info 为空时 Error() 本身不写，无需校验。
@@ -609,6 +613,8 @@ extern "C"
         if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
         auto *h = static_cast<_aclsolver_handle *>(handle);
         int error = SpotrsArgError(u, n, nrhs, a, lda, b, ldb, info);
+        // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+        (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
         // info 回写前校验设备范围（issue #690，对齐 batched 入口 CheckInfoSpan 口径）：
         // Error()/SetInfo 的 InfoKernel 按设备地址语义写 info，Host 指针或容量不足会
         // 产生设备侧越界写；校验失败直接返回，不下发设备写。
@@ -689,6 +695,8 @@ extern "C"
         if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
         auto *h = static_cast<_aclsolver_handle *>(handle);
         bool used = n > 0 && count > 0;
+        // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+        (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
         int error = SpotrsBatchedArgError(u, n, nrhs, a, lda, b, ldb, info, count, used);
         if (error)
         {

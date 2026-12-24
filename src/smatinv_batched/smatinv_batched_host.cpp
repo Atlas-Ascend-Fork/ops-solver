@@ -17,6 +17,8 @@ aclsolverStatus_t aclsolverSmatinvBatched(aclsolverHandle_t handle, int n, const
     aclrtStream stream = nullptr;
     const aclsolverStatus_t guard = real_lu::GuardStream(handle, stream);
     if (guard != ACLSOLVER_STATUS_SUCCESS) return guard;
+    // 入口清线程陈旧错误（issue #1580）：上一次调用遗留的线程级错误不得经 Peek 误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     const int errorCount = (batchSize < 0 || batchSize > real_lu::MAX_BATCH) ? 1 : batchSize;
     int arg = real_lu::BatchedArgument(n, A, lda, nullptr, Ainv, lda_inv, info, batchSize, true);
     if (arg)

@@ -73,6 +73,7 @@ inline aclError aclrtMemcpy(void* dst, size_t, const void* src, size_t n, int) {
 inline aclError aclrtMemcpyAsync(void*, size_t, const void*, size_t, int,
                                  aclrtStream) { return 0; }
 inline aclError aclrtSynchronizeStream(aclrtStream) { return 0; }
+inline aclError aclrtGetLastError(int) { return 0; }
 inline aclError aclrtPeekAtLastError(int) { return 0; }
 inline aclError aclrtCreateEvent(aclrtEvent* e) {
     *e = reinterpret_cast<void*>(0x1);

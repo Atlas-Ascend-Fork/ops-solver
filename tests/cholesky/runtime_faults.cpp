@@ -48,3 +48,10 @@ extern "C" aclError aclrtPeekAtLastError(aclrtLastErrLevel level)
     static Fn original = reinterpret_cast<Fn>(dlsym(RTLD_NEXT, "aclrtPeekAtLastError"));
     return original ? original(level) : static_cast<aclError>(1);
 }
+// 清桩（issue #1580）：Host 源码在下发前调用 aclrtGetLastError 清线程陈旧错误，
+// 桩环境不存在陈旧错误，恒等价空操作；故障注入仍由上方 Peek 桩的 Take(3) 承担。
+extern "C" aclError aclrtGetLastError(aclrtLastErrLevel level)
+{
+    (void)level;
+    return ACL_SUCCESS;
+}

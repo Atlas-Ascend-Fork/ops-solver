@@ -47,7 +47,7 @@ inline int aclrtPointerGetAttributes(const void* p, aclrtPtrAttributes* a) {
 static size_t g_span = 1 << 20;
 OK(aclrtMemGetAddressRange, (void* p, void** b, size_t* n), *b = p, *n = p == g_span_target ? g_span_alt : g_span)
 OK(aclrtGetDevice, (int* id), *id = 0)
-OK(aclrtPeekAtLastError, (int)) OK(aclrtMallocHost, (void** p, size_t n), *p = std::malloc(n))
+OK(aclrtGetLastError, (int)) OK(aclrtPeekAtLastError, (int)) OK(aclrtMallocHost, (void** p, size_t n), *p = std::malloc(n))
 inline int aclrtSynchronizeStream(aclrtStream) {
     ++g_sync_calls;
     if (g_sync_fail) return 1;

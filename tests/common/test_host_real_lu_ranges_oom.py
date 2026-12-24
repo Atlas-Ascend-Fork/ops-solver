@@ -47,6 +47,7 @@ inline aclError aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
 inline aclError aclrtCreateEvent(aclrtEvent* e) { *e = nullptr; return ACL_SUCCESS; }
 inline aclError aclrtRecordEvent(aclrtEvent, aclrtStream) { return ACL_SUCCESS; }
 inline aclError aclrtStreamWaitEvent(aclrtStream, aclrtEvent) { return ACL_SUCCESS; }
+inline aclError aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtPointerGetAttributes(const void* p, aclrtPtrAttributes* a) {
     a->location.type = (g_range_base && p >= g_range_base)

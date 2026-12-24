@@ -227,6 +227,8 @@ aclError aclsolverCgeqrf(aclsolverHandle_t handle, const int64_t m, const int64_
 
     CHECK_ACLRT(aclrtGetHardwareSyncAddr((void**)&sync), syncAndCleanup());
 
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     cgeqrf_kernel_do(sync, M, N, M, padM, aDevice, aPadDevice, tauDevice, workDevice, gatherDevice, eyeDevice, blockDim,
                      stream);
     const aclError enqueueStatus = aclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);

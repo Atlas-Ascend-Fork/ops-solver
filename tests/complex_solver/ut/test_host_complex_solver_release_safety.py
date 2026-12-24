@@ -55,6 +55,7 @@ inline int g_failCopyAt = 0;
 inline int g_copyCalls = 0;
 inline int g_syncCalls = 0;
 inline bool g_syncFail = false;
+inline aclError aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline aclError aclrtMallocHost(void** p, size_t bytes) {
     ++g_allocs;

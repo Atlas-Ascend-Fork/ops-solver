@@ -62,7 +62,7 @@ inline int aclrtPointerGetAttributes(const void*, aclrtPtrAttributes* a) {
 }
 static size_t g_span = 1 << 20;
 OK(aclrtMemGetAddressRange, (void* p, void** b, size_t* n), *b = p, *n = g_span)
-OK(aclrtPeekAtLastError, (int))
+OK(aclrtGetLastError, (int)) OK(aclrtPeekAtLastError, (int))
 OK(aclrtMallocHost, (void** p, size_t n), *p = std::malloc(n))
 OK(aclrtSynchronizeStream, (aclrtStream))
 OK(aclrtSynchronizeEvent, (aclrtEvent))

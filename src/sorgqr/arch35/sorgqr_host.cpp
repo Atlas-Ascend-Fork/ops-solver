@@ -258,6 +258,8 @@ aclsolverStatus_t aclsolverSorgqr(aclsolverHandle_t handle, int m, int n, int k,
     const uint32_t numBlocks = platform->GetCoreNumAic();
     SOLVER_ECHECK(numBlocks > 0, "aclsolverSorgqr: AIC 核数为 0。", ACLSOLVER_STATUS_INTERNAL_ERROR);
 
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     sorgqr_kernel_do(numBlocks, stream, reinterpret_cast<GM_ADDR>(A),
                      reinterpret_cast<GM_ADDR>(const_cast<float *>(tau)), reinterpret_cast<GM_ADDR>(work), mi, ni, ki,
                      ldai, ws.ldy, ws.nb, ws.offY, ws.offT, ws.offG, ws.offW, ws.offP, ws.capP,

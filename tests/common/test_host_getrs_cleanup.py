@@ -78,6 +78,7 @@ inline int aclrtSynchronizeDevice() {
     // A different device may be idle while the submitted stream is still busy.
     return failure == "sync_query_error" ? ACL_SUCCESS : 98;
 }
+inline int aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline int aclrtPeekAtLastError(int) {
     return failure == "enqueue" || failure == "enqueue_sync" ? 96 : ACL_SUCCESS;
 }

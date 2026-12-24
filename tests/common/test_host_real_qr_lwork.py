@@ -38,6 +38,7 @@ inline int aclrtMemcpy(void *d, size_t, const void *s, size_t n, int) { std::mem
 inline int aclrtMemcpyAsync(void *d, size_t, const void *s, size_t n, int, aclrtStream)
 { std::memcpy(d, s, n); return ACL_SUCCESS; }
 inline int aclrtSynchronizeStream(aclrtStream) { return ACL_SUCCESS; }
+inline int aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline int aclrtPeekAtLastError(int) { return ACL_SUCCESS; }
 inline int aclrtGetDevice(int *device) { *device = 0; return ACL_SUCCESS; }
 inline int aclrtPointerGetAttributes(const void *pointer, aclrtPtrAttributes *attr)

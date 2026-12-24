@@ -112,6 +112,8 @@ static aclError AllocAndUploadB(SgetrsBuffers &buf, size_t bSize, size_t bWorkSi
 static aclError LaunchSgetrs(SgetrsBuffers &buf, int n, int nrhs, uint64_t trans, int64_t lda, int64_t ldb, int blockM,
                              uint32_t blockNum, aclrtStream stream)
 {
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     sgetrs_kernel_do(n, nrhs, trans, lda, ldb, blockM, buf.aDevice, buf.aDeviceWork, buf.wDevice, buf.pDevice,
                      buf.bDevice, buf.bDeviceWork, blockNum, stream);
     // Kernel launches are asynchronous; do not report success when enqueueing failed (issue #361)。

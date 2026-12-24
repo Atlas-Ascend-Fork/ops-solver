@@ -322,6 +322,8 @@ static aclError LaunchSpotrf(SpotrfBuffers &buf, int m, int n, int blockM, int b
                              int blockNum, aclrtStream stream)
 {
     CHECK_ACLRT(aclrtGetHardwareSyncAddr((void **)&buf.sync), SyncAndReleaseBuffers(buf, stream));
+    // 下发前清线程陈旧错误（issue #1580）：Peek 只读不清理，遗留错误不得误判本次下发。
+    (void)aclrtGetLastError(ACL_RT_THREAD_LEVEL);
     spotrf_kernel_do(buf.sync, m, n, blockM, blockN, lda, isTranse, buf.aDevice, buf.aDeviceWork, buf.gatherbufDevice,
                      buf.offsetDevice1, buf.offsetDevice2, buf.offsetDevice3, buf.offsetIdxDevice, blockNum, stream);
     // Kernel launches are asynchronous; do not report success when enqueueing failed.

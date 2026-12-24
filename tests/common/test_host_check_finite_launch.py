@@ -67,6 +67,7 @@ inline int aclrtSynchronizeStream(aclrtStream) {
     inFlight = false;
     return ACL_SUCCESS;
 }
+inline int aclrtGetLastError(int) { return ACL_SUCCESS; }
 inline int aclrtPeekAtLastError(int) { return failure == "enqueue" ? 96 : ACL_SUCCESS; }
 inline int aclrtGetCurrentContext(aclrtContext* context) { static int token; *context = &token; return ACL_SUCCESS; }
 inline int aclrtMemGetAddressRange(void* p, void** base, size_t* size) { *base = p; *size = 1 << 20; return ACL_SUCCESS; }

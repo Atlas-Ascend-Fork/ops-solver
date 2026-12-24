@@ -38,6 +38,7 @@ inline aclError aclrtSynchronizeStream(aclrtStream) { return 0; }
 inline aclError aclrtCreateEvent(aclrtEvent*) { return 0; }
 inline aclError aclrtRecordEvent(aclrtEvent, aclrtStream) { return 0; }
 inline aclError aclrtStreamWaitEvent(aclrtStream, aclrtEvent) { return 0; }
+inline aclError aclrtGetLastError(int) { return 0; }
 inline aclError aclrtPeekAtLastError(int) { return 0; }
 inline aclError aclrtPointerGetAttributes(const void*, aclrtPtrAttributes* a) {
     a->location.type = 0;

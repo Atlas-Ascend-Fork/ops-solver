@@ -80,7 +80,7 @@ struct aclrtPtrAttributes { struct { int type; long long id; } location; };
 constexpr int ACL_MEM_LOCATION_TYPE_HOST = 1;
 extern const void* workspaceDeviceSize;
 extern const void* workspaceHostSize;
-OK(aclrtMemcpy, (void* d, size_t, const void* s, size_t, int), __builtin_memcpy(d,s,4)) OK(aclrtPeekAtLastError, (int))
+OK(aclrtMemcpy, (void* d, size_t, const void* s, size_t, int), __builtin_memcpy(d,s,4)) OK(aclrtGetLastError, (int)) OK(aclrtPeekAtLastError, (int))
 OK(aclrtMemGetAddressRange, (void* p, void** b, size_t* n), *b = p, *n = 1 << 30)
 OK(aclrtPointerGetAttributes, (const void* p, aclrtPtrAttributes* a),
    a->location.type = p == workspaceDeviceSize || p == workspaceHostSize ? ACL_MEM_LOCATION_TYPE_HOST
