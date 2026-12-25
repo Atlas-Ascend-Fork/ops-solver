@@ -42,6 +42,11 @@ if(BUILD_TEST)
 
     foreach(TEST_NAME ${TEST_NAMES})
         if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${TEST_NAME})
+            # build.sh creates a fresh tree for one configuration. Its runners
+            # expect tests/<op>/<binary> even with a multi-config generator.
+            if(BUILD_TEST AND CMAKE_CONFIGURATION_TYPES)
+                set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "$<1:${CMAKE_CURRENT_BINARY_DIR}/${TEST_NAME}>")
+            endif()
             add_subdirectory(${TEST_NAME})
         else()
             message(FATAL_ERROR "TEST directory not found: ${TEST_NAME}")

@@ -27,6 +27,12 @@ def bash_executable():
     return executable
 
 
+def cmake_executable():
+    executable = shutil.which("cmake")
+    assert executable is not None and Path(executable).is_absolute()
+    return executable
+
+
 def _write_spotrf_runner(tools):
     recorder = tools / "python3"
     recorder.write_text(
@@ -744,3 +750,37 @@ def test_rejects_directory_aliases_before_build_cleanup(driver, ops):
     assert result.returncode == 1
     assert "Invalid operator name" in result.stdout
     assert recorded_calls(env) == []
+
+
+def test_multi_config_runs_operator(tmp_path):
+    cmake = shutil.which("cmake")
+    if not shutil.which("ninja") or cmake is None:
+        pytest.skip("requires CMake and Ninja")
+    if "Ninja Multi-Config" not in subprocess.check_output(
+        [cmake_executable(), "--help"], text=True
+    ):
+        pytest.skip("requires Ninja Multi-Config")
+    shutil.copyfile(REPO_ROOT / "build.sh", tmp_path / "build.sh")
+    op = tmp_path / "tests/sgels"
+    op.mkdir(parents=True)
+    shutil.copyfile(REPO_ROOT / "tests/CMakeLists.txt", op.parent / "CMakeLists.txt")
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.17)\nproject(probe C)\nadd_subdirectory(tests)\n"
+        'install(FILES build.sh DESTINATION "${CMAKE_SOURCE_DIR}/installed")\n'
+    )
+    (op / "CMakeLists.txt").write_text("add_executable(sgels_test main.c)\n")
+    (op / "main.c").write_text("int main(void) { return 0; }\n")
+    result = subprocess.run(
+        [bash_executable(), "build.sh", "--ops=sgels", "--run"],
+        cwd=tmp_path,
+        env=dict(
+            os.environ,
+            ASCEND_HOME_PATH=str(tmp_path),
+            CMAKE_GENERATOR="Ninja Multi-Config",
+        ),
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[PASS] sgels_test" in result.stdout

@@ -109,6 +109,10 @@ set(SOLVER_OPS "" CACHE STRING "Operator directories or suites to build (semicol
 set(ALL_SOLVER_SRC_FILES "")
 set(OPS_SOLVER ops_solver)
 
+if(BUILD_TEST AND CMAKE_CONFIGURATION_TYPES)
+  # Match the library search path used by build.sh and smoke_suite.sh.
+  set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "$<1:${CMAKE_BINARY_DIR}>")
+endif()
 add_subdirectory(src)
 
 project(${OPS_SOLVER} LANGUAGES ASC CXX)
