@@ -104,7 +104,7 @@ void ComplexSolverGetri(ComplexSolverShape, const void*, const int*, const void*
 void ComplexSolverMatinv(ComplexSolverShape, const void*, const void*, int*, uint32_t, void*) { ++g_kernels; }
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = h; return ACLSOLVER_STATUS_SUCCESS; }
 int main() {
-    for (int mode = 0; mode < 11; ++mode) {
+    for (int mode = 0; mode < 14; ++mode) {
         g_fills = g_kernels = 0;
         g_attr.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
         auto* base = reinterpret_cast<char*>(g_block);  // A[0] [0,128) A[1] [128,256)，C[0] [1024,1152) C[1] [1152,1280)
@@ -129,13 +129,33 @@ int main() {
         if (mode == 5) batch = ComplexSolver::MAX_BATCH_MATINV + 1;
 #endif
         if (mode == 6) { g_attr.location.type = 1; info = g_hostInfo; }  // 场景 6：info 为 Host 指针
-        info[0] = info[1] = -99;  // 哨兵在重定向之后写入：Host 未回写时应保持不变
+        const aclFloatComplex** aArg = a;
+        aclFloatComplex** cArg = c;
+        if (mode == 11) {  // 场景 11：设备指针表 A 落入 C[0]
+            aArg = reinterpret_cast<const aclFloatComplex**>(base + 1024);
+            aArg[0] = a[0]; aArg[1] = a[1];
+        }
+        if (mode == 12) {  // 场景 12：设备指针表 C 落入 C[1]
+            cArg = reinterpret_cast<aclFloatComplex**>(base + 1152);
+            cArg[0] = c[0]; cArg[1] = c[1];
+        }
+        int saved0 = -99, saved1 = -99;
+        if (mode == 13) {  // 场景 13：设备指针表 A 与 info 重叠（info 不可信，不得回写）
+            aArg = reinterpret_cast<const aclFloatComplex**>(base + 8192);
+            aArg[0] = a[0]; aArg[1] = a[1];
+            info = reinterpret_cast<int*>(base + 8192);
+            saved0 = info[0]; saved1 = info[1];
+        } else {
+            info[0] = info[1] = -99;  // 哨兵在重定向之后写入：Host 未回写时应保持不变
+        }
 #ifdef SCENARIO_cgetri_batched
-        auto status = aclsolverCgetriBatched(&handle, n, a, lda, pivots, c, 4, info, batch);
+        auto status = aclsolverCgetriBatched(&handle, n, aArg, lda, pivots, cArg, 4, info, batch);
 #else
-        auto status = aclsolverCmatinvBatched(&handle, n, a, lda, c, 4, info, batch);
+        auto status = aclsolverCmatinvBatched(&handle, n, aArg, lda, cArg, 4, info, batch);
 #endif
-        std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), info[0], info[1], g_fills, g_kernels);
+        const int r0 = (mode == 13) ? (info[0] == saved0 ? -99 : -1) : info[0];
+        const int r1 = (mode == 13) ? (info[1] == saved1 ? -99 : -1) : info[1];
+        std::printf("RESULT %d %d %d %d %d %d\n", mode, int(status), r0, r1, g_fills, g_kernels);
     }
 }
 """
@@ -147,7 +167,7 @@ def complex_batched_inverse(request, tmp_path_factory):
     run = run_lu_driver(tmp_path_factory, request.param, BATCHED_DRIVER)
     rows = [line.split() for line in run.stdout.splitlines() if line[:6] == "RESULT"]
     results = {int(row[1]): " ".join(row[2:]) for row in rows}
-    assert len(results) == 11, run.stdout + run.stderr
+    assert len(results) == 14, run.stdout + run.stderr
     return results, dict(enumerate(BATCHED_EXPECTED.get(request.param).split("|")))
 
 
@@ -155,15 +175,16 @@ def complex_batched_inverse(request, tmp_path_factory):
 # 回写，桩不模拟；cmatinv_batched 的场景 1 同）；重叠时区间含 info（2 / 3）不回写，否则按归参序号整批回写（1：-4；
 # 10：输出矩阵落入输入矩阵：-5 / -4）；4：lda<n 回写 -3；5：batch 超上限（1000000 / 10000000）、9：batch<0，只回写
 # info[0]（-8 / -7）；6：info 为 Host 指针，不下发；7：batch=0 直接成功、不触碰任何指针；8：n=0，info 全量回写 0。
+# 11~13：设备指针表 A/C 跨缓冲重叠校验（11：A 表落入 C[0] 回写 -2；12：C 表落入 C[1] 回写 -5 / -4；13：A 表与 info 重叠不回写）。
 BATCHED_EXPECTED = {
     "cgetri_batched": "0 -99 -99 0 1|3 -4 -4 1 0|3 -99 -99 0 0|3 -99 -99 0 0|3 -3 -3 1 0|3 -8 -99 1 0|"
-    "3 -99 -99 0 0|0 -99 -99 0 0|0 0 0 1 0|3 -8 -99 1 0|3 -5 -5 1 0",
+    "3 -99 -99 0 0|0 -99 -99 0 0|0 0 0 1 0|3 -8 -99 1 0|3 -5 -5 1 0|3 -2 -2 1 0|3 -5 -5 1 0|3 -99 -99 0 0",
     "cmatinv_batched": "0 -99 -99 0 1|0 -99 -99 0 1|3 -99 -99 0 0|3 -99 -99 0 0|3 -3 -3 1 0|3 -7 -99 1 0|"
-    "3 -99 -99 0 0|0 -99 -99 0 0|0 0 0 1 0|3 -7 -99 1 0|3 -4 -4 1 0",
+    "3 -99 -99 0 0|0 -99 -99 0 0|0 0 0 1 0|3 -7 -99 1 0|3 -4 -4 1 0|3 -2 -2 1 0|3 -4 -4 1 0|3 -99 -99 0 0",
 }
 
 
-@pytest.mark.parametrize("mode", range(11))
+@pytest.mark.parametrize("mode", range(14))
 def test_complex_batched_inverse_guards(complex_batched_inverse, mode):
     # 重叠视图按归参序号回写 info，归参为 info 自身时不回写；形状 / 上限 / Device 校验失败时不下发计算 kernel。
     results, expected = complex_batched_inverse
