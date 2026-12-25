@@ -159,6 +159,7 @@ The Host regression cases of a single operator are placed together with the test
 | tests/common/test_host_getrs_handle_order.py | aclsolverSgetrs/aclsolverCgetrs validate handle and stream before CheckArgs and ValidatePivots (#1548) | HostUT | src/sgetrs/sgetrs_host.cpp, src/cgetrs/cgetrs_host.cpp, and the tests themselves |
 | tests/spotrf/ut/test_host_spotrf_handle_stream_order.py | aclsolverSpotrf validates handle and stream before parameter and Device pointer checks (#1549) | HostUT | src/spotrf/spotrf_host.cpp, and the tests themselves |
 | tests/cgeqrf/ut/test_host_cgeqrf_handle_stream_order.py | aclsolverCgeqrf validates handle and stream before parameter and Device pointer checks (#1552) | HostUT | src/cgeqrf/cgeqrf_host.cpp, and the tests themselves |
+| tests/utils/test_host_c64_kernel_reciprocal.py | c64 scaled complex reciprocal, extreme/subnormal prescaling, zero/NaN/Inf boundary propagation, pivot norm and vector barrier guards (#1653) | HostUT | src/utils/kernel/c64/complex_reciprocal.hpp, src/utils/kernel/c64/getf2.hpp, src/utils/kernel/c64/trsm_upper_custom.hpp, and the tests themselves |
 
 ## How to Run
 

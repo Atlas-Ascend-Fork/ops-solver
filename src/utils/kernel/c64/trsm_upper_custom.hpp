@@ -21,6 +21,7 @@
 #include <cassert>
 #include <cstdint>
 
+#include "complex_reciprocal.hpp"
 #include "gemm.hpp"
 #include "kernel_operator.h"
 
@@ -51,9 +52,9 @@ class SolveTrsmUpper
 
    public:
     __aicore__ inline SolveTrsmUpper() {}
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe, GlobalTensor<T> &aRealGlobal,
-                                GlobalTensor<T> &aImagGlobal, GlobalTensor<T> &aImagNegGlobal,
-                                GlobalTensor<T> &lRealGlobal, GlobalTensor<T> &lImagGlobal, int M, int N, int blockM,
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe, GlobalTensor<T>& aRealGlobal,
+                                GlobalTensor<T>& aImagGlobal, GlobalTensor<T>& aImagNegGlobal,
+                                GlobalTensor<T>& lRealGlobal, GlobalTensor<T>& lImagGlobal, int M, int N, int blockM,
                                 int blockN)
     {
         this->M = M;
@@ -80,8 +81,8 @@ class SolveTrsmUpper
     __aicore__ inline void Process(int offset_m, int mask)
     {
         uint64_t matABlockOffset = static_cast<uint64_t>(offset_m) * static_cast<uint64_t>(N);
-        uint64_t matLBlockOffset = static_cast<uint64_t>(offset_m) * static_cast<uint64_t>(M) +
-                                   static_cast<uint64_t>(offset_m);
+        uint64_t matLBlockOffset =
+            static_cast<uint64_t>(offset_m) * static_cast<uint64_t>(M) + static_cast<uint64_t>(offset_m);
         // CopyIn
         LocalTensor<T> triangularLocalReal = triangularQueueReal.AllocTensor<T>();
         LocalTensor<T> triangularLocalImag = triangularQueueImag.AllocTensor<T>();
@@ -144,11 +145,18 @@ class SolveTrsmUpper
             }
             T realScalar = triangularLocalReal.GetValue(rowIdx * blockM + rowIdx);
             T imagScalar = triangularLocalImag.GetValue(rowIdx * blockM + rowIdx);
-            T norm = T(1) / (realScalar * realScalar + imagScalar * imagScalar);
-            T realInv = realScalar * norm;
-            T imagInv = -imagScalar * norm;
+            T realInv = T(0);
+            T imagInv = T(0);
+            T rowScale = T(1);
+            ComputeC64ScaledReciprocal(realScalar, imagScalar, realInv, imagInv, rowScale, false, true);
             PipeBarrier<PIPE_ALL>();
 
+            if (rowScale != T(1))
+            {
+                Muls(matALocalReal[offset], matALocalReal[offset], rowScale, blockN);
+                Muls(matALocalImag[offset], matALocalImag[offset], rowScale, blockN);
+                PipeBarrier<PIPE_V>();
+            }
             Muls(augLocalReal[offset], matALocalReal[offset], -realInv, blockN);
             PipeBarrier<PIPE_V>();
             Axpy(augLocalReal[offset], matALocalImag[offset], imagInv, blockN);
@@ -186,7 +194,7 @@ class SolveTrsmUpper
     }
 };
 
-__aicore__ inline void custom_trsm_upper(TBufPool<TPosition::VECCALC, 16> &tbufPool, CMatmulCustom<float> &opmm,
+__aicore__ inline void custom_trsm_upper(TBufPool<TPosition::VECCALC, 16>& tbufPool, CMatmulCustom<float>& opmm,
                                          int orgM, int M, int N, int strideN, int block_m, GM_ADDR A, GM_ADDR L)
 {
     int baseM = 128;
@@ -207,7 +215,7 @@ __aicore__ inline void custom_trsm_upper(TBufPool<TPosition::VECCALC, 16> &tbufP
     GlobalTensor<float> lGlobalReal;
     GlobalTensor<float> lGlobalImag;
 
-    lGlobalReal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(L));
+    lGlobalReal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(L));
     lGlobalImag = lGlobalReal[M * strideN];
 
     int block_n = LU_CEIL_ALIGN((N + blockNum - 1) / blockNum, 64);
@@ -221,7 +229,7 @@ __aicore__ inline void custom_trsm_upper(TBufPool<TPosition::VECCALC, 16> &tbufP
 #if defined(__DAV_C310_VEC__) || defined(__DAV_C220_VEC__) || defined(__DAV_310R6_VEC__)
     blockNum <<= 1;
 
-    aGlobalReal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(A + trsmOffsetN * sizeof(float)));
+    aGlobalReal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(A + trsmOffsetN * sizeof(float)));
 
     int doubleAIV = realBlockN > 64;
     SolveTrsmUpper<float> optrsm;
@@ -237,7 +245,7 @@ __aicore__ inline void custom_trsm_upper(TBufPool<TPosition::VECCALC, 16> &tbufP
 #endif
 
 #if defined(__DAV_C310_CUBE__) || defined(__DAV_C220_CUBE__) || defined(__DAV_310R6_CUBE__)
-    aGlobalReal.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(A + trsmOffsetN * sizeof(float)));
+    aGlobalReal.SetGlobalBuffer(reinterpret_cast<__gm__ float*>(A + trsmOffsetN * sizeof(float)));
     aGlobalImag = aGlobalReal[M * strideN];
     aGlobalImagNeg = aGlobalReal[M * strideN * 2];
     opmm.SetMatrix(lGlobalReal, lGlobalImag, aGlobalReal, aGlobalImag, aGlobalImagNeg, aGlobalReal, aGlobalImag,

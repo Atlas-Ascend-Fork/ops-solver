@@ -20,6 +20,7 @@
 
 #include <cstdint>
 
+#include "complex_reciprocal.hpp"
 #include "kernel_operator.h"
 
 using namespace AscendC;
@@ -55,9 +56,9 @@ class LUCustom1
 
    public:
     __aicore__ inline LUCustom1() {}
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe, TQue<QuePosition::VECIN, 1> inQueueSrc1,
-                                TQue<QuePosition::VECIN, 1> inQueueSrc2, GlobalTensor<T> &aGlobalReal,
-                                GlobalTensor<T> &aGlobalImag, GlobalTensor<uint32_t> &wGlobal, int M, int N, int blockN)
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe, TQue<QuePosition::VECIN, 1> inQueueSrc1,
+                                TQue<QuePosition::VECIN, 1> inQueueSrc2, GlobalTensor<T>& aGlobalReal,
+                                GlobalTensor<T>& aGlobalImag, GlobalTensor<uint32_t>& wGlobal, int M, int N, int blockN)
     {
         this->M = M;
         this->N = N;
@@ -133,24 +134,120 @@ class LUCustom1
     }
 
    private:
-    __aicore__ inline int choosePivot(int k, LocalTensor<T> &colLocalReal, LocalTensor<T> &colLocalImag)
+    __aicore__ inline void ComputeScaledNormSqVec(LocalTensor<T>& dst, LocalTensor<T>& scratch,
+                                                  LocalTensor<T>& colReal, LocalTensor<T>& colImag, int colBase,
+                                                  int len, T preScale, T invScale)
     {
-        LocalTensor<T> workLocal = workBuf.Get<T>();
-        Mul(workLocal, colLocalReal[blockM * k], colLocalReal[blockM * k], blockM - k);
-        PipeBarrier<PIPE_V>();
-        MulAddDst(workLocal, colLocalImag[blockM * k], colLocalImag[blockM * k], blockM - k);
-        PipeBarrier<PIPE_V>();
-        if (blockM != realM)
+        if (preScale != T(1))
         {
-            Duplicate(workLocal, T(-1), blockM - realM);
+            Muls(dst, colReal[colBase], preScale, len);
+            Muls(scratch, colImag[colBase], preScale, len);
+            PipeBarrier<PIPE_V>();
+            Muls(dst, dst, invScale, len);
+            Muls(scratch, scratch, invScale, len);
+        }
+        else
+        {
+            Muls(dst, colReal[colBase], invScale, len);
+            Muls(scratch, colImag[colBase], invScale, len);
+        }
+        PipeBarrier<PIPE_V>();
+        Mul(dst, dst, dst, len);
+        Mul(scratch, scratch, scratch, len);
+        PipeBarrier<PIPE_V>();
+        Add(dst, dst, scratch, len);
+        PipeBarrier<PIPE_V>();
+    }
+    __aicore__ inline T FindColumnMaxAbs(int colBase, int count, int vecLen, int padLen, LocalTensor<T>& workLocal,
+                                         LocalTensor<T>& imagAbs, LocalTensor<T>& colLocalReal,
+                                         LocalTensor<T>& colLocalImag)
+    {
+        Abs(workLocal, colLocalReal[colBase], vecLen);
+        Abs(imagAbs, colLocalImag[colBase], vecLen);
+        PipeBarrier<PIPE_V>();
+        Max(workLocal, workLocal, imagAbs, vecLen);
+        PipeBarrier<PIPE_V>();
+        if (padLen > 0)
+        {
+            Duplicate(workLocal, T(0), padLen < vecLen ? padLen : vecLen);
             PipeBarrier<PIPE_V>();
         }
-        ReduceMax(workLocal, workLocal, workLocal, blockM - k, true);
-        PipeBarrier<PIPE_ALL>();
+        ReduceMax(workLocal, workLocal, workLocal, vecLen, true);
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        T maxAbs = workLocal.GetValue(0);
+        if (count > vecLen)
+        {
+            SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+            WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+            const int tailStart = padLen > vecLen ? padLen : vecLen;
+            for (int idx = tailStart; idx < count; ++idx)
+            {
+                const T ar = colLocalReal.GetValue(colBase + idx);
+                const T ai = colLocalImag.GetValue(colBase + idx);
+                const T absR = ar < T(0) ? -ar : ar;
+                const T absI = ai < T(0) ? -ai : ai;
+                const T m = absR >= absI ? absR : absI;
+                if (m > maxAbs)
+                {
+                    maxAbs = m;
+                }
+            }
+        }
+        return maxAbs;
+    }
+    __aicore__ inline int choosePivot(int k, LocalTensor<T>& colLocalReal, LocalTensor<T>& colLocalImag)
+    {
+        const int count = blockM - k;
+        const int halfLen = TILE_LENGTH / 2;
+        const int vecLen = count <= halfLen ? count : halfLen;
+        const int padLen = blockM - realM;
+        LocalTensor<T> workLocal = workBuf.Get<T>();
+        LocalTensor<T> imagAbs = workLocal[halfLen];
+        const T maxAbs =
+            FindColumnMaxAbs(blockM * k, count, vecLen, padLen, workLocal, imagAbs, colLocalReal, colLocalImag);
+        if (maxAbs > T(0) && maxAbs - maxAbs == T(0))
+        {
+            T preScale = T(1);
+            T invScale = T(1);
+            ComputeC64PivotNormScale(maxAbs, preScale, invScale);
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
+            ComputeScaledNormSqVec(workLocal, imagAbs, colLocalReal, colLocalImag, blockM * k, vecLen, preScale,
+                                   invScale);
+            if (count > halfLen)
+            {
+                SetFlag<HardEvent::V_S>(EVENT_ID0);
+                WaitFlag<HardEvent::V_S>(EVENT_ID0);
+                for (int idx = halfLen; idx < count; ++idx)
+                {
+                    const T sr = (colLocalReal.GetValue(blockM * k + idx) * preScale) * invScale;
+                    const T si = (colLocalImag.GetValue(blockM * k + idx) * preScale) * invScale;
+                    workLocal.SetValue(idx, sr * sr + si * si);
+                }
+                SetFlag<HardEvent::S_V>(EVENT_ID0);
+                WaitFlag<HardEvent::S_V>(EVENT_ID0);
+            }
+        }
+        else
+        {
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
+            Duplicate(workLocal, T(0), count);
+            PipeBarrier<PIPE_V>();
+        }
+        if (padLen > 0)
+        {
+            Duplicate(workLocal, T(-1), padLen);
+            PipeBarrier<PIPE_V>();
+        }
+        ReduceMax(workLocal, workLocal, workLocal, count, true);
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
         T maxIndex = workLocal.GetValue(1);
         return __builtin_bit_cast(uint32_t, maxIndex);
     }
-    __aicore__ inline void swap(int a, int b, LocalTensor<T> &colLocal)
+    __aicore__ inline void swap(int a, int b, LocalTensor<T>& colLocal)
     {
         T tmp = colLocal.GetValue(a);
         PipeBarrier<PIPE_ALL>();
@@ -158,24 +255,29 @@ class LUCustom1
         colLocal.SetValue(b, tmp);
         PipeBarrier<PIPE_ALL>();
     }
-    __aicore__ inline void Divide(int offset, int k, LocalTensor<T> &srcLocalReal, LocalTensor<T> &srcLocalImag)
+    __aicore__ inline void Divide(int offset, int k, LocalTensor<T>& srcLocalReal, LocalTensor<T>& srcLocalImag)
     {
         int32_t eventIDVToS = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_S));
         AscendC::SetFlag<AscendC::HardEvent::V_S>(eventIDVToS);
         AscendC::WaitFlag<AscendC::HardEvent::V_S>(eventIDVToS);
         T realScalar = srcLocalReal.GetValue(offset + (blockM - 1 - k));
         T imagScalar = srcLocalImag.GetValue(offset + (blockM - 1 - k));
-        T denominator = realScalar * realScalar + imagScalar * imagScalar;
-        // Guard against zero pivot (singular matrix): division by zero would
-        // produce NaN/Inf and silently corrupt the LU factors (issue #29/#92).
-        SOLVER_KERNEL_CHECK(denominator != T(0), denominator = T(1); realScalar = T(0); imagScalar = T(0));
-        T realInvScalar = realScalar / denominator;
-        T imagInvScalar = imagScalar / denominator;
+        T realInvScalar = T(0);
+        T imagInvScalar = T(0);
+        T rowScale = T(1);
+        ComputeC64ScaledReciprocal(realScalar, imagScalar, realInvScalar, imagInvScalar, rowScale, true, false);
         PipeBarrier<PIPE_ALL>();
 
         LocalTensor<T> workLocal = workBuf.Get<T>();
 
+        if (rowScale != T(1))
+        {
+            Muls(srcLocalReal[offset], srcLocalReal[offset], rowScale, blockM - k - 1);
+            Muls(srcLocalImag[offset], srcLocalImag[offset], rowScale, blockM - k - 1);
+            PipeBarrier<PIPE_V>();
+        }
         Muls(workLocal, srcLocalReal[offset], T(1), blockM - k - 1);
+        PipeBarrier<PIPE_V>();
         Muls(srcLocalReal[offset], srcLocalReal[offset], realInvScalar, blockM - k - 1);
         PipeBarrier<PIPE_V>();
         Axpy(srcLocalReal[offset], srcLocalImag[offset], imagInvScalar, blockM - k - 1);
@@ -185,8 +287,8 @@ class LUCustom1
         Axpy(srcLocalImag[offset], workLocal, -imagInvScalar, blockM - k - 1);
         PipeBarrier<PIPE_ALL>();
     }
-    __aicore__ inline void eliminate(int srcOffset, int dstOffset, int k, LocalTensor<T> &srcLocalReal,
-                                     LocalTensor<T> &srcLocalImag)
+    __aicore__ inline void eliminate(int srcOffset, int dstOffset, int k, LocalTensor<T>& srcLocalReal,
+                                     LocalTensor<T>& srcLocalImag)
     {
         T realScalar = -srcLocalReal.GetValue(dstOffset + (blockM - 1 - k));
         T imagScalar = srcLocalImag.GetValue(dstOffset + (blockM - 1 - k));
@@ -227,10 +329,10 @@ class LUCustom3
 
    public:
     __aicore__ inline LUCustom3() {}
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe, TQue<QuePosition::VECIN, 1> inQueueSrc1,
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe, TQue<QuePosition::VECIN, 1> inQueueSrc1,
                                 TQue<QuePosition::VECIN, 1> inQueueSrc2, TQue<QuePosition::VECOUT, 1> outQueueDst,
-                                GlobalTensor<T> &aGlobalReal, GlobalTensor<T> &aGlobalImag,
-                                GlobalTensor<uint32_t> &wGlobal, int M, int N, int blockN)
+                                GlobalTensor<T>& aGlobalReal, GlobalTensor<T>& aGlobalImag,
+                                GlobalTensor<uint32_t>& wGlobal, int M, int N, int blockN)
     {
         this->M = M;
         this->N = N;
@@ -346,25 +448,71 @@ class LUCustom3
         inQueueSrcReal[idx].DeQue<T>();
         inQueueSrcImag[idx].DeQue<T>();
     }
+    __aicore__ inline void ComputeScaledNormSq(LocalTensor<T>& workLocal, LocalTensor<T>& imagAbs, int idx, int count,
+                                               T maxAbs)
+    {
+        if (maxAbs > T(0) && maxAbs - maxAbs == T(0))
+        {
+            T preScale = T(1);
+            T invScale = T(1);
+            ComputeC64PivotNormScale(maxAbs, preScale, invScale);
+            SetFlag<HardEvent::S_V>(EVENT_ID0);
+            WaitFlag<HardEvent::S_V>(EVENT_ID0);
+            Muls(workLocal, colLocalReal[idx], preScale == T(1) ? invScale : preScale, count);
+            Muls(imagAbs, colLocalImag[idx], preScale == T(1) ? invScale : preScale, count);
+            PipeBarrier<PIPE_V>();
+            if (preScale != T(1))
+            {
+                Muls(workLocal, workLocal, invScale, count);
+                Muls(imagAbs, imagAbs, invScale, count);
+                PipeBarrier<PIPE_V>();
+            }
+            Mul(workLocal, workLocal, workLocal, count);
+            Mul(imagAbs, imagAbs, imagAbs, count);
+            PipeBarrier<PIPE_V>();
+            Add(workLocal, workLocal, imagAbs, count);
+            PipeBarrier<PIPE_V>();
+            return;
+        }
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        Duplicate(workLocal, T(0), count);
+        PipeBarrier<PIPE_V>();
+    }
     __aicore__ inline int choosePivot(int k, int idx)
     {
+        const int count = blockM - k;
+        const int padLen = blockM - realM;
         LocalTensor<T> workLocal = inQueueAugReal.AllocTensor<T>();
-        Mul(workLocal, colLocalReal[idx], colLocalReal[idx], blockM - k);
+        LocalTensor<T> imagAbs = inQueueAugImag.AllocTensor<T>();
+        Abs(workLocal, colLocalReal[idx], count);
+        Abs(imagAbs, colLocalImag[idx], count);
         PipeBarrier<PIPE_V>();
-        MulAddDst(workLocal, colLocalImag[idx], colLocalImag[idx], blockM - k);
+        Max(workLocal, workLocal, imagAbs, count);
         PipeBarrier<PIPE_V>();
-        if (blockM != realM)
+        if (padLen > 0)
         {
-            Duplicate(workLocal, T(-1), blockM - realM);
+            Duplicate(workLocal, T(0), padLen);
             PipeBarrier<PIPE_V>();
         }
-        ReduceMax(workLocal, workLocal, workLocal, blockM - k, true);
-        PipeBarrier<PIPE_ALL>();
+        ReduceMax(workLocal, workLocal, workLocal, count, true);
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        ComputeScaledNormSq(workLocal, imagAbs, idx, count, workLocal.GetValue(0));
+        if (padLen > 0)
+        {
+            Duplicate(workLocal, T(-1), padLen);
+            PipeBarrier<PIPE_V>();
+        }
+        ReduceMax(workLocal, workLocal, workLocal, count, true);
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
         T maxIndex = workLocal.GetValue(1);
         inQueueAugReal.FreeTensor(workLocal);
+        inQueueAugImag.FreeTensor(imagAbs);
         return __builtin_bit_cast(uint32_t, maxIndex);
     }
-    __aicore__ inline void swap(int a, int b, LocalTensor<T> &colLocal)
+    __aicore__ inline void swap(int a, int b, LocalTensor<T>& colLocal)
     {
         T tmp = colLocal.GetValue(a);
         PipeBarrier<PIPE_ALL>();
@@ -376,16 +524,20 @@ class LUCustom3
     {
         T realScalar = colLocalReal[idx].GetValue(blockM - 1 - k);
         T imagScalar = colLocalImag[idx].GetValue(blockM - 1 - k);
-        T denominator = realScalar * realScalar + imagScalar * imagScalar;
-        // Guard against zero pivot (singular matrix): division by zero would
-        // produce NaN/Inf and silently corrupt the LU factors (issue #29/#92).
-        SOLVER_KERNEL_CHECK(denominator != T(0), denominator = T(1); realScalar = T(0); imagScalar = T(0));
-        T realInvScalar = realScalar / denominator;
-        T imagInvScalar = imagScalar / denominator;
+        T realInvScalar = T(0);
+        T imagInvScalar = T(0);
+        T rowScale = T(1);
+        ComputeC64ScaledReciprocal(realScalar, imagScalar, realInvScalar, imagInvScalar, rowScale, true, false);
         PipeBarrier<PIPE_ALL>();
 
         LocalTensor<T> workLocal = inQueueAugReal.AllocTensor<T>();
 
+        if (rowScale != T(1))
+        {
+            Muls(colLocalReal[idx], colLocalReal[idx], rowScale, blockM - k - 1);
+            Muls(colLocalImag[idx], colLocalImag[idx], rowScale, blockM - k - 1);
+            PipeBarrier<PIPE_V>();
+        }
         Muls(workLocal, colLocalReal[idx], T(1), blockM - k - 1);
         PipeBarrier<PIPE_V>();
         Muls(colLocalReal[idx], colLocalReal[idx], realInvScalar, blockM - k - 1);
@@ -462,7 +614,7 @@ class TransPose
 
    public:
     __aicore__ inline TransPose() {}
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe, TQue<QuePosition::VECIN, 1> inQueueSrc1,
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe, TQue<QuePosition::VECIN, 1> inQueueSrc1,
                                 TQue<QuePosition::VECIN, 1> inQueueSrc2, TQue<QuePosition::VECOUT, 1> outQueueDst,
                                 GlobalTensor<T> aGlobalReal, GlobalTensor<T> aGlobalImag,
                                 GlobalTensor<T> workGlobalReal, GlobalTensor<T> workGlobalImag,
@@ -562,7 +714,7 @@ class SwapRows
 
    public:
     __aicore__ inline SwapRows() {}
-    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16> *pipe, GlobalTensor<T> aGlobalReal,
+    __aicore__ inline void Init(TBufPool<TPosition::VECCALC, 16>* pipe, GlobalTensor<T> aGlobalReal,
                                 GlobalTensor<T> aGlobalImag, GlobalTensor<T> eyeGlobal)
     {
         pipe->InitBuffer(queBind1, 1, TILE_LENGTH * sizeof(T));

@@ -172,6 +172,7 @@ tests/<op>/
 | tests/common/test_host_getrs_handle_order.py | aclsolverSgetrs/aclsolverCgetrs 在 CheckArgs 与 ValidatePivots 前先校验 handle 与 stream（#1548） | HostUT | src/sgetrs/sgetrs_host.cpp、src/cgetrs/cgetrs_host.cpp、测试自身 |
 | tests/spotrf/ut/test_host_spotrf_handle_stream_order.py | aclsolverSpotrf 在参数与 Device 指针查询前先校验 handle 与 stream（#1549） | HostUT | src/spotrf/spotrf_host.cpp、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_handle_stream_order.py | aclsolverCgeqrf 在参数与 Device 指针查询前先校验 handle 与 stream（#1552） | HostUT | src/cgeqrf/cgeqrf_host.cpp、测试自身 |
+| tests/utils/test_host_c64_kernel_reciprocal.py | c64 复数归一化倒数、极值预缩放、零/NaN/Inf 边界传播与选主元和向量同步守卫回归（#1653） | HostUT | src/utils/kernel/c64/complex_reciprocal.hpp、src/utils/kernel/c64/getf2.hpp、src/utils/kernel/c64/trsm_upper_custom.hpp、测试自身 |
 
 上表「PreSmoke 选择锚」列列出各测试判定对象涉及的仓库资产：这些路径的变更会经
 `scripts/ci/select_ops.py` 触发对应算子（或全量）的 PreSmoke 设备冒烟，从而在 PR 阶段
