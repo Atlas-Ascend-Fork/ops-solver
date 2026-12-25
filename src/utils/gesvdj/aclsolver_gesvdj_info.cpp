@@ -34,31 +34,32 @@ inline bool IsHostPointer(const void* pointer)
 }
 
 template <class T>
-aclsolverStatus_t Query(aclsolverHandle_t handle, gesvdjInfo_t info, T* out, T GesvdjInfo::Result::*field)
+aclsolverStatus_t Query(aclsolverHandle_t handle, aclsolverGesvdjInfo_t info, T* out,
+                        T aclsolverGesvdjInfo::Result::*field)
 {
     SOLVER_ECHECK(handle != nullptr, "solver handle is null", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
     SOLVER_ECHECK(IsHostPointer(handle), "solver handle points to device memory", ACLSOLVER_STATUS_INVALID_VALUE);
     SOLVER_ECHECK(IsHostPointer(info) && IsHostPointer(out), "invalid GesvdjInfo or query output",
                   ACLSOLVER_STATUS_INVALID_VALUE);
-    SOLVER_ECHECK(info->result.state != GesvdjInfo::State::Batched, "batched Jacobi SVD results cannot be queried",
-                  ACLSOLVER_STATUS_NOT_SUPPORTED);
-    *out = info->result.state == GesvdjInfo::State::Empty ? T{} : info->result.*field;
+    SOLVER_ECHECK(info->result.state != aclsolverGesvdjInfo::State::Batched,
+                  "batched Jacobi SVD results cannot be queried", ACLSOLVER_STATUS_NOT_SUPPORTED);
+    *out = info->result.state == aclsolverGesvdjInfo::State::Empty ? T{} : info->result.*field;
     return ACLSOLVER_STATUS_SUCCESS;
 }
 }  // namespace
 
 extern "C"
 {
-    aclsolverStatus_t aclsolverDnCreateGesvdjInfo(gesvdjInfo_t* info)
+    aclsolverStatus_t aclsolverDnCreateGesvdjInfo(aclsolverGesvdjInfo_t* info)
     {
         SOLVER_ECHECK(IsHostPointer(info) && *info == nullptr, "invalid or non-empty GesvdjInfo output",
                       ACLSOLVER_STATUS_INVALID_VALUE);
-        *info = new (std::nothrow) GesvdjInfo{};
+        *info = new (std::nothrow) aclsolverGesvdjInfo{};
         SOLVER_ECHECK(*info != nullptr, "GesvdjInfo allocation failed", ACLSOLVER_STATUS_ALLOC_FAILED);
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverDnDestroyGesvdjInfo(gesvdjInfo_t info)
+    aclsolverStatus_t aclsolverDnDestroyGesvdjInfo(aclsolverGesvdjInfo_t info)
     {
         if (info == nullptr)
         {
@@ -69,35 +70,36 @@ extern "C"
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverDnXgesvdjSetTolerance(gesvdjInfo_t info, double tolerance)
+    aclsolverStatus_t aclsolverDnXgesvdjSetTolerance(aclsolverGesvdjInfo_t info, double tolerance)
     {
         SOLVER_ECHECK(IsHostPointer(info), "invalid GesvdjInfo pointer", ACLSOLVER_STATUS_INVALID_VALUE);
         info->tolerance = tolerance;
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverDnXgesvdjSetMaxSweeps(gesvdjInfo_t info, int maxSweeps)
+    aclsolverStatus_t aclsolverDnXgesvdjSetMaxSweeps(aclsolverGesvdjInfo_t info, int maxSweeps)
     {
         SOLVER_ECHECK(IsHostPointer(info), "invalid GesvdjInfo pointer", ACLSOLVER_STATUS_INVALID_VALUE);
         info->maxSweeps = maxSweeps;
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverDnXgesvdjSetSortEig(gesvdjInfo_t info, int sortEig)
+    aclsolverStatus_t aclsolverDnXgesvdjSetSortEig(aclsolverGesvdjInfo_t info, int sortEig)
     {
         SOLVER_ECHECK(IsHostPointer(info), "invalid GesvdjInfo pointer", ACLSOLVER_STATUS_INVALID_VALUE);
         info->sortEig = sortEig;
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverDnXgesvdjGetResidual(aclsolverHandle_t handle, gesvdjInfo_t info, double* residual)
+    aclsolverStatus_t aclsolverDnXgesvdjGetResidual(aclsolverHandle_t handle, aclsolverGesvdjInfo_t info,
+                                                    double* residual)
     {
-        return Query(handle, info, residual, &GesvdjInfo::Result::residual);
+        return Query(handle, info, residual, &aclsolverGesvdjInfo::Result::residual);
     }
 
-    aclsolverStatus_t aclsolverDnXgesvdjGetSweeps(aclsolverHandle_t handle, gesvdjInfo_t info, int* sweeps)
+    aclsolverStatus_t aclsolverDnXgesvdjGetSweeps(aclsolverHandle_t handle, aclsolverGesvdjInfo_t info, int* sweeps)
     {
-        return Query(handle, info, sweeps, &GesvdjInfo::Result::sweeps);
+        return Query(handle, info, sweeps, &aclsolverGesvdjInfo::Result::sweeps);
     }
 
 }  // extern "C"

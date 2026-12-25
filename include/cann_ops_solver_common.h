@@ -52,7 +52,8 @@ extern "C"
     } aclsolverStatus_t;
 
     typedef void* aclsolverHandle_t;
-    typedef struct GesvdjInfo* gesvdjInfo_t;
+    /*! \brief Opaque Host parameters and convergence results for Jacobi SVD. */
+    typedef struct aclsolverGesvdjInfo* aclsolverGesvdjInfo_t;
 
     /*! \brief Opaque Host parameters and convergence results for Jacobi eigensolvers. */
     typedef struct aclsolverSyevjInfo* aclsolverSyevjInfo_t;

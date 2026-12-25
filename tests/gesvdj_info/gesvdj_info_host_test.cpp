@@ -24,7 +24,7 @@ constexpr auto INVALID = ACLSOLVER_STATUS_INVALID_VALUE;
 
 bool TestCreate()
 {
-    gesvdjInfo_t a = nullptr;
+    aclsolverGesvdjInfo_t a = nullptr;
     devicePointer = &a;
     if (aclsolverDnCreateGesvdjInfo(nullptr) != INVALID || aclsolverDnCreateGesvdjInfo(&a) != INVALID || a)
     {
@@ -35,13 +35,13 @@ bool TestCreate()
     {
         return false;
     }
-    using Owner = std::unique_ptr<GesvdjInfo, decltype(&aclsolverDnDestroyGesvdjInfo)>;
+    using Owner = std::unique_ptr<aclsolverGesvdjInfo, decltype(&aclsolverDnDestroyGesvdjInfo)>;
     Owner first(a, aclsolverDnDestroyGesvdjInfo);
     if (aclsolverDnCreateGesvdjInfo(&a) != INVALID || a != first.get())
     {
         return false;
     }
-    gesvdjInfo_t b = nullptr;
+    aclsolverGesvdjInfo_t b = nullptr;
     if (aclsolverDnCreateGesvdjInfo(&b) != SUCCESS || !b || a == b)
     {
         return false;
@@ -57,13 +57,13 @@ bool TestCreate()
 
 bool TestDestroy()
 {
-    GesvdjInfo device;
+    aclsolverGesvdjInfo device;
     devicePointer = &device;
     if (aclsolverDnDestroyGesvdjInfo(nullptr) != SUCCESS || aclsolverDnDestroyGesvdjInfo(&device) != INVALID)
     {
         return false;
     }
-    gesvdjInfo_t info = nullptr;
+    aclsolverGesvdjInfo_t info = nullptr;
     if (aclsolverDnCreateGesvdjInfo(&info) != SUCCESS || !info)
     {
         return false;
@@ -73,8 +73,8 @@ bool TestDestroy()
 
 bool TestTolerance()
 {
-    GesvdjInfo info;
-    GesvdjInfo device;
+    aclsolverGesvdjInfo info;
+    aclsolverGesvdjInfo device;
     devicePointer = &device;
     if (aclsolverDnXgesvdjSetTolerance(nullptr, 1) != INVALID ||
         aclsolverDnXgesvdjSetTolerance(&device, 1) != INVALID || device.tolerance)
@@ -95,10 +95,10 @@ bool TestTolerance()
     return true;
 }
 
-bool TestIntegerSetter(aclsolverStatus_t (*setter)(gesvdjInfo_t, int), int GesvdjInfo::*field)
+bool TestIntegerSetter(aclsolverStatus_t (*setter)(aclsolverGesvdjInfo_t, int), int aclsolverGesvdjInfo::*field)
 {
-    GesvdjInfo info;
-    GesvdjInfo device;
+    aclsolverGesvdjInfo info;
+    aclsolverGesvdjInfo device;
     devicePointer = &device;
     if (setter(nullptr, 1) != INVALID || setter(&device, 2) != INVALID)
     {
@@ -115,9 +115,9 @@ bool TestIntegerSetter(aclsolverStatus_t (*setter)(gesvdjInfo_t, int), int Gesvd
 }
 
 template <class T>
-bool CheckQuery(aclsolverStatus_t (*query)(aclsolverHandle_t, gesvdjInfo_t, T*), T expected)
+bool CheckQuery(aclsolverStatus_t (*query)(aclsolverHandle_t, aclsolverGesvdjInfo_t, T*), T expected)
 {
-    GesvdjInfo info;
+    aclsolverGesvdjInfo info;
     _aclsolver_handle hostHandle{};
     aclsolverHandle_t handle = &hostHandle;
     T value = -1;
@@ -136,12 +136,12 @@ bool CheckQuery(aclsolverStatus_t (*query)(aclsolverHandle_t, gesvdjInfo_t, T*),
     {
         return false;
     }
-    info.result = {GesvdjInfo::State::Single, 0.25, 5};
+    info.result = {aclsolverGesvdjInfo::State::Single, 0.25, 5};
     if (query(handle, &info, &value) != SUCCESS || value != expected)
     {
         return false;
     }
-    info.result.state = GesvdjInfo::State::Batched;
+    info.result.state = aclsolverGesvdjInfo::State::Batched;
     return query(handle, &info, &value) == ACLSOLVER_STATUS_NOT_SUPPORTED && value == expected;
 }
 
@@ -161,11 +161,11 @@ bool Run(std::string_view api)
     }
     if (api == "XgesvdjSetMaxSweeps")
     {
-        return TestIntegerSetter(aclsolverDnXgesvdjSetMaxSweeps, &GesvdjInfo::maxSweeps);
+        return TestIntegerSetter(aclsolverDnXgesvdjSetMaxSweeps, &aclsolverGesvdjInfo::maxSweeps);
     }
     if (api == "XgesvdjSetSortEig")
     {
-        return TestIntegerSetter(aclsolverDnXgesvdjSetSortEig, &GesvdjInfo::sortEig);
+        return TestIntegerSetter(aclsolverDnXgesvdjSetSortEig, &aclsolverGesvdjInfo::sortEig);
     }
     if (api == "XgesvdjGetResidual")
     {

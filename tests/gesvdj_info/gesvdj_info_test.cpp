@@ -27,8 +27,8 @@ struct Resources
     aclsolverHandle_t handle = nullptr;
     aclrtStream stream = nullptr;
     void* device = nullptr;
-    gesvdjInfo_t first = nullptr;
-    gesvdjInfo_t second = nullptr;
+    aclsolverGesvdjInfo_t first = nullptr;
+    aclsolverGesvdjInfo_t second = nullptr;
 };
 
 bool Initialize(Resources& r)
@@ -102,7 +102,7 @@ bool TestCreate(Resources& r)
     return aclsolverDnCreateGesvdjInfo(&r.second) == SUCCESS && r.second && r.second != r.first;
 }
 
-bool TestSettings(gesvdjInfo_t a, gesvdjInfo_t b)
+bool TestSettings(aclsolverGesvdjInfo_t a, aclsolverGesvdjInfo_t b)
 {
     if (aclsolverDnXgesvdjSetTolerance(nullptr, 1) != INVALID || aclsolverDnXgesvdjSetSortEig(nullptr, 1) != INVALID ||
         aclsolverDnXgesvdjSetMaxSweeps(nullptr, 1) != INVALID)
@@ -131,8 +131,8 @@ bool TestSettings(gesvdjInfo_t a, gesvdjInfo_t b)
     return !b->tolerance && b->maxSweeps == 100 && b->sortEig == 1;
 }
 
-bool CheckQuery(aclsolverHandle_t handle, gesvdjInfo_t info, aclsolverStatus_t expected, int expectedSweeps = -777,
-                double expectedResidual = -777.0)
+bool CheckQuery(aclsolverHandle_t handle, aclsolverGesvdjInfo_t info, aclsolverStatus_t expected,
+                int expectedSweeps = -777, double expectedResidual = -777.0)
 {
     int sweeps = -777;
     double residual = -777.0;
@@ -147,10 +147,11 @@ bool TestInvalidPointers(const Resources& r)
     auto h = r.handle;
     auto a = r.first;
     auto dev = r.device;
-    bool validDeviceChecks = aclsolverDnCreateGesvdjInfo(static_cast<gesvdjInfo_t*>(dev)) == INVALID &&
+    bool validDeviceChecks = aclsolverDnCreateGesvdjInfo(static_cast<aclsolverGesvdjInfo_t*>(dev)) == INVALID &&
                              aclsolverDnXgesvdjGetSweeps(h, a, static_cast<int*>(dev)) == INVALID &&
                              aclsolverDnXgesvdjGetResidual(h, a, static_cast<double*>(dev)) == INVALID &&
-                             CheckQuery(h, static_cast<gesvdjInfo_t>(dev), INVALID) && CheckQuery(dev, a, INVALID);
+                             CheckQuery(h, static_cast<aclsolverGesvdjInfo_t>(dev), INVALID) &&
+                             CheckQuery(dev, a, INVALID);
     if (!validDeviceChecks)
     {
         return false;
@@ -162,7 +163,7 @@ bool TestInvalidPointers(const Resources& r)
            aclsolverDnXgesvdjGetSweeps(nullptr, nullptr, nullptr) == NULL_HANDLE;
 }
 
-bool TestResults(aclsolverHandle_t h, gesvdjInfo_t a, gesvdjInfo_t b)
+bool TestResults(aclsolverHandle_t h, aclsolverGesvdjInfo_t a, aclsolverGesvdjInfo_t b)
 {
     if (!CheckQuery(h, b, SUCCESS, 0, 0.0) || !CheckQuery(h, a, SUCCESS, 0, 0.0) || !CheckQuery(h, a, SUCCESS, 0, 0.0))
     {
@@ -170,24 +171,24 @@ bool TestResults(aclsolverHandle_t h, gesvdjInfo_t a, gesvdjInfo_t b)
     }
     std::puts("GesvdjInfo before PASS: sweeps=0 residual=0.0");
     // Inject snapshots until the Jacobi SVD solver publishes them directly.
-    a->result = {GesvdjInfo::State::Single, 0.25, 5};
+    a->result = {aclsolverGesvdjInfo::State::Single, 0.25, 5};
     if (aclsolverDnXgesvdjSetTolerance(a, 1e-7) != SUCCESS || aclsolverDnXgesvdjSetMaxSweeps(a, 1) != SUCCESS ||
         aclsolverDnXgesvdjSetSortEig(a, 0) != SUCCESS || !CheckQuery(h, a, SUCCESS, 5, 0.25) ||
         !CheckQuery(h, b, SUCCESS, 0, 0.0))
     {
         return false;
     }
-    a->result.state = GesvdjInfo::State::Batched;
+    a->result.state = aclsolverGesvdjInfo::State::Batched;
     if (!CheckQuery(h, a, ACLSOLVER_STATUS_NOT_SUPPORTED) || !CheckQuery(h, b, SUCCESS, 0, 0.0))
     {
         return false;
     }
-    a->result = {GesvdjInfo::State::Single, 0.125, 1};
+    a->result = {aclsolverGesvdjInfo::State::Single, 0.125, 1};
     if (!CheckQuery(h, a, SUCCESS, 1, 0.125))
     {
         return false;
     }
-    a->result.state = GesvdjInfo::State::Empty;
+    a->result.state = aclsolverGesvdjInfo::State::Empty;
     return CheckQuery(h, a, SUCCESS, 0, 0.0);
 }
 

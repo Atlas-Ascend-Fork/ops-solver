@@ -51,7 +51,7 @@ extern "C"
      *         ACLSOLVER_STATUS_INVALID_VALUE if info is null, points to device memory or *info is non-null.
      *         ACLSOLVER_STATUS_ALLOC_FAILED if allocation fails.
      */
-    aclsolverStatus_t aclsolverDnCreateGesvdjInfo(gesvdjInfo_t* info);
+    aclsolverStatus_t aclsolverDnCreateGesvdjInfo(aclsolverGesvdjInfo_t* info);
 
     /**
      * @brief Release a Jacobi SVD configuration.
@@ -59,7 +59,7 @@ extern "C"
      * @return ACLSOLVER_STATUS_SUCCESS on success.
      *         ACLSOLVER_STATUS_INVALID_VALUE if info points to device memory.
      */
-    aclsolverStatus_t aclsolverDnDestroyGesvdjInfo(gesvdjInfo_t info);
+    aclsolverStatus_t aclsolverDnDestroyGesvdjInfo(aclsolverGesvdjInfo_t info);
 
     /**
      * @brief Get the residual from the last single-matrix Jacobi SVD.
@@ -72,7 +72,8 @@ extern "C"
      *         points to device memory.
      *         ACLSOLVER_STATUS_NOT_SUPPORTED for a batched result.
      */
-    aclsolverStatus_t aclsolverDnXgesvdjGetResidual(aclsolverHandle_t handle, gesvdjInfo_t info, double* residual);
+    aclsolverStatus_t aclsolverDnXgesvdjGetResidual(aclsolverHandle_t handle, aclsolverGesvdjInfo_t info,
+                                                    double* residual);
 
     /**
      * @brief Get the number of sweeps from the last single-matrix Jacobi SVD.
@@ -85,7 +86,8 @@ extern "C"
      *         points to device memory.
      *         ACLSOLVER_STATUS_NOT_SUPPORTED for a batched result.
      */
-    aclsolverStatus_t aclsolverDnXgesvdjGetSweeps(aclsolverHandle_t handle, gesvdjInfo_t info, int* executed_sweeps);
+    aclsolverStatus_t aclsolverDnXgesvdjGetSweeps(aclsolverHandle_t handle, aclsolverGesvdjInfo_t info,
+                                                  int* executed_sweeps);
 
     /**
      * @brief Set the maximum number of Jacobi sweeps.
@@ -94,7 +96,7 @@ extern "C"
      * @return ACLSOLVER_STATUS_SUCCESS on success.
      *         ACLSOLVER_STATUS_INVALID_VALUE if info is null or points to device memory.
      */
-    aclsolverStatus_t aclsolverDnXgesvdjSetMaxSweeps(gesvdjInfo_t info, int max_sweeps);
+    aclsolverStatus_t aclsolverDnXgesvdjSetMaxSweeps(aclsolverGesvdjInfo_t info, int max_sweeps);
 
     /**
      * @brief Set the sorting flag for batched singular values.
@@ -103,7 +105,7 @@ extern "C"
      * @return ACLSOLVER_STATUS_SUCCESS on success.
      *         ACLSOLVER_STATUS_INVALID_VALUE if info is null or points to device memory.
      */
-    aclsolverStatus_t aclsolverDnXgesvdjSetSortEig(gesvdjInfo_t info, int sort_svd);
+    aclsolverStatus_t aclsolverDnXgesvdjSetSortEig(aclsolverGesvdjInfo_t info, int sort_svd);
 
     /**
      * @brief Set the Jacobi convergence tolerance.
@@ -112,7 +114,7 @@ extern "C"
      * @return ACLSOLVER_STATUS_SUCCESS on success.
      *         ACLSOLVER_STATUS_INVALID_VALUE if info is null or points to device memory.
      */
-    aclsolverStatus_t aclsolverDnXgesvdjSetTolerance(gesvdjInfo_t info, double tolerance);
+    aclsolverStatus_t aclsolverDnXgesvdjSetTolerance(aclsolverGesvdjInfo_t info, double tolerance);
 
     /**
      * @brief Create an aclsolver handle

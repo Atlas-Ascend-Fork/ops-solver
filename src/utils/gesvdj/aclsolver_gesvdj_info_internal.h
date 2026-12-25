@@ -12,7 +12,7 @@
 #include <optional>
 #include "cann_ops_solver_common.h"
 
-struct GesvdjInfo
+struct aclsolverGesvdjInfo
 {
     // Unset selects the machine epsilon of the solver's real precision.
     std::optional<double> tolerance;
