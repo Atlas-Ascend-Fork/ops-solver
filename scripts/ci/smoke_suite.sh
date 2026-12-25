@@ -9,8 +9,9 @@
 # Internal helper for run_smoke.sh; do not invoke without the required environment.
 set -euo pipefail
 
-: "${SOC_VERSION:?required}" "${DEVICE_ID:?required}" "${PYTHON_BIN:?required}"
+: "${SOC_VERSION:?required}" "${PYTHON_BIN:?required}"
 : "${SMOKE_TEST_TIMEOUT_SECONDS:?required}"
+DEVICE_ID="${NPU_DEVICE_ID:-${DEVICE_ID:-0}}"
 ROOT_PATH=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "${ROOT_PATH}"
 BUILD_OPS=$(IFS=,; echo "$*")
@@ -47,12 +48,20 @@ for op in "$@"; do
         fi
         # sgetri, real batched inverses and real QR keep their device-side boundary
         # self-checks (empty shapes, k=0, bad params and non-zero info) on top of the
-        # declared file cases, so run the no-argument basic mode as well.
+        # declared file cases, so run basic mode as well.
         case "${op}" in
             sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr)
                 if [ -x "${ROOT_PATH}/build/tests/${op}/${op}_test" ]; then
+                    basic_args=()
+                    case "${op}" in
+                        sgetri|sgetri_batched|smatinv_batched)
+                            if [ "${DEVICE_ID}" != "0" ]; then
+                                basic_args=("${DEVICE_ID}")
+                            fi
+                            ;;
+                    esac
                     if run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" \
-                        "${ROOT_PATH}/build/tests/${op}/${op}_test"; then
+                        "${ROOT_PATH}/build/tests/${op}/${op}_test" "${basic_args[@]}"; then
                         echo "[PASS] ${op} (basic functionality and boundaries)"
                     else
                         status=$?

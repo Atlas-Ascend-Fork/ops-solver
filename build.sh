@@ -304,7 +304,7 @@ if [ "${RUN_TEST}" == "ON" ]; then
                     sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr)
                         if [ -x "${BUILD_DIR}/tests/${op}/${op}_test" ]; then
                             basic_args=()
-                            if [ "${op}" = "sgetri" ]; then
+                            if [[ "${op}" == sgetri || "${op}" == sgetri_batched || "${op}" == smatinv_batched ]]; then
                                 basic_args+=("${NPU_DEVICE_ID:-${DEVICE_ID:-0}}")
                             fi
                             if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${BUILD_DIR}/tests/${op}/${op}_test" "${basic_args[@]}"; then

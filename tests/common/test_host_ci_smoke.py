@@ -743,6 +743,35 @@ def test_declared_suite_followup_runners_preserve_exit_code(tmp_path):
     assert "Smoke failed with exit code 11" in cgeqrf_res.stderr
 
 
+@pytest.mark.parametrize(
+    "op", ["sgetri", "sgetri_batched", "smatinv_batched", "sgeqrf", "sorgqr", "sormqr"]
+)
+@pytest.mark.parametrize(
+    ("device_environment", "expected_device"),
+    [
+        ({"NPU_DEVICE_ID": "7", "DEVICE_ID": "3"}, "7"),
+        ({"DEVICE_ID": "0"}, ""),
+        ({}, ""),
+    ],
+)
+def test_basic_device_selection(
+    tmp_path, monkeypatch, op, device_environment, expected_device
+):
+    make_declared_smoke_repository(tmp_path, op, "import sys\nsys.exit(0)\n")
+    monkeypatch.delenv("NPU_DEVICE_ID", raising=False)
+    monkeypatch.delenv("DEVICE_ID", raising=False)
+    for name, value in device_environment.items():
+        monkeypatch.setenv(name, value)
+    binary = tmp_path / "build/tests" / op / f"{op}_test"
+    binary.parent.mkdir(parents=True)
+    binary.write_text('#!/bin/bash\necho "$@" > basic.log\n', encoding="utf-8")
+    binary.chmod(0o700)
+    result = run_smoke(tmp_path, op)
+    assert result.returncode == 0, result.stdout + result.stderr
+    expected = expected_device if op in {"sgetri", "sgetri_batched", "smatinv_batched"} else ""
+    assert (tmp_path / "basic.log").read_text().strip() == expected
+
+
 def test_cgetrf_selects_complex_panel_regression():
     changed = ["src/cgetrf/cgetrf_host.cpp"]
     available = select_module.discover_ops(ROOT)
