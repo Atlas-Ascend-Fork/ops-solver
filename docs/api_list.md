@@ -248,6 +248,7 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 
 | 接口 | 说明 |
 | --- | --- |
+| [aclsolverGetProperty](zh/get_property.md) | 每次查询一个版本属性（`ACLSOLVER_MAJOR_VERSION`、`ACLSOLVER_MINOR_VERSION` 或 `ACLSOLVER_PATCH_LEVEL`），无需创建 handle 或初始化 CANN 上下文。 |
 | [aclsolverGetVersion](zh/get_version.md) | 一次查询 ops-solver 的整数版本号，无需创建 handle。 |
 
 ### Handle管理接口

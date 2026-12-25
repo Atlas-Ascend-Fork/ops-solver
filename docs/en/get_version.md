@@ -68,7 +68,7 @@ The API returns [aclsolverStatus_t](../../include/cann_ops_solver_common.h) and 
 
 ## Invocation Example
 
-- See [solver_version_test.cpp](../../tests/common/solver_version_test.cpp) for the complete test.
+- See [get_version_test.cpp](../../tests/get_version/get_version_test.cpp) for the complete test.
 - Key steps
 
     ```cpp

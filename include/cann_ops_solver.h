@@ -167,6 +167,25 @@ extern "C"
     aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t handle, aclrtStream* stream);
 
     /**
+     * @brief Query a library-level version property of ops-solver
+     *
+     * Returns a single numeric version component (major, minor, or patch level) of the
+     * ops-solver library via @p value. Call multiple times with different @p type values
+     * to obtain the full major.minor.patch version. This query does not require an
+     * aclsolver handle, stream, or initialized CANN context. This API is supported
+     * only on Ascend 950PR and Ascend 950DT.
+     *
+     * @param type  Library property to query:
+     *              ACLSOLVER_MAJOR_VERSION (0), ACLSOLVER_MINOR_VERSION (1), or
+     *              ACLSOLVER_PATCH_LEVEL (2).
+     * @param value Caller-provided writable Host pointer. Memory location is not checked.
+     *              Unmodified on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS on success;
+     *         ACLSOLVER_STATUS_INVALID_VALUE if @p value is null or @p type is unsupported.
+     */
+    aclsolverStatus_t aclsolverGetProperty(aclsolverLibraryPropertyType_t type, int* value);
+
+    /**
      * @brief Create a parameter object for the generic (X-prefixed) interfaces
      *
      * The object is created with default values: every routine selects ACLSOLVER_ALG_0. It is host

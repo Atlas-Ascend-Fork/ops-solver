@@ -68,7 +68,7 @@
 
 ## 调用示例
 
-- 完整测试用例见 [solver_version_test.cpp](../../tests/common/solver_version_test.cpp)。
+- 完整测试用例见 [get_version_test.cpp](../../tests/get_version/get_version_test.cpp)。
 - 核心调用步骤
 
     ```cpp

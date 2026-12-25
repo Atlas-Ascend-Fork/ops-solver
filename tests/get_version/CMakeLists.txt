@@ -6,7 +6,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-add_executable(solver_version_test ../common/solver_version_test.cpp)
+add_executable(solver_version_test get_version_test.cpp)
 target_include_directories(solver_version_test PRIVATE
     ${CMAKE_SOURCE_DIR}/include ${ASCEND_CANN_PACKAGE_PATH}/include)
 target_link_libraries(solver_version_test PRIVATE

@@ -223,6 +223,19 @@ def test_catlass_follows_selected_sources(tmp_path, cmake_binary, ops, arch, exp
     assert (tmp_path / "build/catlass").read_text(encoding="utf-8") == expected
 
 
+def test_get_property_standalone(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "get_property")
+    assert sources == {"get_property/get_property.cpp"}
+    assert (tmp_path / "build/catlass").read_text(encoding="utf-8") == "OFF"
+
+
+def test_get_property_with_matrix_operator(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "sgetrs;get_property")
+    assert "get_property/get_property.cpp" in sources
+    assert "sgetrs/sgetrs_host.cpp" in sources
+    assert "utils/aclsolver_auxiliary.cpp" in sources
+
+
 def test_get_version_standalone(tmp_path, cmake_binary):
     sources = select(tmp_path, cmake_binary, "get_version")
     assert sources == {"get_version/get_version.cpp"}

@@ -121,6 +121,14 @@ extern "C"
         ACLSOLVER_C_32F = 1  /**< aligned with CUDA_C_32F */
     } aclsolverDataType_t;
 
+    /*! \brief Library property type queried by aclsolverGetProperty, aligned with CUDA libraryPropertyType */
+    typedef enum
+    {
+        ACLSOLVER_MAJOR_VERSION = 0, /**< major version number, aligned with CUDA MAJOR_VERSION */
+        ACLSOLVER_MINOR_VERSION = 1, /**< minor version number, aligned with CUDA MINOR_VERSION */
+        ACLSOLVER_PATCH_LEVEL = 2    /**< patch level version number, aligned with CUDA PATCH_LEVEL */
+    } aclsolverLibraryPropertyType_t;
+
     /*! \brief Algorithm selected for a generic (X-prefixed) interface.
      * The routines that support each value are listed with aclsolverSetAdvOptions.
      */
