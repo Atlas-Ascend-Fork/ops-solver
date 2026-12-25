@@ -487,15 +487,20 @@ def stage_data(op, data_dir, assets_dir):
 def _copy_assets(staging, op, data_dir, assets_dir):
     assets_root = staging / "tests" / op / "assets"
     target = assets_root / "data"
-    assets_root.mkdir(parents=True, exist_ok=True)
-    if data_dir.exists():
-        shutil.copytree(data_dir, target, dirs_exist_ok=True)
     declared_assets = Path(assets_dir)
+
+    def ignore_output(directory, _entries):
+        if Path(directory) in (data_dir, declared_assets / "data"):
+            return {"output"}
+        return set()
+
+    assets_root.mkdir(parents=True, exist_ok=True)
+    if data_dir.exists() and data_dir != declared_assets / "data":
+        shutil.copytree(data_dir, target, ignore=ignore_output)
     if declared_assets.is_dir():
-        # Restore the repository's assets/ layout (data/ plus static fixtures such
-        # as cases/), not a nested copy under assets/data/.
-        shutil.copytree(declared_assets, assets_root, dirs_exist_ok=True)
-    shutil.rmtree(target / "output", ignore_errors=True)
+        shutil.copytree(
+            declared_assets, assets_root, dirs_exist_ok=True, ignore=ignore_output
+        )
     (target / "output").mkdir(parents=True, exist_ok=True)
 
 

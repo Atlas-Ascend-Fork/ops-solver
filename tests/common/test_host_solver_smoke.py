@@ -2017,3 +2017,30 @@ def test_int32_storage_rejects_lossy_values(tmp_path, bad):
     limits = np.array([-(2**31), 2**31 - 1], dtype=np.int64)
     runner.generator.write_matrix(path, limits, "int32")
     np.testing.assert_array_equal(np.fromfile(path, dtype=np.int32), limits)
+
+
+def test_simulation_ignores_old_output_and_copies_inputs_once(tmp_path, monkeypatch):
+    assets = tmp_path / "assets"
+    data = assets / "data"
+    (data / "input").mkdir(parents=True)
+    (data / "input" / "value").write_text("1", encoding="utf-8")
+    (data / "output").mkdir()
+    (data / "output" / "previous").write_text("2", encoding="utf-8")
+    (assets / "output").mkdir()
+    (assets / "output" / "keep").write_text("3", encoding="utf-8")
+    copied = []
+    original = shutil.copyfile
+
+    def track(src, dst, **kwargs):
+        copied.append(Path(src).name)
+        return original(src, dst, **kwargs)
+
+    monkeypatch.setattr(shutil, "copyfile", track)
+    staged = runner.stage_data("fakeop", data, assets)
+    try:
+        result = staged / "tests/fakeop/assets"
+        assert not list((result / "data/output").iterdir())
+        assert (result / "output/keep").is_file()
+        assert sorted(copied) == ["keep", "value"]
+    finally:
+        shutil.rmtree(staged)
