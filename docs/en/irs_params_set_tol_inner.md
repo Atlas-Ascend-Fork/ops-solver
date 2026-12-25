@@ -13,7 +13,7 @@
 
 ## Upstream and Downstream APIs
 
-Create the object with [aclsolverDnIRSParamsCreate](irs_params_create.md), then call [aclsolverDnIRSParamsSetSolverPrecisions](irs_params_set_solver_precisions.md) to set the main and lowest precisions. Select a two-level method with [aclsolverDnIRSParamsSetRefinementSolver](irs_params_set_refinement_solver.md). Set the outer tolerance separately with [aclsolverDnIRSParamsSetTol](irs_params_set_tol.md).
+Create the object with [aclsolverDnIRSParamsCreate](irs_params_create.md), then call [aclsolverDnIRSParamsSetSolverPrecisions](irs_params_set_solver_precisions.md) to set the main and lowest precisions. Once the main precision is valid, you can set the inner tolerance without first selecting a two-level method with [aclsolverDnIRSParamsSetRefinementSolver](irs_params_set_refinement_solver.md). Set the outer tolerance separately with [aclsolverDnIRSParamsSetTol](irs_params_set_tol.md).
 
 ## Function Description
 

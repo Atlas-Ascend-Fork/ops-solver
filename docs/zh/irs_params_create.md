@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | 主精度和最低精度 | `ACLSOLVER_PREC_NOT_SET` | [aclsolverDnIRSParamsSetSolverPrecisions](irs_params_set_solver_precisions.md) |
 | 迭代改进方法 | `ACLSOLVER_IRS_REFINE_NOT_SET` | [aclsolverDnIRSParamsSetRefinementSolver](irs_params_set_refinement_solver.md) |
-| 外层收敛容差 | 由求解器自动确定 | [aclsolverDnIRSParamsSetTol](irs_params_set_tol.md) |
+| 外层收敛容差 | 自动模式，创建参数对象时不计算具体容差值 | [aclsolverDnIRSParamsSetTol](irs_params_set_tol.md) |
 | 内层收敛容差 | `1e-4` | [aclsolverDnIRSParamsSetTolInner](irs_params_set_tol_inner.md) |
 | 总迭代次数上限 | `50` | [aclsolverDnIRSParamsSetMaxIters](irs_params_set_max_iters.md) |
 | 内层迭代次数上限 | `50` | [aclsolverDnIRSParamsSetMaxItersInner](irs_params_set_max_iters_inner.md) |

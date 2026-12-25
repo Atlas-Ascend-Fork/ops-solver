@@ -13,7 +13,7 @@
 
 ## 上下游接口
 
-先调用 [aclsolverDnIRSParamsCreate](irs_params_create.md) 创建参数对象，再调用 [aclsolverDnIRSParamsSetSolverPrecisions](irs_params_set_solver_precisions.md) 设置主精度和最低精度。通过 [aclsolverDnIRSParamsSetRefinementSolver](irs_params_set_refinement_solver.md) 选择双层改进方法。外层收敛容差由 [aclsolverDnIRSParamsSetTol](irs_params_set_tol.md) 单独设置。
+先调用 [aclsolverDnIRSParamsCreate](irs_params_create.md) 创建参数对象，再调用 [aclsolverDnIRSParamsSetSolverPrecisions](irs_params_set_solver_precisions.md) 设置主精度和最低精度。主精度满足要求后即可设置内层收敛容差，无需先调用 [aclsolverDnIRSParamsSetRefinementSolver](irs_params_set_refinement_solver.md) 选择双层改进方法。外层收敛容差由 [aclsolverDnIRSParamsSetTol](irs_params_set_tol.md) 单独设置。
 
 ## 功能说明
 

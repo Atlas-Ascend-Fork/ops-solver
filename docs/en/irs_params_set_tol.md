@@ -17,7 +17,7 @@ Create the object with [aclsolverDnIRSParamsCreate](irs_params_create.md), then 
 
 ## Function Description
 
-Sets the outer convergence tolerance for iterative refinement. By default, the solver chooses the outer tolerance based on the problem size and precision. Setting an explicit value leaves the inner tolerance unchanged.
+Sets the outer convergence tolerance for iterative refinement. Unless you set it explicitly, the outer tolerance stays in automatic mode and the solver determines its value during the solve. Setting the outer tolerance leaves the inner tolerance unchanged.
 
 ## Function Prototype
 

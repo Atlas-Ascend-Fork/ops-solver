@@ -25,7 +25,7 @@ A new object has the following defaults.
 | --- | --- | --- |
 | Main and lowest precisions | `ACLSOLVER_PREC_NOT_SET` | [aclsolverDnIRSParamsSetSolverPrecisions](irs_params_set_solver_precisions.md) |
 | Refinement method | `ACLSOLVER_IRS_REFINE_NOT_SET` | [aclsolverDnIRSParamsSetRefinementSolver](irs_params_set_refinement_solver.md) |
-| Outer tolerance | The solver selects the tolerance automatically. | [aclsolverDnIRSParamsSetTol](irs_params_set_tol.md) |
+| Outer tolerance | Automatic. Creating the parameter object does not calculate a tolerance value. | [aclsolverDnIRSParamsSetTol](irs_params_set_tol.md) |
 | Inner tolerance | `1e-4` | [aclsolverDnIRSParamsSetTolInner](irs_params_set_tol_inner.md) |
 | Total iteration limit | `50` | [aclsolverDnIRSParamsSetMaxIters](irs_params_set_max_iters.md) |
 | Inner iteration limit | `50` | [aclsolverDnIRSParamsSetMaxItersInner](irs_params_set_max_iters_inner.md) |
