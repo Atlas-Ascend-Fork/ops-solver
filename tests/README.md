@@ -148,6 +148,7 @@ tests/<op>/
 | tests/xlarft/ut/test_host_xlarft_test_sync.py | xlarft_test 参数校验段在合法调用后同步 handle 绑定的 stream（原先同步 nullptr 流，等不到已下发的内核），且 RunBadParams / main 逐层传入该 stream | HostUT | tests/xlarft/xlarft_test.cpp、测试自身 |
 
 | tests/cholesky/ut/test_host_spotrs_batched_empty_info_guard.py | aclsolverSpotrsBatched 空矩阵分支在 count > 0 时写 info[0] 前校验设备范围，count == 0 时不写 info | HostUT | src/cholesky/arch35/cholesky_host.cpp、测试自身 |
+| tests/cholesky/ut/test_host_cholesky_divide_by_diagonal.py | cholesky SIMT/Vector DivideByDiagonal 次正规分母与分子同步预缩放，避免 FTZ 清零且不修改调用方 diag | HostUT | src/cholesky/arch35/cholesky_simt.cpp、src/cholesky/arch35/cholesky_vector.cpp、测试自身 |
 | tests/complex_qr/ut/test_host_complex_qr_buffer_guard.py | ComplexQrQueryBytes / ComplexQrQuery 复用 QRHostOutput 拒绝 Device 侧 lwork 输出指针，避免 Host 解引用崩溃 | HostUT | src/utils/complex_qr/arch35/complex_qr_host.cpp、src/utils/host_common.h、测试自身 |
 | tests/complex_qr/ut/test_host_complex_qr_query_nullptr.py | 复数 QR 四接口 _bufferSize 查询入口（真实 TU：cgeqrf/cungqr/ccgels）数据缓冲传 nullptr 返回 SUCCESS 且与非空查询同值、标量校验保持；执行入口 nullptr/别名维持拒绝（#1301） | HostUT | src/cgeqrf/arch35/cgeqrf_host.cpp、src/cungqr/arch35/cungqr_host.cpp、src/cunmqr/arch35/cunmqr_host.cpp、src/ccgels/arch35/ccgels_host.cpp、src/utils/complex_qr/complex_qr_host.h、共享 ACL 桩（complex_qr_stubs.py）、测试自身 |
 

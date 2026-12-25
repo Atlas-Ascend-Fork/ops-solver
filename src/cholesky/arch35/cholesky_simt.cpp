@@ -29,6 +29,8 @@ __aicore__ __attribute__((always_inline)) inline float DivideByDiagonal(float x,
 {
     // A zero diagonal cannot belong to a successful Cholesky factor.
     if (d == 0.f) return __builtin_nanf("");
+    // Prescale a subnormal denominator (and numerator) before SIMT division.
+    if (fabsf(d) < 0x1p-126f) return (x * 0x1p24f) / (d * 0x1p24f);
     // Scale a subnormal numerator before SIMT division.
     const bool scale = x != 0.f && fabsf(x) < 0x1p-126f;
     return scale ? ((x * 0x1p24f) / d) * 0x1p-24f : x / d;

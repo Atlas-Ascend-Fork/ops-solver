@@ -70,16 +70,30 @@ template <typename FloatReg, typename VectorMask>
 __simd_callee__ void DivideByDiagonal(FloatReg &column, FloatReg &diag, VectorMask &active)
 {
     using namespace AscendC::MicroAPI;
-    // Keep a subnormal numerator from being flushed by vector division.
-    MaskReg subnormal;
-    RegTensor<float> magnitude, scaled;
+    // Keep subnormal denominators and numerators from being flushed by vector division.
+    MaskReg zeroDen, nonzeroDen, subnormalDen, scaleDen, subnormalNum, notScaleDen, scaleNumOnly;
+    RegTensor<float> magnitude, denMagnitude, diagWork, scaled, nanValue;
+    Abs(denMagnitude, diag, active);
+    Compares<float, AscendC::CMPMODE::EQ>(zeroDen, denMagnitude, 0.f, active);
+    Compares<float, AscendC::CMPMODE::GT>(nonzeroDen, denMagnitude, 0.f, active);
+    Compares<float, AscendC::CMPMODE::LT>(subnormalDen, denMagnitude, 0x1p-126f, active);
+    And(scaleDen, nonzeroDen, subnormalDen, active);
     Abs(magnitude, column, active);
-    Compares<float, AscendC::CMPMODE::LT>(subnormal, magnitude, 0x1p-126f, active);
-    Muls(scaled, column, 0x1p24f, subnormal);
-    Select(column, scaled, column, subnormal);
-    Div(column, column, diag, active);
-    Muls(scaled, column, 0x1p-24f, subnormal);
-    Select(column, scaled, column, subnormal);
+    Compares<float, AscendC::CMPMODE::LT>(subnormalNum, magnitude, 0x1p-126f, active);
+    Not(notScaleDen, scaleDen, active);
+    And(scaleNumOnly, notScaleDen, subnormalNum, active);
+    Muls(scaled, column, 0x1p24f, scaleDen);
+    Select(column, scaled, column, scaleDen);
+    Muls(scaled, diag, 0x1p24f, scaleDen);
+    Select(diagWork, scaled, diag, scaleDen);
+    Muls(scaled, column, 0x1p24f, scaleNumOnly);
+    Select(column, scaled, column, scaleNumOnly);
+    Div(column, column, diagWork, active);
+    Muls(scaled, column, 0x1p-24f, scaleNumOnly);
+    Select(column, scaled, column, scaleNumOnly);
+    // Match SIMT DivideByDiagonal: a zero diagonal produces NaN on active lanes.
+    Duplicate(nanValue, __builtin_nanf(""));
+    Select(column, nanValue, column, zeroDen);
 }
 
 // The complete RHS stays in registers throughout a triangular solve.
