@@ -336,6 +336,12 @@ def test_neg_mode_runs_before_cli_validation(tmp_path, operator):
     assert run("neg", "2147483647").returncode == 0
     invalid = run("abc")
     assert invalid.returncode == 1 and "invalid integer CLI argument" in invalid.stderr
+    extra_neg = run("neg", "0", "extra")
+    assert extra_neg.returncode == 1
+    assert "too many CLI arguments for neg mode" in extra_neg.stdout
+    extra_cli = run("0", "4", "2", "extra")
+    assert extra_cli.returncode == 1
+    assert "too many CLI arguments" in extra_cli.stderr
 
 
 def _write_getrs_inputs(tmp_path, operator, n=4, nrhs=2):

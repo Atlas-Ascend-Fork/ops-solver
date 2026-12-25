@@ -143,6 +143,10 @@ inline bool ParsePerfArgs(int argc, char** argv, int count, const char* const* n
 {
     const bool perf = argc > 1 && std::string(argv[1]) == "perf";
     const int base = perf ? 1 : 0;
+    if (argc > base + count + 1)
+    {
+        throw std::invalid_argument("too many CLI arguments");
+    }
     for (int i = 0; i < count; ++i)
     {
         if (argc > base + i + 1)
@@ -157,6 +161,11 @@ inline bool ParsePerfArgs(int argc, char** argv, int count, const char* const* n
 // 既有测试一致的错误信息并返回 false。
 inline bool ParseGetrsCliArgs(int argc, char** argv, int& deviceId, int& n, int& nrhs)
 {
+    if (argc > 4)
+    {
+        std::cerr << "Error: too many CLI arguments." << std::endl;
+        return false;
+    }
     if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || (argc > 2 && !ParseIntArg(argv[2], n)) ||
         (argc > 3 && !ParseIntArg(argv[3], nrhs)))
     {
@@ -657,6 +666,11 @@ int RunGetrsStreamGuardNegCase(int argc, char** argv, ApiFn apiCall)
     // "neg" 不是整数，本函数先于调用方的严格 CLI 校验执行，其后的 deviceId 须在此严格解析：
     // atoi 会把非数字静默当成 0（同 issue #1009 的 cheevj_test 口径）
     int negDeviceId = 0;
+    if (argc > 3)
+    {
+        LOG_PRINT("Error: too many CLI arguments for neg mode.\n");
+        return 1;
+    }
     if (argc > 2)
     {
         char* end = nullptr;

@@ -124,3 +124,17 @@ def test_out_of_range_argument_is_rejected(tmp_path, program):
             output = outcome.stdout + outcome.stderr
             assert outcome.returncode != 0, " ".join(argv) + output
             assert "stoi" in output, " ".join(argv) + output
+
+
+@pytest.mark.parametrize(
+    "program", ["cgetrf", "cgetri", "cgetri_batched", "cmatinv_batched"]
+)
+def test_parse_perf_args_rejects_extra_trailing_arguments(tmp_path, program):
+    """常规与 perf 模式下超出支持位置参数个数的多余尾参必须报错并拒绝执行。"""
+    binary = build_program(tmp_path, program)
+    accepted = PROGRAMS[program][2]
+    for argv in ((*accepted, "extra"), ("perf", *accepted, "extra")):
+        outcome = run_binary(binary, argv)
+        output = outcome.stdout + outcome.stderr
+        assert outcome.returncode != 0, " ".join(argv) + output
+        assert "too many CLI arguments" in output, " ".join(argv) + output
