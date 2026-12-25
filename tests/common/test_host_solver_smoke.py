@@ -349,6 +349,42 @@ def test_load_accepts_plain_binary_templates(tmp_path):
         assert suite.binary == template
 
 
+@pytest.mark.parametrize("dimension", ["unknown_order", 0, 1.5, False, True])
+def test_unresolved_device_output_shape(tmp_path, dimension):
+    document = cli_document()
+    output = document["cases"][0]["outputs"]["A"]
+    output.pop("golden")
+    output.update(
+        input="A",
+        accuracy={"strategy": "inverse_residual"},
+        shape=["n", dimension],
+    )
+    with pytest.raises(ValueError, match="outputs.A.*dimension"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+@pytest.mark.parametrize("key", ["aux", "unitary_q"])
+def test_unresolved_inline_operand_shape(tmp_path, key):
+    path = ROOT / "tests" / "sormqr" / "st" / "cases.json"
+    document = json.loads(path.read_text(encoding="utf-8"))
+    output = document["cases"][0]["outputs"]["op1"]
+    output[key]["shape"][-1] = "unknown_order"
+    message = rf"outputs\.op1\.{key}: dimension .*unknown_order"
+    with pytest.raises(ValueError, match=message):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+@pytest.mark.parametrize("key", ["aux", "unitary_q"])
+def test_unresolved_optional_inline_shape(tmp_path, key):
+    document = cli_document()
+    output = document["cases"][0]["outputs"]["A"]
+    output[key] = dict(file="Q.bin", dtype="float32", shape=["n", "unknown_order"])
+    with pytest.raises(
+        ValueError, match=rf"outputs\.A\.{key}: dimension .*unknown_order"
+    ):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
 def _eigen_document(jobz, with_aux):
     output = {
         "file": "W_gm.bin",

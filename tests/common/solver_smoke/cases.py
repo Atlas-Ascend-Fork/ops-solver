@@ -477,6 +477,21 @@ def _validate_case(case, position, profile, source, suite_accuracy):
         # 同组重名：inputs 会被生成器后写覆盖、outputs 会让判据把同一次设备写入
         # 当两个操作数各自的输出，都是加载期可静态发现的声明错误。
         _check_operand_files_unique(case, name, source)
+        _check_operand_shapes(case, name, source)
+
+
+def _check_operand_shapes(case, name, source):
+    """在用例加载时解析输入和输出维度，避免运行后才发现声明错误。"""
+    for group in ("inputs", "outputs"):
+        for operand_name, spec in case[group].items():
+            owner = f"{source}: case {name!r} {group}.{operand_name}"
+            operand_shape({**spec, "name": owner}, case)
+    for operand_name, spec in case["outputs"].items():
+        for key in ("aux", "unitary_q"):
+            inline = spec.get(key)
+            if isinstance(inline, dict):
+                owner = f"{source}: case {name!r} outputs.{operand_name}.{key}"
+                operand_shape({**inline, "name": owner}, case)
 
 
 def _plain_number(value):
