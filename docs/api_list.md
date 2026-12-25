@@ -291,6 +291,20 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 查询使用 `aclsolverHandle_t` 和 Host 输出指针。尚无计算结果时返回 `ACLSOLVER_STATUS_INTERNAL_ERROR`，批量求解后返回 `ACLSOLVER_STATUS_NOT_SUPPORTED`，查询失败时保留输出原值。
 当前公开的 `aclsolverCheevj` 不接收该参数对象，调用它不会更新查询结果。
 
+### Jacobi SVD 辅助接口（Ascend950）
+
+| 接口 | 说明 |
+|------|------|
+| `aclsolverDnCreateGesvdjInfo` | 创建 Host 配置对象。传入有效的输出指针，调用前将 `*info` 初始化为 `nullptr`。 |
+| `aclsolverDnDestroyGesvdjInfo` | 销毁配置对象。传入 `nullptr` 时返回成功。 |
+| `aclsolverDnXgesvdjSetTolerance` | 设置 Jacobi SVD 相对收敛容差。默认使用求解数据类型的机器精度。 |
+| `aclsolverDnXgesvdjSetMaxSweeps` | 设置最大扫描轮数，默认值为 100。 |
+| `aclsolverDnXgesvdjSetSortEig` | 设置批量求解的奇异值排序方式。默认按降序排列，关闭排序后不保证顺序。 |
+| `aclsolverDnXgesvdjGetResidual` | 查询最近一次单矩阵求解的内部残差范数，即残差矩阵各元素模平方之和的平方根。 |
+| `aclsolverDnXgesvdjGetSweeps` | 查询最近一次单矩阵求解实际执行的扫描轮数。 |
+
+两个查询接口均需有效的 solver handle 和 Host 输出指针。首次求解前，查询成功并写入零。最近一次求解为批量求解时，查询返回 `ACLSOLVER_STATUS_NOT_SUPPORTED`，输出保持不变。
+
 ### 算子计算接口
 
 | 接口 | 说明 |

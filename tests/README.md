@@ -16,6 +16,7 @@ tests/<op>/
 
 | 测试文件 | 覆盖面 | 运行门禁 | PreSmoke 选择锚 |
 |---|---|---|---|
+| tests/gesvdj_info/ut/test_host_gesvdj_info.py | Jacobi SVD 七个辅助接口的生命周期、参数边界、结果状态与设备指针保护 | HostUT | 辅助接口源码、公共头文件及测试自身 |
 | tests/common/test_host_build_path_arguments.py | build.sh 驱动契约：路径含空格的参数保真、CMake 选项 argv 边界、三阶段退出码透传（#214/#445）；tests/*/CMakeLists.txt 的 SoC 门控消息格式与 build.sh Skipped 正则互匹配、门控条件与消息 SoC 族一致（#745）；--run 与 complex_qr 两个 run 脚本导出的 LD_LIBRARY_PATH 前置构建目录且不留尾随空项（#865） | HostUT | build.sh、tests/complex_qr/run_tests.sh、run_package.sh、tests/*/CMakeLists.txt、测试自身 |
 | tests/common/test_host_solver_op_selection.py | 单算子、多算子与全量构建的源码范围、架构选择、共享内核和测试依赖 | HostUT | src/CMakeLists.txt, `src/<op>/CMakeLists.txt` |
 | tests/common/test_host_build_run_cleanup.py | build.sh --run 在 gen_data.py 中途失败后清理 tests/{op}/data/{input,output,golden}，不残留半成品（#945 回归；最小仓库 + cmake 桩） | HostUT | build.sh、测试自身 |

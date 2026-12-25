@@ -6,6 +6,7 @@ The Host regression cases of a single operator are placed together with the test
 
 | Test File | Coverage | Run gate | Trigger anchor (files) |
 |---|---|---|---|
+| tests/gesvdj_info/ut/test_host_gesvdj_info.py | Seven Jacobi SVD auxiliary APIs covering lifetime, setter boundaries, result states and device pointer guards | HostUT | Helper sources, public headers and test files |
 | tests/common/test_host_build_path_arguments.py | build.sh driver contract: parameter fidelity for paths containing spaces, CMake option argv boundaries, and three-phase exit code passthrough (#214/#445); the SoC gate message format of tests/*/CMakeLists.txt mutually matches the build.sh Skipped regex, and the gate conditions are consistent with the message SoC family (#745); the LD_LIBRARY_PATH exported by --run and the two run scripts of complex_qr prepends the build directory and leaves no trailing empty item (#865) | HostUT | build.sh, tests/complex_qr/run_tests.sh, run_package.sh, tests/*/CMakeLists.txt, and the tests themselves |
 | tests/common/test_host_solver_op_selection.py | Single-operator, multi-operator and full builds, architecture selection, shared kernels and test dependencies | HostUT | src/CMakeLists.txt, `src/<op>/CMakeLists.txt` |
 | tests/common/test_host_build_run_cleanup.py | build.sh --run cleans tests/{op}/data/{input,output,golden} after gen_data.py fails midway, leaving no half-finished products (#945 regression; minimal repository + cmake stubs) | HostUT | build.sh, and the tests themselves |

@@ -14,6 +14,7 @@ set_source_files_properties(
     "${CMAKE_CURRENT_LIST_DIR}/aclsolver_logger.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/aclsolver_params.cpp"
     "${CMAKE_CURRENT_LIST_DIR}/jacobi/syevj_info.cpp"
+    "${CMAKE_CURRENT_LIST_DIR}/gesvdj/aclsolver_gesvdj_info.cpp"
     PROPERTIES LANGUAGE CXX)
 
 if(NOT SOLVER_COMPLEX_QR_DIRS)

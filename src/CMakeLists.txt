@@ -13,6 +13,7 @@ cmake_minimum_required(VERSION 3.16)
 set(SOLVER_COMPLEX_QR_OPS cgeqrf cungqr cunmqr ccgels)
 set(SOLVER_CATLASS_OPS cholesky cpotrf sgeqrf sorgqr sormqr sgels xlarft)
 set(SOLVER_JACOBI_INFO_OPS syevj syevj_batched sygvj)
+set(SOLVER_GESVDJ_INFO_OPS sgesvdj sgesvdj_batched)
 
 # Suites can select multiple directories. Keep library dependencies separate
 # from the extra operators needed only to link the requested tests.
@@ -87,6 +88,9 @@ function(solver_select_dirs out)
             list(APPEND visited "${op}")
             if(NOT op MATCHES "^[A-Za-z0-9_]+$" OR op STREQUAL "utils")
                 message(FATAL_ERROR "Invalid solver operator: ${op}")
+            elseif(op STREQUAL "gesvdj_info")
+                # The standalone suite uses only the shared Host API in utils.
+                set(needs_gesvdj_info ON PARENT_SCOPE)
             elseif(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/${op}")
                 list(APPEND dirs "${op}")
             elseif(NOT DEFINED deps_${op})
@@ -102,6 +106,7 @@ function(solver_select_dirs out)
 endfunction()
 
 # Resolve the selection before scanning sources or loading local build rules.
+set(needs_gesvdj_info OFF)
 solver_select_dirs(solver_dirs)
 
 # Standalone Host APIs do not depend on handles, scratch buffers or the matrix kernels.
@@ -109,7 +114,7 @@ solver_select_dirs(solver_dirs)
 if(NOT "${SOLVER_OPS}" STREQUAL "")
     set(other_dirs ${solver_dirs})
     list(FILTER other_dirs EXCLUDE REGEX "^(utils|get_property|get_version|irs_params_[a-z_]+)$")
-    if(NOT other_dirs)
+    if(NOT other_dirs AND NOT needs_gesvdj_info)
         list(REMOVE_ITEM solver_dirs utils)
     endif()
 endif()
@@ -135,6 +140,9 @@ foreach(child IN LISTS solver_dirs)
     if(child IN_LIST SOLVER_JACOBI_INFO_OPS)
         set(needs_jacobi_info ON)
     endif()
+    if(child IN_LIST SOLVER_GESVDJ_INFO_OPS)
+        set(needs_gesvdj_info ON)
+    endif()
     file(GLOB_RECURSE dir_srcs RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}"
         "${CMAKE_CURRENT_SOURCE_DIR}/${child}/*.cpp")
     foreach(arch_dir IN LISTS ARCH_SPECIFIC_DIRS)
@@ -156,6 +164,10 @@ endforeach()
 # The Jacobi parameter API is shared only by solvers using the same info object.
 if(NOT "${SOLVER_OPS}" STREQUAL "" AND NOT needs_jacobi_info)
     list(FILTER OP_SRC_FILES EXCLUDE REGEX "/utils/jacobi/")
+endif()
+
+if(NOT "${SOLVER_OPS}" STREQUAL "" AND NOT needs_gesvdj_info)
+    list(FILTER OP_SRC_FILES EXCLUDE REGEX "/utils/gesvdj/")
 endif()
 
 # cmatinv_batched provides its own vector inverse in cmatinv_batched_kernel.cpp.

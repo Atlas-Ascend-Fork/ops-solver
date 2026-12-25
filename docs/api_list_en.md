@@ -291,6 +291,20 @@ These C APIs use a Host object of type `aclsolverSyevjInfo_t` and return `aclsol
 Both queries take an `aclsolverHandle_t` and a Host output pointer. They return `ACLSOLVER_STATUS_INTERNAL_ERROR` before a result is available and `ACLSOLVER_STATUS_NOT_SUPPORTED` after a batched solve. Errors leave the output unchanged.
 The current public `aclsolverCheevj` API takes no parameter object and leaves these results unchanged.
 
+### Jacobi SVD Auxiliary APIs (Ascend950)
+
+| API | Description |
+|------|------|
+| `aclsolverDnCreateGesvdjInfo` | Creates a host configuration object. Pass a valid output pointer and initialize `*info` to `nullptr` before the call. |
+| `aclsolverDnDestroyGesvdjInfo` | Destroys the configuration object. Passing `nullptr` succeeds. |
+| `aclsolverDnXgesvdjSetTolerance` | Sets the relative convergence tolerance for Jacobi SVD. The default is machine epsilon for the solver data type. |
+| `aclsolverDnXgesvdjSetMaxSweeps` | Sets the maximum number of Jacobi sweeps. The default is 100. |
+| `aclsolverDnXgesvdjSetSortEig` | Controls singular value sorting for batched solves. The default is descending order. Disabling sorting leaves the order unspecified. |
+| `aclsolverDnXgesvdjGetResidual` | Returns the square root of the sum of squared magnitudes of the internal residual matrix entries from the last single-matrix solve. |
+| `aclsolverDnXgesvdjGetSweeps` | Returns the actual number of sweeps in the last single-matrix solve. |
+
+Both queries require a valid solver handle and a host output pointer. Before the first solve, they succeed and write zero. If the last solve was batched, they return `ACLSOLVER_STATUS_NOT_SUPPORTED` and leave the output unchanged.
+
 ### Operator Computation APIs
 
 | API | Description |

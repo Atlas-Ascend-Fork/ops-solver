@@ -78,6 +78,25 @@ def test_single_operator_excludes_unrelated_kernels(tmp_path, cmake_binary):
     }
 
 
+@pytest.mark.parametrize("tests", [False, True])
+def test_gesvdj_info_only_builds_host_helpers(tmp_path, cmake_binary, tests):
+    sources = select(tmp_path, cmake_binary, "gesvdj_info", tests=tests)
+    assert sources == {
+        "utils/aclsolver_auxiliary.cpp",
+        "utils/aclsolver_logger.cpp",
+        "utils/aclsolver_params.cpp",
+        "utils/aclsolver_scratch.cpp",
+        "utils/gesvdj/aclsolver_gesvdj_info.cpp",
+    }
+    assert (tmp_path / "build/catlass").read_text(encoding="utf-8") == "OFF"
+
+
+def test_gesvdj_info_with_another_operator(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "sgetrs;gesvdj_info")
+    assert "utils/gesvdj/aclsolver_gesvdj_info.cpp" in sources
+    assert "sgetrs/sgetrs_host.cpp" in sources
+
+
 @pytest.mark.parametrize(
     "ops,expected",
     [
@@ -174,6 +193,20 @@ def test_jacobi_info_is_shared_only_by_its_solvers(
 
 
 @pytest.mark.parametrize(
+    "ops", ["sgesvdj", "sgesvdj_batched", "syevj", "sgesvdj;syevj", "sgesvdj;sgesvdj_batched"]
+)
+def test_jacobi_info_families_are_independent(tmp_path, cmake_binary, ops, solver_tree):
+    for op in ("sgesvdj", "sgesvdj_batched", "syevj", "utils/jacobi", "utils/gesvdj"):
+        directory = solver_tree / "src" / op
+        directory.mkdir(parents=True)
+        (directory / "source.cpp").touch()
+    sources = select(tmp_path, cmake_binary, ops, root=solver_tree)
+    selected = set(ops.split(";"))
+    assert ("utils/gesvdj/source.cpp" in sources) == bool(selected & {"sgesvdj", "sgesvdj_batched"})
+    assert ("utils/jacobi/source.cpp" in sources) == ("syevj" in selected)
+
+
+@pytest.mark.parametrize(
     "ops,arch,expected",
     [
         ("cmatinv_batched", "arch35", "OFF"),
@@ -224,6 +257,7 @@ def test_non_950_uses_stub_and_legacy_implementation(tmp_path, cmake_binary):
 
 def test_no_selection_builds_all_operators(tmp_path, cmake_binary):
     sources = select(tmp_path, cmake_binary, "")
+    assert "utils/gesvdj/aclsolver_gesvdj_info.cpp" in sources
     assert "cheevj/cheevj_host.cpp" in sources
     assert "sgetri/sgetri_kernel.cpp" in sources
     assert "cholesky/arch35/cholesky_host.cpp" in sources
