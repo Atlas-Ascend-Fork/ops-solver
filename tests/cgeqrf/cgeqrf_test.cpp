@@ -308,6 +308,11 @@ int RunPositiveCase(int deviceId, int M, int N, size_t aMatrixFileSize)
 
 int main(int argc, char** argv)
 {
+    if (argc > 4)
+    {
+        LOG_PRINT("Too many arguments.\n");
+        return ACL_ERROR_INVALID_PARAM;
+    }
     int deviceId = 0;
     int M = 1024;
     if ((argc > 1 && !ParseIntArg(argv[1], deviceId)) || deviceId < 0)

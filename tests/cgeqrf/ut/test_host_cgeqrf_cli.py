@@ -21,6 +21,8 @@ def test_cgeqrf_cli_arguments_are_parsed_strictly(tmp_path):
         ("0", "8x", "4"): "Invalid integer argument for M or N.",
         ("-1", "8", "4"): "Invalid deviceId.",
         ("0", "2147483647", "2147483647"): "Invalid or overflowing M, N",
+        ("0", "8", "4", "extra"): "Too many arguments.",
+        ("0", "8", "neg", "extra"): "Too many arguments.",
     }
     for arguments, message in rejected.items():
         run = subprocess.run(
