@@ -31,6 +31,7 @@ Host 侧共享 Python/C++ 工具，被各算子测试的 `data/gen_data.py` 与 
 | qr_file_case.h | 实数 QR 族（sgeqrf/sorgqr/sormqr）声明式冒烟套件的文件模式辅助：行主序↔列主序互转与行主序原样读写的公共件；设备调用序列（bufferSize 查询、devInfo 硬校验、输出非有限拒绝）保留在各 `*_test.cpp` 调用方 | sgeqrf/sorgqr/sormqr 的 `*_test.cpp`（`--files` 模式） |
 | cholesky/fixture_runner.cpp | Cholesky 五接口共享调用与设备管理 | cholesky/cpotrf_950 等 |
 | complex_solver_test.h | `Session`（ACL 初始化/设备/流/句柄与逆序释放）、`RunSingle`/`RunBatched`（读取→上传→指针数组→调用→同步→CheckInfo→落盘）：复数 LU 族测试的共享 ACL 资源管理与调用链 | cgetrf/cgetri/cgetri_batched/cmatinv_batched 的 `<op>_test.cpp`（薄封装）、tests/complex_solver |
+| getrf_lapack_test.h | getrf 与 LAPACK `xGETRF` 的一致性用例（GoogleTest 参数化）：主机侧 LAPACK 参考分解、设备侧 `info` 对比、主元范围与归一化残差检查；数据与参考结果运行时生成，不需要数据脚本。依赖 C++ 一致性测试基础库 `tests/common/framework` | `sgetrf_lapack_test.cpp`、`cgetrf_lapack_test.cpp` |
 | acl_runtime_guard.h | `AclRuntimeGuard`——设备测试入口共用的 ACL/solver 资源 RAII 守卫：构造后按创建顺序置 initialized/deviceSet 并填入 handle/stream，析构按 handle → stream → device → finalize 逆序释放；提前返回与异常抛出走同一析构路径 | cheevj/spotrf 的 `<op>_test.cpp`、complex_qr/profile_case.cpp |
 | lu_acl_stub.h | LU 族 Host 入口守卫的最小 ACL 接口桩（PointerGetAttributes/GetDevice/MemGetAddressRange/带容量校验的 MemcpyAsync/MallocHost 等），让 host TU 在无设备库时编译并演练入口校验 | cgetrf/cgetri/complex_solver 的 entry_guards Host 回归 |
 

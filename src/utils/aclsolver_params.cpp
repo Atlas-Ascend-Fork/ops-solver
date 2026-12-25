@@ -26,9 +26,9 @@
 namespace
 {
 constexpr int FUNCTION_COUNT = ACLSOLVER_FUNC_GEEV + 1;
-constexpr const char* UNKNOWN_PARAMS = "params was not created by aclsolverCreateParams or was already destroyed";
+constexpr const char* UNKNOWN_PARAMS = "params was not created by aclsolverDnCreateParams or was already destroyed";
 
-// The object records the algorithm selected for each routine through aclsolverSetAdvOptions; generic
+// The object records the algorithm selected for each routine through aclsolverDnSetAdvOptions; generic
 // routines read it with AclsolverParams::SelectedAlgorithm.
 struct SolverParams
 {
@@ -37,7 +37,7 @@ struct SolverParams
 
 static_assert(ACLSOLVER_ALG_0 == 0, "a value-initialized object must select the default algorithm");
 
-// The routine and algorithm combinations accepted by aclsolverSetAdvOptions. Any other combination
+// The routine and algorithm combinations accepted by aclsolverDnSetAdvOptions. Any other combination
 // is a wrong combination and is rejected with INVALID_VALUE.
 bool IsSupportedCombination(aclsolverFunction_t function, aclsolverAlgMode_t algo)
 {
@@ -65,7 +65,7 @@ std::mutex& RegistryMutex()
     return mutex;
 }
 
-// Every object returned by aclsolverCreateParams is registered. Destroy and configure consult the
+// Every object returned by aclsolverDnCreateParams is registered. Destroy and configure consult the
 // registry under the same lock before touching the pointer, so a pointer that was never created or
 // was already destroyed is rejected instead of freed or written through.
 std::set<void*>& Registry()
@@ -94,22 +94,22 @@ using AclsolverLogger::Trace;
 
 extern "C"
 {
-    aclsolverStatus_t aclsolverCreateParams(aclsolverParams_t* params)
+    aclsolverStatus_t aclsolverDnCreateParams(aclsolverParams_t* params)
     {
         if (params == nullptr)
         {
-            Reject("aclsolverCreateParams", "params is null");
+            Reject("aclsolverDnCreateParams", "params is null");
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
         if (PointsToDeviceMemory(params))
         {
-            Reject("aclsolverCreateParams", "params points to Device memory");
+            Reject("aclsolverDnCreateParams", "params points to Device memory");
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
         auto* object = new (std::nothrow) SolverParams();
         if (object == nullptr)
         {
-            Reject("aclsolverCreateParams", "memory allocation failed");
+            Reject("aclsolverDnCreateParams", "memory allocation failed");
             return ACLSOLVER_STATUS_ALLOC_FAILED;
         }
         bool registered = false;
@@ -132,20 +132,20 @@ extern "C"
         // Logging runs a user callback, so it must happen after the registry lock is released.
         if (!registered)
         {
-            Reject("aclsolverCreateParams", "memory allocation failed");
+            Reject("aclsolverDnCreateParams", "memory allocation failed");
             return ACLSOLVER_STATUS_ALLOC_FAILED;
         }
         // The previous content of *params is overwritten.
         *params = object;
-        Trace("aclsolverCreateParams", "created");
+        Trace("aclsolverDnCreateParams", "created");
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverDestroyParams(aclsolverParams_t params)
+    aclsolverStatus_t aclsolverDnDestroyParams(aclsolverParams_t params)
     {
         if (params == nullptr)
         {
-            Reject("aclsolverDestroyParams", "params is null");
+            Reject("aclsolverDnDestroyParams", "params is null");
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
         bool destroyed = false;
@@ -159,24 +159,24 @@ extern "C"
         }
         if (!destroyed)
         {
-            Reject("aclsolverDestroyParams", UNKNOWN_PARAMS);
+            Reject("aclsolverDnDestroyParams", UNKNOWN_PARAMS);
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
-        Trace("aclsolverDestroyParams", "destroyed");
+        Trace("aclsolverDnDestroyParams", "destroyed");
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
-                                             aclsolverAlgMode_t algo)
+    aclsolverStatus_t aclsolverDnSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
+                                               aclsolverAlgMode_t algo)
     {
         if (params == nullptr)
         {
-            Reject("aclsolverSetAdvOptions", "params is null");
+            Reject("aclsolverDnSetAdvOptions", "params is null");
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
         if (!IsSupportedCombination(function, algo))
         {
-            Reject("aclsolverSetAdvOptions", "wrong combination of function and algo");
+            Reject("aclsolverDnSetAdvOptions", "wrong combination of function and algo");
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
         bool stored = false;
@@ -190,12 +190,12 @@ extern "C"
         }
         if (!stored)
         {
-            Reject("aclsolverSetAdvOptions", UNKNOWN_PARAMS);
+            Reject("aclsolverDnSetAdvOptions", UNKNOWN_PARAMS);
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
         const std::string detail = "function=" + std::to_string(static_cast<int>(function)) +
                                    " algo=" + std::to_string(static_cast<int>(algo));
-        Trace("aclsolverSetAdvOptions", detail.c_str());
+        Trace("aclsolverDnSetAdvOptions", detail.c_str());
         return ACLSOLVER_STATUS_SUCCESS;
     }
 }  // extern "C"

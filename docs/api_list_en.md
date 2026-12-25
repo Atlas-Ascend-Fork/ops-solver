@@ -263,15 +263,15 @@ ops-solver provides cuSolver-style C APIs, managing the context through a handle
 
 | API | Description |
 |------|------|
-| [aclsolverCreateParams](en/create_params.md) | Creates the parameter object of the generic (X-prefixed) interfaces with the default algorithm for every routine; the output is overwritten and needs no initialization. |
-| [aclsolverDestroyParams](en/destroy_params.md) | Destroys the parameter object; a pointer that was not created by `aclsolverCreateParams` or was already destroyed returns `ACLSOLVER_STATUS_INVALID_VALUE` without being accessed. |
-| [aclsolverSetAdvOptions](en/set_adv_options.md) | Selects the algorithm of one routine in the parameter object; the accepted routine and algorithm combinations are described in the API page, and any other combination returns `ACLSOLVER_STATUS_INVALID_VALUE`. |
-| [aclsolverLoggerSetCallback](en/logger_set_callback.md) | Sets the logging callback; `nullptr` removes the callback, after which log messages are written to a file or the standard output. |
-| [aclsolverLoggerSetFile](en/logger_set_file.md) | Sets the log output file; the file is owned by the caller and must stay open until the log output is redirected or the process ends. |
-| [aclsolverLoggerOpenFile](en/logger_open_file.md) | Opens the log output file at the given path; the file is owned by the library and closed when the log output is redirected. |
-| [aclsolverLoggerSetLevel](en/logger_set_level.md) | Sets the maximum log level in the range from 0 to 5; the default is 0 (off). |
-| [aclsolverLoggerSetMask](en/logger_set_mask.md) | Sets the log mask; the default is 0 (off). |
-| [aclsolverLoggerForceDisable](en/logger_force_disable.md) | Disables logging for the entire run; later logging settings cannot enable it again. |
+| [aclsolverDnCreateParams](en/create_params.md) | Creates the parameter object of the generic (X-prefixed) interfaces with the default algorithm for every routine; the output is overwritten and needs no initialization. |
+| [aclsolverDnDestroyParams](en/destroy_params.md) | Destroys the parameter object; a pointer that was not created by `aclsolverDnCreateParams` or was already destroyed returns `ACLSOLVER_STATUS_INVALID_VALUE` without being accessed. |
+| [aclsolverDnSetAdvOptions](en/set_adv_options.md) | Selects the algorithm of one routine in the parameter object; the accepted routine and algorithm combinations are described in the API page, and any other combination returns `ACLSOLVER_STATUS_INVALID_VALUE`. |
+| [aclsolverDnLoggerSetCallback](en/logger_set_callback.md) | Sets the logging callback; `nullptr` removes the callback, after which log messages are written to a file or the standard output. |
+| [aclsolverDnLoggerSetFile](en/logger_set_file.md) | Sets the log output file; the file is owned by the caller and must stay open until the log output is redirected or the process ends. |
+| [aclsolverDnLoggerOpenFile](en/logger_open_file.md) | Opens the log output file at the given path; the file is owned by the library and closed when the log output is redirected. |
+| [aclsolverDnLoggerSetLevel](en/logger_set_level.md) | Sets the maximum log level in the range from 0 to 5; the default is 0 (off). |
+| [aclsolverDnLoggerSetMask](en/logger_set_mask.md) | Sets the log mask; the default is 0 (off). |
+| [aclsolverDnLoggerForceDisable](en/logger_force_disable.md) | Disables logging for the entire run; later logging settings cannot enable it again. |
 
 Logging is off by default and can also be enabled before the process starts through the environment variables `ACLSOLVERDN_LOG_LEVEL` (level, 0 to 5), `ACLSOLVERDN_LOG_MASK` (mask) and `ACLSOLVERDN_LOG_FILE` (output path, in which the first "%i" is replaced with the process id). Messages appear only when both the level and the mask are valid; an invalid value leaves logging off, and log messages are written to the standard output when the specified file cannot be opened. A file specified through the environment variables is created readable and writable by the current user only; when the file already exists, messages are appended only if the file belongs to the current user. Settings made through the logging APIs take precedence over the environment variables, which are not read in a privileged process.
 

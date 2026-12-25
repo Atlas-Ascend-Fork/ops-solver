@@ -29,7 +29,7 @@
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerSetMask(int mask);
+aclsolverStatus_t aclsolverDnLoggerSetMask(int mask);
 
 ```
 
@@ -49,7 +49,7 @@ aclsolverStatus_t aclsolverLoggerSetMask(int mask);
 
 ## 返回值
 
-`aclsolverLoggerSetMask`返回`aclsolverStatus_t`，始终为`ACLSOLVER_STATUS_SUCCESS`：
+`aclsolverDnLoggerSetMask`返回`aclsolverStatus_t`，始终为`ACLSOLVER_STATUS_SUCCESS`：
 
 | 返回 | 含义 |
 | --- | --- |
@@ -66,5 +66,5 @@ aclsolverStatus_t aclsolverLoggerSetMask(int mask);
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR | ACLSOLVER_LOG_MASK_API_TRACE);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR | ACLSOLVER_LOG_MASK_API_TRACE);
     ```

@@ -27,27 +27,27 @@ using AclsolverLogger::Trace;
 
 extern "C"
 {
-    aclsolverStatus_t aclsolverLoggerSetCallback(aclsolverLoggerCallback_t callback)
+    aclsolverStatus_t aclsolverDnLoggerSetCallback(aclsolverLoggerCallback_t callback)
     {
-        Trace("aclsolverLoggerSetCallback", (callback != nullptr) ? "callback=set" : "callback=null");
+        Trace("aclsolverDnLoggerSetCallback", (callback != nullptr) ? "callback=set" : "callback=null");
         std::lock_guard<std::mutex> guard(AclsolverLogger::Mutex());
         AclsolverLogger::State().callback = callback;
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverLoggerSetFile(FILE* file)
+    aclsolverStatus_t aclsolverDnLoggerSetFile(FILE* file)
     {
         if (file == nullptr)
         {
-            Reject("aclsolverLoggerSetFile", "file is null");
+            Reject("aclsolverDnLoggerSetFile", "file is null");
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
-        Trace("aclsolverLoggerSetFile", "file=set");
+        Trace("aclsolverDnLoggerSetFile", "file=set");
         FILE* previous = nullptr;
         {
             std::lock_guard<std::mutex> guard(AclsolverLogger::Mutex());
             AclsolverLogger::Config& config = AclsolverLogger::State();
-            // The caller owns config.sink; only the file opened through aclsolverLoggerOpenFile or
+            // The caller owns config.sink; only the file opened through aclsolverDnLoggerOpenFile or
             // the environment is closed here.
             previous = config.ownedFile;
             config.ownedFile = nullptr;
@@ -64,17 +64,17 @@ extern "C"
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile)
+    aclsolverStatus_t aclsolverDnLoggerOpenFile(const char* logFile)
     {
         if (logFile == nullptr)
         {
-            Reject("aclsolverLoggerOpenFile", "logFile is null");
+            Reject("aclsolverDnLoggerOpenFile", "logFile is null");
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
         FILE* file = std::fopen(logFile, "w");
         if (file == nullptr)
         {
-            Reject("aclsolverLoggerOpenFile", "logFile cannot be opened");
+            Reject("aclsolverDnLoggerOpenFile", "logFile cannot be opened");
             return ACLSOLVER_STATUS_INTERNAL_ERROR;
         }
         FILE* previous = nullptr;
@@ -92,36 +92,36 @@ extern "C"
             std::fclose(previous);
         }
         // Logging takes the same mutex, so it must happen after the lock is released.
-        Trace("aclsolverLoggerOpenFile", "opened");
+        Trace("aclsolverDnLoggerOpenFile", "opened");
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverLoggerSetLevel(int level)
+    aclsolverStatus_t aclsolverDnLoggerSetLevel(int level)
     {
         if (level < ACLSOLVER_LOG_LEVEL_OFF || level > AclsolverLogger::LOG_LEVEL_MAX)
         {
-            Reject("aclsolverLoggerSetLevel", "level is outside [0, 5]");
+            Reject("aclsolverDnLoggerSetLevel", "level is outside [0, 5]");
             return ACLSOLVER_STATUS_INVALID_VALUE;
         }
         const std::string detail = "level=" + std::to_string(level);
-        Trace("aclsolverLoggerSetLevel", detail.c_str());
+        Trace("aclsolverDnLoggerSetLevel", detail.c_str());
         std::lock_guard<std::mutex> guard(AclsolverLogger::Mutex());
         AclsolverLogger::State().level = level;
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverLoggerSetMask(int mask)
+    aclsolverStatus_t aclsolverDnLoggerSetMask(int mask)
     {
         const std::string detail = "mask=" + std::to_string(mask);
-        Trace("aclsolverLoggerSetMask", detail.c_str());
+        Trace("aclsolverDnLoggerSetMask", detail.c_str());
         std::lock_guard<std::mutex> guard(AclsolverLogger::Mutex());
         AclsolverLogger::State().mask = mask;
         return ACLSOLVER_STATUS_SUCCESS;
     }
 
-    aclsolverStatus_t aclsolverLoggerForceDisable(void)
+    aclsolverStatus_t aclsolverDnLoggerForceDisable(void)
     {
-        Trace("aclsolverLoggerForceDisable", "disabled");
+        Trace("aclsolverDnLoggerForceDisable", "disabled");
         std::lock_guard<std::mutex> guard(AclsolverLogger::Mutex());
         AclsolverLogger::State().forceDisabled = true;
         return ACLSOLVER_STATUS_SUCCESS;

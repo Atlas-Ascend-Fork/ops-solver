@@ -494,6 +494,82 @@ def test_suite_without_data_scripts_is_build_only(tmp_path):
     assert not (tmp_path / "execution.log").exists()
 
 
+def add_framework_test(directory, op, target, mode="pass"):
+    """List a conformance-test executable in the CMake target list of the fixture and create it.
+
+    mode is "pass", "fail" (exit code 7) or "missing" (listed, but not built).
+    """
+    with (directory / "build/solver_test_framework_targets.txt").open(
+        "a", encoding="utf-8"
+    ) as handle:
+        handle.write(f"{op}/{target}\n")
+    if mode == "missing":
+        return
+    binary = directory / "build/tests" / op / target
+    binary.parent.mkdir(parents=True, exist_ok=True)
+    binary.write_text(
+        '#!/bin/bash\nprintf "%s" "$0" >> execution.log\nprintf "\\n" >> execution.log\n'
+        + ("exit 7\n" if mode == "fail" else ""),
+        encoding="utf-8",
+    )
+    binary.chmod(0o700)
+
+
+@pytest.mark.parametrize("op", ["sgetrf", "cgetrf"])
+def test_lapack_test_of_an_existing_operator_runs_without_data_scripts(tmp_path, op):
+    """sgetrf and cgetrf keep their legacy <op>_test; their LAPACK test is a second executable."""
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, op, subnormal=op == "sgetrf")
+    add_framework_test(tmp_path, op, f"{op}_lapack_test")
+    result = run_smoke(tmp_path, op)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert f"[PASS] {op}_lapack_test" in result.stdout
+    assert (
+        f"{tmp_path}/build/tests/{op}/{op}_lapack_test\n"
+        in (tmp_path / "execution.log").read_text()
+    )
+
+
+def test_new_operator_main_test_runs_once_and_is_not_reported_as_build_only(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "newop")
+    add_framework_test(tmp_path, "newop", "newop_test")
+    result = run_smoke(tmp_path, "newop")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "SKIPPED" not in result.stderr
+    assert (tmp_path / "execution.log").read_text().splitlines() == [
+        f"{tmp_path}/build/tests/newop/newop_test"
+    ]
+
+
+def test_failing_lapack_test_fails_the_smoke_run(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "sgetrf", subnormal=True)
+    add_framework_test(tmp_path, "sgetrf", "sgetrf_lapack_test", mode="fail")
+    result = run_smoke(tmp_path, "sgetrf")
+    assert result.returncode == 7
+    assert "sgetrf_lapack_test failed (exit=7" in result.stderr
+    assert not (tmp_path / "execution.log").read_text().count("sgetrf_test")
+
+
+def test_listed_lapack_test_binary_must_exist(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "sgetrf", subnormal=True)
+    add_framework_test(tmp_path, "sgetrf", "sgetrf_lapack_test", mode="missing")
+    result = run_smoke(tmp_path, "sgetrf")
+    assert result.returncode != 0
+    assert "framework test executable is missing" in result.stderr
+
+
+def test_lapack_test_of_another_operator_is_not_run(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "cgetrf")
+    add_framework_test(tmp_path, "sgetrf", "sgetrf_lapack_test")
+    result = run_smoke(tmp_path, "cgetrf")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert not (tmp_path / "execution.log").exists()
+
+
 def test_complex_solver_requires_ascend950(tmp_path):
     make_smoke_repository(tmp_path)
     add_operator(tmp_path, "complex_solver")

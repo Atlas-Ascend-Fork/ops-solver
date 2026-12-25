@@ -206,7 +206,7 @@ inline const char* NameOf(const char* functionName) { return (functionName != nu
 
 inline const char* TextOf(const char* message) { return (message != nullptr) ? message : ""; }
 
-// The caller owns config.sink; only the file opened through aclsolverLoggerOpenFile or the
+// The caller owns config.sink; only the file opened through aclsolverDnLoggerOpenFile or the
 // environment is closed by aclsolver.
 inline FILE* SinkOf(const Config& config)
 {

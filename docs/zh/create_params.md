@@ -19,7 +19,7 @@
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverCreateParams(aclsolverParams_t* params);
+aclsolverStatus_t aclsolverDnCreateParams(aclsolverParams_t* params);
 
 ```
 
@@ -31,11 +31,11 @@ aclsolverStatus_t aclsolverCreateParams(aclsolverParams_t* params);
 
 ## 约束与状态
 
-参数对象由调用方负责释放，释放接口为aclsolverDestroyParams。本接口只访问Host内存，不启动设备任务。
+参数对象由调用方负责释放，释放接口为aclsolverDnDestroyParams。本接口只访问Host内存，不启动设备任务。
 
 ## 返回值
 
-`aclsolverCreateParams`返回`aclsolverStatus_t`：
+`aclsolverDnCreateParams`返回`aclsolverStatus_t`：
 
 | 返回 | 含义 |
 | --- | --- |
@@ -55,7 +55,7 @@ aclsolverStatus_t aclsolverCreateParams(aclsolverParams_t* params);
     #include "cann_ops_solver.h"
 
     aclsolverParams_t params = nullptr;
-    aclsolverStatus_t status = aclsolverCreateParams(&params);
+    aclsolverStatus_t status = aclsolverDnCreateParams(&params);
     ```
 
-    参数对象使用完毕后，调用aclsolverDestroyParams释放。
+    参数对象使用完毕后，调用aclsolverDnDestroyParams释放。

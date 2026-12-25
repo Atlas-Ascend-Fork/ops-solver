@@ -24,13 +24,13 @@ namespace AclsolverParams
  * @brief Algorithm that a generic (X-prefixed) routine must use for @p function.
  *
  * A generic routine calls this with the parameter object it received and the routine's own
- * aclsolverFunction_t value. It returns the algorithm stored by aclsolverSetAdvOptions, so a routine
+ * aclsolverFunction_t value. It returns the algorithm stored by aclsolverDnSetAdvOptions, so a routine
  * needs no knowledge of how the object is stored or validated.
  *
  * @param params Parameter object passed to the routine; nullptr selects the default parameters.
  * @param function The calling routine.
  * @return The selected algorithm, or ACLSOLVER_ALG_0 when @p params is nullptr, is not a live object
- *         created by aclsolverCreateParams, or @p function is outside its enumeration.
+ *         created by aclsolverDnCreateParams, or @p function is outside its enumeration.
  */
 aclsolverAlgMode_t SelectedAlgorithm(aclsolverParams_t params, aclsolverFunction_t function);
 }  // namespace AclsolverParams

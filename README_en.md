@@ -44,7 +44,7 @@ Based on the actual CPU architecture, select the corresponding `.run` installati
 
 Obtain the CANN software packages (toolkit/ops packages) from the [CANN official download center](https://www.hiascend.com/cann/download), and select the version matching the hardware based on the product series, CPU architecture, and operating system.
 
-Host-side build dependencies (Python/GCC/CMake/pigz/patch/LAPACK) can be installed in one go by `install_deps.sh` in the repository root directory. Among them, LAPACK is required only by the `tests/complex_qr` (Ascend 950) test target. If it is missing, `find_package(LAPACK REQUIRED)` in the configure phase of the test project fails directly (issue #373).
+Host-side build dependencies (Python/GCC/CMake/pigz/patch/LAPACK/GoogleTest) can be installed in one go by `install_deps.sh` in the repository root directory. Among them, LAPACK is required by the `tests/complex_qr` (Ascend 950) test target and by the C++ conformance test framework `tests/common/framework`, which uses LAPACK as its reference implementation; GoogleTest is required by tests built on the C++ conformance test framework (`tests/common/framework`), currently the LAPACK comparison tests of `tests/sgetrf` and `tests/cgetrf` (Ascend 950). When LAPACK is missing, `find_package(LAPACK REQUIRED)` in the configure phase of the `tests/complex_qr` test project fails directly (issue #373).
 
 ## ⬇️Source Code Download
 

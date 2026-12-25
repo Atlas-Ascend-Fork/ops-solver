@@ -17,7 +17,7 @@
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerForceDisable(void);
+aclsolverStatus_t aclsolverDnLoggerForceDisable(void);
 
 ```
 
@@ -31,7 +31,7 @@ aclsolverStatus_t aclsolverLoggerForceDisable(void);
 
 ## 返回值
 
-`aclsolverLoggerForceDisable`返回`aclsolverStatus_t`：
+`aclsolverDnLoggerForceDisable`返回`aclsolverStatus_t`：
 
 | 返回 | 含义 |
 | --- | --- |
@@ -48,5 +48,5 @@ aclsolverStatus_t aclsolverLoggerForceDisable(void);
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverLoggerForceDisable();
+    aclsolverDnLoggerForceDisable();
     ```

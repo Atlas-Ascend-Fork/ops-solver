@@ -31,7 +31,7 @@ The three parameters of the callback are described as follows.
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerSetCallback(aclsolverLoggerCallback_t callback);
+aclsolverStatus_t aclsolverDnLoggerSetCallback(aclsolverLoggerCallback_t callback);
 
 ```
 
@@ -55,7 +55,7 @@ Log messages produced inside the callback are written directly to the file or th
 
 ## Return Values
 
-`aclsolverLoggerSetCallback` returns `aclsolverStatus_t`:
+`aclsolverDnLoggerSetCallback` returns `aclsolverStatus_t`:
 
 | Return | Meaning |
 | --- | --- |
@@ -79,7 +79,7 @@ Log messages produced inside the callback are written directly to the file or th
         printf("[%d][%s] %s\n", logLevel, functionName, message);
     }
 
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
-    aclsolverLoggerSetCallback(OnSolverLog);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
+    aclsolverDnLoggerSetCallback(OnSolverLog);
     ```

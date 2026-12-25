@@ -191,7 +191,7 @@ extern "C"
      * @brief Create a parameter object for the generic (X-prefixed) interfaces
      *
      * The object is created with default values: every routine selects ACLSOLVER_ALG_0. It is host
-     * memory, opaque to users, and released by aclsolverDestroyParams. The previous content of
+     * memory, opaque to users, and released by aclsolverDnDestroyParams. The previous content of
      * @p *params is overwritten.
      *
      * @param params Output parameter to receive the created object (void**)
@@ -199,20 +199,20 @@ extern "C"
      *         ACLSOLVER_STATUS_INVALID_VALUE params is null or points to Device memory
      *         ACLSOLVER_STATUS_ALLOC_FAILED memory allocation failed
      */
-    aclsolverStatus_t aclsolverCreateParams(aclsolverParams_t* params);
+    aclsolverStatus_t aclsolverDnCreateParams(aclsolverParams_t* params);
 
     /**
-     * @brief Destroy a parameter object created by aclsolverCreateParams
+     * @brief Destroy a parameter object created by aclsolverDnCreateParams
      *
-     * Only objects returned by aclsolverCreateParams are destroyed. Any other pointer, including
+     * Only objects returned by aclsolverDnCreateParams are destroyed. Any other pointer, including
      * an object that was already destroyed, is rejected without being accessed.
      *
      * @param params The parameter object to destroy (void*)
      * @return ACLSOLVER_STATUS_SUCCESS success
      *         ACLSOLVER_STATUS_INVALID_VALUE params is null or is not a live object created by
-     *         aclsolverCreateParams
+     *         aclsolverDnCreateParams
      */
-    aclsolverStatus_t aclsolverDestroyParams(aclsolverParams_t params);
+    aclsolverStatus_t aclsolverDnDestroyParams(aclsolverParams_t params);
 
     /**
      * @brief Select the algorithm of one routine in a parameter object
@@ -226,15 +226,15 @@ extern "C"
      * Any other combination is a wrong combination. nullptr in place of the object is not accepted
      * here because there is nothing to configure.
      *
-     * @param params Parameter object created by aclsolverCreateParams (void*)
+     * @param params Parameter object created by aclsolverDnCreateParams (void*)
      * @param function The routine to be configured
      * @param algo The algorithm to select
      * @return ACLSOLVER_STATUS_SUCCESS success
      *         ACLSOLVER_STATUS_INVALID_VALUE params is null or is not a live object created by
-     *         aclsolverCreateParams, or function and algo form a wrong combination
+     *         aclsolverDnCreateParams, or function and algo form a wrong combination
      */
-    aclsolverStatus_t aclsolverSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
-                                             aclsolverAlgMode_t algo);
+    aclsolverStatus_t aclsolverDnSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
+                                               aclsolverAlgMode_t algo);
 
     /**
      * @brief Set the logging callback function
@@ -254,7 +254,7 @@ extern "C"
      * @param callback The callback function, or nullptr to remove it
      * @return ACLSOLVER_STATUS_SUCCESS success
      */
-    aclsolverStatus_t aclsolverLoggerSetCallback(aclsolverLoggerCallback_t callback);
+    aclsolverStatus_t aclsolverDnLoggerSetCallback(aclsolverLoggerCallback_t callback);
 
     /**
      * @brief Set the logging output file
@@ -274,13 +274,13 @@ extern "C"
      * @return ACLSOLVER_STATUS_SUCCESS success
      *         ACLSOLVER_STATUS_INVALID_VALUE file is null
      */
-    aclsolverStatus_t aclsolverLoggerSetFile(FILE* file);
+    aclsolverStatus_t aclsolverDnLoggerSetFile(FILE* file);
 
     /**
      * @brief Open a logging output file
      *
      * The file is created or truncated at @p logFile and owned by aclsolver: it is closed when
-     * logging is redirected by this function or aclsolverLoggerSetFile. @p logFile must not come
+     * logging is redirected by this function or aclsolverDnLoggerSetFile. @p logFile must not come
      * from an untrusted source in a privileged process.
      *
      * @note The call waits until messages still being written to the previous output have finished, so
@@ -294,7 +294,7 @@ extern "C"
      *         ACLSOLVER_STATUS_INVALID_VALUE logFile is null
      *         ACLSOLVER_STATUS_INTERNAL_ERROR the file cannot be opened
      */
-    aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile);
+    aclsolverStatus_t aclsolverDnLoggerOpenFile(const char* logFile);
 
     /**
      * @brief Set the maximum logging level
@@ -314,7 +314,7 @@ extern "C"
      * @return ACLSOLVER_STATUS_SUCCESS success
      *         ACLSOLVER_STATUS_INVALID_VALUE level is outside [0, 5]
      */
-    aclsolverStatus_t aclsolverLoggerSetLevel(int level);
+    aclsolverStatus_t aclsolverDnLoggerSetLevel(int level);
 
     /**
      * @brief Set the logging mask
@@ -322,7 +322,7 @@ extern "C"
      * @param mask Bitwise or of aclsolverLogMask_t values
      * @return ACLSOLVER_STATUS_SUCCESS success
      */
-    aclsolverStatus_t aclsolverLoggerSetMask(int mask);
+    aclsolverStatus_t aclsolverDnLoggerSetMask(int mask);
 
     /**
      * @brief Disable logging for the entire run
@@ -332,7 +332,7 @@ extern "C"
      *
      * @return ACLSOLVER_STATUS_SUCCESS success
      */
-    aclsolverStatus_t aclsolverLoggerForceDisable(void);
+    aclsolverStatus_t aclsolverDnLoggerForceDisable(void);
 
     /**
      * @brief Create Jacobi eigensolver parameters in a Host output slot initialized to NULL.

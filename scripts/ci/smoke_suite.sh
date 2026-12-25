@@ -31,8 +31,49 @@ run_bounded() {
     timeout --signal=TERM --kill-after=30s "${SMOKE_TEST_TIMEOUT_SECONDS}s" "$@"
 }
 
+# Run the test executables of one operator that are built with the C++ conformance test framework
+# (tests/common/framework). CMake lists them in build/solver_test_framework_targets.txt as <op>/<target>.
+# They validate themselves: exit code 0 is a pass, and any other exit code fails the smoke run.
+FRAMEWORK_TARGETS="${ROOT_PATH}/build/solver_test_framework_targets.txt"
+
+framework_has_target() {
+    [ -f "${FRAMEWORK_TARGETS}" ] && grep -Eq "^$1[[:space:]]*$" "${FRAMEWORK_TARGETS}"
+}
+
+run_framework_tests() {
+    local fw_op fw_test fw_entry status
+    [ -f "${FRAMEWORK_TARGETS}" ] || return 0
+    # 每行是 <算子名>/<程序名>。
+    while read -r fw_entry; do
+        fw_op="${fw_entry%%/*}"
+        fw_test="${fw_entry#*/}"
+        if [ -z "${fw_entry}" ] || [ "${fw_op}" != "$1" ] || [ "${fw_test}" = "${fw_entry}" ]; then
+            continue
+        fi
+        if [ ! -x "${ROOT_PATH}/build/tests/${fw_op}/${fw_test}" ]; then
+            echo "[ERROR] ${fw_op}: framework test executable is missing: build/tests/${fw_op}/${fw_test}" >&2
+            exit 1
+        fi
+        # </dev/null：循环正在读取清单文件，测试程序不能和循环共用标准输入，否则会读走后面的条目。
+        if run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${ROOT_PATH}/build/tests/${fw_op}/${fw_test}" </dev/null; then
+            echo "[PASS] ${fw_test}"
+        else
+            status=$?
+            echo "[ERROR] ${fw_op}: ${fw_test} failed (exit=${status}, 124=timeout)" >&2
+            exit "${status}"
+        fi
+    done < "${FRAMEWORK_TARGETS}"
+}
+
 for op in "$@"; do
     echo "==== smoke execute: ${op} ===="
+    run_framework_tests "${op}"
+    # When the operator's main test <op>_test is a framework test, it has just been run; the data-script
+    # flow below would otherwise report the same binary as build-only.
+    if framework_has_target "${op}/${op}_test"; then
+        echo "[PASS] ${op}"
+        continue
+    fi
     # Declared suites (tests/<op>/st/cases.json + st/golden.py) run through the common
     # generator/executor/comparator in tests/common/solver_smoke/runner.py. The
     # runner prints JSONL per case, exits 0 on pass/skip and non-zero otherwise.

@@ -57,3 +57,24 @@ target_compile_features(sgetrf_subnormal_pivot_test PRIVATE cxx_std_17)
 target_include_directories(sgetrf_subnormal_pivot_test PRIVATE "${OPS_SOLVER_SOURCE_DIR}/include" "${sgetrf_ACL_INCLUDE}")
 target_link_libraries(sgetrf_subnormal_pivot_test PRIVATE ${OPS_SOLVER} "${sgetrf_ACL_LIBRARY}")
 target_compile_options(sgetrf_subnormal_pivot_test PRIVATE -fno-fast-math -ffp-contract=off)
+
+# 以 LAPACK xGETRF 为标准的 GoogleTest 一致性测试。基础库会把它登记到构建目录的测试清单，
+# build.sh --run 与冒烟脚本据此运行它，退出码 0 即通过。单独配置本目录时不构建。
+if(NOT CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+    add_executable(sgetrf_lapack_test sgetrf_lapack_test.cpp)
+    target_include_directories(sgetrf_lapack_test PRIVATE
+        "${CMAKE_SOURCE_DIR}/include"
+        "${CMAKE_SOURCE_DIR}/tests/utils"
+        "$ENV{LINUX_INCLUDE_PATH}"
+    )
+    # 框架库必须排在 ACL 运行库之前：它是对 ACL 函数有引用的静态库，
+    # 排在后面时链接器无法再用前面的运行库解析这些引用。
+    include("${CMAKE_SOURCE_DIR}/tests/common/framework/framework.cmake")
+    solver_test_link_framework(sgetrf_lapack_test)
+    target_link_libraries(sgetrf_lapack_test PRIVATE
+        ${OPS_SOLVER}
+        $ENV{EAGER_LIBRARY_PATH}/libascendcl.so
+    )
+    # 与同目录其他测试保持一致：残差检查依赖主机浮点计算的结果，关闭乘加融合和快速数学优化。
+    target_compile_options(sgetrf_lapack_test PRIVATE -fno-fast-math -ffp-contract=off)
+endif()

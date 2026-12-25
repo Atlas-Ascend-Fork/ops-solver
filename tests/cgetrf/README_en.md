@@ -17,11 +17,14 @@ This test drives the new `aclsolverStatus_t` API (including the `aclsolverCgetrf
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── cgetrf_test.cpp     // Operator invocation sample
+│   ├── cgetrf_lapack_test.cpp // Conformance test against the LAPACK xGETRF (GoogleTest)
 │   ├── ut                  // Host regression guards (test_host_*.py)
 │   └── st                  // Declared smoke suite (tests/common/solver_smoke)
 │       ├── cases.json      // Case and accuracy verdict declarations
 │       └── golden.py       // CPU-side data construction (reproduces the legacy gen_data)
 ```
+
+`cgetrf_lapack_test` takes the `xGETRF` routines of the system LAPACK as its reference and checks `info`, the pivot range and the normalized residual of the device results. It needs the system LAPACK and GoogleTest (installed by `install_deps.sh` in the repository root), and `build.sh --run` and the CI smoke tests run it automatically; exit code 0 means it passed. The cases are defined in `tests/utils/getrf_lapack_test.h`.
 
 ## Operator Description
 

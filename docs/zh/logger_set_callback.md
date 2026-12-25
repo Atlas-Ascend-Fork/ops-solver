@@ -31,7 +31,7 @@ typedef void (*aclsolverLoggerCallback_t)(int logLevel, const char* functionName
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerSetCallback(aclsolverLoggerCallback_t callback);
+aclsolverStatus_t aclsolverDnLoggerSetCallback(aclsolverLoggerCallback_t callback);
 
 ```
 
@@ -55,7 +55,7 @@ message指针只在回调执行期间有效，回调如需保留消息内容，�
 
 ## 返回值
 
-`aclsolverLoggerSetCallback`返回`aclsolverStatus_t`：
+`aclsolverDnLoggerSetCallback`返回`aclsolverStatus_t`：
 
 | 返回 | 含义 |
 | --- | --- |
@@ -79,7 +79,7 @@ message指针只在回调执行期间有效，回调如需保留消息内容，�
         printf("[%d][%s] %s\n", logLevel, functionName, message);
     }
 
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
-    aclsolverLoggerSetCallback(OnSolverLog);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
+    aclsolverDnLoggerSetCallback(OnSolverLog);
     ```

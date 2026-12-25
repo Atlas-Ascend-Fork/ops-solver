@@ -10,14 +10,14 @@ This API is used together with [CreateParams](create_params.md). After the param
 
 ## Function Description
 
-Releases the parameter object created by aclsolverCreateParams.
+Releases the parameter object created by aclsolverDnCreateParams.
 
 ## Function Prototype
 
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverDestroyParams(aclsolverParams_t params);
+aclsolverStatus_t aclsolverDnDestroyParams(aclsolverParams_t params);
 
 ```
 
@@ -25,22 +25,22 @@ aclsolverStatus_t aclsolverDestroyParams(aclsolverParams_t params);
 
 | Parameter | Direction and Location | Description |
 | --- | --- | --- |
-| params | Input/host | The parameter object to be released, created by aclsolverCreateParams. |
+| params | Input/host | The parameter object to be released, created by aclsolverDnCreateParams. |
 
 ## Constraints and Status
 
-Only a parameter object created by aclsolverCreateParams and not yet released can be released. For any other pointer (including a parameter object that has already been released), the API returns an error without accessing the pointer.
+Only a parameter object created by aclsolverDnCreateParams and not yet released can be released. For any other pointer (including a parameter object that has already been released), the API returns an error without accessing the pointer.
 
 After the parameter object is released, the pointer to it can no longer be used. This API only accesses host memory and does not launch device tasks.
 
 ## Return Values
 
-`aclsolverDestroyParams` returns `aclsolverStatus_t`:
+`aclsolverDnDestroyParams` returns `aclsolverStatus_t`:
 
 | Return | Meaning |
 | --- | --- |
 | `ACLSOLVER_STATUS_SUCCESS` | The parameter object is released. |
-| `ACLSOLVER_STATUS_INVALID_VALUE` | params is a null pointer, or is not a parameter object created by aclsolverCreateParams and not yet released. |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | params is a null pointer, or is not a parameter object created by aclsolverDnCreateParams and not yet released. |
 
 ## Invocation Example
 
@@ -53,5 +53,5 @@ After the parameter object is released, the pointer to it can no longer be used.
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverStatus_t status = aclsolverDestroyParams(params);
+    aclsolverStatus_t status = aclsolverDnDestroyParams(params);
     ```

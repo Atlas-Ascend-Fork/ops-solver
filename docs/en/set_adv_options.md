@@ -27,7 +27,7 @@ Selects the algorithm for one routine in the parameter object. The API accepts t
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
+aclsolverStatus_t aclsolverDnSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
     aclsolverAlgMode_t algo);
 
 ```
@@ -36,7 +36,7 @@ aclsolverStatus_t aclsolverSetAdvOptions(aclsolverParams_t params, aclsolverFunc
 
 | Parameter | Direction and Location | Description |
 | --- | --- | --- |
-| params | Input/host | The parameter object, created by aclsolverCreateParams. |
+| params | Input/host | The parameter object, created by aclsolverDnCreateParams. |
 | function | Input/host | The routine to be configured, with a value of the aclsolverFunction_t enumeration. |
 | algo | Input/host | The algorithm selected for the routine, with a value of the aclsolverAlgMode_t enumeration. |
 
@@ -48,12 +48,12 @@ params cannot be a null pointer. This API only accesses host memory and does not
 
 ## Return Values
 
-`aclsolverSetAdvOptions` returns `aclsolverStatus_t`:
+`aclsolverDnSetAdvOptions` returns `aclsolverStatus_t`:
 
 | Return | Meaning |
 | --- | --- |
 | `ACLSOLVER_STATUS_SUCCESS` | The configuration succeeds, and the result is stored in the parameter object. |
-| `ACLSOLVER_STATUS_INVALID_VALUE` | params is a null pointer, or is not a parameter object created by aclsolverCreateParams and not yet released, or the combination of function and algo is not accepted. |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | params is a null pointer, or is not a parameter object created by aclsolverDnCreateParams and not yet released, or the combination of function and algo is not accepted. |
 
 ## Invocation Example
 
@@ -66,5 +66,5 @@ params cannot be a null pointer. This API only accesses host memory and does not
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverStatus_t status = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_1);
+    aclsolverStatus_t status = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_1);
     ```

@@ -10,14 +10,14 @@
 
 ## 功能说明
 
-按路径打开日志输出文件。文件不存在时创建文件，文件已存在时清空文件内容。打开后，未设置回调时日志消息写入该文件，每条消息占一行；已通过aclsolverLoggerSetCallback设置回调时，日志消息交付给回调，不写入该文件。
+按路径打开日志输出文件。文件不存在时创建文件，文件已存在时清空文件内容。打开后，未设置回调时日志消息写入该文件，每条消息占一行；已通过aclsolverDnLoggerSetCallback设置回调时，日志消息交付给回调，不写入该文件。
 
 ## 函数原型
 
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile);
+aclsolverStatus_t aclsolverDnLoggerOpenFile(const char* logFile);
 
 ```
 
@@ -29,7 +29,7 @@ aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile);
 
 ## 约束与状态
 
-文件由库管理。日志输出被本接口或者aclsolverLoggerSetFile重新设置时，库会关闭此前由本接口打开的文件。
+文件由库管理。日志输出被本接口或者aclsolverDnLoggerSetFile重新设置时，库会关闭此前由本接口打开的文件。
 
 日志默认关闭。只有未被强制关闭、级别不高于所设级别，并且对应的掩码位已置位的消息才会写入文件，详见[LoggerSetLevel](logger_set_level.md)。
 
@@ -39,7 +39,7 @@ aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile);
 
 ## 返回值
 
-`aclsolverLoggerOpenFile`返回`aclsolverStatus_t`：
+`aclsolverDnLoggerOpenFile`返回`aclsolverStatus_t`：
 
 | 返回 | 含义 |
 | --- | --- |
@@ -58,7 +58,7 @@ aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile);
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
-    aclsolverLoggerOpenFile("aclsolver.log");
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
+    aclsolverDnLoggerOpenFile("aclsolver.log");
     ```

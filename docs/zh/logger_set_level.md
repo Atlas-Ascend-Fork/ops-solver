@@ -28,7 +28,7 @@
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerSetLevel(int level);
+aclsolverStatus_t aclsolverDnLoggerSetLevel(int level);
 
 ```
 
@@ -64,7 +64,7 @@ aclsolverStatus_t aclsolverLoggerSetLevel(int level);
 
 ## 返回值
 
-`aclsolverLoggerSetLevel`返回`aclsolverStatus_t`：
+`aclsolverDnLoggerSetLevel`返回`aclsolverStatus_t`：
 
 | 返回 | 含义 |
 | --- | --- |
@@ -82,5 +82,5 @@ aclsolverStatus_t aclsolverLoggerSetLevel(int level);
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
     ```

@@ -26,6 +26,7 @@ Use the CANN environment matched in the repository README; for the verification 
 │   ├── real_lu_test_common.h       // Real LU test common header (shared by inverse-family test projects)
 │   ├── real_lu_test_impl.h         // Real LU test implementation header (shared by inverse-family test projects)
 │   ├── sgetrf_subnormal_pivot_test.cpp // Subnormal pivot dedicated regression
+│   ├── sgetrf_lapack_test.cpp      // Conformance test against the LAPACK xGETRF (GoogleTest)
 │   ├── ut                          // Host regression guards (test_host_*.py)
 │   └── data
 │       ├── gen_data.py             // Official sample input generation
@@ -35,6 +36,8 @@ Use the CANN environment matched in the repository README; for the verification 
 The build artifacts are `sgetrf_test`, `sgetrf_subnormal_pivot_test`, and `libsgetrf_adapter.so`.
 
 `sgetrf_test` performs the basic regression by default, and the `--files` mode integrates the official file sample; the subnormal test covers 2×2 subnormal numbers, normal small-value controls, and 513×1 subnormal long columns, requiring relative residuals ≤ 1e-5 by the input's own scale.
+
+`sgetrf_lapack_test` takes the `xGETRF` routines of the system LAPACK as its reference and checks `info`, the pivot range and the normalized residual of the device results. It needs the system LAPACK and GoogleTest (installed by `install_deps.sh` in the repository root), and `build.sh --run` and the CI smoke tests run it automatically; exit code 0 means it passed. The cases are defined in `tests/utils/getrf_lapack_test.h`.
 
 ## Operator Description
 

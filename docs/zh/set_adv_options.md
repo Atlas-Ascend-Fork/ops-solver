@@ -27,7 +27,7 @@
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
+aclsolverStatus_t aclsolverDnSetAdvOptions(aclsolverParams_t params, aclsolverFunction_t function,
     aclsolverAlgMode_t algo);
 
 ```
@@ -36,7 +36,7 @@ aclsolverStatus_t aclsolverSetAdvOptions(aclsolverParams_t params, aclsolverFunc
 
 | 参数 | 方向与位置 | 说明 |
 | --- | --- | --- |
-| params | 输入/host | 参数对象，由aclsolverCreateParams创建。 |
+| params | 输入/host | 参数对象，由aclsolverDnCreateParams创建。 |
 | function | 输入/host | 要配置的例程，取值为aclsolverFunction_t的枚举值。 |
 | algo | 输入/host | 为该例程选择的算法，取值为aclsolverAlgMode_t的枚举值。 |
 
@@ -48,12 +48,12 @@ params不能为空指针。本接口只访问Host内存，不启动设备任务�
 
 ## 返回值
 
-`aclsolverSetAdvOptions`返回`aclsolverStatus_t`：
+`aclsolverDnSetAdvOptions`返回`aclsolverStatus_t`：
 
 | 返回 | 含义 |
 | --- | --- |
 | `ACLSOLVER_STATUS_SUCCESS` | 配置成功，结果已保存到参数对象。 |
-| `ACLSOLVER_STATUS_INVALID_VALUE` | params为空指针，或者不是由aclsolverCreateParams创建且尚未释放的参数对象，或者function与algo的组合不被接受。 |
+| `ACLSOLVER_STATUS_INVALID_VALUE` | params为空指针，或者不是由aclsolverDnCreateParams创建且尚未释放的参数对象，或者function与algo的组合不被接受。 |
 
 ## 调用示例
 
@@ -66,5 +66,5 @@ params不能为空指针。本接口只访问Host内存，不启动设备任务�
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverStatus_t status = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_1);
+    aclsolverStatus_t status = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_1);
     ```

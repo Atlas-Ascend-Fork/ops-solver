@@ -19,7 +19,7 @@ The output parameter does not need to be initialized before the call, and its pr
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverCreateParams(aclsolverParams_t* params);
+aclsolverStatus_t aclsolverDnCreateParams(aclsolverParams_t* params);
 
 ```
 
@@ -31,11 +31,11 @@ aclsolverStatus_t aclsolverCreateParams(aclsolverParams_t* params);
 
 ## Constraints and Status
 
-The caller releases the parameter object through aclsolverDestroyParams. This API only accesses host memory and does not launch device tasks.
+The caller releases the parameter object through aclsolverDnDestroyParams. This API only accesses host memory and does not launch device tasks.
 
 ## Return Values
 
-`aclsolverCreateParams` returns `aclsolverStatus_t`:
+`aclsolverDnCreateParams` returns `aclsolverStatus_t`:
 
 | Return | Meaning |
 | --- | --- |
@@ -55,7 +55,7 @@ The caller releases the parameter object through aclsolverDestroyParams. This AP
     #include "cann_ops_solver.h"
 
     aclsolverParams_t params = nullptr;
-    aclsolverStatus_t status = aclsolverCreateParams(&params);
+    aclsolverStatus_t status = aclsolverDnCreateParams(&params);
     ```
 
-    After the parameter object is no longer used, release it through aclsolverDestroyParams.
+    After the parameter object is no longer used, release it through aclsolverDnDestroyParams.

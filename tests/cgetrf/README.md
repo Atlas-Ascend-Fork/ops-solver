@@ -17,11 +17,14 @@ Solver Cgetrf算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cgetrf_test.cpp     // 算子调用样例
+│   ├── cgetrf_lapack_test.cpp // 与 LAPACK xGETRF 对比的一致性测试（GoogleTest）
 │   ├── ut                  // Host 回归守卫（test_host_*.py）
 │   └── st                  // 声明式冒烟套件（tests/common/solver_smoke）
 │       ├── cases.json      // 用例与精度判据声明
 │       └── golden.py       // CPU 侧数据构造（复现存量 gen_data）
 ```
+
+`cgetrf_lapack_test` 以系统 LAPACK 的 `xGETRF` 为参考，检查设备结果的 `info`、主元下标范围和归一化残差。它依赖系统 LAPACK 和 GoogleTest（可由仓库根目录的 `install_deps.sh` 安装），`build.sh --run` 和 CI 冒烟会自动运行它，退出码 0 即通过。用例定义在 `tests/utils/getrf_lapack_test.h`。
 
 ## 算子描述
 

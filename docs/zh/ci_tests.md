@@ -30,6 +30,7 @@ PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。下文的超时
   - 未被上述规则识别且非纯文档的路径一律回退全算子（fail-closed）；选中算子为空时仅 `reason=none` 允许退出 0，其余原因按配置错误失败，不产生假通过。
 - 不支持当前架构的测试在两个层面声明，不维护容易过时的芯片名单：编译期由 `tests/<op>/CMakeLists.txt` 的 `SOLVER_TEST_ARCH` 门控跳过构建（根 `CMakeLists.txt` 将 `--soc` 映射为 arch35（ascend950*）/arch22（ascend910*）/arch20（ascend310p*））；执行期已迁入声明式框架的算子由 `tests/<op>/st/cases.json` 的 `requires_arch` 门控（runner 把 `--soc` 映射为同一标签）。缺二进制时仅当门控消息存在于构建日志且构建树中没有该算子的测试目标才允许跳过；无条件打印门控类告警但正常生成测试目标的算子（如 ccgels/cungqr/cunmqr），缺二进制一律按构建失败处理。
 - 与 `build.sh --run` 一致：Real LU/QR 独立套件运行自带小规模功能与边界用例，Sgetrf 还执行次正规数回归；其他缺少数据脚本的套件只做编译检查并明确跳过执行。
+- 使用 C++ 一致性测试基础库（`tests/common/framework`）的测试程序随所属算子一起选中，例如 `sgetrf`、`cgetrf` 的 LAPACK 对比测试。CMake 配置时把它们登记到构建目录的 `solver_test_framework_targets.txt`，`build.sh --run` 和冒烟脚本据此逐个运行，退出码 0 即通过；它们自带校验，不需要数据脚本，也不需要在脚本中登记。算子的主测试 `<op>_test` 本身就是这类测试时，只运行它，不再走数据脚本流程。
 - 一次构建后逐个运行算子。总预算 2340 秒、单算子执行预算 240 秒，另有 30 秒强制退出宽限；脚本默认与 workflow 注入一致，两个值分别可用 `SMOKE_TIMEOUT_SECONDS` 和 `SMOKE_TEST_TIMEOUT_SECONDS` 调整。总预算从启动 smoke_suite.sh 时开始，覆盖构建和所选测试的执行。文件清单下载、算子选择和后续日志归档均在计时范围之外。
 
 ## 性能回归（可选，手动触发）

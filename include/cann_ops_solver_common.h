@@ -85,7 +85,7 @@ extern "C"
     /*! \brief Opaque parameter object. Passing nullptr selects the default parameters.
      *
      * Aligned with cusolverDnParams_t. An implementation that needs an explicit object
-     * must also ship aclsolverCreateParams / aclsolverDestroyParams.
+     * must also ship aclsolverDnCreateParams / aclsolverDnDestroyParams.
      */
     typedef void* aclsolverParams_t;
 
@@ -164,7 +164,7 @@ extern "C"
     } aclsolverLibraryPropertyType_t;
 
     /*! \brief Algorithm selected for a generic (X-prefixed) interface.
-     * The routines that support each value are listed with aclsolverSetAdvOptions.
+     * The routines that support each value are listed with aclsolverDnSetAdvOptions.
      */
     typedef enum
     {
@@ -173,7 +173,7 @@ extern "C"
         ACLSOLVER_ALG_2 = 2  /**< alternate algorithm */
     } aclsolverAlgMode_t;
 
-    /*! \brief Routine configured through aclsolverSetAdvOptions */
+    /*! \brief Routine configured through aclsolverDnSetAdvOptions */
     typedef enum
     {
         ACLSOLVER_FUNC_GETRF = 0,       /**< LU factorization */

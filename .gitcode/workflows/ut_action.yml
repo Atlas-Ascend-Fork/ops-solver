@@ -25,6 +25,9 @@ jobs:
           set -e
           cd "${{ steps.process_checkout.outputs.path }}"
           python3 -m pip install -r requirements.txt
+          # tests/common/test_host_framework_lapack.py needs the system LAPACK. run_host_ut.sh is called with
+          # --skip-install below, so the dependency is installed here; on failure that case skips itself.
+          apt-get install -y libblas-dev liblapack-dev || echo "[WARN] LAPACK is unavailable; the framework self-check will be skipped"
           bash scripts/ci/prepare_makeself.sh
           export SOLVER_MAKESELF_PATH="${SOLVER_MAKESELF_CACHE}"
           bash scripts/ci/run_host_ut.sh --skip-install

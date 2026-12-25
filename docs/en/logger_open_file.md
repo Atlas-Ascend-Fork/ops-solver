@@ -10,14 +10,14 @@ The output conditions of log messages are set through [LoggerSetLevel](logger_se
 
 ## Function Description
 
-Opens the log output file by path. The file is created if it does not exist, and its content is cleared if it exists. After the file is opened, log messages are written to it, with one message per line, when no callback is set; when a callback has been set through aclsolverLoggerSetCallback, log messages are delivered to the callback and are not written to it.
+Opens the log output file by path. The file is created if it does not exist, and its content is cleared if it exists. After the file is opened, log messages are written to it, with one message per line, when no callback is set; when a callback has been set through aclsolverDnLoggerSetCallback, log messages are delivered to the callback and are not written to it.
 
 ## Function Prototype
 
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile);
+aclsolverStatus_t aclsolverDnLoggerOpenFile(const char* logFile);
 
 ```
 
@@ -29,7 +29,7 @@ aclsolverStatus_t aclsolverLoggerOpenFile(const char* logFile);
 
 ## Constraints and Status
 
-The file is managed by the library. When the log output is redirected by this API or by aclsolverLoggerSetFile, the library closes the file previously opened by this API.
+The file is managed by the library. When the log output is redirected by this API or by aclsolverDnLoggerSetFile, the library closes the file previously opened by this API.
 
 Logging is off by default. A message is written to the file only when logging is not forcibly disabled, the level of the message is not higher than the configured level, and the corresponding mask bit is set, see [LoggerSetLevel](logger_set_level.md).
 
@@ -39,7 +39,7 @@ In a privileged process, the path must not come from an untrusted source.
 
 ## Return Values
 
-`aclsolverLoggerOpenFile` returns `aclsolverStatus_t`:
+`aclsolverDnLoggerOpenFile` returns `aclsolverStatus_t`:
 
 | Return | Meaning |
 | --- | --- |
@@ -58,7 +58,7 @@ In a privileged process, the path must not come from an untrusted source.
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
-    aclsolverLoggerOpenFile("aclsolver.log");
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
+    aclsolverDnLoggerOpenFile("aclsolver.log");
     ```

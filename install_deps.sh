@@ -508,7 +508,8 @@ install_patch() {
 }
 
 # 复数 QR/最小二乘的 complex_qr 测试目标在 Ascend 950 分支无条件
-# find_package(LAPACK REQUIRED)（tests/complex_qr/CMakeLists.txt），依赖缺失时
+# find_package(LAPACK REQUIRED)（tests/complex_qr/CMakeLists.txt），LAPACK 同时是 C++ 一致性测试
+# 基础库的参考实现（tests/common/framework）。依赖缺失时
 # 测试工程配置阶段直接失败且此前无任何安装/提示（issue #373）。库存在性不能用
 # ldconfig 的子串判断：liblapack.so.3 运行库也会命中 "liblapack.so"，但缺少
 # 无版本链接库/BLAS 时 find_package(LAPACK) 仍失败。这里用与消费者相同的 CMake
@@ -592,11 +593,56 @@ install_lapack() {
             echo "Cannot verify LAPACK after installation: failed to create a temporary probe directory" >&2
             exit 1
         elif [[ ${lapack_rc} -ne 0 ]]; then
-            echo "LAPACK installation failed, install manually (required by tests/complex_qr on Ascend 950)"
+            echo "LAPACK installation failed, install manually (required by tests/complex_qr and the LAPACK comparison tests of tests/sgetrf and tests/cgetrf on Ascend 950, and by the host self-check tests/common/test_host_framework_lapack.py)"
             exit 1
         fi
     fi
     echo "LAPACK installed successfully"
+}
+
+# C++ 一致性测试基础库（tests/common/framework/framework.cmake）需要 GoogleTest，目前的使用方是
+# tests/sgetrf、tests/cgetrf 的 LAPACK 对比测试（Ascend 950）。基础库优先链接系统中已编译的 GoogleTest，找不到时从
+# /usr/src/googletest 的源码现场编译；Debian/Ubuntu 的 libgtest-dev 只提供源码，因此两种形式
+# 任意一种存在都算已安装。
+gtest_findable() {
+    local pattern
+    if [[ -f /usr/src/googletest/CMakeLists.txt ]]; then
+        return 0
+    fi
+    for pattern in "/usr/lib/libgtest.*" "/usr/lib/*/libgtest.*" "/usr/lib64/libgtest.*" \
+                   "/usr/local/lib/libgtest.*" "/usr/local/lib64/libgtest.*" "/opt/homebrew/lib*/libgtest.*"; do
+        if [[ -n "$(compgen -G "${pattern}")" ]]; then
+            return 0
+        fi
+    done
+    return 1
+}
+
+install_gtest() {
+    echo -e "\n==== Checking GoogleTest ===="
+    if gtest_findable; then
+        echo "GoogleTest has been installed"
+        return
+    fi
+    echo "Installing GoogleTest..."
+    case "$OS" in
+        debian)
+            # run_command 在命令失败时会退出脚本；GoogleTest 只被 Ascend 950 的一致性测试使用，
+            # 装不上时在下面提示手动安装，不中断其余依赖的安装。
+            (run_command sudo "$PKG_MANAGER" install -y libgtest-dev) || true
+            ;;
+        rhel|euler)
+            (run_command sudo "$PKG_MANAGER" install -y gtest-devel) || true
+            ;;
+        macos)
+            (run_command brew install googletest) || true
+            ;;
+    esac
+    if gtest_findable; then
+        echo "GoogleTest installed successfully"
+    else
+        echo "GoogleTest installation failed, install manually (required by the LAPACK comparison tests under tests/sgetrf and tests/cgetrf on Ascend 950; Debian/Ubuntu: libgtest-dev, RHEL/openEuler: gtest-devel, macOS: brew install googletest)"
+    fi
 }
 
 main() {
@@ -614,6 +660,7 @@ main() {
     install_dos2unix
     install_patch
     install_lapack
+    install_gtest
 
     echo -e "===================================================="
     if [[ "${PIGZ_SKIPPED:-false}" == "true" ]]; then

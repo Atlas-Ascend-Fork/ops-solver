@@ -10,14 +10,14 @@ The output conditions of log messages are set through [LoggerSetLevel](logger_se
 
 ## Function Description
 
-Sets the log output file to a file already opened by the caller. After the setting, log messages are written to this file, with one message per line, when no callback is set; when a callback has been set through aclsolverLoggerSetCallback, log messages are delivered to the callback and are not written to this file.
+Sets the log output file to a file already opened by the caller. After the setting, log messages are written to this file, with one message per line, when no callback is set; when a callback has been set through aclsolverDnLoggerSetCallback, log messages are delivered to the callback and are not written to this file.
 
 ## Function Prototype
 
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerSetFile(FILE* file);
+aclsolverStatus_t aclsolverDnLoggerSetFile(FILE* file);
 
 ```
 
@@ -35,7 +35,7 @@ The file must be an ordinary file stream (for example, the return value of fopen
 
 Logging is off by default. A message is written to the file only when logging is not forcibly disabled, the level of the message is not higher than the configured level, and the corresponding mask bit is set, see [LoggerSetLevel](logger_set_level.md).
 
-After this API is called, the file previously opened by aclsolverLoggerOpenFile or specified by the environment variable is closed by the library.
+After this API is called, the file previously opened by aclsolverDnLoggerOpenFile or specified by the environment variable is closed by the library.
 
 This API returns after the messages still being written to the previous log output have finished, so the caller may close the previous output stream once it returns. The caller must not hold the lock of the current log output stream (for example, after calling flockfile on standard output) when calling this API: a message that another thread is writing to that stream cannot finish, and this API then waits indefinitely.
 
@@ -43,7 +43,7 @@ In a privileged process, the file must not come from an untrusted source.
 
 ## Return Values
 
-`aclsolverLoggerSetFile` returns `aclsolverStatus_t`:
+`aclsolverDnLoggerSetFile` returns `aclsolverStatus_t`:
 
 | Return | Meaning |
 | --- | --- |
@@ -65,8 +65,8 @@ In a privileged process, the file must not come from an untrusted source.
 
     FILE* logFile = fopen("aclsolver.log", "w");
     if (logFile != nullptr) {
-        aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
-        aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
-        aclsolverLoggerSetFile(logFile);
+        aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+        aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
+        aclsolverDnLoggerSetFile(logFile);
     }
     ```

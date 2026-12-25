@@ -112,45 +112,45 @@ static void Reentering(int, const char*, const char*)
 {
     ++g_reenterCalls;
     aclsolverParams_t fresh = nullptr;
-    aclsolverCreateParams(&fresh);
-    aclsolverSetAdvOptions(fresh, ACLSOLVER_FUNC_POTRF, ACLSOLVER_ALG_0);
-    aclsolverDestroyParams(fresh);
-    aclsolverLoggerSetMask(31);
-    aclsolverLoggerSetFile(stdout);
-    aclsolverLoggerOpenFile(g_logPath);
+    aclsolverDnCreateParams(&fresh);
+    aclsolverDnSetAdvOptions(fresh, ACLSOLVER_FUNC_POTRF, ACLSOLVER_ALG_0);
+    aclsolverDnDestroyParams(fresh);
+    aclsolverDnLoggerSetMask(31);
+    aclsolverDnLoggerSetFile(stdout);
+    aclsolverDnLoggerOpenFile(g_logPath);
 }
 
 static int ParamsScenario()
 {
     int token = 0;
     aclsolverParams_t params = &token;
-    int createOk = aclsolverCreateParams(&params);
+    int createOk = aclsolverDnCreateParams(&params);
     int isFresh = (params != &token);
-    int createNull = aclsolverCreateParams(nullptr);
+    int createNull = aclsolverDnCreateParams(nullptr);
     aclsolverParams_t device = nullptr;
     devicePointer = &device;
-    int createDevice = aclsolverCreateParams(&device);
+    int createDevice = aclsolverDnCreateParams(&device);
     devicePointer = nullptr;
-    int advNull = aclsolverSetAdvOptions(nullptr, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_0);
-    int advBadFunction = aclsolverSetAdvOptions(params, static_cast<aclsolverFunction_t>(99), ACLSOLVER_ALG_0);
-    int advBadAlgo = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, static_cast<aclsolverAlgMode_t>(7));
-    int advAlgo1 = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_1);
-    int advAlgo1Potrf = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_POTRF, ACLSOLVER_ALG_1);
-    int advAlgo2Syevd = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_SYEVD, ACLSOLVER_ALG_2);
-    int advAlgo2Getrf = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_2);
-    int advOk = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GEEV, ACLSOLVER_ALG_0);
+    int advNull = aclsolverDnSetAdvOptions(nullptr, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_0);
+    int advBadFunction = aclsolverDnSetAdvOptions(params, static_cast<aclsolverFunction_t>(99), ACLSOLVER_ALG_0);
+    int advBadAlgo = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, static_cast<aclsolverAlgMode_t>(7));
+    int advAlgo1 = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_1);
+    int advAlgo1Potrf = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_POTRF, ACLSOLVER_ALG_1);
+    int advAlgo2Syevd = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_SYEVD, ACLSOLVER_ALG_2);
+    int advAlgo2Getrf = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_2);
+    int advOk = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GEEV, ACLSOLVER_ALG_0);
     // 将来的通用接口通过这个入口读取配置：保存的值能读回，空指针和非法对象得到默认算法
     int readGetrf = AclsolverParams::SelectedAlgorithm(params, ACLSOLVER_FUNC_GETRF);
     int readSyevd = AclsolverParams::SelectedAlgorithm(params, ACLSOLVER_FUNC_SYEVD);
     int readDefault = AclsolverParams::SelectedAlgorithm(nullptr, ACLSOLVER_FUNC_GETRF);
     int readForeign = AclsolverParams::SelectedAlgorithm(&token, ACLSOLVER_FUNC_GETRF);
-    int advForeign = aclsolverSetAdvOptions(&token, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_0);
+    int advForeign = aclsolverDnSetAdvOptions(&token, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_0);
     int tokenIntact = (token == 0);
-    int destroyNull = aclsolverDestroyParams(nullptr);
-    int destroyForeign = aclsolverDestroyParams(&token);
-    int destroyOk = aclsolverDestroyParams(params);
-    int destroyTwice = aclsolverDestroyParams(params);
-    int advAfterDestroy = aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_0);
+    int destroyNull = aclsolverDnDestroyParams(nullptr);
+    int destroyForeign = aclsolverDnDestroyParams(&token);
+    int destroyOk = aclsolverDnDestroyParams(params);
+    int destroyTwice = aclsolverDnDestroyParams(params);
+    int advAfterDestroy = aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_0);
     std::printf("RESULT params %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", createOk,
                 isFresh, createNull, createDevice, advNull, advBadFunction, advBadAlgo, advAlgo1, advAlgo1Potrf,
                 advAlgo2Syevd, advAlgo2Getrf, advOk, readGetrf, readSyevd, readDefault, readForeign, advForeign,
@@ -161,35 +161,35 @@ static int ParamsScenario()
 static int LoggerScenario(const char* logPath, const char* badPath)
 {
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_ERROR, "fn", "default-off");
-    int levelOk = aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_INFO);
-    int levelHigh = aclsolverLoggerSetLevel(6);
-    int levelLow = aclsolverLoggerSetLevel(-1);
-    int maskOk = aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR | ACLSOLVER_LOG_MASK_INFO);
-    int maskAny = aclsolverLoggerSetMask(32);
-    int maskRestore = aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR | ACLSOLVER_LOG_MASK_INFO);
-    int setCallbackNull = aclsolverLoggerSetCallback(nullptr);
+    int levelOk = aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_INFO);
+    int levelHigh = aclsolverDnLoggerSetLevel(6);
+    int levelLow = aclsolverDnLoggerSetLevel(-1);
+    int maskOk = aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR | ACLSOLVER_LOG_MASK_INFO);
+    int maskAny = aclsolverDnLoggerSetMask(32);
+    int maskRestore = aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR | ACLSOLVER_LOG_MASK_INFO);
+    int setCallbackNull = aclsolverDnLoggerSetCallback(nullptr);
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_ERROR, "fn", "error-on");
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_HINTS, "fn", "hints-masked");
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_API_TRACE, "fn", "trace-above-level");
     std::printf("RESULT levelmask %d %d %d %d %d %d %d\n", levelOk, levelHigh, levelLow, maskOk, maskAny,
                 maskRestore, setCallbackNull);
 
-    int setFileNull = aclsolverLoggerSetFile(nullptr);
-    int openNull = aclsolverLoggerOpenFile(nullptr);
-    int openBad = aclsolverLoggerOpenFile(badPath);
-    int openOk = aclsolverLoggerOpenFile(logPath);
+    int setFileNull = aclsolverDnLoggerSetFile(nullptr);
+    int openNull = aclsolverDnLoggerOpenFile(nullptr);
+    int openBad = aclsolverDnLoggerOpenFile(badPath);
+    int openOk = aclsolverDnLoggerOpenFile(logPath);
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_INFO, "fn", "info-to-file");
     std::printf("RESULT file %d %d %d %d\n", setFileNull, openNull, openBad, openOk);
 
-    int setCallback = aclsolverLoggerSetCallback(Capture);
+    int setCallback = aclsolverDnLoggerSetCallback(Capture);
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_ERROR, "api", "error-to-callback");
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_INFO, "api", "info-to-callback");
     int captureCount = g_count;
-    int setReentrant = aclsolverLoggerSetCallback(Reentrant);
+    int setReentrant = aclsolverDnLoggerSetCallback(Reentrant);
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_ERROR, "api", "outer");
-    int setThrowing = aclsolverLoggerSetCallback(Throwing);
+    int setThrowing = aclsolverDnLoggerSetCallback(Throwing);
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_ERROR, "api", "from-throwing-callback");
-    int force = aclsolverLoggerForceDisable();
+    int force = aclsolverDnLoggerForceDisable();
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_ERROR, "api", "after-force");
     std::printf("RESULT callback %d %d %d %d %d %d %d %s %s %d\n", setCallback, setReentrant, setThrowing, force,
                 captureCount, g_reentrantCalls, g_throwingCalls, captureCount > 0 ? g_entries[captureCount - 1].name : "",
@@ -202,9 +202,9 @@ static int HookScenario()
 {
     int status = Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "hook-off");
     int offCalls = g_count;
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
-    aclsolverLoggerSetCallback(Capture);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
+    aclsolverDnLoggerSetCallback(Capture);
     Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "hook-on");
     Cholesky::ReportError(ACLSOLVER_STATUS_SUCCESS, "not-an-error");
     std::printf("RESULT hook %d %d %d %s %s %d\n", status, offCalls, g_count, g_entries[0].name, g_entries[0].text,
@@ -214,18 +214,18 @@ static int HookScenario()
 
 static int TraceScenario()
 {
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
-    aclsolverLoggerSetMask(31);
-    aclsolverLoggerSetCallback(Capture);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
+    aclsolverDnLoggerSetMask(31);
+    aclsolverDnLoggerSetCallback(Capture);
     aclsolverParams_t params = nullptr;
-    aclsolverCreateParams(&params);
-    aclsolverSetAdvOptions(params, static_cast<aclsolverFunction_t>(99), ACLSOLVER_ALG_0);
-    aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GEEV, ACLSOLVER_ALG_0);
-    aclsolverDestroyParams(params);
-    aclsolverDestroyParams(params);
-    aclsolverLoggerSetMask(31);
-    aclsolverLoggerForceDisable();
-    aclsolverLoggerSetLevel(1);
+    aclsolverDnCreateParams(&params);
+    aclsolverDnSetAdvOptions(params, static_cast<aclsolverFunction_t>(99), ACLSOLVER_ALG_0);
+    aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GEEV, ACLSOLVER_ALG_0);
+    aclsolverDnDestroyParams(params);
+    aclsolverDnDestroyParams(params);
+    aclsolverDnLoggerSetMask(31);
+    aclsolverDnLoggerForceDisable();
+    aclsolverDnLoggerSetLevel(1);
     std::printf("RESULT trace %d\n", g_count);
     for (int i = 0; i < g_count; ++i)
     {
@@ -237,24 +237,24 @@ static int TraceScenario()
 static int ReenterScenario(const char* logPath)
 {
     g_logPath = logPath;
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
-    aclsolverLoggerSetMask(31);
-    aclsolverLoggerSetCallback(Reentering);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
+    aclsolverDnLoggerSetMask(31);
+    aclsolverDnLoggerSetCallback(Reentering);
     aclsolverParams_t params = nullptr;
-    aclsolverCreateParams(&params);
-    aclsolverSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_0);
-    aclsolverDestroyParams(params);
-    aclsolverLoggerSetCallback(nullptr);
+    aclsolverDnCreateParams(&params);
+    aclsolverDnSetAdvOptions(params, ACLSOLVER_FUNC_GETRF, ACLSOLVER_ALG_0);
+    aclsolverDnDestroyParams(params);
+    aclsolverDnLoggerSetCallback(nullptr);
     std::printf("RESULT reenter %d\n", g_reenterCalls);
     return 0;
 }
 
 static int SuppressScenario(const char* logPath)
 {
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
-    aclsolverLoggerSetCallback(Capture);
-    aclsolverLoggerOpenFile(logPath);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
+    aclsolverDnLoggerSetCallback(Capture);
+    aclsolverDnLoggerOpenFile(logPath);
     AclsolverLogger::Log(ACLSOLVER_LOG_LEVEL_ERROR, "api", "before-scope");
     {
         AclsolverLogger::CallbackSuppression suppress;
@@ -268,10 +268,10 @@ static int SuppressScenario(const char* logPath)
 // 真实的句柄清理函数在循环中报错时不得触发用户回调：回调若对同一句柄重入，会使循环持有的引用失效
 static int CleanupScenario(const char* logPath)
 {
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
-    aclsolverLoggerSetCallback(Capture);
-    aclsolverLoggerOpenFile(logPath);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR);
+    aclsolverDnLoggerSetCallback(Capture);
+    aclsolverDnLoggerOpenFile(logPath);
     int token = 0;
     _aclsolver_handle handle{};
     handle.choleskyScratch = {{&token, 16, nullptr}, {&token, 32, nullptr}};
@@ -283,20 +283,20 @@ static int CleanupScenario(const char* logPath)
 // 调用方持有标准输出的流锁时调用本库：写日志的线程会等待这把流锁，库不得在这期间一直占着日志互斥锁。
 static int StreamLockScenario()
 {
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
-    aclsolverLoggerSetMask(31);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
+    aclsolverDnLoggerSetMask(31);
     std::atomic<bool> started{false};
     int written = 0;
     std::thread writer([&] {
         started = true;
-        written = aclsolverLoggerSetMask(31);  // 产生一条写往标准输出的日志
+        written = aclsolverDnLoggerSetMask(31);  // 产生一条写往标准输出的日志
     });
     while (!started)
     {
     }
     flockfile(stdout);
     std::this_thread::sleep_for(std::chrono::milliseconds(300));  // 让写日志的线程先去等待流锁
-    int status = aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
+    int status = aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
     funlockfile(stdout);
     writer.join();
     std::printf("RESULT streamlock %d %d\n", status, written);
@@ -306,7 +306,7 @@ static int StreamLockScenario()
 static int EnvScenario()
 {
     // 日志设置完全来自环境变量：这里只触发一条 API 跟踪消息和一条掩码之外的错误消息。
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_API_TRACE);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_API_TRACE);
     Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "env-error-outside-mask");
     return 0;
 }
@@ -514,9 +514,9 @@ def test_logger_level_mask_file_callback_and_force_disable(tmp_path, run_scenari
         line for line in stdout.splitlines() if line.startswith("[ACLSOLVER]")
     )
     assert logged == [
-        "[ACLSOLVER][Error][aclsolverLoggerOpenFile] logFile cannot be opened",
-        "[ACLSOLVER][Error][aclsolverLoggerOpenFile] logFile is null",
-        "[ACLSOLVER][Error][aclsolverLoggerSetFile] file is null",
+        "[ACLSOLVER][Error][aclsolverDnLoggerOpenFile] logFile cannot be opened",
+        "[ACLSOLVER][Error][aclsolverDnLoggerOpenFile] logFile is null",
+        "[ACLSOLVER][Error][aclsolverDnLoggerSetFile] file is null",
         "[ACLSOLVER][Error][fn] error-on",
     ], stdout
     # <SetFile(空指针)> <OpenFile(空指针)> <OpenFile(无法打开)> <OpenFile(正常)>
@@ -570,12 +570,12 @@ def test_logging_never_runs_user_code_under_an_internal_lock(tmp_path, run_scena
     # 设置回调的调用自身会产生一条跟踪日志，因此回调共被触发四次：设置回调一次，三次顶层调用各一次；
     # 回调内部的调用不再次进入回调；它们产生的日志在回调期间直接写入当时的输出目标
     nested = [line for line in stdout.splitlines() if line.startswith("[ACLSOLVER]")]
-    assert "[ACLSOLVER][ApiTrace][aclsolverDestroyParams] destroyed" in nested, stdout
-    assert "[ACLSOLVER][ApiTrace][aclsolverCreateParams] created" in nested, stdout
+    assert "[ACLSOLVER][ApiTrace][aclsolverDnDestroyParams] destroyed" in nested, stdout
+    assert "[ACLSOLVER][ApiTrace][aclsolverDnCreateParams] created" in nested, stdout
     # 回调每次都重新打开并清空日志文件，文件里只保留最后一次调用写入的那一行
     assert (
         log_file.read_text(encoding="utf-8")
-        == "[ACLSOLVER][ApiTrace][aclsolverLoggerOpenFile] opened\n"
+        == "[ACLSOLVER][ApiTrace][aclsolverDnLoggerOpenFile] opened\n"
     )
 
 
@@ -610,13 +610,13 @@ def test_api_trace_and_error_log_carry_api_names(tmp_path, run_scenario):
         line.split()[1:] for line in stdout.splitlines() if line.startswith("ENTRY ")
     ]
     assert entries == [
-        ["5", "aclsolverCreateParams"],
-        ["1", "aclsolverSetAdvOptions"],
-        ["5", "aclsolverSetAdvOptions"],
-        ["5", "aclsolverDestroyParams"],
-        ["1", "aclsolverDestroyParams"],
-        ["5", "aclsolverLoggerSetMask"],
-        ["5", "aclsolverLoggerForceDisable"],
+        ["5", "aclsolverDnCreateParams"],
+        ["1", "aclsolverDnSetAdvOptions"],
+        ["5", "aclsolverDnSetAdvOptions"],
+        ["5", "aclsolverDnDestroyParams"],
+        ["1", "aclsolverDnDestroyParams"],
+        ["5", "aclsolverDnLoggerSetMask"],
+        ["5", "aclsolverDnLoggerForceDisable"],
     ], stdout
 
 
@@ -642,7 +642,7 @@ def test_environment_enables_logging_before_any_api_call(tmp_path, run_scenario)
     assert len(files) == 1 and files[0].name != "env_%i.log", files
     assert (
         files[0].read_text(encoding="utf-8")
-        == "[ACLSOLVER][ApiTrace][aclsolverLoggerSetMask] mask=16\n"
+        == "[ACLSOLVER][ApiTrace][aclsolverDnLoggerSetMask] mask=16\n"
     )
     assert "[ACLSOLVER]" not in stdout and "env-error-outside-mask" not in files[
         0
@@ -681,7 +681,7 @@ def test_environment_log_file_is_not_followed_through_a_symlink(tmp_path, run_sc
     )
     stdout, _ = run_scenario(tmp_path, "env", env=env)
     assert not target.exists()
-    assert "[ACLSOLVER][ApiTrace][aclsolverLoggerSetMask] mask=16" in stdout
+    assert "[ACLSOLVER][ApiTrace][aclsolverDnLoggerSetMask] mask=16" in stdout
 
 
 def test_environment_log_file_is_appended_to_and_private(tmp_path, run_scenario):
@@ -698,7 +698,7 @@ def test_environment_log_file_is_appended_to_and_private(tmp_path, run_scenario)
     )
     run_scenario(tmp_path, "env", env=env)
     assert existing.read_text(encoding="utf-8") == (
-        "keep\n[ACLSOLVER][ApiTrace][aclsolverLoggerSetMask] mask=16\n"
+        "keep\n[ACLSOLVER][ApiTrace][aclsolverDnLoggerSetMask] mask=16\n"
     )
     fresh = tmp_path / "fresh.log"
     env["ACLSOLVERDN_LOG_FILE"] = str(fresh)

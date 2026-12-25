@@ -280,6 +280,45 @@ if [ "${RUN_TEST}" == "ON" ]; then
     FAILED_OPS=()
     PASSED_OPS=()
     SKIPPED_OPS=()
+    FRAMEWORK_PASSED=()
+    FRAMEWORK_FAILED=()
+
+    # 运行算子目录下使用 C++ 一致性测试基础库（tests/common/framework）的测试程序。
+    # 清单由 CMake 配置时生成，每行是 <算子名>/<程序名>；这些程序自带校验，退出码 0 即通过。
+    # 运行结束后 FRAMEWORK_OP_FAILED 为 1 表示该算子名下至少一个程序没有通过。
+    FRAMEWORK_TARGETS="${BUILD_DIR}/solver_test_framework_targets.txt"
+    framework_has_target() {
+        [ -f "${FRAMEWORK_TARGETS}" ] && grep -Eq "^$1[[:space:]]*$" "${FRAMEWORK_TARGETS}"
+    }
+
+    run_framework_tests() {
+        local fw_op fw_test fw_entry
+        FRAMEWORK_OP_FAILED=0
+        [ -f "${FRAMEWORK_TARGETS}" ] || return 0
+        # 每行是 <算子名>/<程序名>。
+        while read -r fw_entry; do
+            fw_op="${fw_entry%%/*}"
+            fw_test="${fw_entry#*/}"
+            if [ -z "${fw_entry}" ] || [ "${fw_op}" != "$1" ] || [ "${fw_test}" = "${fw_entry}" ]; then
+                continue
+            fi
+            echo ""
+            echo "========== Running ${fw_test} (LAPACK conformance) =========="
+            if [ ! -x "${BUILD_DIR}/tests/${fw_op}/${fw_test}" ]; then
+                echo "[ERROR] Test binary not found: ${BUILD_DIR}/tests/${fw_op}/${fw_test}"
+                FRAMEWORK_FAILED+=("${fw_test}")
+                FRAMEWORK_OP_FAILED=1
+            # </dev/null：循环正在读取清单文件，测试程序不能和循环共用标准输入，否则会读走后面的条目。
+            elif LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${BUILD_DIR}/tests/${fw_op}/${fw_test}" </dev/null; then
+                echo "[PASS] ${fw_test}"
+                FRAMEWORK_PASSED+=("${fw_test}")
+            else
+                echo "[FAIL] ${fw_test}"
+                FRAMEWORK_FAILED+=("${fw_test}")
+                FRAMEWORK_OP_FAILED=1
+            fi
+        done < "${FRAMEWORK_TARGETS}"
+    }
     # 测试二进制统一前置构建目录以加载本地编译的 ops_solver 库；LD_LIBRARY_PATH 未设置时
     # 不留尾随空项——glibc 把空项解释为当前目录，会从调用方目录加载同名库
     if [ -n "${LD_LIBRARY_PATH:-}" ]; then
@@ -289,6 +328,16 @@ if [ "${RUN_TEST}" == "ON" ]; then
     fi
 
     for op in "${OP_ARRAY[@]}"; do
+        run_framework_tests "${op}"
+        # 算子的主测试 <op>_test 本身就是基础库测试时，上面已经运行过，不再走下方的数据脚本流程。
+        if framework_has_target "${op}/${op}_test"; then
+            if [ "${FRAMEWORK_OP_FAILED}" -eq 0 ]; then
+                PASSED_OPS+=("${op}")
+            else
+                FAILED_OPS+=("${op}")
+            fi
+            continue
+        fi
         # 声明式冒烟套件（tests/<op>/st/cases.json）统一走公共 runner：生成、执行、
         # 比对与架构门控都在 tests/common/solver_smoke/ 内完成，退出码 0 即通过；
         # 输出含 ", skip." 表示 cases.json 的 requires_arch 与当前 SoC 不符。
@@ -459,9 +508,11 @@ if [ "${RUN_TEST}" == "ON" ]; then
     echo "  Passed: ${#PASSED_OPS[@]} - ${PASSED_OPS[*]}"
     echo "  Failed: ${#FAILED_OPS[@]} - ${FAILED_OPS[*]}"
     echo "  Skipped: ${#SKIPPED_OPS[@]} - ${SKIPPED_OPS[*]}"
+    echo "  LAPACK conformance tests passed: ${#FRAMEWORK_PASSED[@]} - ${FRAMEWORK_PASSED[*]}"
+    echo "  LAPACK conformance tests failed: ${#FRAMEWORK_FAILED[@]} - ${FRAMEWORK_FAILED[*]}"
     echo "========================================"
 
-    if [ ${#FAILED_OPS[@]} -gt 0 ]; then
+    if [ ${#FAILED_OPS[@]} -gt 0 ] || [ ${#FRAMEWORK_FAILED[@]} -gt 0 ]; then
         exit 1
     fi
 fi

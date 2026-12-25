@@ -30,3 +30,22 @@ target_link_libraries(cgetrf_test PRIVATE
     ${OPS_SOLVER}
     $ENV{EAGER_LIBRARY_PATH}/libascendcl.so
 )
+
+# 以 LAPACK xGETRF 为标准的 GoogleTest 一致性测试。基础库会把它登记到构建目录的测试清单，
+# build.sh --run 与冒烟脚本据此运行它，退出码 0 即通过。
+add_executable(cgetrf_lapack_test cgetrf_lapack_test.cpp)
+target_include_directories(cgetrf_lapack_test PRIVATE
+    ${CMAKE_SOURCE_DIR}/include
+    ${CMAKE_SOURCE_DIR}/tests/utils
+    $ENV{LINUX_INCLUDE_PATH}
+)
+# 框架库必须排在 ACL 运行库之前：它是对 ACL 函数有引用的静态库，
+# 排在后面时链接器无法再用前面的运行库解析这些引用。
+include(${CMAKE_SOURCE_DIR}/tests/common/framework/framework.cmake)
+solver_test_link_framework(cgetrf_lapack_test)
+target_link_libraries(cgetrf_lapack_test PRIVATE
+    ${OPS_SOLVER}
+    $ENV{EAGER_LIBRARY_PATH}/libascendcl.so
+)
+# 残差检查依赖主机浮点计算的结果，关闭乘加融合和快速数学优化，与仓库内其他数值测试一致。
+target_compile_options(cgetrf_lapack_test PRIVATE -fno-fast-math -ffp-contract=off)

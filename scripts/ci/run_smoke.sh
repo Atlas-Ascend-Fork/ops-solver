@@ -88,6 +88,37 @@ for op in "${SELECTED_OPS[@]}"; do
         exit 2
     fi
 done
+# 判断系统是否登记了名称匹配正则 $1 的共享库。先把 ldconfig 的输出整体读入再匹配：在 pipefail 下，
+# `ldconfig -p | grep -q` 中的 grep 匹配后立即退出，可能让 ldconfig 收到 SIGPIPE 并返回 141，
+# 结果被误判为"库不存在"。ldconfig 不存在或调用失败时视为未登记。
+has_shared_library() {
+    local libraries
+    libraries=$(ldconfig -p 2>/dev/null || true)
+    [[ "${libraries}" =~ $1 ]]
+}
+
+# GoogleTest 既可以是已编译的库，也可以是 /usr/src/googletest 下的源码
+# （tests/common/framework/framework.cmake 找不到库时会从源码现场编译）。
+has_gtest() {
+    has_shared_library "libgtest\.so[[:space:]]" || compgen -G "/usr/lib*/libgtest.a" >/dev/null ||
+        compgen -G "/usr/lib/*/libgtest.a" >/dev/null || [ -f /usr/src/googletest/CMakeLists.txt ]
+}
+
+# 使用 C++ 一致性测试基础库的测试以系统 LAPACK 为参考实现，并用 GoogleTest 组织用例；判断依据是
+# 测试目录的 CMakeLists.txt 引入了 framework.cmake。这些测试目前只在 Ascend 950 上构建，其他 SoC 下
+# 测试目录在 CMake 配置阶段跳过，不需要这两个依赖。镜像未预装时在此安装；安装失败不在这里报错，
+# 由 CMake 查找依赖时给出明确的错误信息。
+uses_test_framework=false
+for op in "${SELECTED_OPS[@]}"; do
+    if grep -q "framework.cmake" "tests/${op}/CMakeLists.txt"; then
+        uses_test_framework=true
+    fi
+done
+if [[ "${SOC_VERSION}" == ascend950* ]] && "${uses_test_framework}" &&
+    { ! has_shared_library "liblapack\.so[[:space:]]" || ! has_gtest; }; then
+    apt-get install -y libblas-dev liblapack-dev libgtest-dev ||
+        echo "[WARN] Failed to install LAPACK/GoogleTest; CMake will report the missing dependency" >&2
+fi
 BUILD_OPS=$(IFS=,; echo "${SELECTED_OPS[*]}")
 export NPU_DEVICE_ID="${DEVICE_ID}"
 export ASCEND_GLOBAL_LOG_LEVEL=${ASCEND_GLOBAL_LOG_LEVEL:-2}

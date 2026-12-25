@@ -17,7 +17,7 @@ Disables logging for the entire run. After this API is called, no log message is
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerForceDisable(void);
+aclsolverStatus_t aclsolverDnLoggerForceDisable(void);
 
 ```
 
@@ -31,7 +31,7 @@ This API only affects the output of log messages and does not affect the return 
 
 ## Return Values
 
-`aclsolverLoggerForceDisable` returns `aclsolverStatus_t`:
+`aclsolverDnLoggerForceDisable` returns `aclsolverStatus_t`:
 
 | Return | Meaning |
 | --- | --- |
@@ -48,5 +48,5 @@ This API only affects the output of log messages and does not affect the return 
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverLoggerForceDisable();
+    aclsolverDnLoggerForceDisable();
     ```

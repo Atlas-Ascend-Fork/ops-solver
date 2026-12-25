@@ -29,7 +29,7 @@ Multiple mask bits can be combined with bitwise OR. For example, the bitwise OR 
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerSetMask(int mask);
+aclsolverStatus_t aclsolverDnLoggerSetMask(int mask);
 
 ```
 
@@ -49,7 +49,7 @@ This API does not validate mask: any integer value is accepted and `ACLSOLVER_ST
 
 ## Return Values
 
-`aclsolverLoggerSetMask` returns `aclsolverStatus_t`, which is always `ACLSOLVER_STATUS_SUCCESS`:
+`aclsolverDnLoggerSetMask` returns `aclsolverStatus_t`, which is always `ACLSOLVER_STATUS_SUCCESS`:
 
 | Return | Meaning |
 | --- | --- |
@@ -66,5 +66,5 @@ This API does not validate mask: any integer value is accepted and `ACLSOLVER_ST
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR | ACLSOLVER_LOG_MASK_API_TRACE);
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_ERROR | ACLSOLVER_LOG_MASK_API_TRACE);
     ```

@@ -48,6 +48,16 @@ fi
 
 if [ "${SKIP_INSTALL}" != ON ]; then
     "${PYTHON_BIN}" -m pip install -r requirements.txt
+
+    # tests/common/test_host_framework_lapack.py 链接系统 LAPACK。未安装时尽量补装；
+    # 装不上只给出警告，该用例会自动 skip，不影响其余 Host 用例。
+    # 先把 ldconfig 的输出整体读入再匹配，避免 pipefail 下 `ldconfig -p | grep -q` 因 SIGPIPE 被误判为缺少 LAPACK；
+    # 只匹配无版本号的链接库 liblapack.so，仅有运行库 liblapack.so.3 时链接 -llapack 仍会失败。
+    lapack_libraries=$(ldconfig -p 2>/dev/null || true)
+    if ! [[ "${lapack_libraries}" =~ liblapack\.so[[:space:]] ]]; then
+        apt-get install -y libblas-dev liblapack-dev \
+            || echo "[WARN] LAPACK is unavailable; the framework self-check will be skipped"
+    fi
 fi
 "${PYTHON_BIN}" -c 'import pytest' >/dev/null
 

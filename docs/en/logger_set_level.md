@@ -28,7 +28,7 @@ The level is a value of the aclsolverLogLevel_t enumeration, with the following 
 ```cpp
 #include "cann_ops_solver.h"
 
-aclsolverStatus_t aclsolverLoggerSetLevel(int level);
+aclsolverStatus_t aclsolverDnLoggerSetLevel(int level);
 
 ```
 
@@ -64,7 +64,7 @@ After [LoggerForceDisable](logger_force_disable.md) is called, logging cannot be
 
 ## Return Values
 
-`aclsolverLoggerSetLevel` returns `aclsolverStatus_t`:
+`aclsolverDnLoggerSetLevel` returns `aclsolverStatus_t`:
 
 | Return | Meaning |
 | --- | --- |
@@ -82,5 +82,5 @@ After [LoggerForceDisable](logger_force_disable.md) is called, logging cannot be
     ```cpp
     #include "cann_ops_solver.h"
 
-    aclsolverLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_ERROR);
     ```
