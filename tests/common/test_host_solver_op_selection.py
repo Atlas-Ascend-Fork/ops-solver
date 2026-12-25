@@ -268,6 +268,92 @@ def test_non_950_uses_stub_and_legacy_implementation(tmp_path, cmake_binary):
     assert not any("/arch35/" in path for path in sources)
 
 
+IRS_APIS = (
+    "irs_params_create",
+    "irs_params_destroy",
+    "irs_params_set_solver_precisions",
+    "irs_params_set_refinement_solver",
+    "irs_params_set_tol",
+    "irs_params_set_tol_inner",
+    "irs_params_set_max_iters",
+    "irs_params_set_max_iters_inner",
+    "irs_params_get_max_iters",
+)
+
+
+@pytest.mark.parametrize(
+    "ops,names,expected",
+    [
+        ("", "get_version", {"get_version"}),
+        ("", "irs_params_set_tol", {"irs_params_set_tol"}),
+        (
+            "irs_params_set_tol;irs_params_set_tol_inner",
+            "irs_params_set_tol",
+            {"irs_params_set_tol"},
+        ),
+        (
+            "irs_params_create;irs_params_destroy",
+            "",
+            {"irs_params_create", "irs_params_destroy"},
+        ),
+        ("", "irs_params_create;irs_params_create", {"irs_params_create"}),
+        ("", "", {*IRS_APIS, "get_property", "get_version"}),
+    ],
+)
+def test_irs_test_selection(tmp_path, cmake_binary, ops, names, expected):
+    """Exercise the real test registration independently of library source selection."""
+    (tmp_path / "CMakeLists.txt").write_text(
+        """cmake_minimum_required(VERSION 3.16)
+project(test_selection LANGUAGES CXX)
+set(OPS_SOLVER ops_solver)
+add_library(ops_solver SHARED IMPORTED)
+set_target_properties(ops_solver PROPERTIES IMPORTED_LOCATION "${CMAKE_BINARY_DIR}/libops_solver.so")
+include("${SOLVER_ROOT}/cmake/version.cmake")
+add_subdirectory("${SOLVER_ROOT}/tests" tests)
+get_property(suites DIRECTORY "${SOLVER_ROOT}/tests" PROPERTY SUBDIRECTORIES)
+file(WRITE "${CMAKE_BINARY_DIR}/suites" "${suites}")
+""",
+        encoding="utf-8",
+    )
+    build = tmp_path / "build"
+    subprocess.run(
+        [
+            cmake_binary,
+            "-S",
+            str(tmp_path),
+            "-B",
+            str(build),
+            f"-DSOLVER_ROOT={ROOT.as_posix()}",
+            "-DBUILD_TEST=ON",
+            f"-DSOLVER_OPS={ops}",
+            f"-DTEST_NAMES={names}",
+        ],
+        check=True,
+    )
+    suites = (build / "suites").read_text(encoding="utf-8").split(";")
+    assert {Path(path).name for path in suites} == expected
+
+
+@pytest.mark.parametrize("op", IRS_APIS)
+def test_single_irs_api(tmp_path, cmake_binary, op):
+    assert select(tmp_path, cmake_binary, op) == {f"{op}/{op}.cpp"}
+
+
+def test_irs_multi_selection(tmp_path, cmake_binary):
+    ops = ["irs_params_create", "irs_params_set_tol", "irs_params_destroy"]
+    sources = select(tmp_path, cmake_binary, ";".join(ops))
+    assert sources == {f"{op}/{op}.cpp" for op in ops}
+
+
+def test_irs_with_matrix_operator(tmp_path, cmake_binary):
+    sources = select(tmp_path, cmake_binary, "sgetrs;irs_params_create")
+    assert "sgetrs/sgetrs_host.cpp" in sources
+    assert "utils/aclsolver_auxiliary.cpp" in sources
+    assert {p for p in sources if p.startswith("irs_params_")} == {
+        "irs_params_create/irs_params_create.cpp"
+    }
+
+
 def test_no_selection_builds_all_operators(tmp_path, cmake_binary):
     sources = select(tmp_path, cmake_binary, "")
     assert "utils/gesvdj/aclsolver_gesvdj_info.cpp" in sources
@@ -275,3 +361,6 @@ def test_no_selection_builds_all_operators(tmp_path, cmake_binary):
     assert "sgetri/sgetri_kernel.cpp" in sources
     assert "cholesky/arch35/cholesky_host.cpp" in sources
     assert "utils/complex_solver_kernel.cpp" in sources
+    assert {p for p in sources if p.startswith("irs_params_")} == {
+        f"{op}/{op}.cpp" for op in IRS_APIS
+    }

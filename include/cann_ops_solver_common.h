@@ -46,7 +46,9 @@ extern "C"
         ACLSOLVER_STATUS_ARCH_MISMATCH = 8,     /**< architecture mismatch */
         ACLSOLVER_STATUS_HANDLE_IS_NULLPTR = 9, /**< aclsolver handle is null pointer */
         ACLSOLVER_STATUS_INVALID_ENUM = 10,     /**< unsupported enum value was passed to function */
-        ACLSOLVER_STATUS_UNKNOWN = 11           /**< back-end returned an unsupported status code */
+        ACLSOLVER_STATUS_UNKNOWN = 11,          /**< back-end returned an unsupported status code */
+        ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED = 12, /**< missing IRS parameter object */
+        ACLSOLVER_STATUS_IRS_PARAMS_INVALID = 13          /**< invalid IRS parameter setting */
     } aclsolverStatus_t;
 
     typedef void* aclsolverHandle_t;
@@ -85,6 +87,37 @@ extern "C"
      * must also ship aclsolverCreateParams / aclsolverDestroyParams.
      */
     typedef void* aclsolverParams_t;
+
+    /*! \brief Opaque Host configuration for iterative refinement. */
+    typedef struct aclsolverDnIRSParams* aclsolverDnIRSParams_t;
+
+    /*! \brief IRS solver precisions. Floating-point values match cusolverPrecType_t. */
+    typedef enum
+    {
+        ACLSOLVER_PREC_NOT_SET = 0, /**< Initial state of a newly created IRS parameter object. */
+        ACLSOLVER_PREC_R_64F = 1203,
+        ACLSOLVER_PREC_R_32F = 1204,
+        ACLSOLVER_PREC_R_16F = 1205,
+        ACLSOLVER_PREC_R_16BF = 1206,
+        ACLSOLVER_PREC_R_TF32 = 1207,
+        ACLSOLVER_PREC_C_64F = 1213,
+        ACLSOLVER_PREC_C_32F = 1214,
+        ACLSOLVER_PREC_C_16F = 1215,
+        ACLSOLVER_PREC_C_16BF = 1216,
+        ACLSOLVER_PREC_C_TF32 = 1217
+    } aclsolverPrecType_t;
+
+    /*! \brief Iterative refinement strategies, aligned with cusolverIRSRefinement_t. */
+    typedef enum
+    {
+        ACLSOLVER_IRS_REFINE_NOT_SET = 1100,         /**< No strategy selected yet. */
+        ACLSOLVER_IRS_REFINE_NONE = 1101,            /**< Solve without refinement. */
+        ACLSOLVER_IRS_REFINE_CLASSICAL = 1102,       /**< Classical refinement. */
+        ACLSOLVER_IRS_REFINE_CLASSICAL_GMRES = 1103, /**< Classical refinement with inner GMRES. */
+        ACLSOLVER_IRS_REFINE_GMRES = 1104,           /**< GMRES refinement. */
+        ACLSOLVER_IRS_REFINE_GMRES_GMRES = 1105,     /**< GMRES with inner GMRES. */
+        ACLSOLVER_IRS_REFINE_GMRES_NOPCOND = 1106    /**< Unpreconditioned GMRES. */
+    } aclsolverIRSRefinement_t;
 
     /*! \brief Operation applied to a matrix operand, aligned with cublasOperation_t */
     typedef enum

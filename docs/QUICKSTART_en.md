@@ -187,6 +187,10 @@ The preceding table lists the runtime error codes of the A2/A3 legacy APIs (retu
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 9 | The handle is null (real family and LU/QR family) | Check `aclsolverCreate` and the handle lifecycle |
 | `ACLSOLVER_STATUS_INVALID_ENUM` | 10 | An unsupported enum value is passed in (reserved: not returned by the current implementation) | Check the values of enum parameters such as uplo/trans/jobz/side |
 | `ACLSOLVER_STATUS_UNKNOWN` | 11 | The backend returns an undefined status code (reserved: not returned by the current implementation) | Open the plog to view the device-side root cause, and submit the complete logs to the community for feedback |
+| `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | The IRS parameter object is null | Check that [`aclsolverDnIRSParamsCreate`](en/irs_params_create.md) succeeded and that the object is still valid |
+| `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | Invalid IRS parameter setting | Check the [refinement method](en/irs_params_set_refinement_solver.md). The [inner limit](en/irs_params_set_max_iters_inner.md) must not exceed the [total limit](en/irs_params_set_max_iters.md) |
+
+If either IRS tolerance setter returns `ACLSOLVER_STATUS_INVALID_VALUE` (3), call [`aclsolverDnIRSParamsSetSolverPrecisions`](en/irs_params_set_solver_precisions.md) to set a real or complex 32F or 64F main precision before retrying.
 
 For the complete return values of each API, see the "Return Values" section of the corresponding operator page and [Common Cholesky Conventions](en/cholesky.md#common-api-conventions).
 

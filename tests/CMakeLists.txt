@@ -9,6 +9,24 @@
 # ----------------------------------------------------------------------------------------------------------
 
 if(BUILD_TEST)
+    if(TARGET "${OPS_SOLVER}")
+        # TEST_NAMES selects tests independently of the library's SOLVER_OPS.
+        # Only infer default suites when the caller did not request specific tests.
+        if("${TEST_NAMES}" STREQUAL "")
+            file(GLOB irs_tests RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "${CMAKE_CURRENT_SOURCE_DIR}/irs_params_*")
+            foreach(api IN ITEMS ${irs_tests} get_property get_version)
+                if(("${SOLVER_OPS}" STREQUAL "" OR api IN_LIST SOLVER_OPS)
+                   AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${api}/CMakeLists.txt")
+                    list(APPEND TEST_NAMES "${api}")
+                endif()
+            endforeach()
+        endif()
+        list(REMOVE_DUPLICATES TEST_NAMES)
+        if("${TEST_NAMES}" MATCHES "(^|;)irs_params_")
+            include(common/irs_params/CMakeLists.txt)
+        endif()
+    endif()
+
     # 各 tests/*/CMakeLists.txt 通过 $ENV{LINUX_INCLUDE_PATH} / $ENV{EAGER_LIBRARY_PATH} 定位 ACL 头文件
     # 与运行库，这两个变量只在 build.sh 里导出。按 README 直接调用 cmake（只 source set_env.sh）时
     # 它们为空：configure 仍然成功，直到编译/链接才报 acl/acl.h 找不到、-lascendcl 链接失败。
@@ -29,14 +47,4 @@ if(BUILD_TEST)
             message(FATAL_ERROR "TEST directory not found: ${TEST_NAME}")
         endif()
     endforeach()
-
-    # Direct CMake builds may omit TEST_NAMES. Standalone probes have no solver target.
-    if(TARGET "${OPS_SOLVER}")
-        foreach(version_api IN ITEMS get_property get_version)
-            if(("${SOLVER_OPS}" STREQUAL "" OR version_api IN_LIST SOLVER_OPS)
-               AND NOT version_api IN_LIST TEST_NAMES)
-                add_subdirectory(${version_api})
-            endif()
-        endforeach()
-    endif()
 endif()

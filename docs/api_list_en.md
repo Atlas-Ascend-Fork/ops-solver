@@ -376,6 +376,19 @@ For complete parameters and usage constraints, see the [Cholesky API Description
 | [`aclsolverSpotrfBatched`](en/spotrf_batched.md) | Batched Cholesky factorization on a Device pointer array |
 | [`aclsolverSpotrsBatched`](en/spotrs_batched.md) | Batched solving on a Device pointer array, supporting only a single RHS |
 
+### IRS Parameter Management APIs (Ascend 950PR/950DT)
+
+| API | Description |
+| --- | --- |
+| [`aclsolverDnIRSParamsCreate`](en/irs_params_create.md) | Create a parameter object with default values |
+| [`aclsolverDnIRSParamsDestroy`](en/irs_params_destroy.md) | Release a parameter object |
+| [`aclsolverDnIRSParamsSetSolverPrecisions`](en/irs_params_set_solver_precisions.md) | Set the main and lowest precisions before setting either convergence tolerance |
+| [`aclsolverDnIRSParamsSetRefinementSolver`](en/irs_params_set_refinement_solver.md) | Select the refinement method |
+| [`aclsolverDnIRSParamsSetTol`](en/irs_params_set_tol.md) | Set the outer convergence tolerance |
+| [`aclsolverDnIRSParamsSetTolInner`](en/irs_params_set_tol_inner.md) | Set the inner convergence tolerance |
+| [`aclsolverDnIRSParamsSetMaxIters`](en/irs_params_set_max_iters.md) | Set the total iteration limit |
+| [`aclsolverDnIRSParamsSetMaxItersInner`](en/irs_params_set_max_iters_inner.md) | Set the inner iteration limit |
+| [`aclsolverDnIRSParamsGetMaxIters`](en/irs_params_get_max_iters.md) | Read the total iteration limit |
 
 ## Status Code Description
 
@@ -395,6 +408,8 @@ For complete parameters and usage constraints, see the [Cholesky API Description
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 9 | The handle is a null pointer |
 | `ACLSOLVER_STATUS_INVALID_ENUM` | 10 | An unsupported enum value is passed in |
 | `ACLSOLVER_STATUS_UNKNOWN` | 11 | The backend returns an unsupported status code |
+| `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | Null IRS parameter object |
+| `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | Invalid IRS parameter setting |
 
 > Note: Legacy APIs such as `aclsolverCheevj` and `aclsolverSgetrs`/`Cgetrs` return `aclError` (ACL error domain, such as `ACL_SUCCESS`/`ACL_ERROR_INVALID_PARAM`), which is a different domain from this table.
 

@@ -376,6 +376,19 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [`aclsolverSpotrfBatched`](zh/spotrf_batched.md) | Device 指针数组批量 Cholesky 分解 |
 | [`aclsolverSpotrsBatched`](zh/spotrs_batched.md) | Device 指针数组批量求解，仅支持单 RHS |
 
+### IRS 参数管理接口（Ascend 950PR/950DT）
+
+| 接口 | 说明 |
+| --- | --- |
+| [`aclsolverDnIRSParamsCreate`](zh/irs_params_create.md) | 创建参数对象并设置默认值 |
+| [`aclsolverDnIRSParamsDestroy`](zh/irs_params_destroy.md) | 释放参数对象 |
+| [`aclsolverDnIRSParamsSetSolverPrecisions`](zh/irs_params_set_solver_precisions.md) | 设置主精度和最低精度，须在设置收敛容差前调用 |
+| [`aclsolverDnIRSParamsSetRefinementSolver`](zh/irs_params_set_refinement_solver.md) | 设置迭代改进方法 |
+| [`aclsolverDnIRSParamsSetTol`](zh/irs_params_set_tol.md) | 设置外层收敛容差 |
+| [`aclsolverDnIRSParamsSetTolInner`](zh/irs_params_set_tol_inner.md) | 设置内层收敛容差 |
+| [`aclsolverDnIRSParamsSetMaxIters`](zh/irs_params_set_max_iters.md) | 设置总迭代次数上限 |
+| [`aclsolverDnIRSParamsSetMaxItersInner`](zh/irs_params_set_max_iters_inner.md) | 设置内层迭代次数上限 |
+| [`aclsolverDnIRSParamsGetMaxIters`](zh/irs_params_get_max_iters.md) | 查询总迭代次数上限 |
 
 ## 状态码说明
 
@@ -395,6 +408,8 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 9 | handle 为空指针 |
 | `ACLSOLVER_STATUS_INVALID_ENUM` | 10 | 传入了不支持的枚举值 |
 | `ACLSOLVER_STATUS_UNKNOWN` | 11 | 后端返回了不支持的状态码 |
+| `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | IRS 参数对象为空 |
+| `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | IRS 参数设置无效 |
 
 > 注意：`aclsolverCheevj` 与 `aclsolverSgetrs`/`Cgetrs` 等 Legacy 接口返回 `aclError`（ACL 错误域，如 `ACL_SUCCESS`/`ACL_ERROR_INVALID_PARAM`），与本表不同域。
 

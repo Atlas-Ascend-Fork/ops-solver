@@ -182,6 +182,10 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 | `ACLSOLVER_STATUS_HANDLE_IS_NULLPTR` | 9 | 句柄为空（实数族与 LU/QR 族） | 检查 `aclsolverCreate` 与句柄生命周期 |
 | `ACLSOLVER_STATUS_INVALID_ENUM` | 10 | 传入了不支持的枚举值（预留：当前实现未返回） | 核对 uplo/trans/jobz/side 等枚举参数取值 |
 | `ACLSOLVER_STATUS_UNKNOWN` | 11 | 后端返回了未定义的状态码（预留：当前实现未返回） | 打开 plog 查看设备侧根因，并附完整日志向社区反馈 |
+| `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | IRS 参数对象为空 | 检查 [`aclsolverDnIRSParamsCreate`](zh/irs_params_create.md) 是否成功，确认对象仍然有效 |
+| `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | IRS 参数设置无效 | 检查[迭代改进方法](zh/irs_params_set_refinement_solver.md)，确认[内层上限](zh/irs_params_set_max_iters_inner.md)不超过[总上限](zh/irs_params_set_max_iters.md) |
+
+若设置 IRS 外层或内层容差时返回 `ACLSOLVER_STATUS_INVALID_VALUE`（3），请先通过 [`aclsolverDnIRSParamsSetSolverPrecisions`](zh/irs_params_set_solver_precisions.md) 将主精度设为实数或复数的 32F 或 64F。
 
 各接口的完整返回值见对应算子页「返回值」与 [Cholesky 公共约定](zh/cholesky.md#接口公共约定)。
 

@@ -1175,6 +1175,153 @@ extern "C"
                                       int lddb, float* dX, int lddx, void* dWorkspace, size_t lwork_bytes, int* niter,
                                       int* dinfo);
 
+    /**
+     * @brief Create a Host parameter object for iterative refinement.
+     *
+     * The initial method is ACLSOLVER_IRS_REFINE_NOT_SET. The outer tolerance is automatic,
+     * the inner tolerance is 1e-4, and both iteration limits are 50. Both precisions are initially unset.
+     * Call aclsolverDnIRSParamsSetSolverPrecisions before setting either tolerance.
+     * Call aclInit and aclrtSetDevice or set a current context before creation.
+     * Call aclsolverDnIRSParamsDestroy after the last use of the object.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param params Writable Host address of a null aclsolverDnIRSParams_t. Unchanged on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_INVALID_VALUE null or Device output address, or *params is already set
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR output pointer attribute query failed
+     *         ACLSOLVER_STATUS_ALLOC_FAILED parameter allocation failed
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsCreate(aclsolverDnIRSParams_t* params);
+
+    /**
+     * @brief Release the Host memory of an IRS parameter object.
+     *
+     * Clear the caller's pointer after success. Do not use or destroy the object again.
+     *
+     * @note No current ACL context is required. A live object can be released after aclrtResetDevice
+     *       or aclFinalize.
+     * @param params A live object created by aclsolverDnIRSParamsCreate.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target
+     *         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED params is null on an Ascend 950 build
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsDestroy(aclsolverDnIRSParams_t params);
+
+    /**
+     * @brief Store the main and lowest IRS precisions together on the Host.
+     *
+     * The setter records both values without checking whether a solver supports the combination.
+     * Use a real or complex 32F or 64F main precision before setting either tolerance.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param params A live object created by aclsolverDnIRSParamsCreate.
+     * @param mainPrecision The precision of the solver inputs and outputs.
+     * @param lowestPrecision The lowest precision allowed during factorization.
+     * @return ACLSOLVER_STATUS_SUCCESS both values were stored
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED params is null
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsSetSolverPrecisions(aclsolverDnIRSParams_t params,
+                                                              aclsolverPrecType_t mainPrecision,
+                                                              aclsolverPrecType_t lowestPrecision);
+
+    /**
+     * @brief Select the iterative refinement method. A failed call preserves the current method.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param params A live object created by aclsolverDnIRSParamsCreate.
+     * @param solver An aclsolverIRSRefinement_t value. ACLSOLVER_IRS_REFINE_NOT_SET clears the selection.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED params is null
+     *         ACLSOLVER_STATUS_IRS_PARAMS_INVALID unsupported refinement method
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsSetRefinementSolver(aclsolverDnIRSParams_t params,
+                                                              aclsolverIRSRefinement_t solver);
+
+    /**
+     * @brief Override the automatic outer convergence tolerance. A failed call preserves the current setting.
+     *
+     * Call aclsolverDnIRSParamsSetSolverPrecisions first.
+     * An explicit zero is stored as zero and does not restore automatic selection.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param params A live object created by aclsolverDnIRSParamsCreate.
+     * @param val Outer tolerance stored as supplied, including zero, negative values, infinities and NaN.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED params is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE main precision is unset or is not real or complex 32F or 64F
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsSetTol(aclsolverDnIRSParams_t params, double val);
+
+    /**
+     * @brief Set the inner tolerance for two-level refinement. A failed call preserves the current setting.
+     *
+     * Call aclsolverDnIRSParamsSetSolverPrecisions first.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param params A live object created by aclsolverDnIRSParamsCreate.
+     * @param val Inner tolerance stored as supplied, including zero, negative values, infinities and NaN.
+     *            The default is 1e-4.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED params is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE main precision is unset or is not real or complex 32F or 64F
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsSetTolInner(aclsolverDnIRSParams_t params, double val);
+
+    /**
+     * @brief Set the total iteration limit. If necessary, lower the inner limit to match.
+     *
+     * Increasing the total limit leaves the inner limit unchanged. A failed call preserves both limits.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param params A live object created by aclsolverDnIRSParamsCreate.
+     * @param maxIters Total iteration limit. All int values are accepted, including zero and negative values.
+     *                 The default is 50.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED params is null
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsSetMaxIters(aclsolverDnIRSParams_t params, int maxIters);
+
+    /**
+     * @brief Set the inner limit for two-level refinement. A failed call preserves the current setting.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param params A live object created by aclsolverDnIRSParamsCreate.
+     * @param maxItersInner Any integer no greater than the current total limit. The default is 50.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED params is null
+     *         ACLSOLVER_STATUS_IRS_PARAMS_INVALID maxItersInner exceeds the total limit
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsSetMaxItersInner(aclsolverDnIRSParams_t params, int maxItersInner);
+
+    /**
+     * @brief Read the current total iteration limit, initially 50.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param params A live object created by aclsolverDnIRSParamsCreate.
+     * @param maxIters Writable Host address for the total limit. The output is unchanged on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED params is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE null or Device output address
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR output pointer attribute query failed
+     */
+    aclsolverStatus_t aclsolverDnIRSParamsGetMaxIters(aclsolverDnIRSParams_t params, int* maxIters);
+
 #ifdef __cplusplus
 }
 #endif

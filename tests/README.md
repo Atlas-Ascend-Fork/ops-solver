@@ -95,6 +95,15 @@ tests/<op>/
 | tests/cgetrf/ut/test_host_cgetrf_entry_guards.py | Cgetrf 的入参及工作区查询 | HostUT | 对应 Host 实现、测试自身 |
 | tests/cgetrf/ut/test_host_cgetrf_dist_recip.py | cgetrf 分布式面板 ComplexRecipSafe 拆除法防大枢轴溢出、NaN 传播与 Inf/Normalize 枢轴守护 Host 回归 | HostUT | src/cgetrf/cgetrf_distributed_kernel.cpp、测试自身 |
 | tests/utils/test_host_solve_lu.py | forward/backward/solve_lu 的 LU 参考解计算 | HostUT | tests/utils/lu_verify_utils.py、测试自身 |
+| tests/irs_params_create/ut/test_host_irs_params_create.py | aclsolverDnIRSParamsCreate 的创建、默认值和 Host 输出指针 | HostUT | src/irs_params_create/irs_params_create.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_create/irs_params_create_test.cpp |
+| tests/irs_params_destroy/ut/test_host_irs_params_destroy.py | aclsolverDnIRSParamsDestroy 的正常销毁、运行时环境失效后释放、空句柄和对象隔离 | HostUT | src/irs_params_destroy/irs_params_destroy.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_destroy/irs_params_destroy_test.cpp |
+| tests/irs_params_set_solver_precisions/ut/test_host_irs_params_set_solver_precisions.py | aclsolverDnIRSParamsSetSolverPrecisions 的精度初始状态与 100 组主精度、最低精度组合的写入和切换 | HostUT | src/irs_params_set_solver_precisions/irs_params_set_solver_precisions.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_set_solver_precisions/irs_params_set_solver_precisions_test.cpp |
+| tests/irs_params_set_refinement_solver/ut/test_host_irs_params_set_refinement_solver.py | aclsolverDnIRSParamsSetRefinementSolver 的迭代改进方法和非法枚举 | HostUT | src/irs_params_set_refinement_solver/irs_params_set_refinement_solver.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_set_refinement_solver/irs_params_set_refinement_solver_test.cpp |
+| tests/irs_params_set_tol/ut/test_host_irs_params_set_tol.py | aclsolverDnIRSParamsSetTol 的外层容差在设置精度前后的行为、正负零和非有限值 | HostUT | src/irs_params_set_tol/irs_params_set_tol.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_set_tol/irs_params_set_tol_test.cpp |
+| tests/irs_params_set_tol_inner/ut/test_host_irs_params_set_tol_inner.py | aclsolverDnIRSParamsSetTolInner 的内层容差在设置精度前后的行为、正负零和非有限值 | HostUT | src/irs_params_set_tol_inner/irs_params_set_tol_inner.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_set_tol_inner/irs_params_set_tol_inner_test.cpp |
+| tests/irs_params_set_max_iters/ut/test_host_irs_params_set_max_iters.py | aclsolverDnIRSParamsSetMaxIters 的总迭代上限和内层上限联动 | HostUT | src/irs_params_set_max_iters/irs_params_set_max_iters.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_set_max_iters/irs_params_set_max_iters_test.cpp |
+| tests/irs_params_set_max_iters_inner/ut/test_host_irs_params_set_max_iters_inner.py | aclsolverDnIRSParamsSetMaxItersInner 的内层迭代上限和越界保护 | HostUT | src/irs_params_set_max_iters_inner/irs_params_set_max_iters_inner.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_set_max_iters_inner/irs_params_set_max_iters_inner_test.cpp |
+| tests/irs_params_get_max_iters/ut/test_host_irs_params_get_max_iters.py | aclsolverDnIRSParamsGetMaxIters 的上限读回和 Host 输出指针 | HostUT | src/irs_params_get_max_iters/irs_params_get_max_iters.cpp, src/utils/irs_params/aclsolver_irs_params_checks.h, src/utils/irs_params/aclsolver_irs_params_internal.h, include/cann_ops_solver.h, include/cann_ops_solver_common.h, tests/common/irs_params/fixtures.py, tests/irs_params_get_max_iters/irs_params_get_max_iters_test.cpp |
 | tests/common/test_host_pre_commit_hooks.py | 精简后的 .pre-commit-config.yaml 约定守卫（#1545）：质量/合规钩子不缺失、不重复，测试钩子不得回流；本 README 登记行完整且运行门禁列均为 HostUT，英文镜像 tests/README_en.md 的登记行须与中文表双向一致、登记路径真实存在且门禁列均为 HostUT；prepare_makeself.sh 的 makeself URL/SHA256 与 cmake/third_party/makeself-fetch.cmake 一致（#785 迁移）；原钩子锚定的判定/实现资产在 select_ops.py 规则下必触发冒烟（PreSmoke 覆盖固化）；README「全量」命令不按 test_host_*.py 过滤（防止漏跑非同名 Host 套件） | HostUT | .pre-commit-config.yaml、scripts/ci/prepare_makeself.sh、scripts/ci/select_ops.py、cmake/third_party/makeself-fetch.cmake、tests/README_en.md、tests/common/test_host_cpack_hook_cache_guard.py（残留检查）、测试自身 |
 | tests/complex_qr/ut/test_host_complex_qr_readme_build_type.py | tests/complex_qr/README.md 的 cmake 命令与「空 CMAKE_BUILD_TYPE」说明守卫（根 CMakeLists.txt 会把空值强制为 Release） | HostUT | CMakeLists.txt、tests/complex_qr/README.md、测试自身 |
 | tests/common/test_host_test_readme_soc_examples.py | 测试 README 中带 `--run` 的 build.sh 示例，其 `--soc` 须与 `tests/<op>/CMakeLists.txt` 的 SoC 门控一致（950 专属 / A2/A3 专属；--run 经 run_tests.sh 的目录除外） | HostUT | `tests/<op>/README.md`、`tests/<op>/CMakeLists.txt`、测试自身 |
@@ -180,9 +189,30 @@ env -u LD_LIBRARY_PATH python3 -m pytest -q tests/ --ignore=tests/cholesky/test_
 # 单文件
 python3 -m pytest -q tests/common/test_host_build_path_arguments.py
 
+# 单独验证 aclsolverDnIRSParamsSetTol
+python3 -m pytest -q tests/irs_params_set_tol/ut/test_host_irs_params_set_tol.py
+
 # CI 门禁入口（与 .gitcode/workflows/ut_action.yml 一致，含依赖安装与 makeself 准备）
 bash scripts/ci/run_host_ut.sh
 ```
+
+### IRS 参数接口单项测试
+
+每个接口的测试文件可单独运行，覆盖 C11 签名、接口行为、ACL 上下文异常、SoC 异常和非 950 构建。Destroy 用例检查在 Context 或 SoC 查询异常时仍能释放对象，且不调用 ACL 运行时。Create 和 GetMaxIters 还覆盖输出指针属性查询失败、Device 地址和未注册的 Host 地址。每个接口单独编译为一个测试程序。Ascend 950 的 CTest 名称与接口名相同，其他构建在接口名后加 `_arch_mismatch`。
+
+运行全部 9 个 IRS 参数接口的 Host UT 可使用 `python3 -m pytest -q tests/irs_params_*/ut/`。
+
+| 接口 | Host UT | C++ 测试用例 |
+| --- | --- | --- |
+| [`aclsolverDnIRSParamsCreate`](../docs/zh/irs_params_create.md) | [`test_host_irs_params_create.py`](irs_params_create/ut/test_host_irs_params_create.py) | [`irs_params_create_test.cpp`](irs_params_create/irs_params_create_test.cpp) |
+| [`aclsolverDnIRSParamsDestroy`](../docs/zh/irs_params_destroy.md) | [`test_host_irs_params_destroy.py`](irs_params_destroy/ut/test_host_irs_params_destroy.py) | [`irs_params_destroy_test.cpp`](irs_params_destroy/irs_params_destroy_test.cpp) |
+| [`aclsolverDnIRSParamsSetSolverPrecisions`](../docs/zh/irs_params_set_solver_precisions.md) | [`test_host_irs_params_set_solver_precisions.py`](irs_params_set_solver_precisions/ut/test_host_irs_params_set_solver_precisions.py) | [`irs_params_set_solver_precisions_test.cpp`](irs_params_set_solver_precisions/irs_params_set_solver_precisions_test.cpp) |
+| [`aclsolverDnIRSParamsSetRefinementSolver`](../docs/zh/irs_params_set_refinement_solver.md) | [`test_host_irs_params_set_refinement_solver.py`](irs_params_set_refinement_solver/ut/test_host_irs_params_set_refinement_solver.py) | [`irs_params_set_refinement_solver_test.cpp`](irs_params_set_refinement_solver/irs_params_set_refinement_solver_test.cpp) |
+| [`aclsolverDnIRSParamsSetTol`](../docs/zh/irs_params_set_tol.md) | [`test_host_irs_params_set_tol.py`](irs_params_set_tol/ut/test_host_irs_params_set_tol.py) | [`irs_params_set_tol_test.cpp`](irs_params_set_tol/irs_params_set_tol_test.cpp) |
+| [`aclsolverDnIRSParamsSetTolInner`](../docs/zh/irs_params_set_tol_inner.md) | [`test_host_irs_params_set_tol_inner.py`](irs_params_set_tol_inner/ut/test_host_irs_params_set_tol_inner.py) | [`irs_params_set_tol_inner_test.cpp`](irs_params_set_tol_inner/irs_params_set_tol_inner_test.cpp) |
+| [`aclsolverDnIRSParamsSetMaxIters`](../docs/zh/irs_params_set_max_iters.md) | [`test_host_irs_params_set_max_iters.py`](irs_params_set_max_iters/ut/test_host_irs_params_set_max_iters.py) | [`irs_params_set_max_iters_test.cpp`](irs_params_set_max_iters/irs_params_set_max_iters_test.cpp) |
+| [`aclsolverDnIRSParamsSetMaxItersInner`](../docs/zh/irs_params_set_max_iters_inner.md) | [`test_host_irs_params_set_max_iters_inner.py`](irs_params_set_max_iters_inner/ut/test_host_irs_params_set_max_iters_inner.py) | [`irs_params_set_max_iters_inner_test.cpp`](irs_params_set_max_iters_inner/irs_params_set_max_iters_inner_test.cpp) |
+| [`aclsolverDnIRSParamsGetMaxIters`](../docs/zh/irs_params_get_max_iters.md) | [`test_host_irs_params_get_max_iters.py`](irs_params_get_max_iters/ut/test_host_irs_params_get_max_iters.py) | [`irs_params_get_max_iters_test.cpp`](irs_params_get_max_iters/irs_params_get_max_iters_test.cpp) |
 
 ## 环境前置
 
