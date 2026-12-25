@@ -55,11 +55,11 @@ void TransposeStorageOrder(const std::complex<float>* source, std::complex<float
     }
 }
 
-char NormalizeOption(const char* arg, char defaultValue)
+char NormalizeOption(const char* arg)
 {
-    if (arg == nullptr || arg[0] == '\0')
+    if (arg == nullptr || arg[0] == '\0' || arg[1] != '\0')
     {
-        return defaultValue;
+        return '\0';
     }
     return static_cast<char>(std::toupper(static_cast<unsigned char>(arg[0])));
 }
@@ -84,6 +84,11 @@ bool ParseCliInt(const char* value, long long& out)
 // 收紧）后按模式分发，避免抬高 main 圈复杂度
 int32_t RunNegDispatch(int32_t argc, char* argv[])
 {
+    if (argc > 3)
+    {
+        std::cerr << "Error: too many CLI arguments for neg mode." << std::endl;
+        return 1;
+    }
     long long negDeviceParsed = 0;
     if (argc > 2 &&
         (!ParseCliInt(argv[2], negDeviceParsed) || negDeviceParsed < INT32_MIN || negDeviceParsed > INT32_MAX))
@@ -335,12 +340,21 @@ int32_t main(int32_t argc, char* argv[])
     // 残留字符、溢出与超范围参数报错退出，不再静默按 0 继续
     int32_t deviceId = 0;
     int64_t n = 8;
+    if (argc > 5)
+    {
+        std::cerr << "Error: too many CLI arguments." << std::endl;
+        return 1;
+    }
     CHECK_RET(ParseCliArgs(argc, argv, deviceId, n), return 1);
-    char jobzChar = (argc > 3) ? NormalizeOption(argv[3], 'V') : 'V';
-    char uploChar = (argc > 4) ? NormalizeOption(argv[4], 'L') : 'L';
+    char jobzChar = (argc > 3) ? NormalizeOption(argv[3]) : 'V';
+    char uploChar = (argc > 4) ? NormalizeOption(argv[4]) : 'L';
     CHECK_RET(n > 0, LOG_PRINT("cheevj_test requires n > 0.\n"); return 1);
-    CHECK_RET(jobzChar == 'V' || jobzChar == 'N', LOG_PRINT("jobz must be V or N, got %c.\n", jobzChar); return 1);
-    CHECK_RET(uploChar == 'L' || uploChar == 'U', LOG_PRINT("uplo must be L or U, got %c.\n", uploChar); return 1);
+    CHECK_RET(jobzChar == 'V' || jobzChar == 'N',
+              LOG_PRINT("jobz must be V or N, got %s.\n", (argc > 3 && argv[3] != nullptr) ? argv[3] : "");
+              return 1);
+    CHECK_RET(uploChar == 'L' || uploChar == 'U',
+              LOG_PRINT("uplo must be L or U, got %s.\n", (argc > 4 && argv[4] != nullptr) ? argv[4] : "");
+              return 1);
     CHECK_RET(static_cast<uint64_t>(n) <=
                   std::numeric_limits<size_t>::max() / static_cast<uint64_t>(n) / sizeof(std::complex<float>),
               LOG_PRINT("Matrix byte size overflows size_t.\n");

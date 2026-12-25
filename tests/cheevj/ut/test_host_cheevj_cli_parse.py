@@ -127,7 +127,15 @@ def test_main_rejects_non_integer_device_id_and_order(cheevj_test, arguments):
     [
         (("0", "0"), "cheevj_test requires n > 0."),
         (("0", "8", "X"), "jobz must be V or N"),
+        (("0", "8", ""), "jobz must be V or N"),
+        (("0", "8", "VX"), "jobz must be V or N"),
+        (("0", "8", "NO"), "jobz must be V or N"),
         (("0", "8", "V", "Q"), "uplo must be L or U"),
+        (("0", "8", "V", ""), "uplo must be L or U"),
+        (("0", "8", "V", "LX"), "uplo must be L or U"),
+        (("0", "8", "V", "UPPER"), "uplo must be L or U"),
+        (("0", "8", "V", "L", "extra"), "too many CLI arguments"),
+        (("neg", "0", "extra"), "too many CLI arguments for neg mode"),
     ],
 )
 def test_main_still_validates_parsed_values(cheevj_test, arguments, message):
