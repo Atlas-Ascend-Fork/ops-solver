@@ -6,9 +6,14 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-add_executable(cholesky_destroy_test destroy_test.cpp ${CMAKE_SOURCE_DIR}/src/utils/aclsolver_auxiliary.cpp)
+# Standalone test projects can include tests/ without running the root CMakeLists.txt.
+if(NOT OPS_SOLVER_VERSION_DEFINITIONS)
+    include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/version.cmake")
+endif()
+add_executable(cholesky_destroy_test destroy_test.cpp ${CMAKE_CURRENT_LIST_DIR}/../../src/utils/aclsolver_auxiliary.cpp)
+target_compile_definitions(cholesky_destroy_test PRIVATE ${OPS_SOLVER_VERSION_DEFINITIONS})
 target_include_directories(cholesky_destroy_test PRIVATE
-    ${CMAKE_SOURCE_DIR}/include ${ASCEND_CANN_PACKAGE_PATH}/include)
+    ${CMAKE_CURRENT_LIST_DIR}/../../include ${ASCEND_CANN_PACKAGE_PATH}/include)
 add_test(NAME cholesky_destroy_ownership COMMAND cholesky_destroy_test)
 set_tests_properties(cholesky_destroy_ownership PROPERTIES LABELS "cholesky;cpu" TIMEOUT 30)
 

@@ -34,6 +34,17 @@ extern "C"
 #endif
 
     /**
+     * @brief Query the ops-solver version on Ascend 950PR and Ascend 950DT.
+     *
+     * No handle, stream or initialized CANN context is required.
+     * @param version Writable Host output for major * 1000 + minor * 100 + patch.
+     *                The output remains unchanged on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS on success, ACLSOLVER_STATUS_INVALID_VALUE for
+     *         a null pointer, or ACLSOLVER_STATUS_INTERNAL_ERROR if the result exceeds INT_MAX.
+     */
+    aclsolverStatus_t aclsolverGetVersion(int* version);
+
+    /**
      * @brief Create an aclsolver handle
      *
      * Allocates an aclsolver handle on the heap and outputs it via @p handle. The internal

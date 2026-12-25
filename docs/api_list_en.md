@@ -244,6 +244,12 @@ Complex QR and least squares APIs (Ascend 950PR, AI Core):
 
 ops-solver provides cuSolver-style C APIs, managing the context through a handle:
 
+### Library Version API
+
+| API | Description |
+| --- | --- |
+| [aclsolverGetVersion](en/get_version.md) | Queries the encoded ops-solver version in one call without a handle. |
+
 ### Handle Management APIs
 | API | Description |
 |------|------|

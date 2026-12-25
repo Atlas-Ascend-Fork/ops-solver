@@ -41,6 +41,7 @@ Destroy 的二十三条 Host 回归使用真实生命周期实现和模拟 Runti
 ```bash
 g++ -std=c++17 -fsanitize=address -fno-omit-frame-pointer -g \
     -I include -I "$ASCEND_HOME_PATH/include" \
+    -DOPS_SOLVER_VERSION_MAJOR=0 -DOPS_SOLVER_VERSION_MINOR=0 -DOPS_SOLVER_VERSION_PATCH=0 \
     src/utils/aclsolver_auxiliary.cpp tests/cholesky/destroy_test.cpp -o /tmp/cholesky-destroy-test
 ASAN_OPTIONS=detect_leaks=1 /tmp/cholesky-destroy-test
 ```

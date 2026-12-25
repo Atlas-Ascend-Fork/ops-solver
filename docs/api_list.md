@@ -244,6 +244,12 @@
 
 ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文：
 
+### 库版本查询接口
+
+| 接口 | 说明 |
+| --- | --- |
+| [aclsolverGetVersion](zh/get_version.md) | 一次查询 ops-solver 的整数版本号，无需创建 handle。 |
+
 ### Handle管理接口
 | 接口 | 说明 |
 |------|------|

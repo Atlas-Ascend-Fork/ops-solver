@@ -28,4 +28,10 @@ if(BUILD_TEST)
             message(FATAL_ERROR "TEST directory not found: ${TEST_NAME}")
         endif()
     endforeach()
+
+    if(TARGET "${OPS_SOLVER}"
+       AND ("${SOLVER_OPS}" STREQUAL "" OR "get_version" IN_LIST SOLVER_OPS)
+       AND NOT "get_version" IN_LIST TEST_NAMES)
+        add_subdirectory(get_version)
+    endif()
 endif()

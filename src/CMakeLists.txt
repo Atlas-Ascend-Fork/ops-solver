@@ -103,6 +103,16 @@ endfunction()
 
 # Resolve the selection before scanning sources or loading local build rules.
 solver_select_dirs(solver_dirs)
+
+# Standalone Host APIs do not depend on handles, scratch buffers or the matrix kernels.
+# Keep the usual utils directory for full builds and mixed operator selections.
+if(NOT "${SOLVER_OPS}" STREQUAL "")
+    set(other_dirs ${solver_dirs})
+    list(FILTER other_dirs EXCLUDE REGEX "^(utils|get_property|get_version|irs_params_[a-z_]+)$")
+    if(NOT other_dirs)
+        list(REMOVE_ITEM solver_dirs utils)
+    endif()
+endif()
 message(STATUS "Solver source directories: ${solver_dirs}")
 
 file(GLOB BASE_SRC_FILES "${CMAKE_CURRENT_SOURCE_DIR}/*.cpp")

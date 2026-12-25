@@ -41,6 +41,7 @@ as well as the synchronization, release failure, and retry when destroying the r
 ```bash
 g++ -std=c++17 -fsanitize=address -fno-omit-frame-pointer -g \
     -I include -I "$ASCEND_HOME_PATH/include" \
+    -DOPS_SOLVER_VERSION_MAJOR=0 -DOPS_SOLVER_VERSION_MINOR=0 -DOPS_SOLVER_VERSION_PATCH=0 \
     src/utils/aclsolver_auxiliary.cpp tests/cholesky/destroy_test.cpp -o /tmp/cholesky-destroy-test
 ASAN_OPTIONS=detect_leaks=1 /tmp/cholesky-destroy-test
 ```

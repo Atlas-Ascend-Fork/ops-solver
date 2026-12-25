@@ -155,6 +155,10 @@ def test_destroy_regression_count_matches_readme(
         str(ROOT / "include"),
         "-I",
         acl_include,
+        # This standalone destroy test does not query the library version.
+        "-DOPS_SOLVER_VERSION_MAJOR=0",
+        "-DOPS_SOLVER_VERSION_MINOR=0",
+        "-DOPS_SOLVER_VERSION_PATCH=0",
         str(ROOT / "src/utils/aclsolver_auxiliary.cpp"),
         str(ROOT / "tests/cholesky/destroy_test.cpp"),
     )
