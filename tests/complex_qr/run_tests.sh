@@ -10,7 +10,7 @@ set -euo pipefail
 
 test_dir=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 build_dir=${1:?Usage: run_tests.sh BUILD_DIR}
-device=${NPU_DEVICE_ID:-0}
+device=${NPU_DEVICE_ID:-${DEVICE_ID:-0}}
 python_bin=${PYTHON:-python3}
 library="${build_dir}/libops_solver.so"
 # LD_LIBRARY_PATH 未设置时不追加空项：加载器把空项解释为当前目录，可能从调用方目录加载同名库

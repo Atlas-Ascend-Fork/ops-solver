@@ -614,6 +614,37 @@ def test_run_executes_syevj_without_data_scripts(driver, args):
     assert recorded.read_text() == str(repo / "build")
 
 
+@pytest.mark.parametrize("npu, expected", [(None, "3"), ("7", "7")])
+def test_complex_qr_runners_use_selected_device(tmp_path, npu, expected):
+    build = tmp_path / "build"
+    runner = build / "tests/complex_qr/complex_qr_public_abi"
+    runner.parent.mkdir(parents=True)
+    runner.symlink_to("/bin/true")
+    stub = tmp_path / "python-stub"
+    stub.write_text(
+        '#!/bin/bash\nwhile [ "$#" -gt 0 ]; do\n'
+        '    if [ "$1" = --device ]; then echo "$2"; break; fi\n'
+        "    shift\ndone\n"
+    )
+    stub.chmod(0o700)
+    env = dict(os.environ, PYTHON=str(stub), DEVICE_ID="3", COMPLEX_QR_CASES_ROOT="")
+    if npu is None:
+        env.pop("NPU_DEVICE_ID", None)
+    else:
+        env["NPU_DEVICE_ID"] = npu
+    scripts = REPO_ROOT / "tests/complex_qr"
+    for entry, args in (("run_package.sh", ["cgeqrf"]), ("run_tests.sh", [])):
+        result = subprocess.run(
+            [bash_executable(), str(scripts / entry), *args, str(build)],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        devices = [line for line in result.stdout.splitlines() if line.isdigit()]
+        assert devices == [expected] * (1 if args else 5)
+
+
 @pytest.mark.parametrize("preset,suffix", PATH_PRESETS)
 def test_complex_qr_run_tests_exports_library_path_without_empty_entry(
     tmp_path, preset, suffix
