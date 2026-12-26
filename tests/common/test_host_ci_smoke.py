@@ -473,6 +473,7 @@ def test_data_suite_without_device_argument_matches_build_sh_defaults(tmp_path):
 def test_data_suite_passes_selected_device(tmp_path, monkeypatch, operator):
     make_smoke_repository(tmp_path)
     add_operator(tmp_path, operator, data_scripts=True)
+    monkeypatch.delenv("NPU_DEVICE_ID", raising=False)
     monkeypatch.setenv("DEVICE_ID", "3")
     result = run_smoke(tmp_path, operator)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -487,6 +488,7 @@ def test_data_suite_passes_selected_device(tmp_path, monkeypatch, operator):
 def test_real_lu_suite_passes_device_to_both_binaries(tmp_path, monkeypatch, device):
     make_smoke_repository(tmp_path)
     add_operator(tmp_path, "sgetrf", subnormal=True)
+    monkeypatch.delenv("NPU_DEVICE_ID", raising=False)
     monkeypatch.setenv("DEVICE_ID", device)
     result = run_smoke(tmp_path, "sgetrf")
     assert result.returncode == 0, result.stdout + result.stderr
