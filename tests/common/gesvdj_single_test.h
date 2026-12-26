@@ -41,6 +41,7 @@ void CheckSingleSpectrum(const std::vector<T>& aOriginalPadded, int lda, std::si
     }
     const reference::SvdReference<T> ref = reference::Gesvd<T>(compactA, rows, cols, job);
     ASSERT_EQ(ref.info, 0) << label << ": LAPACK reference failed to converge";
+    ASSERT_TRUE(AllFinite(ref.s)) << label << ": non-finite LAPACK singular values";
     ASSERT_EQ(ref.s.size(), k);
 
     double maxSigmaDiff = 0.0;

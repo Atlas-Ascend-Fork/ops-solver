@@ -40,6 +40,7 @@ void CheckBatchedSpectrum(const BatchedCase& c, const std::vector<T>& aView, int
     }
     const auto ref = reference::Gesvd<T>(aCompact, m, n, reference::SvdJob::kFullVectors);
     ASSERT_EQ(ref.info, 0);
+    ASSERT_TRUE(AllFinite(ref.s)) << label << ": non-finite LAPACK singular values";
     if (c.kind == InputKind::kUnsorted)
     {
         const std::vector<float> expected = c.sortEig ? std::vector<float>{3, 2, 1} : std::vector<float>{1, 3, 2};
