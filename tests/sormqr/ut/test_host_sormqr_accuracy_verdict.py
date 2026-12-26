@@ -55,6 +55,18 @@ int main()
         checks.Check(OrmqrJudge(c, A, tau, C0, reference, brokenQ, 0, 0, false, &ratio), false,
               "non-finite explicit Q fails");
     }
+    // A zero tau makes Q the identity even when k = 1.
+    const MCase small{ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_N, 4, 1, 1, 4, 4};
+    const std::vector<float> factor{1, 0, 0, 0}, zeroTau{0}, zeros(4, 0);
+    const std::vector<float> tiny{std::numeric_limits<float>::min(), 0, 0, 0};
+    const std::vector<float> identity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+    auto judge = [&](const std::vector<float> &input, const std::vector<float> &output) {
+        return OrmqrJudge(small, factor, zeroTau, input, output, identity, 0, 0, false, &ratio);
+    };
+    checks.Check(judge(tiny, tiny), true, "preserve the smallest normal input");
+    checks.Check(judge(tiny, zeros), false, "reject a dropped normal input");
+    checks.Check(judge(zeros, zeros), true, "preserve zero input");
+    checks.Check(judge(zeros, tiny), false, "reject nonzero output for zero input");
     std::printf("cases=%d failures=%d\n", checks.cases, checks.failures);
     return checks.failures != 0;
 }
@@ -64,7 +76,7 @@ int main()
 def test_nonfinite_outputs_fail_the_sqrt03_verdict(tmp_path, compile_and_run):
     """op1（被测 Sormqr 的输出）或显式 Q 含 NaN / Inf 时 OrmqrJudge 须判失败，CPU 参考输出仍判通过。"""
     output = run_qr_program(tmp_path, compile_and_run, "sormqr", VERDICT_TEST)
-    assert "cases=10 failures=0" in output, output
+    assert "cases=14 failures=0" in output, output
 
 
 # OrmqrBuildQ / RunEmpty 在匿名命名空间里，整文件包含后直接调用；sorgqr / sormqr 入口打桩为成功，

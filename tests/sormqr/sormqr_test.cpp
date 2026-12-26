@@ -257,8 +257,11 @@ double Sqrt03(bool isLeft, bool isTrans, int m, int n, int ldc, const std::vecto
         }
         worst = std::max(worst, s);
     }
-    const double den = static_cast<double>(nq) * std::max(normC, 1e-30) * kEpsF32;
-    return SafeDiv(worst, den);
+    if (normC == 0.0)
+    {
+        return worst == 0.0 ? 0.0 : std::numeric_limits<double>::infinity();
+    }
+    return worst / (static_cast<double>(nq) * normC * kEpsF32);
 }
 
 /// 造一组合法输入：A/tau 来自对一个 nq x k 随机矩阵做 CPU geqrf，C 为同分布随机矩阵
@@ -469,7 +472,7 @@ bool OrmqrCheckIdentity(const std::vector<float> &C0, const std::vector<float> &
 bool OrmqrReport(const MCase &c, int32_t info, double ratio, double ratioCpu, bool exact, bool verbose)
 {
     const double th = std::max(5.0 * ratioCpu, 0.1);
-    const bool pass = (ratio <= th);
+    const bool pass = std::isfinite(ratio) && std::isfinite(th) && ratio <= th;
     if (verbose)
     {
         const char *sideName = c.IsLeft() ? "L" : "R";

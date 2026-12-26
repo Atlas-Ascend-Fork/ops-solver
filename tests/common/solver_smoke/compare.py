@@ -956,6 +956,13 @@ def _explicit_q(factors, tau, nq):
     return build_unitary_q(packed, tau, storage, reflectors=k)
 
 
+def _sqrt03_ratio(error, scaled_norm, eps):
+    # Divide in stages so multiplying a tiny nonzero norm by eps cannot underflow.
+    if scaled_norm == 0 or eps == 0:
+        return 0.0 if error == 0 else float("inf")
+    return (error / scaled_norm) / eps
+
+
 def ormqr_backward_residual(
     op1, factors, aux, c_original, side, trans, q_device, accuracy=None
 ):
@@ -1035,15 +1042,11 @@ def ormqr_backward_residual(
     worst = 0.0
     for col in range(0, n, step):
         worst = max(worst, float(np.sum(np.abs(diff[:, col]), dtype=np.float64)))
-    denominator = float(nq) * max(norm_c, 1e-30) * eps
-    if not np.isfinite(denominator):
+    scaled_norm = float(nq) * norm_c
+    if not np.isfinite(scaled_norm * eps):
         detail.update({"finite": False, "reason": "non-finite SQRT03 denominator"})
         return False, detail
-    ratio = (
-        worst / denominator
-        if denominator != 0
-        else (0.0 if worst == 0 else float("inf"))
-    )
+    ratio = _sqrt03_ratio(worst, scaled_norm, eps)
     # ratio_cpu：纯 CPU 链路 op1_cpu = 逐反射子施加，op2_cpu = 显式 Q 相乘
     op1_cpu = apply_householder_reflectors(fac, tau, side, trans, c0)
     if op1_cpu is None:
@@ -1058,7 +1061,7 @@ def ormqr_backward_residual(
         worst_cpu = max(
             worst_cpu, float(np.sum(np.abs(diff_cpu[:, col]), dtype=np.float64))
         )
-    ratio_cpu = worst_cpu / denominator if denominator != 0 else 0.0
+    ratio_cpu = _sqrt03_ratio(worst_cpu, scaled_norm, eps)
     if not np.isfinite(ratio) or not np.isfinite(ratio_cpu):
         detail.update({"finite": False, "reason": "non-finite SQRT03 ratio"})
         return False, detail

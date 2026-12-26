@@ -255,6 +255,28 @@ def test_unitary_rejects_overflow_outside_sampled_columns():
     assert not passed and not detail["finite"]
 
 
+@pytest.mark.parametrize("dtype", [np.float32, np.complex64, np.float64])
+@pytest.mark.parametrize("scale", [1.0, "tiny", 0.0])
+def test_ormqr_identity_preserves_small_inputs(dtype, scale):
+    factors = np.eye(4, 1, dtype=dtype)
+    tau = np.zeros(1, dtype=dtype)
+    q = np.eye(4, dtype=dtype)
+    if scale == "tiny":
+        scale = np.finfo(dtype).tiny
+    c = factors * scale
+    broken = np.zeros_like(c)
+    if scale == 0:
+        broken[0, 0] = np.finfo(dtype).tiny
+    passed, detail = compare.ormqr_backward_residual(c, factors, tau, c, "L", "N", q)
+    assert passed, detail
+    passed, detail = compare.ormqr_backward_residual(
+        broken, factors, tau, c, "L", "N", q
+    )
+    assert not passed, detail
+    if scale:
+        assert detail["multiply_ratio"] == 1 / (2 * np.finfo(dtype).eps)
+
+
 def test_ormqr_rejects_overflow_in_denominator():
     c = np.array([[1e308], [0.0]])
     passed, detail = compare.ormqr_backward_residual(
