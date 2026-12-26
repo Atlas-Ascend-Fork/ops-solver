@@ -1089,6 +1089,19 @@ def _gels_safe_ratio(numerator, denominator):
     return float(numerator / denominator)
 
 
+def _scale_gels_blocks(*blocks):
+    """Scale complex work arrays in place by a shared power of two."""
+    largest = max(
+        np.max(np.abs(part), initial=0.0)
+        for block in blocks
+        for part in (block.real, block.imag)
+    )
+    _, exponent = np.frexp(largest)
+    for block in blocks:
+        np.ldexp(block.real, -exponent, out=block.real)
+        np.ldexp(block.imag, -exponent, out=block.imag)
+
+
 def _gels_backward_ratio(solution, source, right, eps):
     """Compute the official square/normal-equation ratio for one solution."""
     m, n = source.shape
@@ -1105,6 +1118,10 @@ def _gels_backward_ratio(solution, source, right, eps):
             )
             ratios.append(_gels_safe_ratio(numerator, denominator))
         return max(ratios, default=0.0)
+    # The scales cancel between ||R^H A|| and ||A|| ||B|| when R and B
+    # share a scale. Apply them before either product can overflow or underflow.
+    _scale_gels_blocks(a64)
+    _scale_gels_blocks(b64, residual)
     numerator = _matrix_one_norm(residual.conj().T @ a64)
     denominator = (
         _matrix_one_norm(a64) * _matrix_one_norm(b64) * max(m, n, right.shape[1]) * eps

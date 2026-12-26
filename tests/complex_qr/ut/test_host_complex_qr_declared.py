@@ -180,6 +180,23 @@ def test_ccgels_accepts_cpu_solution_and_rejects_perturbation(shape, kind):
     assert detail["gels_ratio"] > detail["gels_limit"]
 
 
+@pytest.mark.parametrize("exponent", [-600, 0, 600])
+def test_ccgels_overdetermined_ratio_is_scale_invariant(exponent):
+    source = np.array([[1], [0]], dtype=np.complex128) * 2.0**exponent
+    rhs = source.copy()
+    solution = np.ones((1, 1), dtype=np.complex128)
+
+    passed, detail = compare.gels_backward_residual(solution, source, rhs, rhs.copy())
+    assert passed, detail
+    assert detail["gels_ratio"] == detail["gels_ratio_cpu"] == 0.0
+
+    passed, detail = compare.gels_backward_residual(
+        np.zeros_like(solution), source, rhs, rhs.copy()
+    )
+    assert not passed
+    assert detail["gels_ratio"] == 2.0**52
+
+
 def test_ccgels_rejects_nonfinite_reference_ratio():
     # The exact solution is 1e45, outside the complex64 range.
     source = np.eye(2, dtype=np.complex64) * np.float32(1e-30)
