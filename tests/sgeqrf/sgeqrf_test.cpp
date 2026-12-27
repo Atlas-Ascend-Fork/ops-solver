@@ -1084,26 +1084,8 @@ void RunShapeCases(aclsolverHandle_t handle, aclrtStream stream, int *pass, int 
 
 }  // namespace
 
-int main(int argc, char **argv)
+int RunDefaultTests()
 {
-    const std::string mode = (argc >= 2) ? argv[1] : "";
-    if (mode == "--files")
-    {
-        return RunFileCase(argc, argv);
-    }
-    if (mode == "perfsweep" || mode == "sweep")
-    {
-        return RunSweepMode(mode, argc, argv);
-    }
-    if (mode == "perf")
-    {
-        const int m = ArgInt(argc, argv, 2, 1024);
-        const int n = ArgInt(argc, argv, 3, 1024);
-        const int lda = ArgInt(argc, argv, 4, m);
-        const int iters = ArgInt(argc, argv, 5, 25);
-        return RunPerf(m, n, lda, iters);
-    }
-
     aclrtStream stream = nullptr;
     aclsolverHandle_t handle = nullptr;
     int pass = 0, total = 0;
@@ -1119,19 +1101,52 @@ int main(int argc, char **argv)
     }
 
     Tally(RunZeroDiagonal(handle, stream, 1.0f), &pass, &total);
-    // 元素在接口范围内，平方和超出 FP32，覆盖定标路径。
     Tally(RunZeroDiagonal(handle, stream, 4.0e18f), &pass, &total);
     RunShapeCases(handle, stream, &pass, &total);
 
-    // 极端量级的用例这里**刻意不设**：实测可用窗口是双边的（见 include/cann_ops_solver.h
-    // 的 @param A），窗口外属契约外输入，不是本测试要判的东西。两端的实测根因：
-    //   · max|A| 约 >= 1.8e19：面板内点积在 ~max|A| 的 v 上做，乘积 ~max|A|^2 超出 fp32；
-    //   · max|A| 约 <= 5e-20：tauPrime ~ 1/max|A|^2 超出 fp32。
-    // 两者都源于"为性能把归一化推迟到 GeqrfNormalizeStore"，定标求范数救不了，
-    // 要支持得按 2 的幂把活动子矩阵搬进窗口（另行实现）。
-    // 顺带记一个实测事实：本芯片的 Mul/ReduceSum **保留次正规**，所以 5e-20 这种
-    // 量级（平方 2.5e-39 低于 FLT_MIN 但仍合法）累加后回到正常数范围、根本不触发下溢。
+    // Extreme magnitudes are outside the supported input window documented by
+    // include/cann_ops_solver.h. The A5 measurements show normalization needs
+    // a separate power-of-two rescaling implementation to support them.
     printf("\n%d / %d PASS\n", pass, total);
     TeardownAcl(handle, stream);
     return (pass == total) ? 0 : 1;
+}
+
+int main(int argc, char **argv)
+{
+    const std::string mode = (argc >= 2) ? argv[1] : "";
+    if (mode == "--files")
+    {
+        return RunFileCase(argc, argv);
+    }
+    if (mode == "perfsweep" || mode == "sweep")
+    {
+        const int maxArgc = (mode == "sweep") ? 5 : 4;
+        if (argc > maxArgc)
+        {
+            fprintf(stderr, "Usage: sgeqrf_test %s [case_file] %s\n", mode.c_str(),
+                    mode == "sweep" ? "[max_cols] [lda_extra]" : "[lda_extra]");
+            return 2;
+        }
+        return RunSweepMode(mode, argc, argv);
+    }
+    if (mode == "perf")
+    {
+        if (argc > 6)
+        {
+            fprintf(stderr, "Usage: sgeqrf_test perf [m] [n] [lda] [iters]\n");
+            return 2;
+        }
+        const int m = ArgInt(argc, argv, 2, 1024);
+        const int n = ArgInt(argc, argv, 3, 1024);
+        const int lda = ArgInt(argc, argv, 4, m);
+        const int iters = ArgInt(argc, argv, 5, 25);
+        return RunPerf(m, n, lda, iters);
+    }
+    if (argc > 1)
+    {
+        fprintf(stderr, "未知模式: %s\nUsage: sgeqrf_test [--files m n [device_id] | sweep [case_file] [max_cols] [lda_extra] | perfsweep [case_file] [lda_extra] | perf [m] [n] [lda] [iters]]\n", mode.c_str());
+        return 2;
+    }
+    return RunDefaultTests();
 }
