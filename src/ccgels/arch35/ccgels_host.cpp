@@ -108,13 +108,13 @@ static int CheckLeastSquaresAlias(const ComplexQrCall& c)
 // workspace 布局与 kernel 分块未定义；执行与 bufferSize 查询共用本校验，口径一致。
 static int CheckLeastSquaresRange(const ComplexQrCall& c)
 {
-    if (c.rhs > CC_GELS_MAX_RHS)
-    {
-        return 3;
-    }
     if (c.m > CC_GELS_MAX_ORDER || c.n > CC_GELS_MAX_ORDER)
     {
         return 1;
+    }
+    if (c.rhs > CC_GELS_MAX_RHS)
+    {
+        return 3;
     }
     return 0;
 }
