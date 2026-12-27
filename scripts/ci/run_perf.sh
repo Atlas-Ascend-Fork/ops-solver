@@ -40,6 +40,7 @@ run_bounded() {
 run_op() {
     local op=$1
     local rc=0
+    RUN_OP_RESULT=fail
     case "${op}" in
         cheevj)
             # cheevj_benchmark <device> <n> <jobz> <uplo> <warmup> <repeat>
@@ -63,6 +64,7 @@ run_op() {
         cholesky)
             # cholesky 的 native benchmark 依赖配置文件；默认不启用，按 tests/cholesky/README.md 手工执行。
             echo "[SKIP] cholesky: native benchmark 需配置，见 tests/cholesky/README.md" >&2
+            RUN_OP_RESULT=skip
             return 0
             ;;
         *)
@@ -76,19 +78,48 @@ run_op() {
         echo "[FAIL] perf ${op} (rc=${rc})" >&2
         return "${rc}"
     fi
+    RUN_OP_RESULT=pass
     echo "[PASS] perf ${op}"
 }
 
 failed=()
+skipped=()
+executed=()
 for op in "${OPS[@]}"; do
     echo "==== perf: ${op} ===="
-    if ! run_op "${op}"; then
+    if run_op "${op}"; then
+        case "${RUN_OP_RESULT}" in
+            pass)
+                executed+=("${op}")
+                ;;
+            skip)
+                skipped+=("${op}")
+                ;;
+            *)
+                failed+=("${op}")
+                ;;
+        esac
+    else
         failed+=("${op}")
     fi
 done
 
 if [ "${#failed[@]}" -ne 0 ]; then
     echo "[ERROR] perf failed: ${failed[*]}" >&2
+    if [ "${#executed[@]}" -ne 0 ]; then
+        echo "[INFO] perf executed: ${executed[*]}" >&2
+    fi
+    if [ "${#skipped[@]}" -ne 0 ]; then
+        echo "[SKIP] perf skipped: ${skipped[*]}" >&2
+    fi
     exit 1
 fi
-echo "[PASS] perf suite: ${OPS[*]}"
+if [ "${#executed[@]}" -eq 0 ]; then
+    echo "[ERROR] perf suite: no benchmarks executed (skipped: ${skipped[*]})" >&2
+    exit 2
+fi
+if [ "${#skipped[@]}" -ne 0 ]; then
+    echo "[PASS] perf suite: executed: ${executed[*]}; skipped: ${skipped[*]}"
+else
+    echo "[PASS] perf suite: ${executed[*]}"
+fi
