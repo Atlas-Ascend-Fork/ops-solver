@@ -57,23 +57,29 @@ __simt_callee__ inline void ReflectorBody(Pointer a, TauPointer tau, uint32_t m,
         return;
     }
     scale = MaxPropagateNaN(scale, MaxPropagateNaN(fabsf(alpha.r), fabsf(alpha.i)));
+    // Ascend 950 may flush subnormal operands during the normalization divide.
+    // Scale the whole column by an exact power of two before the divide so that
+    // a representable subnormal head remains visible in the Householder norm.
+    const float safeFactor = (scale > 0.0f && scale < 0x1p-120f) ? 0x1p32f : 1.0f;
+    const float safeScale = scale * safeFactor;
+    alpha.r *= safeFactor;
+    alpha.i *= safeFactor;
     float tail = 0;
     for (uint32_t r = k + 1 + threadIdx.x; r < m; r += 32)
     {
-        Complex z = Load(a, r + uint64_t(k) * lda);
-        z.r /= scale;
-        z.i /= scale;
-        tail += z.r * z.r + z.i * z.i;
+        Complex z = Load(a, r + uint64_t(k) * lda); z.r = (z.r * safeFactor) / safeScale;
+        z.i = (z.i * safeFactor) / safeScale; tail += z.r * z.r + z.i * z.i;
     }
     tail = Sum(tail);
-    float ar = alpha.r / scale, ai = alpha.i / scale;
+    float ar = alpha.r / safeScale, ai = alpha.i / safeScale;
     float beta = -copysignf(sqrtf(ar * ar + ai * ai + tail), alpha.r);
     Complex t = {(beta - ar) / beta, -ai / beta};
     Complex denominator = {ar - beta, ai};
     for (uint32_t r = k + 1 + threadIdx.x; r < m; r += 32)
     {
         Complex z = Load(a, r + uint64_t(k) * lda);
-        Store(a, r + uint64_t(k) * lda, Divide({z.r / scale, z.i / scale}, denominator));
+        Store(a, r + uint64_t(k) * lda, Divide({(z.r * safeFactor) / safeScale,
+                                                (z.i * safeFactor) / safeScale}, denominator));
     }
     if (threadIdx.x == 0)
     {

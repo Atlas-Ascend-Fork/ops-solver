@@ -22,7 +22,20 @@ struct Complex
     float r;
     float i;
 };
-__simt_callee__ inline Complex Load(__gm__ const float* p, uint64_t j) { return {p[2 * j], p[2 * j + 1]}; }
+__simt_callee__ inline Complex Load(__gm__ const float* p, uint64_t j)
+{
+    // Read the payload as integers so device FTZ does not erase a stored FP32
+    // subnormal before the reflector applies its safe normalization scale.
+    auto bits = reinterpret_cast<__gm__ const uint32_t*>(p);
+    union FloatBits
+    {
+        uint32_t u;
+        float f;
+    };
+    FloatBits real = {bits[2 * j]};
+    FloatBits imag = {bits[2 * j + 1]};
+    return {real.f, imag.f};
+}
 
 __simt_callee__ inline void Store(__gm__ float* p, uint64_t j, Complex z)
 {

@@ -18,7 +18,7 @@ template <typename UInt, typename Float, typename Mask>
 struct ReflectorRegisters
 {
     UInt lane, offsets, zeros, signMask, signs, bits;
-    Float zero, one, scale, vr, vi, tmp, other, ar, ai, alphaR, alphaI, tail, beta, safeBeta, tr, ti, dr, di, ds,
+    Float zero, one, scale, safeScale, safeFactor, vr, vi, tmp, other, ar, ai, alphaR, alphaI, tail, beta, safeBeta, tr, ti, dr, di, ds,
         denominator;
     Mask full, firstLane, unchanged;
 };
@@ -71,13 +71,22 @@ __simd_callee__ inline void ReflectorScale(State& state, __ubuf__ float* vector,
     Reg::MaskReg scaleZero;
     Reg::Compares<float, CMPMODE::EQ>(scaleZero, state.scale, 0.0f, state.full);
     Reg::Select(state.scale, state.one, state.scale, scaleZero);
+    // Keep subnormal heads visible on Ascend 950 while preserving the exact
+    // Householder ratios with an identical power-of-two numerator and divisor.
+    Reg::Duplicate(state.safeFactor, 1.0f);
+    Reg::Compares<float, CMPMODE::LT>(scaleZero, state.scale, 0x1p-120f, state.full);
+    Reg::Duplicate(state.tmp, 0x1p32f);
+    Reg::Select(state.safeFactor, state.tmp, state.safeFactor, scaleZero);
+    Reg::Mul(state.safeScale, state.scale, state.safeFactor, state.full);
 }
 
 template <uint32_t FixedChunks, typename State>
 __simd_callee__ inline void ReflectorTail(State& state, __ubuf__ float* vector, uint32_t active)
 {
-    Reg::Div(state.ar, state.alphaR, state.scale, state.full);
-    Reg::Div(state.ai, state.alphaI, state.scale, state.full);
+    Reg::Mul(state.tmp, state.alphaR, state.safeFactor, state.full);
+    Reg::Div(state.ar, state.tmp, state.safeScale, state.full);
+    Reg::Mul(state.tmp, state.alphaI, state.safeFactor, state.full);
+    Reg::Div(state.ai, state.tmp, state.safeScale, state.full);
     Reg::Duplicate(state.tail, 0.0f);
 #pragma unroll
     for (uint32_t r = 0; r < (FixedChunks ? FixedChunks * 64 : active); r += 64)
@@ -88,8 +97,10 @@ __simd_callee__ inline void ReflectorTail(State& state, __ubuf__ float* vector, 
             Reg::Select(state.vr, state.zero, state.vr, state.firstLane);
             Reg::Select(state.vi, state.zero, state.vi, state.firstLane);
         }
-        Reg::Div(state.vr, state.vr, state.scale, state.full);
-        Reg::Div(state.vi, state.vi, state.scale, state.full);
+        Reg::Mul(state.vr, state.vr, state.safeFactor, state.full);
+        Reg::Mul(state.vi, state.vi, state.safeFactor, state.full);
+        Reg::Div(state.vr, state.vr, state.safeScale, state.full);
+        Reg::Div(state.vi, state.vi, state.safeScale, state.full);
         Reg::Mul(state.tmp, state.vr, state.vr, state.full);
         Reg::Mul(state.other, state.vi, state.vi, state.full);
         Reg::Add(state.tmp, state.tmp, state.other, state.full);
@@ -154,8 +165,10 @@ __simd_callee__ inline void StoreReflector(State& state, __ubuf__ float* vector,
         Reg::Gather(state.vr, vector + 2 * r, state.offsets, valid);
         Reg::Gather(state.vi, vector + 2 * r + 1, state.offsets, valid);
         Reg::RegTensor<float> zr, zi, resultR, resultI;
-        Reg::Div(zr, state.vr, state.scale, state.full);
-        Reg::Div(zi, state.vi, state.scale, state.full);
+        Reg::Mul(state.vr, state.vr, state.safeFactor, state.full);
+        Reg::Mul(state.vi, state.vi, state.safeFactor, state.full);
+        Reg::Div(zr, state.vr, state.safeScale, state.full);
+        Reg::Div(zi, state.vi, state.safeScale, state.full);
         Reg::Div(zr, zr, state.ds, state.full);
         Reg::Div(zi, zi, state.ds, state.full);
         Reg::Mul(resultR, zr, state.dr, state.full);
