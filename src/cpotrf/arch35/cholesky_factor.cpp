@@ -12,10 +12,38 @@
 
 namespace Cholesky {
 namespace {
+constexpr uint32_t SUBNORMAL_BIT_BOUND = 0x00800000U;
+constexpr uint32_t SUBNORMAL_BIAS_BITS = 0x28800000U;  // 0x1p-46f
+constexpr float SUBNORMAL_BIAS_VALUE = 0x1p-46f;
+constexpr float SUBNORMAL_ROOT_UNSCALE = 0x1p-40f;
+constexpr float SUBNORMAL_INV_SCALE = 0x1p40f;
+
+__simt_callee__ inline bool PrescaleSubnormalPivot(float pivot, float& scaledPivot)
+{
+    union {
+        float value;
+        uint32_t bits;
+    } raw{pivot};
+    if (raw.bits > 0U && raw.bits < SUBNORMAL_BIT_BOUND) {
+        // Bias exponent bits to 2^-46 then subtract 2^-46 to compute exact pivot * 2^80
+        // without any floating-point operation on a subnormal operand.
+        raw.bits |= SUBNORMAL_BIAS_BITS;
+        scaledPivot = raw.value - SUBNORMAL_BIAS_VALUE;
+        return true;
+    }
+    scaledPivot = pivot;
+    return false;
+}
+
 __simt_callee__ inline float RefineScalarRoot(float pivot, float& inverse)
 {
-    float root = sqrtf(pivot);
-    root += RootRemainder(pivot, root);
+    float scaledPivot = pivot;
+    const bool subnormal = PrescaleSubnormalPivot(pivot, scaledPivot);
+    float root = sqrtf(scaledPivot);
+    root += RootRemainder(scaledPivot, root);
+    if (subnormal) {
+        root *= SUBNORMAL_ROOT_UNSCALE;
+    }
     if (root == 0) {
         inverse = INFINITY;
         return root;
@@ -335,17 +363,36 @@ __simd_callee__ inline void UpdateFactorDiagonal(
     AddDiagonalProduct(high, low, negative, lowImag, selected);
 }
 
+template <typename R, typename M>
+__simd_callee__ inline void PrescaleVectorSubnormalPivot(R& scaledPivot, M& subnormal, R& pivot, M& components)
+{
+    AscendC::Reg::MaskReg positiveBits, subnormalBits;
+    AscendC::Reg::RegTensor<uint32_t> biasedBits;
+    R bias;
+    auto& pivotBits = reinterpret_cast<AscendC::Reg::RegTensor<uint32_t>&>(pivot);
+    AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::GT>(positiveBits, pivotBits, 0U, components);
+    AscendC::Reg::CompareScalar<uint32_t, AscendC::CMPMODE::LT>(
+        subnormalBits, pivotBits, SUBNORMAL_BIT_BOUND, components);
+    AscendC::Reg::And(subnormal, positiveBits, subnormalBits, components);
+    AscendC::Reg::Adds(biasedBits, pivotBits, SUBNORMAL_BIAS_BITS, subnormal);
+    auto& biasedFloat = reinterpret_cast<R&>(biasedBits);
+    AscendC::Reg::Duplicate(bias, SUBNORMAL_BIAS_VALUE);
+    AscendC::Reg::Sub(scaledPivot, biasedFloat, bias, subnormal);
+    AscendC::Reg::Select(scaledPivot, scaledPivot, pivot, subnormal);
+}
+
 // Correct the vector square root and reciprocal before normalizing a column.
 // Keep zero and nonfinite pivots on the original exceptional-value path.
 template <typename R, typename M>
 __simd_callee__ inline void RefineFactorRoot(R& diagonal, R& inverse, R& pivot, M& components)
 {
-    R error, auxiliary;
-    AscendC::Reg::MaskReg finite, positive;
-    AscendC::Reg::Sqrt(diagonal, pivot, components);
+    R scaledPivot, error, auxiliary;
+    AscendC::Reg::MaskReg subnormal, finite, positive;
+    PrescaleVectorSubnormalPivot(scaledPivot, subnormal, pivot, components);
+    AscendC::Reg::Sqrt(diagonal, scaledPivot, components);
     AscendC::Reg::Duplicate(auxiliary, 1.0f);
     AscendC::Reg::Div(inverse, auxiliary, diagonal, components);
-    AscendC::Reg::Move(error, pivot);
+    AscendC::Reg::Move(error, scaledPivot);
     AscendC::Reg::Neg(auxiliary, diagonal, components);
     AscendC::Reg::MulAddDst(error, auxiliary, diagonal, components);
     // Reuse the reciprocal for the Newton square-root correction and normalization.
@@ -363,6 +410,10 @@ __simd_callee__ inline void RefineFactorRoot(R& diagonal, R& inverse, R& pivot, 
     AscendC::Reg::Move(auxiliary, inverse);
     AscendC::Reg::MulAddDst(auxiliary, inverse, error, components);
     AscendC::Reg::Select(inverse, auxiliary, inverse, finite);
+    AscendC::Reg::Muls(auxiliary, diagonal, SUBNORMAL_ROOT_UNSCALE, subnormal);
+    AscendC::Reg::Select(diagonal, auxiliary, diagonal, subnormal);
+    AscendC::Reg::Muls(auxiliary, inverse, SUBNORMAL_INV_SCALE, subnormal);
+    AscendC::Reg::Select(inverse, auxiliary, inverse, subnormal);
 }
 
 template <int k, bool COMPENSATED = true, typename WholeReg, typename WholeIndex, typename WholeMask>
