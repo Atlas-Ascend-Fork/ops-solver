@@ -119,7 +119,7 @@ for op in "${SELECTED_OPS[@]}"; do
         uses_test_framework=true
     fi
 done
-if [[ "${SOC_VERSION}" == ascend950* ]] && "${uses_test_framework}" &&
+if [[ "${SOC_VERSION,,}" == ascend950* ]] && "${uses_test_framework}" &&
     { ! has_shared_library "liblapack\.so[[:space:]]" || ! has_gtest; }; then
     apt-get install -y libblas-dev liblapack-dev libgtest-dev ||
         echo "[WARN] Failed to install LAPACK/GoogleTest; CMake will report the missing dependency" >&2

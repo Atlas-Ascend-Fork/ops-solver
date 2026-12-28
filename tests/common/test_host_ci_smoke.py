@@ -540,6 +540,33 @@ def add_framework_test(directory, op, target, mode="pass"):
     binary.chmod(0o700)
 
 
+@pytest.mark.parametrize(
+    "soc, needs_install",
+    [
+        ("ascend950", True),
+        ("Ascend950PR", True),
+        ("ASCEND950DT", True),
+        ("Ascend910B", False),
+    ],
+)
+def test_framework_dependencies_follow_soc_case(
+    tmp_path, monkeypatch, soc, needs_install
+):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "xtrtri")
+    cmake = Path("tests/xtrtri/CMakeLists.txt")
+    shutil.copy2(ROOT / cmake, tmp_path / cmake)
+    for name, command in (("ldconfig", "exit 0"), ("apt-get", "touch install.log")):
+        tool = tmp_path / name
+        tool.write_text(f"#!/bin/bash\n{command}\n", encoding="utf-8")
+        tool.chmod(0o700)
+    monkeypatch.setenv("PATH", f"{tmp_path}{os.pathsep}{os.environ['PATH']}")
+    result = run_smoke(tmp_path, "xtrtri", soc=soc)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert (tmp_path / "install.log").exists() == needs_install
+    assert f"--soc={soc}" in (tmp_path / "build-invocation.txt").read_text()
+
+
 @pytest.mark.parametrize("op", ["sgetrf", "cgetrf"])
 def test_lapack_test_of_an_existing_operator_runs_without_data_scripts(tmp_path, op):
     """sgetrf and cgetrf keep their legacy <op>_test; their LAPACK test is a second executable."""
