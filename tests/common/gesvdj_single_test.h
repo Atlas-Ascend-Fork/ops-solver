@@ -268,6 +268,12 @@ std::unique_ptr<device::Session> GesvdjSingleLapackTest<T>::session_;
 inline std::string SingleCaseName(const ::testing::TestParamInfo<SingleCase>& info) { return info.param.name; }
 
 inline const SingleCase kSingleCases[] = {
+    {"parallel_9x9", 9, 9, ACLSOLVER_EIG_MODE_VECTOR, 0, 1, 2, 3, InputKind::kRandom},
+    {"parallel_17x33", 17, 33, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 0, 2, InputKind::kRandom},
+    {"parallel_39x33", 39, 33, ACLSOLVER_EIG_MODE_VECTOR, 0, 0, 1, 2, InputKind::kRandom},
+    {"parallel_values_33x34", 33, 34, ACLSOLVER_EIG_MODE_NOVECTOR, 1, 1, 0, 0, InputKind::kRandom},
+    {"parallel_rank_deficient", 18, 9, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 1, 1, InputKind::kRankDeficient},
+    {"parallel_zero", 9, 11, ACLSOLVER_EIG_MODE_VECTOR, 0, 0, 1, 1, InputKind::kZero},
     {"hilbert", 6, 6, ACLSOLVER_EIG_MODE_VECTOR, 0, 0, 0, 0, InputKind::kHilbert},
     {"repeated", 6, 6, ACLSOLVER_EIG_MODE_VECTOR, 0, 0, 0, 0, InputKind::kRepeated},
     {"clustered", 6, 6, ACLSOLVER_EIG_MODE_VECTOR, 0, 0, 0, 0, InputKind::kClustered},

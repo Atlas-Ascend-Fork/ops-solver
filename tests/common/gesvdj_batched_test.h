@@ -252,6 +252,12 @@ std::unique_ptr<device::Session> GesvdjBatchedLapackTest<T>::session_;
 inline std::string BatchedCaseName(const ::testing::TestParamInfo<BatchedCase>& info) { return info.param.name; }
 
 inline const BatchedCase kBatchedCases[] = {
+    {"reuse_33_tall", 17, 9, ACLSOLVER_EIG_MODE_VECTOR, 33, 0, 0, 0, 1, InputKind::kRandom},
+    {"reuse_65_wide", 9, 17, ACLSOLVER_EIG_MODE_VECTOR, 65, 2, 1, 3, 0, InputKind::kRandom},
+    {"reuse_33_values", 31, 32, ACLSOLVER_EIG_MODE_NOVECTOR, 33, 1, 0, 0, 0, InputKind::kRandom},
+    {"reuse_65_small", 5, 3, ACLSOLVER_EIG_MODE_VECTOR, 65, 0, 0, 0, 1, InputKind::kRandom},
+    {"parallel_rank_deficient", 9, 18, ACLSOLVER_EIG_MODE_VECTOR, 4, 1, 1, 1, 1, InputKind::kRankDeficient},
+    {"parallel_zero", 9, 11, ACLSOLVER_EIG_MODE_VECTOR, 5, 0, 1, 1, 0, InputKind::kZero},
     {"large_32x32_batch16", 32, 32, ACLSOLVER_EIG_MODE_VECTOR, 16, 0, 0, 0, 0, InputKind::kRandom},
     {"large_32x32_batch32", 32, 32, ACLSOLVER_EIG_MODE_VECTOR, 32, 0, 0, 0, 1, InputKind::kRandom},
     {"large_32x32_batch4", 32, 32, ACLSOLVER_EIG_MODE_VECTOR, 4, 1, 1, 1, 1, InputKind::kRandom},

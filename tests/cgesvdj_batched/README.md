@@ -21,11 +21,12 @@ cgesvdj_batched/
 
 ## 覆盖内容
 
+- 用 `--gtest_filter='*reuse_*:*parallel_*'` 检查 33 和 65 个矩阵跨轮复用、宽矩阵、填充、排序开关、仅奇异值模式、零矩阵和亏秩矩阵。
 - 通过`--gtest_filter='L1/*'`回放128条组合用例。编号除以16的商对应形状组，余数从低位到高位选择jobz、sortEig、padding和输入类型。随机种子由实际维度和批次下标确定。
 - `*Contract.InvalidArguments`覆盖参数序号、设备指针对齐、分配不足和重叠保护。`*Contract.EmptyMatrices`检查空矩阵，`*Contract.ToleranceAndSweepLimit`检查给定容差下的停止行为。
 - `[latency]`记录从求解接口调用到流同步完成的单次耗时，含Host校验和等待，不含内存分配、输入上传、结果下载及LAPACK计算。共享设备上的数值仅供参考。
 - 固定种子随机精度测试覆盖32×32，批量为4、16、32。用`--gtest_filter='*large_*'`单独运行。`[accuracy]`输出最大奇异值绝对误差除以LAPACK最大奇异值（sigma）、相对Frobenius重构误差（recon）和U、V的列正交性最大元素误差。
-- 连续stride与多batch：按`A+lda*n*k`、`S+min(m,n)*k`、`U+ldu*m*k`、`V+ldv*n*k`逐批访问，覆盖`m>n`、`m<n`、方阵、`batchSize=1/2/3/4/16/32`及`lda/ldu/ldv`填充。
+- 连续stride与多batch：按`A+lda*n*k`、`S+min(m,n)*k`、`U+ldu*m*k`、`V+ldv*n*k`逐批访问，覆盖`m>n`、`m<n`、方阵、`batchSize=1/2/3/4/16/32/33/65`及`lda/ldu/ldv`填充。
 - 复数非Hermitian输入：一般随机复矩阵（非Hermitian），检查奇异值为非负实数并与LAPACK的`cgesvd`一致。
 - 全尺寸U/V与复共轭重构：`jobz=V`时逐批U为`m×m`、V为`n×n`且酉，验证`A = U·Σ·V^H`（返回V而非VH）；`jobz=N`时U/V不被写入。
 - `sortEig`开关：开启时奇异值降序；关闭时不强制降序但奇异值多重集与LAPACK一致、重构残差达标。

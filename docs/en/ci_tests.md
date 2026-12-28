@@ -30,7 +30,7 @@ Checks are split across three layers: `.pre-commit-config.yaml` keeps only commi
   - Common headers, `src/utils`, common test utilities, and the build system: test all discoverable operators, and the run is still constrained by the total timeout.
   - Complex QR common code: expanded to its associated operator tests.
   - The real-QR MIX common header `src/sgeqrf/kernel/mix_common.hpp` and its three same-directory headers select the smoke tests of `sgels`, `sgeqrf`, `sorgqr`, `sormqr` and `xlarft`.
-  - Changes to `gesvdj_host.h`, `gesvdj_launch.h`, `gesvdj_kernel.inc` or `gesvdj_device.h` in `src/sgesvdj/arch35/` select the smoke tests for `sgesvdj`, `cgesvdj`, `sgesvdj_batched` and `cgesvdj_batched`.
+  - Changes to `gesvdj_host.h`, `gesvdj_launch.h`, `gesvdj_kernel.inc`, `gesvdj_parallel.h` or `gesvdj_device.h` in `src/sgesvdj/arch35/` select the smoke tests for `sgesvdj`, `cgesvdj`, `sgesvdj_batched` and `cgesvdj_batched`.
   - Cholesky shared implementations under `src/cpotrf/arch35/`: `cholesky_device.h`, `cholesky_kernels.cpp` and `cholesky_schur.cpp` select `cpotri`, `cpotrs`, `cpotrs_batched` and `cpotrf_batched`; `cholesky_native.cpp` selects only the three solve-side operators, `cholesky_factor.cpp` and `cholesky_panel.cpp` select only `cpotrf_batched`, and `cpotrf.cpp` selects only `cpotri`; any change under that directory also triggers the `cpotrf_950` dedicated fixture.
   - The five real LU test-only headers under `tests/sgetrf/` (`real_lu_adapter_impl.h`, `real_lu_adapter_types.h`, `real_lu_test_common.h`, `real_lu_test_impl.h`, `solver_adapter.h`) select the smoke tests of `sgetri`, `sgetri_batched` and `smatinv_batched`.
   - Changes to CI/workflow/CI scripts themselves: select the Spotrf self-check suite described below.

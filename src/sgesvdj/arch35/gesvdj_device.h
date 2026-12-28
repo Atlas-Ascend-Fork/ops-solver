@@ -20,6 +20,7 @@
 #include <cstdint>
 
 #include "kernel_operator.h"
+#include "gesvdj_parallel.h"
 
 #ifndef GM_ADDR
 #define GM_ADDR uint8_t*
@@ -39,8 +40,8 @@ __aicore__ inline int Width()
     return complex ? 2 : 1;
 }
 
-template <bool complex>
-__aicore__ inline Value Load(const __gm__ float* base, int64_t index)
+template <bool complex, class Storage>
+__aicore__ inline Value Load(Storage base, int64_t index)
 {
     const int64_t offset = index * Width<complex>();
     Value value{base[offset], 0.0f};
@@ -51,8 +52,8 @@ __aicore__ inline Value Load(const __gm__ float* base, int64_t index)
     return value;
 }
 
-template <bool complex>
-__aicore__ inline void Store(__gm__ float* base, int64_t index, Value value)
+template <bool complex, class Storage>
+__aicore__ inline void Store(Storage base, int64_t index, Value value)
 {
     const int64_t offset = index * Width<complex>();
     base[offset] = value.real;
@@ -105,8 +106,8 @@ __aicore__ inline Value Divide(Value value, float divisor)
 }
 
 // Scale each column independently so that small columns survive next to large ones.
-template <bool complex>
-__aicore__ inline float ColumnNorm(const __gm__ float* b, int rows, int column)
+template <bool complex, class Storage>
+__aicore__ inline float ColumnNorm(Storage b, int rows, int column)
 {
     const int64_t start = static_cast<int64_t>(column) * rows;
     float scale = 0.0f;
@@ -132,8 +133,8 @@ __aicore__ inline float ColumnNorm(const __gm__ float* b, int rows, int column)
     return scale * sqrt(sum);
 }
 
-template <bool complex>
-__aicore__ inline Value NormalizedDot(const __gm__ float* b, int rows, int p, int q, float normP, float normQ)
+template <bool complex, class Storage>
+__aicore__ inline Value NormalizedDot(Storage b, int rows, int p, int q, float normP, float normQ)
 {
     Value dot = MakeValue(0.0f);
     for (int row = 0; row < rows; ++row)
@@ -151,8 +152,8 @@ struct Convergence
     float residual;
 };
 
-template <bool complex>
-__aicore__ inline Convergence Measure(const __gm__ float* b, __gm__ float* norms, int rows, int cols)
+template <bool complex, class Storage>
+__aicore__ inline Convergence Measure(Storage b, Storage norms, int rows, int cols)
 {
     Convergence result{0.0f, 0.0f};
     bool finite = true;
@@ -183,9 +184,8 @@ __aicore__ inline Convergence Measure(const __gm__ float* b, __gm__ float* norms
     return result;
 }
 
-template <bool complex>
-__aicore__ inline void ApplyRotation(__gm__ float* b, int rows, int p, int q, float cosine, float sine,
-                                     Value conjugatePhase)
+template <bool complex, class Storage>
+__aicore__ inline void ApplyRotation(Storage b, int rows, int p, int q, float cosine, float sine, Value conjugatePhase)
 {
     const Value pCoefficient = Scale(conjugatePhase, sine);
     const Value qCoefficient = Scale(conjugatePhase, cosine);
@@ -200,8 +200,8 @@ __aicore__ inline void ApplyRotation(__gm__ float* b, int rows, int p, int q, fl
     }
 }
 
-template <bool complex>
-__aicore__ inline void RotatePair(__gm__ float* b, __gm__ float* right, int rows, int cols, int p, int q, bool vectors)
+template <bool complex, class Storage>
+__aicore__ inline void RotatePair(Storage b, Storage right, int rows, int cols, int p, int q, bool vectors)
 {
     const float normP = ColumnNorm<complex>(b, rows, p);
     const float normQ = ColumnNorm<complex>(b, rows, q);
@@ -249,8 +249,8 @@ __aicore__ inline void RotatePair(__gm__ float* b, __gm__ float* right, int rows
     }
 }
 
-template <bool complex>
-__aicore__ inline void CopyInput(const __gm__ float* a, __gm__ float* b, int m, int n, int lda, bool swapped)
+template <bool complex, class Storage>
+__aicore__ inline void CopyInput(const __gm__ float* a, Storage b, int m, int n, int lda, bool swapped)
 {
     const int rows = swapped ? n : m;
     const int cols = swapped ? m : n;
@@ -269,8 +269,8 @@ __aicore__ inline void CopyInput(const __gm__ float* a, __gm__ float* b, int m, 
     }
 }
 
-template <bool complex>
-__aicore__ inline void InitializeRight(__gm__ float* right, int cols)
+template <bool complex, class Storage>
+__aicore__ inline void InitializeRight(Storage right, int cols)
 {
     for (int column = 0; column < cols; ++column)
     {
@@ -281,8 +281,8 @@ __aicore__ inline void InitializeRight(__gm__ float* right, int cols)
     }
 }
 
-template <bool complex>
-__aicore__ inline void SwapColumns(__gm__ float* matrix, int rows, int lhs, int rhs)
+template <bool complex, class Storage>
+__aicore__ inline void SwapColumns(Storage matrix, int rows, int lhs, int rhs)
 {
     for (int row = 0; row < rows; ++row)
     {
@@ -294,8 +294,8 @@ __aicore__ inline void SwapColumns(__gm__ float* matrix, int rows, int lhs, int 
     }
 }
 
-template <bool complex>
-__aicore__ inline void WriteRight(const __gm__ float* right, __gm__ float* output, int ld, int cols)
+template <bool complex, class Storage>
+__aicore__ inline void WriteRight(Storage right, Storage output, int ld, int cols)
 {
     for (int column = 0; column < cols; ++column)
     {
@@ -307,9 +307,8 @@ __aicore__ inline void WriteRight(const __gm__ float* right, __gm__ float* outpu
     }
 }
 
-template <bool complex>
-__aicore__ inline float OrthogonalizeCandidate(__gm__ float* left, int ld, int rows, int column, int candidate,
-                                               int leftCols)
+template <bool complex, class Storage>
+__aicore__ inline float OrthogonalizeCandidate(Storage left, int ld, int rows, int column, int candidate, int leftCols)
 {
     for (int row = 0; row < rows; ++row)
     {
@@ -349,8 +348,8 @@ __aicore__ inline float OrthogonalizeCandidate(__gm__ float* left, int ld, int r
     return norm2;
 }
 
-template <bool complex>
-__aicore__ inline void WriteComplement(__gm__ float* left, int ld, int rows, int column, int leftCols)
+template <bool complex, class Storage>
+__aicore__ inline void WriteComplement(Storage left, int ld, int rows, int column, int leftCols)
 {
     int selected = 0;
     float bestScore = -1.0f;
@@ -396,9 +395,8 @@ __aicore__ inline void WriteComplement(__gm__ float* left, int ld, int rows, int
     }
 }
 
-template <bool complex>
-__aicore__ inline void WriteLeft(const __gm__ float* b, const __gm__ float* s, __gm__ float* left, int ld, int rows,
-                                 int cols, int leftCols)
+template <bool complex, class Storage>
+__aicore__ inline void WriteLeft(Storage b, Storage s, Storage left, int ld, int rows, int cols, int leftCols)
 {
     for (int column = 0; column < leftCols; ++column)
     {
@@ -428,9 +426,8 @@ __aicore__ inline void WriteLeft(const __gm__ float* b, const __gm__ float* s, _
     }
 }
 
-template <bool complex>
-__aicore__ inline void SortColumns(__gm__ float* b, __gm__ float* right, __gm__ float* s, int rows, int cols,
-                                   bool vectors)
+template <bool complex, class Storage>
+__aicore__ inline void SortColumns(Storage b, Storage right, Storage s, int rows, int cols, bool vectors)
 {
     for (int column = 0; column < cols; ++column)
     {
@@ -456,9 +453,9 @@ __aicore__ inline void SortColumns(__gm__ float* b, __gm__ float* right, __gm__ 
     }
 }
 
-template <bool complex>
-__aicore__ inline Convergence SweepColumns(__gm__ float* b, __gm__ float* right, __gm__ float* s, int rows, int cols,
-                                           bool vectors, float tolerance, int maxSweeps, int& executedSweeps)
+template <bool complex, class Storage>
+__aicore__ inline Convergence SweepColumns(Storage b, Storage right, Storage s, int rows, int cols, bool vectors,
+                                           float tolerance, int maxSweeps, int& executedSweeps)
 {
     Convergence state = Measure<complex>(b, s, rows, cols);
     while (state.correlation > tolerance && executedSweeps < maxSweeps)
@@ -474,77 +471,6 @@ __aicore__ inline Convergence SweepColumns(__gm__ float* b, __gm__ float* right,
         state = Measure<complex>(b, s, rows, cols);
     }
     return state;
-}
-
-__aicore__ inline __gm__ float* BatchData(GM_ADDR address, int batchIndex, int64_t stride)
-{
-    auto* base = reinterpret_cast<__gm__ float*>(address);
-    return stride == 0 ? base : base + batchIndex * stride;
-}
-
-template <bool complex>
-__aicore__ inline void RunOne(GM_ADDR aAddress, GM_ADDR sAddress, GM_ADDR uAddress, GM_ADDR vAddress,
-                              GM_ADDR workAddress, GM_ADDR infoAddress, int m, int n, int lda, int ldu, int ldv,
-                              int uCols, int vCols, int maxSweeps, float tolerance, int sort, bool vectors,
-                              bool batched, int64_t rightOffset, int64_t controlOffset, int64_t workPerMatrix,
-                              int batchIndex)
-{
-    const int rows = m > n ? m : n;
-    const int cols = m < n ? m : n;
-    const bool swapped = m < n;
-    const int width = Width<complex>();
-    const auto* a = BatchData(aAddress, batchIndex, cols > 0 ? static_cast<int64_t>(lda) * n * width : 0);
-    auto* s = BatchData(sAddress, batchIndex, cols);
-    auto* u = BatchData(uAddress, batchIndex, vectors ? static_cast<int64_t>(ldu) * uCols * width : 0);
-    auto* v = BatchData(vAddress, batchIndex, vectors ? static_cast<int64_t>(ldv) * vCols * width : 0);
-    auto* b = BatchData(workAddress, batchIndex, workPerMatrix * width);
-    auto* right = b + rightOffset * width;
-    __gm__ int32_t* info = reinterpret_cast<__gm__ int32_t*>(infoAddress);
-
-    CopyInput<complex>(a, b, m, n, lda, swapped);
-    if (vectors)
-    {
-        InitializeRight<complex>(right, cols);
-    }
-    int executedSweeps = 0;
-    const Convergence state =
-        SweepColumns<complex>(b, right, s, rows, cols, vectors, tolerance, maxSweeps, executedSweeps);
-    info[batchIndex] = (state.correlation >= 0.0f && state.correlation <= tolerance) ? 0 : cols + 1;
-
-    if (sort != 0)
-    {
-        SortColumns<complex>(b, right, s, rows, cols, vectors);
-    }
-    if (vectors)
-    {
-        __gm__ float* rightOutput = swapped ? u : v;
-        __gm__ float* leftOutput = swapped ? v : u;
-        WriteRight<complex>(right, rightOutput, swapped ? ldu : ldv, cols);
-        WriteLeft<complex>(b, s, leftOutput, swapped ? ldv : ldu, rows, cols, swapped ? vCols : uCols);
-    }
-    if (!batched)
-    {
-        __gm__ float* control = reinterpret_cast<__gm__ float*>(workAddress) + controlOffset * width;
-        control[0] = state.residual;
-        reinterpret_cast<__gm__ int32_t*>(control + 1)[0] = executedSweeps;
-    }
-}
-
-template <bool complex>
-__aicore__ inline void Run(GM_ADDR aAddress, GM_ADDR sAddress, GM_ADDR uAddress, GM_ADDR vAddress, GM_ADDR workAddress,
-                           GM_ADDR infoAddress, int m, int n, int lda, int ldu, int ldv, int uCols, int vCols,
-                           int maxSweeps, float tolerance, int sort, bool vectors, bool batched, int batch,
-                           int64_t rightOffset, int64_t controlOffset, int64_t workPerMatrix)
-{
-    // Packed S and info slots share cache lines. Scalar dirty-line writeback from different
-    // AIV blocks can overwrite a neighbouring slot even when every block computed correctly.
-    // Use one block so the contiguous outputs cannot race; each matrix still owns its workspace.
-    for (int batchIndex = 0; batchIndex < batch; ++batchIndex)
-    {
-        RunOne<complex>(aAddress, sAddress, uAddress, vAddress, workAddress, infoAddress, m, n, lda, ldu, ldv, uCols,
-                        vCols, maxSweeps, tolerance, sort, vectors, batched, rightOffset, controlOffset, workPerMatrix,
-                        batchIndex);
-    }
 }
 }  // namespace GesvdjDevice
 

@@ -22,6 +22,7 @@ sgesvdj/
 
 ## 覆盖内容
 
+- 用 `--gtest_filter='*parallel_*'` 检查奇数列配对、超过 16 对列的分轮处理、仅奇异值模式、零矩阵和亏秩矩阵。
 - 通过`--gtest_filter='L1/*'`回放128条组合用例。编号除以16的商对应形状组，余数从低位到高位选择jobz、econ、padding和输入类型。随机种子由实际维度确定。
 - `*Contract.InvalidArguments`覆盖参数序号、设备指针对齐、分配不足和重叠保护。`*Contract.EmptyMatrices`检查空矩阵，`*Contract.ToleranceAndSweepLimit`检查给定容差下的停止行为。
 - `[latency]`记录从求解接口调用到流同步完成的单次耗时，含Host校验和等待，不含内存分配、输入上传、结果下载及LAPACK计算。共享设备上的数值仅供参考。
