@@ -44,7 +44,8 @@ run_op() {
     case "${op}" in
         cheevj)
             # cheevj_benchmark <device> <n> <jobz> <uplo> <warmup> <repeat>
-            run_bounded "${BUILD_DIR}/cheevj/cheevj_benchmark" "${DEVICE_ID}" 1024 V L 10 30
+            run_bounded "${PYTHON:-python3}" tests/cheevj/st/golden.py 1024 V L 42 random_hermitian &&
+                run_bounded "${BUILD_DIR}/cheevj/cheevj_benchmark" "${DEVICE_ID}" 1024 V L 10 30
             ;;
         sgeqrf|sorgqr|sormqr|sgels)
             local manifest="${BUILD_DIR}/${op}/data/${op}_cases.txt"
