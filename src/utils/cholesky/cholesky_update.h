@@ -35,19 +35,107 @@ __simt_callee__ inline void PairAddProduct(FloatPair& value, float a, float b)
     auto sum = PairSum(value.high, product);
     value = PairSum(sum.high, (value.low + remainder) + sum.low);
 }
+__simt_callee__ inline bool IsSubnormalFloat(float x)
+{
+    union
+    {
+        float value;
+        uint32_t bits;
+    } raw{x};
+    const uint32_t mag = raw.bits & 0x7fffffffU;
+    return mag > 0U && mag < 0x00800000U;
+}
+__simt_callee__ inline float ScaleByPow48(float x)
+{
+    union
+    {
+        float value;
+        uint32_t bits;
+    } raw{x};
+    const uint32_t mag = raw.bits & 0x7fffffffU;
+    if (mag > 0U && mag < 0x00800000U)
+    {
+        // Bias exponent to 2^-78 preserving sign, then subtract signed 2^-78:
+        // exact x * 2^48 with strictly normal operands and output under DAZ/FTZ.
+        const uint32_t sign = raw.bits & 0x80000000U;
+        raw.bits = sign | 0x18800000U | mag;
+        union
+        {
+            float value;
+            uint32_t bits;
+        } bias;
+        bias.bits = sign | 0x18800000U;
+        return raw.value - bias.value;
+    }
+    return x * 0x1p48f;
+}
+__simt_callee__ inline float DividePairComponent(float hi, float lo, float diagonal, float& outLow)
+{
+    constexpr float SUBNORMAL_UNSCALE = 0x1p-48f;
+    constexpr float SAFE_SCALE_HI_BOUND = 0x1p-50f;
+    constexpr float MAX_FINITE = 0x1.fffffep127f;
+    if (diagonal == 0.0f)
+    {
+        outLow = NAN;
+        return NAN;
+    }
+    if (!(fabsf(diagonal) <= MAX_FINITE))
+    {
+        const float q = hi / diagonal;
+        outLow = (q == q) ? 0.0f : NAN;
+        return q;
+    }
+    // Scale when either hi or lo is subnormal and |hi| < 2^-50:
+    // |hi * 2^48| < 0.25 so normal diagonal >= 2^-126 gives |q| < 2^124 (cannot overflow),
+    // while for |hi| >= 2^-50 any subnormal lo (< 2^-126) is >76 bits below hi (>48-bit precision).
+    const bool scaleNum = (IsSubnormalFloat(hi) || IsSubnormalFloat(lo)) && fabsf(hi) < SAFE_SCALE_HI_BOUND;
+    if (scaleNum)
+    {
+        hi = ScaleByPow48(hi);
+        lo = ScaleByPow48(lo);
+    }
+    const float q = hi / diagonal;
+    if (!(fabsf(q) <= MAX_FINITE))
+    {
+        outLow = (q == q) ? 0.0f : NAN;
+        return q;
+    }
+    auto pair = PairSum(q, (fmaf(-q, diagonal, hi) + lo) / diagonal);
+    if (!(fabsf(pair.high) <= MAX_FINITE))
+    {
+        outLow = (pair.high == pair.high) ? 0.0f : NAN;
+        return pair.high;
+    }
+    if (scaleNum)
+    {
+        pair.high *= SUBNORMAL_UNSCALE;
+        pair.low *= SUBNORMAL_UNSCALE;
+    }
+    outLow = pair.low;
+    return pair.high;
+}
 __simt_callee__ inline aclsolverFloatComplex DividePair(aclsolverFloatComplex high, aclsolverFloatComplex& low,
                                                         float diagonal)
 {
-    if (diagonal == 0)
+    if (diagonal == 0.0f)
     {
         low = {NAN, NAN};
         return low;
     }
-    float re = high.real / diagonal, im = high.imag / diagonal;
-    auto real = PairSum(re, (fmaf(-re, diagonal, high.real) + low.real) / diagonal);
-    auto imag = PairSum(im, (fmaf(-im, diagonal, high.imag) + low.imag) / diagonal);
-    low = {real.low, imag.low};
-    return {real.high, imag.high};
+    if (IsSubnormalFloat(diagonal))
+    {
+        diagonal = ScaleByPow48(diagonal);
+        high.real = ScaleByPow48(high.real);
+        high.imag = ScaleByPow48(high.imag);
+        low.real = ScaleByPow48(low.real);
+        low.imag = ScaleByPow48(low.imag);
+    }
+    float outRealLow = 0.0f;
+    float outImagLow = 0.0f;
+    const float outReal = DividePairComponent(high.real, low.real, diagonal, outRealLow);
+    const float outImag = DividePairComponent(high.imag, low.imag, diagonal, outImagLow);
+    low = {outRealLow, outImagLow};
+    return {outReal, outImag};
 }
 __simt_callee__ inline aclsolverFloatComplex SubPairProduct(aclsolverFloatComplex high, aclsolverFloatComplex& low,
                                                             aclsolverFloatComplex coefficient,

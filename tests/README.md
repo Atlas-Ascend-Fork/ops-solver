@@ -158,6 +158,7 @@ tests/<op>/
 | tests/complex_qr/ut/test_host_complex_qr_query_nullptr.py | 复数 QR 四接口 _bufferSize 查询入口（真实 TU：cgeqrf/cungqr/ccgels）数据缓冲传 nullptr 返回 SUCCESS 且与非空查询同值、标量校验保持；执行入口 nullptr/别名维持拒绝（#1301） | HostUT | src/cgeqrf/arch35/cgeqrf_host.cpp、src/cungqr/arch35/cungqr_host.cpp、src/cunmqr/arch35/cunmqr_host.cpp、src/ccgels/arch35/ccgels_host.cpp、src/utils/complex_qr/complex_qr_host.h、共享 ACL 桩（complex_qr_stubs.py）、测试自身 |
 
 | tests/cpotrs/ut/test_host_cpotrs_null_handle_order.py | aclsolverCpotrs / aclsolverCpotrsBatched 先校验 handle 非空并返回 NOT_INITIALIZED，避免误先触发 Host info 的 DeviceSpan 报错 | HostUT | src/cpotrs/arch35/cpotrs.cpp、src/cpotrs_batched/arch35/cpotrs_batched.cpp、测试自身 |
+| tests/cpotrs/ut/test_host_cpotrs_divide_pair.py | cpotrs Cholesky DividePair / DividePairComponent 防商与 PairSum 溢出、无穷对角元 NaN 及位偏置次正规预缩放（规避 DAZ/FTZ 冲零）Host 回归 | HostUT | src/utils/cholesky/cholesky_update.h、测试自身 |
 | tests/cgetrs/ut/test_host_cgetrs_diag_reciprocal_range.py | ComputeNegatedReciprocal / TrsmScaleDiagRow 极大/极小/零/NaN/Inf 对角元素复数倒数缩放精度与边界传播 Host 回归 | HostUT | src/cgetrs/kernel/trsm_column_ops.hpp、测试自身 |
 | tests/sgetrs/ut/test_host_sgetrs_diag_scale.py | sgetrs TRSM ScaleTrsmDiagRow 对次正规对角元预缩放防倒数溢出并显式处理零/单位/NaN 对角元 Host 回归 | HostUT | src/sgetrs/kernel/trsm_diag_scale.hpp、trsm_custom.hpp、trsm_upper_custom.hpp、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_host_guards.py | A2/A3 aclsolverCgeqrf 拒绝 Device 指针（HasDeviceBuffer）及 H2D/D2H aclrtMemcpy2dAsync 失败同步滞留防 UAF 回归（需 Host g++，环境缺失自动 skip） | HostUT | src/cgeqrf/cgeqrf_host.cpp、测试自身 |
