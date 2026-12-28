@@ -46,20 +46,16 @@ run_op() {
             # cheevj_benchmark <device> <n> <jobz> <uplo> <warmup> <repeat>
             run_bounded "${BUILD_DIR}/cheevj/cheevj_benchmark" "${DEVICE_ID}" 1024 V L 10 30
             ;;
-        sgeqrf)
-            ( cd tests/sgeqrf && run_bounded "${BUILD_DIR}/sgeqrf/sgeqrf_test" perfsweep data/sgeqrf_cases.txt )
+        sgeqrf|sorgqr|sormqr|sgels)
+            local manifest="${BUILD_DIR}/${op}/data/${op}_cases.txt"
+            if [ ! -s "${manifest}" ]; then
+                echo "[ERROR] ${op}: missing or empty case list: ${manifest}" >&2
+                return 1
+            fi
+            run_bounded "${BUILD_DIR}/${op}/${op}_test" perfsweep "${manifest}"
             ;;
         xlarft)
             run_bounded "${BUILD_DIR}/xlarft/xlarft_test" perf
-            ;;
-        sorgqr)
-            run_bounded "${BUILD_DIR}/sorgqr/sorgqr_test" perfsweep
-            ;;
-        sormqr)
-            run_bounded "${BUILD_DIR}/sormqr/sormqr_test" perfsweep
-            ;;
-        sgels)
-            run_bounded "${BUILD_DIR}/sgels/sgels_test" perfsweep
             ;;
         cholesky)
             # cholesky 的 native benchmark 依赖配置文件；默认不启用，按 tests/cholesky/README.md 手工执行。

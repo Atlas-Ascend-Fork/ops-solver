@@ -707,6 +707,62 @@ def test_perf_checks_every_selected_operator(separator):
     assert "[PASS] perf suite" not in result.stdout
 
 
+def test_perfsweep_passes_staged_manifest(tmp_path, cmake_binary):
+    ops = ("sgeqrf", "sorgqr", "sormqr", "sgels")
+    script = tmp_path / "scripts/ci/run_perf.sh"
+    script.parent.mkdir(parents=True)
+    shutil.copy2(ROOT / "scripts/ci/run_perf.sh", script)
+    (tmp_path / "CMakeLists.txt").write_text(
+        """cmake_minimum_required(VERSION 3.16)
+project(perfsweep_probe C)
+set(BUILD_TEST ON)
+set(SOLVER_TEST_ARCH arch35)
+add_subdirectory("${SOLVER_ROOT}/tests" tests)
+foreach(op IN LISTS TEST_NAMES)
+    set_target_properties(${op}_test PROPERTIES
+        SOURCES "${CMAKE_SOURCE_DIR}/probe.c" LINK_LIBRARIES "")
+endforeach()
+""",
+        encoding="utf-8",
+    )
+    (tmp_path / "probe.c").write_text(
+        r"""#include <stdio.h>
+int main(int argc, char **argv) {
+    if (argc != 3) return 1;
+    printf("%s %s\n", argv[1], argv[2]);
+}
+""",
+        encoding="utf-8",
+    )
+    build = tmp_path / "build"
+    subprocess.run(
+        [
+            cmake_binary,
+            "-S",
+            tmp_path,
+            "-B",
+            build,
+            f"-DSOLVER_ROOT={ROOT.as_posix()}",
+            f"-DTEST_NAMES={';'.join(ops)}",
+        ],
+        check=True,
+    )
+    subprocess.run([cmake_binary, "--build", build], check=True)
+    command = [_bash(), str(script), *ops]
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stdout + result.stderr
+    manifests = [build / "tests" / op / "data" / f"{op}_cases.txt" for op in ops]
+    for manifest in manifests:
+        assert manifest.stat().st_size > 0
+        assert f"perfsweep {manifest}" in result.stdout.splitlines()
+        manifest.unlink()
+
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    assert result.returncode == 1
+    for manifest in manifests:
+        assert f"missing or empty case list: {manifest}" in result.stderr
+
+
 def test_selector_ignores_documentation_when_selecting_smoke():
     assert select_module.select_ops(["tests/common/README.md"], AVAILABLE) == (
         [],
