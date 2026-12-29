@@ -670,6 +670,28 @@ extern "C"
     aclsolverStatus_t aclsolverCungqr(aclsolverHandle_t handle, int m, int n, int k, aclsolverFloatComplex* A, int lda,
                                       const aclsolverFloatComplex* tau, aclsolverFloatComplex* work, int lwork,
                                       int* devInfo);
+
+    /**
+     * @brief Query the Device workspace for aclsolverDnCungtr on Ascend 950PR and 950DT.
+     * A and tau may be null. On success the Host output lwork contains max(0, n - 1)
+     * aclsolverFloatComplex elements. The query requires no stream and leaves lwork unchanged on error.
+     */
+    aclsolverStatus_t aclsolverDnCungtr_bufferSize(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n,
+                                                   const aclsolverFloatComplex* A, int lda,
+                                                   const aclsolverFloatComplex* tau, int* lwork);
+
+    /**
+     * @brief Form the unitary matrix Q in place from Chetrd reflectors.
+     * A holds lda * n column-major Device elements, with n >= 0 and lda >= max(1, n).
+     * LOWER uses H(1)...H(n-1) and UPPER uses H(n-1)...H(1). Padding and tau are preserved.
+     * For n > 1, pass n - 1 Device scalars in tau and at least n - 1 elements in work.
+     * A successful call enqueues work on the bound stream. Device devInfo receives 0 on
+     * success or -i for invalid argument i, excluding handle, when safe to write.
+     */
+    aclsolverStatus_t aclsolverDnCungtr(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n,
+                                        aclsolverFloatComplex* A, int lda, const aclsolverFloatComplex* tau,
+                                        aclsolverFloatComplex* work, int lwork, int* devInfo);
+
     /**
      * @brief Query workspace for applying Q or Q^H; no device data is read.
      * @param handle Non-null solver handle.

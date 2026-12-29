@@ -95,6 +95,14 @@ All operator categories and the operator list provided by the project are as fol
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./en/cungtr.md">cungtr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Forms the single-precision unitary matrix Q in place from the reflectors returned by Chetrd.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./en/cunmqr.md">cunmqr</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -391,6 +399,8 @@ Both queries require a valid solver handle and a host output pointer. Before the
 | [aclsolverDnCgesvdjBatched](en/gesvdj_batched.md) | Complex contiguous batched Jacobi SVD with sortEig and per-matrix info (Ascend 950) |
 | [aclsolverCgeqrf](en/cgeqrf.md) / [aclsolverCgeqrf_bufferSize](en/cgeqrf.md) | Complex QR factorization on 950, and the workspace query (C API) |
 | [aclsolverCungqr](en/cungqr.md) / [aclsolverCungqr_bufferSize](en/cungqr.md) | Explicit Q construction, and the workspace query |
+| [aclsolverDnCungtr_bufferSize](en/cungtr_buffer_size.md) | Queries the Device workspace in COMPLEX64 elements for aclsolverDnCungtr. |
+| [aclsolverDnCungtr](en/cungtr.md) | Forms the single-precision unitary matrix Q in place from the reflectors returned by Chetrd. |
 | [aclsolverCunmqr](en/cunmqr.md) / [aclsolverCunmqr_bufferSize](en/cunmqr.md) | Unitary transformation, and the workspace query |
 | [aclsolverCCgels](en/ccgels.md) / [aclsolverCCgels_bufferSize](en/ccgels.md) | Complex least squares, and the workspace query |
 | [aclsolverSgetrs](en/sgetrs.md) | Solving a single-precision linear system |

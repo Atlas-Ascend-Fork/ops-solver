@@ -95,6 +95,14 @@
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./zh/cungtr.md">cungtr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用 Chetrd 返回的反射子原地生成单精度酉矩阵 Q。</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./zh/cunmqr.md">cunmqr</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -391,6 +399,8 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverDnCgesvdjBatched](zh/gesvdj_batched.md) | 复数连续批Jacobi SVD，支持sortEig，逐批info（Ascend 950） |
 | [aclsolverCgeqrf](zh/cgeqrf.md) / [aclsolverCgeqrf_bufferSize](zh/cgeqrf.md) | 950 复数 QR 分解及工作区查询（C 接口） |
 | [aclsolverCungqr](zh/cungqr.md) / [aclsolverCungqr_bufferSize](zh/cungqr.md) | 显式 Q 构造及工作区查询 |
+| [aclsolverDnCungtr_bufferSize](zh/cungtr_buffer_size.md) | 查询 aclsolverDnCungtr 所需的 Device 工作区大小，单位为 COMPLEX64 元素个数。 |
+| [aclsolverDnCungtr](zh/cungtr.md) | 用 Chetrd 返回的反射子原地生成单精度酉矩阵 Q。 |
 | [aclsolverCunmqr](zh/cunmqr.md) / [aclsolverCunmqr_bufferSize](zh/cunmqr.md) | 酉变换及工作区查询 |
 | [aclsolverCCgels](zh/ccgels.md) / [aclsolverCCgels_bufferSize](zh/ccgels.md) | 复数最小二乘及工作区查询 |
 | [aclsolverSgetrs](zh/sgetrs.md) | 单精度线性方程组求解 |
