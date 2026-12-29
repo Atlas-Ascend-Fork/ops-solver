@@ -25,6 +25,8 @@ cgesvdj/
 - 通过`--gtest_filter='L1/*'`回放128条组合用例。编号除以16的商对应形状组，余数从低位到高位选择jobz、econ、padding和输入类型。随机种子由实际维度确定。
 - `*Contract.InvalidArguments`覆盖参数序号、设备指针对齐、分配不足和重叠保护。`*Contract.EmptyMatrices`检查空矩阵，`*Contract.ToleranceAndSweepLimit`检查给定容差下的停止行为。
 - `[latency]`记录从求解接口调用到流同步完成的单次耗时，含Host校验和等待，不含内存分配、输入上传、结果下载及LAPACK计算。共享设备上的数值仅供参考。
+- 用 `--gtest_filter='*subnormal_*'` 检查 FP32 最小非规格化数、秩一矩阵、7 至 9 列的分界尺寸和极小随机输入。验证奇异值、向量正交性及重构误差。
+- 用 `--gtest_filter='*grid_*:*tall_*'` 检查多核奇数列配对、高瘦矩阵及其共轭转置、带填充的输入输出和亏秩回退。
 - 固定种子随机精度测试覆盖64、128、256阶方阵，以及256×64、512×64、1024×32、2048×32、4096×16等长宽矩阵。用`--gtest_filter='*large_*'`单独运行。`[accuracy]`输出最大奇异值绝对误差除以LAPACK最大奇异值（sigma）、相对Frobenius重构误差（recon）和U、V的列正交性最大元素误差。
 - 形状与参数：`m>n`、`m<n`、方阵、单行/单列矩阵；`jobz=N/V`；`econ=0/1`；`lda/ldu/ldv`填充。
 - 数值与结构判据：奇异值与LAPACK一致且降序；`jobz=V`时复数重构`A = U·Σ·V^H`（含共轭，验证返回的是V而非VH）与U/V酉性/半酉性。

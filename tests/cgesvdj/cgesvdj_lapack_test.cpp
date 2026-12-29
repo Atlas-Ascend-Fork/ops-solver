@@ -30,6 +30,8 @@ INSTANTIATE_TEST_SUITE_P(L1, CgesvdjLapack, ::testing::ValuesIn(CombinationCases
 TEST(CgesvdjLapackContract, InvalidArguments) { CheckInvalidArguments<std::complex<float>>(ContractSession(), false); }
 TEST(CgesvdjLapackContract, EmptyMatrices) { CheckEmpty<std::complex<float>>(ContractSession(), false); }
 
+TEST(CgesvdjLapackContract, SubnormalPhase) { CheckSubnormalPhase(ContractSession(), false); }
+
 TEST(CgesvdjLapackContract, ToleranceAndSweepLimit) { CheckTolerance<std::complex<float>>(ContractSession(), false); }
 
 INSTANTIATE_TEST_SUITE_P(Cases, CgesvdjLapack, ::testing::ValuesIn(kSingleCases), SingleCaseName);

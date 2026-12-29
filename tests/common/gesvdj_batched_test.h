@@ -252,6 +252,19 @@ std::unique_ptr<device::Session> GesvdjBatchedLapackTest<T>::session_;
 inline std::string BatchedCaseName(const ::testing::TestParamInfo<BatchedCase>& info) { return info.param.name; }
 
 inline const BatchedCase kBatchedCases[] = {
+    {"subnormal_rank_one", 2, 2, ACLSOLVER_EIG_MODE_VECTOR, 3, 1, 2, 1, 1, InputKind::kSubnormalRankOne},
+    {"subnormal_min", 2, 2, ACLSOLVER_EIG_MODE_VECTOR, 3, 1, 2, 1, 1, InputKind::kMinSubnormal},
+    {"subnormal_2x2", 2, 2, ACLSOLVER_EIG_MODE_VECTOR, 3, 1, 2, 1, 1, InputKind::kSubnormal},
+    {"subnormal_7x7", 7, 7, ACLSOLVER_EIG_MODE_VECTOR, 3, 1, 2, 1, 1, InputKind::kSubnormal},
+    {"subnormal_8x8", 8, 8, ACLSOLVER_EIG_MODE_VECTOR, 3, 1, 2, 1, 1, InputKind::kSubnormal},
+    {"subnormal_9x9", 9, 9, ACLSOLVER_EIG_MODE_VECTOR, 3, 1, 2, 1, 1, InputKind::kSubnormal},
+    {"subnormal_8x8_random", 8, 8, ACLSOLVER_EIG_MODE_VECTOR, 5, 1, 2, 1, 1, InputKind::kTinyRandom},
+    {"subnormal_2x4", 2, 4, ACLSOLVER_EIG_MODE_VECTOR, 257, 1, 2, 1, 0, InputKind::kSubnormal},
+    {"fused_values", 4, 4, ACLSOLVER_EIG_MODE_NOVECTOR, 256, 1, 0, 0, 1, InputKind::kRandom},
+    {"fused_padded", 8, 4, ACLSOLVER_EIG_MODE_VECTOR, 513, 1, 2, 3, 1, InputKind::kRandom},
+    {"fused_wide", 3, 7, ACLSOLVER_EIG_MODE_VECTOR, 257, 3, 1, 2, 0, InputKind::kRandom},
+    {"fused_zeros", 4, 2, ACLSOLVER_EIG_MODE_VECTOR, 259, 1, 1, 1, 0, InputKind::kZero},
+    {"fused_hole", 2, 2, ACLSOLVER_EIG_MODE_VECTOR, 257, 0, 0, 0, 0, InputKind::kLeadingZero},
     {"reuse_33_tall", 17, 9, ACLSOLVER_EIG_MODE_VECTOR, 33, 0, 0, 0, 1, InputKind::kRandom},
     {"reuse_65_wide", 9, 17, ACLSOLVER_EIG_MODE_VECTOR, 65, 2, 1, 3, 0, InputKind::kRandom},
     {"reuse_33_values", 31, 32, ACLSOLVER_EIG_MODE_NOVECTOR, 33, 1, 0, 0, 0, InputKind::kRandom},

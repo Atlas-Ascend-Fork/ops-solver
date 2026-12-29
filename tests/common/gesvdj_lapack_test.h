@@ -93,6 +93,10 @@ T FromPromoted(PromotedT<T> value)
 enum class InputKind
 {
     kRandom,
+    kSubnormal,
+    kSubnormalRankOne,
+    kMinSubnormal,
+    kTinyRandom,
     kZero,
     kRankDeficient,
     kDiagonal,
@@ -208,10 +212,64 @@ std::vector<T> MakeRankDeficient(std::size_t m, std::size_t n, std::uint64_t see
     return product;
 }
 
+template <typename T>
+std::vector<T> MakeSubnormal(InputKind kind, std::size_t m, std::size_t n)
+{
+    if (kind == InputKind::kSubnormalRankOne) return std::vector<T>(m * n, T(0x1.8p-127F));
+    if (kind == InputKind::kMinSubnormal)
+    {
+        return {T(0x1p-149F), T{}, T{}, T(0x1p-149F)};
+    }
+    // The first two columns have normal norms despite subnormal entries.
+    std::vector<T> a(m * n, T{});
+    const T z(0x1.8p-127F);
+    for (std::size_t j = 0; j < std::min(m, n); ++j) a[j * m + j] = z;
+    if (std::min(m, n) >= 2)
+    {
+        a[1] = a[m] = z;
+        a[m + 1] = -z;
+        if constexpr (TypeTraits<T>::kComplex)
+        {
+            a[m] = T(0, 0x1.8p-127F);
+            a[m + 1] = -a[m];
+        }
+    }
+    return a;
+}
+
+template <typename T>
+std::vector<T> MakeDiagonalInput(std::size_t m, std::size_t n)
+{
+    std::vector<T> a(m * n, T{});
+    for (std::size_t i = 0; i < std::min(m, n); ++i)
+    {
+        if constexpr (TypeTraits<T>::kComplex)
+        {
+            using Real = typename TypeTraits<T>::Real;
+            a[i + m * i] = T(static_cast<Real>(i + 1) + static_cast<Real>(0.5), static_cast<Real>(0.25));
+        }
+        else
+        {
+            a[i + m * i] = static_cast<T>(i + 1);
+        }
+    }
+    return a;
+}
+
 // 生成 m×n 列主序（lda=m）测试输入。亏秩矩阵由随机 m×r 与 r×n 相乘得到（r < min(m, n)）。
 template <typename T>
 std::vector<T> MakeInput(InputKind kind, std::size_t m, std::size_t n, std::uint64_t seed)
 {
+    if (kind == InputKind::kTinyRandom)
+    {
+        auto a = GenerateMatrix<T>(MatrixKind::kRandom, m, n, seed);
+        for (auto& x : a) x *= 0x1p-126F;
+        return a;
+    }
+    if (kind == InputKind::kSubnormal || kind == InputKind::kSubnormalRankOne || kind == InputKind::kMinSubnormal)
+    {
+        return MakeSubnormal<T>(kind, m, n);
+    }
     if (kind == InputKind::kHilbert || kind == InputKind::kRepeated || kind == InputKind::kClustered ||
         kind == InputKind::kDuplicate || kind == InputKind::kConditioned)
     {
@@ -235,20 +293,7 @@ std::vector<T> MakeInput(InputKind kind, std::size_t m, std::size_t n, std::uint
     }
     if (kind == InputKind::kDiagonal)
     {
-        std::vector<T> a(m * n, T{});
-        for (std::size_t i = 0; i < std::min(m, n); ++i)
-        {
-            if constexpr (TypeTraits<T>::kComplex)
-            {
-                using Real = typename TypeTraits<T>::Real;
-                a[i + m * i] = T(static_cast<Real>(i + 1) + static_cast<Real>(0.5), static_cast<Real>(0.25));
-            }
-            else
-            {
-                a[i + m * i] = static_cast<T>(i + 1);
-            }
-        }
-        return a;
+        return MakeDiagonalInput<T>(m, n);
     }
     if (kind == InputKind::kRankDeficient)
     {

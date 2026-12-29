@@ -312,7 +312,7 @@ __aicore__ inline bool Iterate(const __gm__ float* input, Storage work, Storage 
     AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
     asc_vf_call<GesvdjParallel::Jacobi<C, Storage>>(dim3{GesvdjParallel::Threads, 1, 1}, input, work, right, scratch, m,
-                                                    n, lda, false, true, 1.0e-6f, remaining);
+                                                    n, lda, false, true, 1.0e-6f, remaining, true, false);
     AscendC::PipeBarrier<PIPE_V>();
     asc_vf_call<NormalizeVf<C, Storage>>(dim3{GesvdjParallel::Threads, 1, 1}, work, right, norms, m, n);
     AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);

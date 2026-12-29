@@ -420,9 +420,9 @@ __aicore__ inline void SortColumns(Storage b, Storage right, Storage s, int rows
             const float temporary = s[column];
             s[column] = s[maximum];
             s[maximum] = temporary;
-            SwapColumns<complex>(b, rows, column, maximum);
             if (vectors)
             {
+                SwapColumns<complex>(b, rows, column, maximum);
                 SwapColumns<complex>(right, cols, column, maximum);
             }
         }

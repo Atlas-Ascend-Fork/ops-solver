@@ -33,10 +33,16 @@ static int CheckPlans()
     {
         return 2;
     }
-    if (!MakePlan(vectors, 0, 32, 32, limit / 2048, true, plan) ||
-        MakePlan(vectors, 0, 32, 32, limit / 2048 + 1, true, plan))
+    if (!MakePlan(vectors, 0, 32, 32, limit / 2, true, plan) ||
+        MakePlan(vectors, 0, 32, 32, limit / 2 + 1, true, plan))
     {
         return 3;
+    }
+    if (!MakePlan(values, 0, 8, 4, 513, true, plan) || plan.total != 1026 ||
+        !MakePlan(vectors, 0, 32, 32, 1, true, plan) || plan.total != 2 ||
+        !MakePlan(vectors, 0, 0, 32, 3, true, plan) || plan.total != 3)
+    {
+        return 6;
     }
     return 0;
 }

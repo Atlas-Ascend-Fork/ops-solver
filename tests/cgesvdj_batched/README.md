@@ -21,6 +21,8 @@ cgesvdj_batched/
 
 ## 覆盖内容
 
+- 用 `--gtest_filter='*subnormal_*'` 检查 FP32 最小非规格化数、秩一矩阵、7 至 9 列的分界尺寸和极小随机输入。验证奇异值、向量正交性及重构误差。
+- 用 `--gtest_filter='*fused_*'` 检查 256、257、259 和 513 个小矩阵的融合计算，覆盖尾批、跨轮复用、零列补齐和排序开关。
 - 用 `--gtest_filter='*reuse_*:*parallel_*'` 检查 33 和 65 个矩阵跨轮复用、宽矩阵、填充、排序开关、仅奇异值模式、零矩阵和亏秩矩阵。
 - 通过`--gtest_filter='L1/*'`回放128条组合用例。编号除以16的商对应形状组，余数从低位到高位选择jobz、sortEig、padding和输入类型。随机种子由实际维度和批次下标确定。
 - `*Contract.InvalidArguments`覆盖参数序号、设备指针对齐、分配不足和重叠保护。`*Contract.EmptyMatrices`检查空矩阵，`*Contract.ToleranceAndSweepLimit`检查给定容差下的停止行为。

@@ -114,7 +114,8 @@ inline bool MakePlan(aclsolverEigMode_t jobz, int econ, int m, int n, int batch,
     const int64_t rightElements = plan.vectors ? static_cast<int64_t>(plan.cols) * plan.cols : 0;
     plan.rightOffset = matrixElements;
     plan.controlOffset = matrixElements + rightElements;
-    plan.workPerMatrix = plan.controlOffset;
+    // Nonempty batches keep both factors in private UB. Reserve only a status pair.
+    plan.workPerMatrix = batched ? std::min<int64_t>(2, plan.controlOffset) : plan.controlOffset;
     if (batched && plan.workPerMatrix == 0)
     {
         // Keep each empty batch slot on a distinct, valid workspace address.

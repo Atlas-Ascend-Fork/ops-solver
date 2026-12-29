@@ -56,6 +56,9 @@ GESVDJ_SHARED_HEADERS = {
     "src/sgesvdj/arch35/gesvdj_kernel.inc",
     "src/sgesvdj/arch35/gesvdj_device.h",
     "src/sgesvdj/arch35/gesvdj_parallel.h",
+    "src/sgesvdj/arch35/gesvdj_finish.h",
+    "src/sgesvdj/arch35/gesvdj_grid.h",
+    "src/sgesvdj/arch35/gesvdj_tall.h",
     "src/sgesvdj/arch35/gesvdj_scalar.h",
 }
 REAL_QR_MIX_OPS = {"sgels", "sgeqrf", "sorgqr", "sormqr", "xlarft"}

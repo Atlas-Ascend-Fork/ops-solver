@@ -165,7 +165,13 @@ void CheckInvalidArguments(device::Session& session, bool batched)
     valid.ptr = {base, base + 128, base + 256, base + 1536, base + 3072, info};
     valid.config = params.Get();
     valid.handle = session.Handle();
-    if (batched) valid.work = 8;
+    if (batched)
+    {
+        ASSERT_EQ(Api::BatchedBufferSize(valid.handle, valid.job, valid.m, valid.n, nullptr, valid.lda, nullptr,
+                                         nullptr, valid.ldu, nullptr, valid.ldv, &valid.work, valid.config, valid.batch),
+                  ACLSOLVER_STATUS_SUCCESS);
+        ASSERT_GT(valid.work, 0);
+    }
     const auto reject = [&](const char* label, int index, auto change, bool query = false)
     {
         SCOPED_TRACE(label);
@@ -275,6 +281,44 @@ inline void CheckToleranceState(device::Session& session, InfoGuard& params, boo
     }
     else
         EXPECT_NEAR(residual, std::sqrt(2.0) * 1e-3, 1e-8);
+}
+
+// The two components of the dot product are subnormal but its magnitude
+// is normal. A single rotation must preserve both columns and their phase.
+inline void CheckSubnormalPhase(device::Session& session, bool batched)
+{
+    using T = std::complex<float>;
+    using Api = GesvdjApi<T>;
+    InfoGuard params;
+    ASSERT_EQ(aclsolverDnXgesvdjSetTolerance(params.Get(), 0.0), ACLSOLVER_STATUS_SUCCESS);
+    ASSERT_EQ(aclsolverDnXgesvdjSetMaxSweeps(params.Get(), 1), ACLSOLVER_STATUS_SUCCESS);
+    const T z(0x1p-63F, 0x1p-63F);
+    const std::vector<T> input{T(1), T{}, T(0x1.cp-63F), T(-0x1p-63F), T{}, T(1), z, z};
+    const auto job = ACLSOLVER_EIG_MODE_VECTOR;
+    int size = 0;
+    ASSERT_EQ(batched ? Api::BatchedBufferSize(session.Handle(), job, 4, 2, nullptr, 4, nullptr, nullptr, 4, nullptr,
+                                               2, &size, params.Get(), 1)
+                      : Api::BufferSize(session.Handle(), job, 0, 4, 2, nullptr, 4, nullptr, nullptr, 4, nullptr,
+                                        2, &size, params.Get()), ACLSOLVER_STATUS_SUCCESS);
+    ASSERT_GT(size, 0);
+    device::Buffer a(8 * sizeof(T)), s(2 * sizeof(float)), info(sizeof(int)), work(size * sizeof(T));
+    device::Buffer u(16 * sizeof(T)), v(4 * sizeof(T));
+    device::UploadVector(a, input);
+    auto* data = AsDevice<T>(a.Get());
+    auto* left = AsDevice<T>(u.Get());
+    auto* right = AsDevice<T>(v.Get());
+    auto* w = AsDevice<T>(work.Get());
+    ASSERT_EQ(batched ? Api::BatchedExecute(session.Handle(), job, 4, 2, data, 4, s.As<float>(), left, 4, right, 2,
+                                             w, size, info.As<int>(), params.Get(), 1)
+                      : Api::Execute(session.Handle(), job, 0, 4, 2, data, 4, s.As<float>(), left, 4, right, 2,
+                                      w, size, info.As<int>(), params.Get()), ACLSOLVER_STATUS_SUCCESS);
+    session.Synchronize();
+    const int code = device::DownloadVector<int>(info, 1).at(0);
+    EXPECT_TRUE(code == 0 || code == 3);
+    for (float sigma : device::DownloadVector<float>(s, 2)) EXPECT_NEAR(sigma, 1.0F, 1e-5F);
+    const auto basis = device::DownloadVector<T>(v, 4);
+    EXPECT_LT(checks::UnitarityDefect(basis, 2, 2, 2), 1e-5);
+    for (const auto& x : basis) EXPECT_NEAR(std::abs(x), std::sqrt(0.5F), 1e-5F);
 }
 
 // With zero sweeps the initial normalized correlation is approximately 1e-3.

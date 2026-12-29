@@ -48,6 +48,7 @@ struct ThreadIdxStub {
     int x;
 };
 static inline ThreadIdxStub threadIdx{0};
+static inline ThreadIdxStub blockDim{512};
 inline float asc_shfl_down(float v, int) { return v; }
 inline float asc_shfl(float v, int) { return v; }
 inline void asc_syncthreads() {}

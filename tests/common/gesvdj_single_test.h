@@ -268,6 +268,20 @@ std::unique_ptr<device::Session> GesvdjSingleLapackTest<T>::session_;
 inline std::string SingleCaseName(const ::testing::TestParamInfo<SingleCase>& info) { return info.param.name; }
 
 inline const SingleCase kSingleCases[] = {
+    {"subnormal_rank_one", 2, 2, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kSubnormalRankOne},
+    {"subnormal_min", 2, 2, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kMinSubnormal},
+    {"subnormal_2x2", 2, 2, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kSubnormal},
+    {"subnormal_7x7", 7, 7, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kSubnormal},
+    {"subnormal_8x8", 8, 8, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kSubnormal},
+    {"subnormal_9x9", 9, 9, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kSubnormal},
+    {"subnormal_8x8_random", 8, 8, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kTinyRandom},
+    {"subnormal_512x16_random", 512, 16, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kTinyRandom},
+    {"subnormal_128x128", 128, 128, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kSubnormal},
+    {"grid_odd_wide", 129, 137, ACLSOLVER_EIG_MODE_VECTOR, 1, 3, 2, 1, InputKind::kRandom},
+    {"grid_values", 133, 128, ACLSOLVER_EIG_MODE_NOVECTOR, 0, 1, 0, 0, InputKind::kRandom},
+    {"tall_values", 1024, 32, ACLSOLVER_EIG_MODE_NOVECTOR, 1, 2, 0, 0, InputKind::kRandom},
+    {"tall_deficient", 512, 16, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 1, 2, InputKind::kRankDeficient},
+    {"tall_wide_padded", 16, 1024, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 2, 1, InputKind::kRandom},
     {"parallel_9x9", 9, 9, ACLSOLVER_EIG_MODE_VECTOR, 0, 1, 2, 3, InputKind::kRandom},
     {"parallel_17x33", 17, 33, ACLSOLVER_EIG_MODE_VECTOR, 1, 1, 0, 2, InputKind::kRandom},
     {"parallel_39x33", 39, 33, ACLSOLVER_EIG_MODE_VECTOR, 0, 0, 1, 2, InputKind::kRandom},

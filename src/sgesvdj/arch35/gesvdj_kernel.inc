@@ -10,6 +10,9 @@
 
 // Included by each arch35 kernel translation unit after defining GESVDJ_KERNEL, GESVDJ_LAUNCHER and GESVDJ_COMPLEX.
 #include "gesvdj_device.h"
+#include "gesvdj_finish.h"
+#include "gesvdj_grid.h"
+#include "gesvdj_tall.h"
 
 namespace GesvdjDevice
 {
@@ -24,24 +27,75 @@ __aicore__ inline Convergence Factor(const __gm__ float* a, Storage b, Storage r
                                      int lda, bool vectors, float tolerance, int limit, int& sweeps)
 {
     int rows = m > n ? m : n, cols = m < n ? m : n;
-    // Avoid a 512-thread launch on tiny panels. Fall back when norms
-    // exceed UB scratch or 32-bit lane indices could wrap.
-    if (cols < 8 || cols > GesvdjParallel::MaxColumns || rows > 0x3fffffff)
-    {
-        CopyInput<C>(a, b, m, n, lda, m < n);
-        if (vectors) InitializeRight<C>(right, cols);
-        return SweepColumns<C>(b, right, norms, rows, cols, vectors, tolerance, limit, sweeps);
-    }
-    __ubuf__ float scratch[GesvdjParallel::ScratchFloats];
+    CopyInput<C>(a, b, m, n, lda, m < n);
+    if (vectors) InitializeRight<C>(right, cols);
+    return SweepColumns<C>(b, right, norms, rows, cols, vectors, tolerance, limit, sweeps);
+}
+
+template <bool C, class Ptr>
+__aicore__ inline void Parallel(const __gm__ float* a, Ptr b, Ptr right, __gm__ float* s, __gm__ float* u,
+                                __gm__ float* v, __gm__ int* info, int m, int n, int lda, int ldu, int ldv, int count,
+                                bool vectors, float tolerance, int limit, bool sort, __gm__ float* control,
+                                __ubuf__ float* tile = nullptr)
+{
+    namespace P = GesvdjParallel;
+    bool swap = m < n;
+    int rows = swap ? n : m, cols = swap ? m : n;
+    __ubuf__ float scratch[P::ScratchFloats];
+    __ubuf__ int index[2 * P::MaxColumns + 1];
+    unsigned threads = cols <= 8 ? 128 : cols <= 16 ? 256 : 512;
     AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
-    asc_vf_call<GesvdjParallel::Jacobi<C, Storage>>(dim3{GesvdjParallel::Threads, 1, 1}, a, b, right, scratch, rows,
-                                                    cols, lda, m < n, vectors, tolerance, limit);
+    if constexpr (__is_same(Ptr, __gm__ float*))
+    {
+        if (AscendC::GetBlockNum() > 1)
+        {
+            P::Grid<C>(a, b, right, scratch, rows, cols, lda, swap, vectors, tolerance, limit);
+            if (AscendC::GetBlockIdx() != 0) return;
+        }
+        else if (tile)
+            asc_vf_call<P::Tall<C>>(dim3{P::Threads, 1, 1}, a, b, right, tile, scratch, rows, cols, lda, swap, vectors,
+                                    tolerance, limit);
+    }
+    if (!tile && (!control || AscendC::GetBlockNum() == 1))
+        asc_vf_call<P::Jacobi<C, Ptr>>(dim3{threads, 1, 1}, a, b, right, scratch, rows, cols, lda, swap, vectors,
+                                       tolerance, limit, control != nullptr, true);
+    AscendC::PipeBarrier<PIPE_V>();
+    asc_vf_call<P::Finish<C, Ptr>>(dim3{threads, 1, 1}, b, right, scratch, index, s, swap ? v : u, swap ? u : v, info,
+                                   rows, cols, count, swap ? ldv : ldu, swap ? ldu : ldv, sort, vectors, tolerance);
     AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
     AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
-    for (int j = 0; j < cols; ++j) norms[j] = scratch[j];
-    sweeps = reinterpret_cast<__ubuf__ int*>(scratch + cols + 2 * GesvdjParallel::Warps)[0];
-    return {scratch[cols], scratch[cols + GesvdjParallel::Warps]};
+    if (control)
+    {
+        control[0] = scratch[cols + P::Warps];
+        reinterpret_cast<__gm__ int*>(control + 1)[0] =
+            reinterpret_cast<__ubuf__ int*>(scratch + cols + 2 * P::Warps)[0];
+    }
+}
+
+__aicore__ inline bool UseTallKernel(int rows, int cols, int maxSweeps, float tolerance)
+{
+    // The two small factors fit in UB. Multiply processes pairs of columns.
+    return rows >= 512 && rows >= 8 * cols && cols >= 16 && cols <= 64 && cols % 2 == 0 && maxSweeps >= 12 &&
+           tolerance >= FLT_EPSILON && tolerance <= 1.0e-6f;
+}
+
+template <bool complex>
+__aicore__ inline void FinishScalar(__gm__ float* b, __gm__ float* right, __gm__ float* s, __gm__ float* u,
+                                    __gm__ float* v, int rows, int cols, int ldu, int ldv, int uCols, int vCols,
+                                    bool swapped, int sort, bool vectors)
+{
+    if (sort != 0)
+    {
+        SortColumns<complex>(b, right, s, rows, cols, vectors);
+    }
+    if (vectors)
+    {
+        __gm__ float* rightOutput = swapped ? u : v;
+        __gm__ float* leftOutput = swapped ? v : u;
+        WriteRight<complex>(right, rightOutput, swapped ? ldu : ldv, cols);
+        WriteLeft<complex>(b, s, leftOutput, swapped ? ldv : ldu, rows, cols, swapped ? vCols : uCols);
+    }
 }
 
 template <bool complex>
@@ -63,21 +117,26 @@ __aicore__ inline void RunOne(GM_ADDR aAddress, GM_ADDR sAddress, GM_ADDR uAddre
     auto* right = b + rightOffset * width;
     __gm__ int32_t* info = reinterpret_cast<__gm__ int32_t*>(infoAddress);
 
+    if (cols >= 1 && cols <= GesvdjParallel::MaxColumns && rows <= 0x3fffffff)
+    {
+        constexpr int capacity = 32768;
+        __ubuf__ float tile[capacity];
+        auto* control = b + controlOffset * width;
+        int count = swapped ? vCols : uCols;
+        const bool tall = UseTallKernel(rows, cols, maxSweeps, tolerance);
+        if (!tall && AscendC::GetBlockNum() == 1 && controlOffset * width <= capacity)
+            Parallel<complex>(a, tile, tile + rightOffset * width, s, u, v, info, m, n, lda, ldu, ldv, count, vectors,
+                              tolerance, maxSweeps, sort, control);
+        else
+            Parallel<complex>(a, b, right, s, u, v, info, m, n, lda, ldu, ldv, count, vectors, tolerance, maxSweeps,
+                              sort, control, tall ? tile : nullptr);
+        return;
+    }
     int executedSweeps = 0;
     const Convergence state = Factor<complex>(a, b, right, s, m, n, lda, vectors, tolerance, maxSweeps, executedSweeps);
     info[batchIndex] = (state.correlation >= 0.0f && state.correlation <= tolerance) ? 0 : cols + 1;
 
-    if (sort != 0)
-    {
-        SortColumns<complex>(b, right, s, rows, cols, vectors);
-    }
-    if (vectors)
-    {
-        __gm__ float* rightOutput = swapped ? u : v;
-        __gm__ float* leftOutput = swapped ? v : u;
-        WriteRight<complex>(right, rightOutput, swapped ? ldu : ldv, cols);
-        WriteLeft<complex>(b, s, leftOutput, swapped ? ldv : ldu, rows, cols, swapped ? vCols : uCols);
-    }
+    FinishScalar<complex>(b, right, s, u, v, rows, cols, ldu, ldv, uCols, vCols, swapped, sort, vectors);
     if (!batched)
     {
         __gm__ float* control = reinterpret_cast<__gm__ float*>(workAddress) + controlOffset * width;
@@ -86,24 +145,10 @@ __aicore__ inline void RunOne(GM_ADDR aAddress, GM_ADDR sAddress, GM_ADDR uAddre
     }
 }
 
-// Batched dimensions are at most 32. Each block keeps one full factorization
+// Batched dimensions are at most 32. Each block keeps its factorizations
 // in private UB. SIMT stores publish only live elements, even when adjacent
 // matrices share a cache line in S, info or a padded output.
 constexpr int kMatrixFloats = 2 * 32 * 32;
-
-__simt_vf__ __aicore__ LAUNCH_BOUND(128) inline void PublishBatch(__ubuf__ float* left, __ubuf__ float* right,
-                                                                  __ubuf__ float* norms, __gm__ float* u,
-                                                                  __gm__ float* v, __gm__ float* s,
-                                                                  __gm__ int32_t* info, int rows, int cols, int width,
-                                                                  int64_t ldu, int64_t ldv, int status)
-{
-    int lane = threadIdx.x;
-    if (lane == 0) *info = status;
-    if (lane < cols) s[lane] = norms[lane];
-    if (!u) return;
-    for (int i = lane; i < rows * rows * width; i += 128) u[(i / (rows * width)) * ldu + i % (rows * width)] = left[i];
-    for (int i = lane; i < cols * cols * width; i += 128) v[(i / (cols * width)) * ldv + i % (cols * width)] = right[i];
-}
 
 template <bool complex>
 __aicore__ inline void RunBatch(GM_ADDR aAddress, GM_ADDR sAddress, GM_ADDR uAddress, GM_ADDR vAddress,
@@ -113,28 +158,27 @@ __aicore__ inline void RunBatch(GM_ADDR aAddress, GM_ADDR sAddress, GM_ADDR uAdd
     const bool swapped = m < n;
     const int rows = swapped ? n : m, cols = swapped ? m : n;
     const int width = Width<complex>();
-    __ubuf__ float local[2 * kMatrixFloats + 32];
+    __ubuf__ float local[2 * kMatrixFloats];
+    if (rows <= 8 && cols <= 4 && batch >= GesvdjParallel::Warps * GesvdjParallel::MaxBlocks / 2)
+    {
+        asc_vf_call<GesvdjParallel::Tiny<complex>>(
+            dim3{GesvdjParallel::Threads, 1, 1}, reinterpret_cast<__gm__ float*>(aAddress),
+            reinterpret_cast<__gm__ float*>(sAddress), reinterpret_cast<__gm__ float*>(uAddress),
+            reinterpret_cast<__gm__ float*>(vAddress), reinterpret_cast<__gm__ int*>(infoAddress), local, m, n, lda,
+            ldu, ldv, maxSweeps, tolerance, sort != 0, vectors, batch);
+        return;
+    }
     auto* b = local;
     auto* right = b + kMatrixFloats;
-    auto* norms = right + kMatrixFloats;
+
     for (int64_t k = AscendC::GetBlockIdx(); k < batch; k += AscendC::GetBlockNum())
     {
         const auto* a = BatchData(aAddress, k, int64_t(lda) * n * width);
         auto* u = vectors ? BatchData(uAddress, k, int64_t(ldu) * m * width) : nullptr;
         auto* v = vectors ? BatchData(vAddress, k, int64_t(ldv) * n * width) : nullptr;
-        int sweeps = 0;
-        auto state = Factor<complex>(a, b, right, norms, m, n, lda, vectors, tolerance, maxSweeps, sweeps);
-        int status = state.correlation >= 0 && state.correlation <= tolerance ? 0 : cols + 1;
-        if (sort) SortColumns<complex>(b, right, norms, rows, cols, vectors);
-        if (vectors) WriteLeft<complex>(b, norms, b, rows, rows, cols, rows);
-        AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
-        AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
-        asc_vf_call<PublishBatch>(dim3{128, 1, 1}, b, right, norms, swapped ? v : u, swapped ? u : v,
-                                  BatchData(sAddress, k, cols), reinterpret_cast<__gm__ int32_t*>(infoAddress) + k,
-                                  rows, cols, width, int64_t(swapped ? ldv : ldu) * width,
-                                  int64_t(swapped ? ldu : ldv) * width, status);
-        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
-        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        Parallel<complex>(a, b, right, BatchData(sAddress, k, cols), u, v,
+                          reinterpret_cast<__gm__ int*>(infoAddress) + k, m, n, lda, ldu, ldv, rows, vectors, tolerance,
+                          maxSweeps, sort, nullptr);
     }
 }
 
@@ -144,7 +188,7 @@ __aicore__ inline void Run(GM_ADDR aAddress, GM_ADDR sAddress, GM_ADDR uAddress,
                            int maxSweeps, float tolerance, int sort, bool vectors, bool batched, int batch,
                            int64_t rightOffset, int64_t controlOffset, int64_t workPerMatrix)
 {
-    if (batched && m > 0 && n > 0)
+    if (batched && batch > 0 && m > 0 && n > 0)
     {
         RunBatch<complex>(aAddress, sAddress, uAddress, vAddress, infoAddress, m, n, lda, ldu, ldv, maxSweeps,
                           tolerance, sort, vectors, batch);
@@ -181,9 +225,14 @@ extern "C" __global__ __aicore__ __vector__ void GESVDJ_KERNEL(GESVDJ_KERNEL_ARG
 void GESVDJ_LAUNCHER(GESVDJ_LAUNCHER_ARGS)
 {
     int blocks = 1;
-    if (batched && m > 0 && n > 0)
+    if (batched && batch > 0 && m > 0 && n > 0)
     {
         blocks = batch < GesvdjParallel::MaxBlocks ? batch : GesvdjParallel::MaxBlocks;
+    }
+    if (!batched && m >= 128 && n >= 128 && m <= 1024 && n <= 1024)
+    {
+        int cols = m < n ? m : n;
+        blocks = (cols + 31) / 32;
     }
     GESVDJ_KERNEL<<<blocks, nullptr, stream>>>(GESVDJ_KERNEL_VALUES);
 }

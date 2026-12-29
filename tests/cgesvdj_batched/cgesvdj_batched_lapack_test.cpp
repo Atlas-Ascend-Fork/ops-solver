@@ -33,6 +33,8 @@ TEST(CgesvdjBatchedLapackContract, InvalidArguments)
 }
 TEST(CgesvdjBatchedLapackContract, EmptyMatrices) { CheckEmpty<std::complex<float>>(ContractSession(), true); }
 
+TEST(CgesvdjBatchedLapackContract, SubnormalPhase) { CheckSubnormalPhase(ContractSession(), true); }
+
 TEST(CgesvdjBatchedLapackContract, ToleranceAndSweepLimit)
 {
     CheckTolerance<std::complex<float>>(ContractSession(), true);
