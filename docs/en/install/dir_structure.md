@@ -70,7 +70,7 @@ The full directory hierarchy of the project is described as follows:
 └── ...
 ```
 
-Operator directories under `src/` include `ccgels`, `cgesvdj`, `cgesvdj_batched`, `cgeqrf`, `cgetrf`, `cgetri`, `cgetri_batched`, `cgetrs`, `cheevj`, `cholesky`, `cmatinv_batched`, `cpotrf`, `cpotrf_batched`, `cpotri`, `cpotrs`, `cpotrs_batched`, `cungqr`, `cunmqr`, `sgels`, `sgesvdj`, `sgesvdj_batched`, `sgeqrf`, `sgetrf`, `sgetri`, `sgetri_batched`, `sgetrs`, `smatinv_batched`, `sorgqr`, `sormqr`, `spotrf`, `syevj`, `syevj_batched`, `sygvj`, and `xlarft`. The `utils` directory contains shared implementations.
+Operator directories under `src/` include `ccgels`, `ccgesv`, `cgesvdj`, `cgesvdj_batched`, `cgeqrf`, `cgetrf`, `cgetri`, `cgetri_batched`, `cgetrs`, `cheevj`, `cholesky`, `cmatinv_batched`, `cpotrf`, `cpotrf_batched`, `cpotri`, `cpotrs`, `cpotrs_batched`, `cungqr`, `cunmqr`, `sgels`, `sgesvdj`, `sgesvdj_batched`, `sgeqrf`, `sgetrf`, `sgetri`, `sgetri_batched`, `sgetrs`, `smatinv_batched`, `sorgqr`, `sormqr`, `spotrf`, `syevj`, `syevj_batched`, `sygvj`, and `xlarft`. The `utils` directory contains shared implementations.
 
 All supported architectures share the [Jacobi parameter and result APIs](../../../src/utils/jacobi/README_en.md). On A5 (Ascend 950), [syevj](../../../src/syevj/README_en.md) solves a single FP32 symmetric matrix. The `arch35/` directories for [syevj_batched](../../../src/syevj_batched/arch35/README_en.md) and [sygvj](../../../src/sygvj/arch35/README_en.md) are reserved for future implementations.
 

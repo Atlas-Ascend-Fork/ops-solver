@@ -27,6 +27,7 @@
 #include "solver_test/framework.h"
 #include "solver_test/lapack_reference.h"
 #include "solver_test/lu_checks.h"
+#include "solver_test/solve_checks.h"
 #include "solver_test/svd_checks.h"
 
 namespace
@@ -138,6 +139,16 @@ void CheckResidualRejectsNan()
           "residual=" + std::to_string(residual.value));
 }
 
+// 求解相关的检查定义在 CheckAllCases 之后，这里先声明。
+template <typename T>
+void CheckSolveCase(const std::string& name, std::size_t n, std::size_t nrhs, std::uint64_t seed);
+template <typename T>
+void CheckSingularSolveCase(const std::string& name, std::size_t n, std::size_t zeroColumn, std::uint64_t seed);
+template <typename T>
+void CheckEmptySolveCase(const std::string& name, std::size_t n, std::size_t nrhs);
+template <typename T>
+void CheckSolveResidualDetectsCorruption();
+
 template <typename T>
 void CheckAllCases()
 {
@@ -154,6 +165,161 @@ void CheckAllCases()
     CheckEmptyCase<T>(prefix + " empty 6x0", 6, 0);
     CheckResidualDetectsCorruption<T>();
     CheckResidualRejectsNan<T>();
+    CheckSolveCase<T>(prefix + " solve 1x1", 1, 1, 21);
+    CheckSolveCase<T>(prefix + " solve 17x3", 17, 3, 22);
+    CheckSingularSolveCase<T>(prefix + " singular solve zero column 4 of 9x9", 9, 4, 23);
+    CheckEmptySolveCase<T>(prefix + " empty solve 0x0", 0, 0);
+    CheckEmptySolveCase<T>(prefix + " empty solve 6x0", 6, 0);
+    CheckSolveResidualDetectsCorruption<T>();
+}
+
+// 良态方程组：LAPACK 必须报告成功，参考解不含 NaN 或 Inf，并且通过求解结果的残差检查。
+template <typename T>
+void CheckSolveCase(const std::string& name, std::size_t n, std::size_t nrhs, std::uint64_t seed)
+{
+    const std::vector<T> a = solver_test::GenerateMatrix<T>(solver_test::MatrixKind::kRandom, n, n, seed);
+    const std::vector<T> b = solver_test::GenerateMatrix<T>(solver_test::MatrixKind::kRandom, n, nrhs, seed + 1);
+    const solver_test::reference::SolveReference<T> reference = solver_test::reference::Gesv(a, n, b, nrhs);
+    Check(reference.info == 0 && solver_test::AllFinite(reference.x), name + " info",
+          "info=" + std::to_string(reference.info));
+    const solver_test::checks::SolveResidual<T> residual =
+        solver_test::checks::SolveReconstructionResidual<T>(a, n, b, n, reference.x, n, n, nrhs);
+    Check(residual.passed, name + " residual", "residual=" + std::to_string(residual.value));
+}
+
+// 奇异方程组（系数矩阵含零列）：info 必须等于该列的序号，此时方程组没有被求解。
+template <typename T>
+void CheckSingularSolveCase(const std::string& name, std::size_t n, std::size_t zeroColumn, std::uint64_t seed)
+{
+    const std::vector<T> a =
+        solver_test::GenerateMatrix<T>(solver_test::MatrixKind::kZeroColumn, n, n, seed, zeroColumn);
+    const std::vector<T> b = solver_test::GenerateMatrix<T>(solver_test::MatrixKind::kRandom, n, 2, seed + 1);
+    const solver_test::reference::SolveReference<T> reference = solver_test::reference::Gesv(a, n, b, 2);
+    Check(reference.info == static_cast<int>(zeroColumn), name,
+          "info=" + std::to_string(reference.info) + ", expected " + std::to_string(zeroColumn));
+}
+
+// 空问题（n 为 0 或右端项个数为 0）：参考求解返回 info=0，并且不触发 LAPACK 的参数报错。
+template <typename T>
+void CheckEmptySolveCase(const std::string& name, std::size_t n, std::size_t nrhs)
+{
+    // n 大于 0 时系数矩阵必须是良态的：全零的矩阵是奇异的，LAPACK 会报告主元为零。
+    const std::vector<T> a = n == 0 ? std::vector<T>(n * n, T{})
+                                    : solver_test::GenerateMatrix<T>(solver_test::MatrixKind::kRandom, n, n, 24);
+    const std::vector<T> b(n * nrhs, T{});
+    const solver_test::reference::SolveReference<T> reference = solver_test::reference::Gesv(a, n, b, nrhs);
+    Check(reference.info == 0, name, "info=" + std::to_string(reference.info));
+}
+
+// 生成求解残差检查用的矩阵和参考解：n = 12、nrhs = 3，a、b 的元素由固定种子生成。
+template <typename T>
+void BuildSolveFixture(std::vector<T>& a, std::vector<T>& b, std::vector<T>& x)
+{
+    const std::size_t n = 12;
+    const std::size_t nrhs = 3;
+    a = solver_test::GenerateMatrix<T>(solver_test::MatrixKind::kRandom, n, n, 81, 1);
+    b = solver_test::GenerateMatrix<T>(solver_test::MatrixKind::kRandom, n, nrhs, 82, 1);
+    const solver_test::reference::SolveReference<T> reference = solver_test::reference::Gesv(a, n, b, nrhs);
+    Check(reference.info == 0, "solve reference", "info=" + std::to_string(reference.info));
+    x = reference.x;
+}
+
+// 求解残差检查必须拒绝被破坏的解和非有限的解。
+template <typename T>
+void CheckSolveResidualRejectsCorruptSolutions(const std::vector<T>& a, const std::vector<T>& b,
+                                               const std::vector<T>& x, const std::string& prefix)
+{
+    using Real = typename solver_test::TypeTraits<T>::Real;
+    const std::size_t n = 12;
+    const std::size_t nrhs = 3;
+    std::vector<T> corrupted = x;
+    // 把整个解放大 1%：只改一个元素时改动量可能远小于解的范数，残差仍然落在阈值以内。
+    for (T& value : corrupted)
+    {
+        if constexpr (solver_test::TypeTraits<T>::kComplex)
+        {
+            value = T(value.real() * 1.01, value.imag());
+        }
+        else
+        {
+            value = value * static_cast<Real>(1.01);
+        }
+    }
+    const solver_test::checks::SolveResidual<T> scaled =
+        solver_test::checks::SolveReconstructionResidual<T>(a, n, b, n, corrupted, n, n, nrhs);
+    Check(!scaled.passed, prefix + " corrupted solution", "residual=" + std::to_string(scaled.value));
+
+    corrupted = x;
+    const Real nan = std::numeric_limits<Real>::quiet_NaN();
+    if constexpr (solver_test::TypeTraits<T>::kComplex)
+    {
+        corrupted[solver_test::ColumnMajorIndex(n, 2, 1)] = T(nan, Real{});
+    }
+    else
+    {
+        corrupted[solver_test::ColumnMajorIndex(n, 2, 1)] = T(nan);
+    }
+    const solver_test::checks::SolveResidual<T> notFinite =
+        solver_test::checks::SolveReconstructionResidual<T>(a, n, b, n, corrupted, n, n, nrhs);
+    Check(!notFinite.passed, prefix + " NaN solution", "residual=" + std::to_string(notFinite.value));
+}
+
+// 右端项为零时只有零解通过。
+template <typename T>
+void CheckSolveResidualZeroRightHandSide(const std::vector<T>& a, const std::string& prefix)
+{
+    const std::size_t n = 12;
+    const std::size_t nrhs = 3;
+    const std::vector<T> zeroB(n * nrhs, T{});
+    const std::vector<T> zeroX(n * nrhs, T{});
+    solver_test::checks::SolveResidual<T> residual =
+        solver_test::checks::SolveReconstructionResidual<T>(a, n, zeroB, n, zeroX, n, n, nrhs);
+    Check(residual.passed, prefix + " accepts the zero solution of a zero right-hand side",
+          "residual=" + std::to_string(residual.value));
+
+    std::vector<T> nonzeroX(n * nrhs, T{});
+    for (std::size_t row = 0; row < n; ++row)
+    {
+        nonzeroX[solver_test::ColumnMajorIndex(n, row, 0)] = a[solver_test::ColumnMajorIndex(n, row, 0)];
+    }
+    residual = solver_test::checks::SolveReconstructionResidual<T>(a, n, zeroB, n, nonzeroX, n, n, nrhs);
+    Check(!residual.passed, prefix + " rejects a nonzero solution of a zero right-hand side",
+          "residual=" + std::to_string(residual.value));
+}
+
+// leading dimension 大于 n 时读取会越界，小于 n 时会读到错位的元素。三个矩阵各试一种，都必须报错。
+template <typename T>
+void CheckSolveResidualRejectsBadLeadingDimensions(const std::vector<T>& a, const std::vector<T>& b,
+                                                   const std::vector<T>& x, const std::string& prefix)
+{
+    const std::size_t n = 12;
+    const std::size_t nrhs = 3;
+    const std::size_t invalidLds[3][3] = {{n + 1, n, n}, {n, n - 1, n}, {n, n, n - 1}};
+    for (const auto& lds : invalidLds)
+    {
+        bool rejected = false;
+        try
+        {
+            (void)solver_test::checks::SolveReconstructionResidual<T>(a, lds[0], b, lds[1], x, lds[2], n, nrhs);
+        }
+        catch (const std::invalid_argument&)
+        {
+            rejected = true;
+        }
+        Check(rejected, prefix + " rejects a leading dimension other than the matrix order", "no exception was thrown");
+    }
+}
+
+// 反向验证：求解结果的残差检查必须拒绝被破坏的解、非有限的解和非法的前导维；右端项为零时只有零解通过。
+template <typename T>
+void CheckSolveResidualDetectsCorruption()
+{
+    const std::string prefix = std::string("solve residual rejects ") + solver_test::TypeTraits<T>::kName;
+    std::vector<T> a, b, x;
+    BuildSolveFixture(a, b, x);
+    CheckSolveResidualRejectsCorruptSolutions<T>(a, b, x, prefix);
+    CheckSolveResidualZeroRightHandSide<T>(a, prefix);
+    CheckSolveResidualRejectsBadLeadingDimensions<T>(a, b, x, prefix);
 }
 
 template <typename T>

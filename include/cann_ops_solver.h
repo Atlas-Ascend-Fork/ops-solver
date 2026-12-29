@@ -793,6 +793,69 @@ extern "C"
                                       int lddx, void* dWorkspace, size_t lwork_bytes, int* niter, int* dinfo);
 
     /**
+     * @brief Query the workspace of the complex LU solver with iterative refinement, in bytes.
+     *
+     * No device data is read. Scalars are validated exactly like the execution entry.
+     *
+     * @param handle Non-null solver handle. The query does not consume its stream.
+     * @param n Order of the square system. Non-negative; the usable range is bounded by the available memory.
+     * @param nrhs Number of right-hand sides. Non-negative; the usable range is bounded by the available memory.
+     * @param dA Device matrix A. Ignored by this query and may be null.
+     * @param ldda Leading dimension of A, at least max(1, n).
+     * @param dipiv Device pivot output. Ignored by this query and may be null.
+     * @param dB Device right-hand sides. Ignored by this query and may be null.
+     * @param lddb Leading dimension of B, at least max(1, n).
+     * @param dX Device solution output. Ignored by this query and may be null.
+     * @param lddx Leading dimension of X, at least max(1, n).
+     * @param dwork Reserved for interface compatibility; ignored and may be null.
+     * @param lwork_bytes Non-null Host output receiving the required workspace size in bytes.
+     * @return SUCCESS, INVALID_VALUE for an invalid scalar or Host output pointer, INTERNAL_ERROR when the
+     *         AIV core count cannot be queried, HANDLE_IS_NULLPTR, ARCH_MISMATCH on a non-Ascend 950 platform,
+     *         or a handle error.
+     */
+    aclsolverStatus_t aclsolverDnCCgesv_bufferSize(aclsolverHandle_t handle, int n, int nrhs, aclsolverFloatComplex* dA,
+                                                   int ldda, int* dipiv, aclsolverFloatComplex* dB, int lddb,
+                                                   aclsolverFloatComplex* dX, int lddx, void* dwork,
+                                                   size_t* lwork_bytes);
+    /**
+     * @brief Solve A * X = B for a square COMPLEX64 system with LU and iterative refinement.
+     *
+     * A is factored in a private workspace copy with partial pivoting. The solution is refined
+     * until ||B - A*X||inf < sqrt(n) * ||X||inf * ||A||inf * eps or the residual is exactly zero.
+     * dA is left unchanged when the refinement converges; dipiv then receives the 1-based pivot
+     * rows of that factorization.
+     *
+     * @param handle Solver handle with a bound stream. Input validation synchronizes that stream.
+     * @param n Order of the system, n >= 0; the usable range is bounded by the available memory.
+     * @param nrhs Number of right-hand sides, nrhs >= 0; the usable range is bounded by the available memory.
+     * @param dA Device column-major n-by-n input; unchanged unless niter is -5 or -50, when it receives L and U.
+     * @param ldda Leading dimension of A, at least max(1, n).
+     * @param dipiv Device output of n ints: row i was interchanged with row dipiv[i] (1-based).
+     * @param dB Device column-major n-by-nrhs right-hand sides; the interface does not write to dB, except for the part
+     *              that overlaps dA when dA is overwritten (niter is -5 or -50).
+     * @param lddb Leading dimension of B, at least max(1, n).
+     * @param dX Device column-major n-by-nrhs solution output. Untouched when dinfo > 0.
+     * @param lddx Leading dimension of X, at least max(1, n).
+     * @param dWorkspace Device scratch from the matching query; disjoint from all other buffers.
+     * @param lwork_bytes Available scratch in bytes, at least the queried size.
+     * @param niter Non-null Host int output. Positive: the number of residual assessments performed until
+     *              convergence, at least 1; 1 means the first solution already met the criterion and no correction
+     *              was applied. 0 for an empty problem. Negative when the solve failed: -3: the factorization failed,
+     * which here means a zero pivot (dinfo > 0). -5: an overflow occurred during the computation, which here means a
+     * non-finite residual. -50: 49 corrections were applied and the 50th residual assessment still did not converge.
+     * 0 as well when the input is rejected for non-finite values, and when the call stops with an execution error
+     * such as EXECUTION_FAILED. A call that fails the argument checks leaves niter unwritten.
+     * @param dinfo Non-null writable Device int. 0 on success, -i for an invalid i-th argument
+     *              (handle not counted), or i > 0 when U(i,i) is exactly zero.
+     * @return SUCCESS when the system was solved, IRS_OUT_OF_RANGE when the solve failed (niter < 0),
+     *         INVALID_VALUE, EXECUTION_FAILED, MAPPING_ERROR, INTERNAL_ERROR, HANDLE_IS_NULLPTR, ARCH_MISMATCH,
+     *         or a handle error.
+     */
+    aclsolverStatus_t aclsolverDnCCgesv(aclsolverHandle_t handle, int n, int nrhs, aclsolverFloatComplex* dA, int ldda,
+                                        int* dipiv, aclsolverFloatComplex* dB, int lddb, aclsolverFloatComplex* dX,
+                                        int lddx, void* dWorkspace, size_t lwork_bytes, int* niter, int* dinfo);
+
+    /**
      * @brief Query the workspace for a real symmetric Cholesky factorization on Ascend 950PR/950DT.
      *
      * No device work is launched. Workspace counts are float elements, not bytes.

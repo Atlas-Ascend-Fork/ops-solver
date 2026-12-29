@@ -48,7 +48,8 @@ extern "C"
         ACLSOLVER_STATUS_INVALID_ENUM = 10,     /**< unsupported enum value was passed to function */
         ACLSOLVER_STATUS_UNKNOWN = 11,          /**< back-end returned an unsupported status code */
         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED = 12, /**< missing IRS parameter object */
-        ACLSOLVER_STATUS_IRS_PARAMS_INVALID = 13          /**< invalid IRS parameter setting */
+        ACLSOLVER_STATUS_IRS_PARAMS_INVALID = 13,         /**< invalid IRS parameter setting */
+        ACLSOLVER_STATUS_IRS_OUT_OF_RANGE = 14 /**< numerical failure of iterative refinement, reported by niter */
     } aclsolverStatus_t;
 
     typedef void* aclsolverHandle_t;

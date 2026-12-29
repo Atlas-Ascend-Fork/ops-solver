@@ -54,6 +54,7 @@ DECLARED_OPS = (
     "cungqr",
     "cunmqr",
     "ccgels",
+    "ccgesv",
     "sgeqrf",
     "sorgqr",
     "sormqr",
@@ -1746,9 +1747,9 @@ def test_smoke_suite_keeps_sgetri_basic_mode(tmp_path):
     assert (repo / "execution.log").read_text().splitlines() == ["basic"]
 
 
-@pytest.mark.parametrize("op", ["sgeqrf", "sorgqr", "sormqr"])
+@pytest.mark.parametrize("op", ["sgeqrf", "sorgqr", "sormqr", "ccgesv"])
 def test_smoke_suite_keeps_real_qr_basic_mode(tmp_path, op):
-    """实数 QR 声明样例跑完后，仍恰好无参数执行一次空形状/参数边界自检。"""
+    """实数 QR 和 CCgesv 的声明样例跑完后，仍恰好执行一次本程序自带的设备自检。"""
     stub = _copy_operand_stub(op, "golden") + (
         'if [ "$#" -eq 0 ]; then printf "basic\\n" >> execution.log; fi\n'
     )

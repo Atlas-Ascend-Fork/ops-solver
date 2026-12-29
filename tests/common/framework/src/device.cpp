@@ -119,9 +119,11 @@ void Session::Synchronize() const { Require(aclrtSynchronizeStream(stream_), "ac
 
 Buffer::Buffer(std::size_t bytes) : bytes_(bytes)
 {
+    // Huge pages come from a separate, much larger pool than normal pages, so tests of large matrices are not
+    // limited to the normal-page pool of the device.
     if (bytes_ != 0)
     {
-        Require(aclrtMalloc(&pointer_, bytes_, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc");
+        Require(aclrtMalloc(&pointer_, bytes_, ACL_MEM_MALLOC_HUGE_FIRST), "aclrtMalloc");
     }
 }
 

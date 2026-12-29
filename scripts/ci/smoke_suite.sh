@@ -89,13 +89,14 @@ for op in "$@"; do
         fi
         # sgetri, real batched inverses and real QR keep their device-side boundary
         # self-checks (empty shapes, k=0, bad params and non-zero info) on top of the
-        # declared file cases, so run basic mode as well.
+        # declared file cases, so run basic mode as well. CCgesv does the same for its
+        # argument guards, failure paths and large cases.
         case "${op}" in
-            sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr)
+            sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|ccgesv)
                 if [ -x "${ROOT_PATH}/build/tests/${op}/${op}_test" ]; then
                     basic_args=()
                     case "${op}" in
-                        sgetri|sgetri_batched|smatinv_batched)
+                        sgetri|sgetri_batched|smatinv_batched|ccgesv)
                             if [ "${DEVICE_ID}" != "0" ]; then
                                 basic_args=("${DEVICE_ID}")
                             fi

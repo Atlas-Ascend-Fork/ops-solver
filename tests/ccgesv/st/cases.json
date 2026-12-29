@@ -1,0 +1,45 @@
+{
+  "profile": "cli",
+  "binary": "ccgesv_test",
+  "deadline": 220,
+  "requires_arch": ["arch35"],
+  "argv": ["--files", "{n}", "{nrhs}", "{device}"],
+  "cases": [
+    {
+      "name": "ccgesv_16_rhs_3", "n": 16, "nrhs": 3, "seed": 20261224,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["n", "n"]},
+        "B": {"file": "B_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"]}
+      },
+      "outputs": {
+        "X": {"file": "X_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"],
+          "input": "A", "rhs": "B", "rhs_output": "B_gm.bin",
+          "accuracy": {"strategy": "gels_backward_residual"}}
+      }
+    },
+    {
+      "name": "ccgesv_65_rhs_1", "n": 65, "nrhs": 1, "seed": 20261225,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["n", "n"]},
+        "B": {"file": "B_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"]}
+      },
+      "outputs": {
+        "X": {"file": "X_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"],
+          "input": "A", "rhs": "B", "rhs_output": "B_gm.bin",
+          "accuracy": {"strategy": "gels_backward_residual"}}
+      }
+    },
+    {
+      "name": "ccgesv_128_rhs_8", "n": 128, "nrhs": 8, "seed": 20261226,
+      "inputs": {
+        "A": {"file": "A_gm.bin", "dtype": "complex64", "shape": ["n", "n"]},
+        "B": {"file": "B_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"]}
+      },
+      "outputs": {
+        "X": {"file": "X_gm.bin", "dtype": "complex64", "shape": ["n", "nrhs"],
+          "input": "A", "rhs": "B", "rhs_output": "B_gm.bin",
+          "accuracy": {"strategy": "gels_backward_residual"}}
+      }
+    }
+  ]
+}

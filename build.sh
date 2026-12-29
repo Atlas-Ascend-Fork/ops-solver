@@ -349,12 +349,13 @@ if [ "${RUN_TEST}" == "ON" ]; then
                 # sgetri、实数批量求逆与实数 QR 的声明用例之外，仍保留设备端边界自检：
                 # 空问题、k=0、非零 info、参数位置等不属于文件样例的覆盖，再执行
                 # 一次 basic 模式（sgetri 在同一设备执行）；非 arch35 构建下二进制缺失
-                # （CMake 门控跳过），不重复执行。
+                # （CMake 门控跳过），不重复执行。ccgesv 同理：它的自检套件覆盖参数守卫、
+                # 失败路径和大规模用例，声明式文件用例不包含这些内容。
                 case "${op}" in
-                    sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr)
+                    sgetri|sgetri_batched|smatinv_batched|sgeqrf|sorgqr|sormqr|ccgesv)
                         if [ -x "${BUILD_DIR}/tests/${op}/${op}_test" ]; then
                             basic_args=()
-                            if [[ "${op}" == sgetri || "${op}" == sgetri_batched || "${op}" == smatinv_batched ]]; then
+                            if [[ "${op}" == sgetri || "${op}" == sgetri_batched || "${op}" == smatinv_batched || "${op}" == ccgesv ]]; then
                                 basic_args+=("${NPU_DEVICE_ID:-${DEVICE_ID:-0}}")
                             fi
                             if LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${BUILD_DIR}/tests/${op}/${op}_test" "${basic_args[@]}"; then

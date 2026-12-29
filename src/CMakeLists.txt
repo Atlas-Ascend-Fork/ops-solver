@@ -11,7 +11,9 @@
 cmake_minimum_required(VERSION 3.16)
 
 set(SOLVER_BIDIAGONAL_OPS sgebrd cgebrd sorgbr cungbr sgesvda_strided_batched cgesvda_strided_batched)
-set(SOLVER_COMPLEX_QR_OPS cgeqrf cungqr cunmqr ccgels)
+set(SOLVER_COMPLEX_QR_OPS cgeqrf cungqr cunmqr ccgels ccgesv)
+# The complex QR package runner links these four ABI sets together; CCgesv is not part of it.
+set(SOLVER_COMPLEX_QR_RUNNER_OPS cgeqrf cungqr cunmqr ccgels)
 set(SOLVER_CATLASS_OPS cholesky cpotrf sgeqrf sorgqr sormqr sgels xlarft)
 set(SOLVER_JACOBI_INFO_OPS syevj syevj_batched sygvj)
 set(SOLVER_GESVDJ_INFO_OPS sgesvdj cgesvdj sgesvdj_batched cgesvdj_batched)
@@ -36,7 +38,7 @@ function(solver_select_dirs out)
     # The C API lives alongside its unsupported-SoC stub in cholesky/.
     set(deps_spotrf cholesky)
     set(deps_complex_solver cgetrf cgetri cgetri_batched cmatinv_batched)
-    set(deps_complex_qr ${SOLVER_COMPLEX_QR_OPS})
+    set(deps_complex_qr ${SOLVER_COMPLEX_QR_RUNNER_OPS})
     set(deps_cpotrf_950 ${complex_cholesky})
 
     if("arch35" IN_LIST SOC_ARCH_DIRS)
@@ -47,8 +49,8 @@ function(solver_select_dirs out)
     endif()
     # The complex QR runner resolves all eight ABI symbols together, including
     # the unsupported-architecture stubs. Library-only builds skip this step.
-    foreach(op IN LISTS SOLVER_COMPLEX_QR_OPS)
-        set(test_deps_${op} ${SOLVER_COMPLEX_QR_OPS})
+    foreach(op IN LISTS SOLVER_COMPLEX_QR_RUNNER_OPS)
+        set(test_deps_${op} ${SOLVER_COMPLEX_QR_RUNNER_OPS})
     endforeach()
     foreach(op IN LISTS complex_cholesky)
         if("arch35" IN_LIST SOC_ARCH_DIRS)
@@ -192,9 +194,11 @@ endif()
 
 # cmatinv_batched provides its own vector inverse in cmatinv_batched_kernel.cpp.
 # It shares ComplexSolverFillInfo with complex LU, but never calls the Cube updates.
+# CCgesv has its own LU factorization; its argument checks reject through ComplexSolver::Reject, which uses
+# ComplexSolverFillInfo from complex_solver_kernel.cpp.
 if(NOT "cgetrf" IN_LIST solver_dirs AND NOT "cgetri" IN_LIST solver_dirs)
     list(FILTER OP_SRC_FILES EXCLUDE REGEX "/utils/complex_solver_cube[.]cpp$")
-    if(NOT "cmatinv_batched" IN_LIST solver_dirs)
+    if(NOT "cmatinv_batched" IN_LIST solver_dirs AND NOT "ccgesv" IN_LIST solver_dirs)
         list(FILTER OP_SRC_FILES EXCLUDE REGEX "/utils/complex_solver_kernel[.]cpp$")
     endif()
 endif()

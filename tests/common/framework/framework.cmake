@@ -12,6 +12,8 @@
 #     include(${CMAKE_SOURCE_DIR}/tests/common/framework/framework.cmake)
 #     add_executable(<op>_<name>_test <源文件>)
 #     solver_test_link_framework(<op>_<name>_test)
+# 有自己入口、只需要 LAPACK 参考实现而不登记为测试程序的，改用
+#     solver_test_link_framework_lib(<程序名>)
 #
 # 基础库只链接到测试目标上，产品库不依赖它。本目录不作为独立的测试目录加入构建，
 # 因此不会被 --ops 或冒烟选择脚本当做一个算子。
@@ -89,29 +91,44 @@ function(_solver_test_ensure_lapack)
     message(STATUS "solver_test: LAPACK library: ${SOLVER_TEST_LAPACK_LIBRARY}")
 endfunction()
 
+# 创建基础库目标（LAPACK 参考实现和设备环境封装），已存在时不重复创建。
+# 两个链接入口都链接线程库：使用基础库的测试程序可以用多线程做主机侧的检查。
+function(_solver_test_framework_target)
+    if(TARGET solver_test_framework)
+        return()
+    endif()
+    _solver_test_ensure_lapack()
+    add_library(solver_test_framework STATIC
+        "${SOLVER_TEST_FRAMEWORK_DIR}/src/lapack_reference.cpp"
+        "${SOLVER_TEST_FRAMEWORK_DIR}/src/device.cpp")
+    target_include_directories(solver_test_framework PUBLIC "${SOLVER_TEST_FRAMEWORK_DIR}/include")
+    # 设备环境封装使用仓库对外头文件中的句柄和状态码定义。
+    target_include_directories(solver_test_framework PUBLIC "${CMAKE_SOURCE_DIR}/include")
+    target_compile_features(solver_test_framework PRIVATE cxx_std_17)
+    find_package(Threads REQUIRED)
+    target_link_libraries(solver_test_framework PUBLIC solver_test_lapack ${CMAKE_DL_LIBS} Threads::Threads)
+    # 设备环境封装需要 ACL 头文件；路径与 tests/*/CMakeLists.txt 中的约定相同。
+    if(ASCEND_CANN_PACKAGE_PATH AND "$ENV{LINUX_INCLUDE_PATH}" STREQUAL "")
+        set(ENV{LINUX_INCLUDE_PATH} "${ASCEND_CANN_PACKAGE_PATH}/include")
+    endif()
+    target_include_directories(solver_test_framework PRIVATE "$ENV{LINUX_INCLUDE_PATH}")
+endfunction()
+
 # 把一致性测试基础库链接到 <target>：LAPACK 参考实现、残差检查、设备环境封装和 GoogleTest。
 # <target> 需要自行链接被测的 ${OPS_SOLVER}。
 function(solver_test_link_framework target)
     _solver_test_ensure_gtest()
-    _solver_test_ensure_lapack()
-    if(NOT TARGET solver_test_framework)
-        add_library(solver_test_framework STATIC
-            "${SOLVER_TEST_FRAMEWORK_DIR}/src/lapack_reference.cpp"
-            "${SOLVER_TEST_FRAMEWORK_DIR}/src/device.cpp")
-        target_include_directories(solver_test_framework PUBLIC "${SOLVER_TEST_FRAMEWORK_DIR}/include")
-        # 设备环境封装使用仓库对外头文件中的句柄和状态码定义。
-        target_include_directories(solver_test_framework PUBLIC "${CMAKE_SOURCE_DIR}/include")
-        target_compile_features(solver_test_framework PRIVATE cxx_std_17)
-        target_link_libraries(solver_test_framework PUBLIC solver_test_lapack ${CMAKE_DL_LIBS})
-        # 设备环境封装需要 ACL 头文件；路径与 tests/*/CMakeLists.txt 中的约定相同。
-        if(ASCEND_CANN_PACKAGE_PATH AND "$ENV{LINUX_INCLUDE_PATH}" STREQUAL "")
-            set(ENV{LINUX_INCLUDE_PATH} "${ASCEND_CANN_PACKAGE_PATH}/include")
-        endif()
-        target_include_directories(solver_test_framework PRIVATE "$ENV{LINUX_INCLUDE_PATH}")
-    endif()
-    find_package(Threads REQUIRED)
+    _solver_test_framework_target()
     target_link_libraries(${target} PRIVATE solver_test_framework solver_test_gtest solver_test_gtest_main Threads::Threads)
     # 登记到清单：构建脚本和冒烟脚本据此运行本程序。<算子名> 取自调用方所在的测试目录名。
     get_filename_component(_solver_test_op "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
     file(APPEND "${SOLVER_TEST_FRAMEWORK_TARGETS_FILE}" "${_solver_test_op}/${target}\n")
+endfunction()
+
+# 把基础库链接到一个有自己入口的测试程序上（例如同时作为声明式冒烟套件入口的 <op>_test），
+# 让它可以使用 LAPACK 参考实现。与 solver_test_link_framework 的区别：不链接 GoogleTest，
+# 也不把程序登记到 solver_test_framework_targets.txt，构建脚本和冒烟脚本对它的处理方式不变。
+function(solver_test_link_framework_lib target)
+    _solver_test_framework_target()
+    target_link_libraries(${target} PRIVATE solver_test_framework)
 endfunction()

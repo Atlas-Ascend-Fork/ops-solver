@@ -60,6 +60,19 @@ struct LuReference
 template <typename T>
 LuReference<T> Getrf(const std::vector<T>& a, std::size_t m, std::size_t n);
 
+// xGESV 的参考结果。x 是列主序的 n×nrhs 的解；info 采用 LAPACK 的语义：info = i 表示 U 的第 i 个对角元
+// 恰好为零，此时方程组没有被求解，x 的内容没有定义。
+template <typename T>
+struct SolveReference
+{
+    std::vector<T> x;
+    int info = 0;
+};
+
+// 调用 LAPACK 的 xGESV 求解 A·X = B。a 是列主序的 n×n 矩阵，b 是列主序的 n×nrhs 的右端项（lda = ldb = n，
+// n 为 0 时把 1 传给 LAPACK，满足它的下限要求）。LP64 约定与 Getrf 相同。
+template <typename T>
+SolveReference<T> Gesv(const std::vector<T>& a, std::size_t n, const std::vector<T>& b, std::size_t nrhs);
 // xGESVD 的向量输出模式：kNoVectors 对应 job='N'（只算奇异值），kFullVectors 对应 job='A'
 // （完整 m×m 的 U 与 n×n 的 V），kEconomyVectors 对应 job='S'（精简 m×k 的 U 与 n×k 的 V，k = min(m, n)）。
 enum class SvdJob

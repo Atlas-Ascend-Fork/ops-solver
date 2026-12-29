@@ -119,6 +119,14 @@
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./zh/ccgesv.md">ccgesv</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>单精度复数方阵线性方程组求解，LU 分解加同精度迭代求精；dA 在收敛时保持不变，输出主元序列与迭代次数。</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./zh/sgetri.md">sgetri</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -287,6 +295,7 @@
 | `src/cungqr/arch35` | [Cungqr](zh/cungqr.md) | Householder 反射器生成显式 Q |
 | `src/cunmqr/arch35` | [Cunmqr](zh/cunmqr.md) | 左右酉变换 |
 | `src/ccgels/arch35` | [CCgels](zh/ccgels.md) | 方阵及超定复数最小二乘 |
+| `src/ccgesv/arch35` | [CCgesv](zh/ccgesv.md) | 复数方阵 LU 求解与迭代求精 |
 
 ## 算子接口
 
@@ -403,6 +412,7 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverDnCungtr](zh/cungtr.md) | 用 Chetrd 返回的反射子原地生成单精度酉矩阵 Q。 |
 | [aclsolverCunmqr](zh/cunmqr.md) / [aclsolverCunmqr_bufferSize](zh/cunmqr.md) | 酉变换及工作区查询 |
 | [aclsolverCCgels](zh/ccgels.md) / [aclsolverCCgels_bufferSize](zh/ccgels.md) | 复数最小二乘及工作区查询 |
+| [aclsolverDnCCgesv](zh/ccgesv.md) / [aclsolverDnCCgesv_bufferSize](zh/ccgesv.md) | 复数方阵线性方程组求解（LU 分解加迭代求精）及工作区查询 |
 | [aclsolverSgetrs](zh/sgetrs.md) | 单精度线性方程组求解 |
 | [aclsolverCgetrs](zh/cgetrs.md) | 复数线性方程组求解（C ABI，复数形参为 aclFloatComplex） |
 | `aclsolverCpotrf` | 复数矩阵Cholesky分解；A2/A3（返回 `aclError` 的 Host 缓冲契约）与 Ascend 950（返回 `aclsolverStatus_t` 的 Device 缓冲契约）使用不同原型，详见[接口说明](zh/cpotrf.md) |
@@ -478,6 +488,7 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | `ACLSOLVER_STATUS_UNKNOWN` | 11 | 后端返回了不支持的状态码 |
 | `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | IRS 参数对象为空 |
 | `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | IRS 参数设置无效 |
+| `ACLSOLVER_STATUS_IRS_OUT_OF_RANGE` | 14 | 迭代求精求解失败，原因由 `niter` 报告 |
 
 > 注意：`aclsolverCheevj` 与 `aclsolverSgetrs`/`Cgetrs` 等 Legacy 接口返回 `aclError`（ACL 错误域，如 `ACL_SUCCESS`/`ACL_ERROR_INVALID_PARAM`），与本表不同域。
 

@@ -54,6 +54,7 @@ tests/<op>/
 | tests/complex_qr/ut/test_host_complex_qr_declared.py | Cungqr/Cunmqr/CCgels 声明判据与路由：复数 Q 同反射子绑定、四方向乘法、方阵/超定残差、B 不变性、负例与 rhs_output 声明契约 | HostUT | tests/common/solver_smoke、tests/cungqr、tests/cunmqr、tests/ccgels 的 st 声明、测试自身 |
 | tests/complex_qr/ut/test_host_complex_qr_file_case.py | 三个真实薄文件入口在 Host 桩下执行：Cungqr Q/tau、Cunmqr 四方向与设备显式 Q、CCgels X 与独立 B 回读；失败状态、非法尺寸和资源释放 | HostUT | tests/complex_qr/file_case.h、tests/cungqr/cungqr_test.cpp、tests/cunmqr/cunmqr_test.cpp、tests/ccgels/ccgels_test.cpp、共享 ACL 桩、测试自身 |
 | tests/ccgels/ut/test_host_ccgels_niter_host_guard.py | ComplexQrRun / aclsolverCCgels 在写 *niter = 0 前拦截 Device 指针并回写 -12 到 info，避免 Host 侧直接解引用导致崩溃 | HostUT | src/utils/complex_qr/arch35/complex_qr_host.cpp、测试自身 |
+| tests/ccgesv/ut/test_host_ccgesv_entry_guards.py | CCgesv 入口守卫与求精编排：真实 Host 源文件在 ACL 桩下编译，设备下发函数替换为计数器；覆盖收敛于第二次评估、首次即收敛、奇异（niter=-3）、残差非有限（niter=-5）、50 次未收敛（niter=-50，dA 写回分解）、工作区与指针守卫的负 dinfo 序号、空问题、niter 指向 Device 内存及查询入口 | HostUT | src/ccgesv/arch35/ccgesv_host.cpp、tests/utils/lu_acl_stub.h、测试自身 |
 | tests/common/complex_qr/test_host_complex_qr_devinfo_sentinel.py | numerical_checks.device_factor 的 devInfo 哨兵：算子不写 info 时不得凭清零的新分配内存判过，写入 0 时正常通过（#782） | HostUT | tests/common/complex_qr/numerical_checks.py、tests/complex_qr/smoke.py、contracts.py、测试自身 |
 | tests/common/test_host_cmake_repository_setup.py | install_deps.sh 的 CMake 仓库配置与失败路径 | HostUT | install_deps.sh、测试自身 |
 | tests/complex_qr/ut/test_host_complex_qr_package_accuracy.py | package_accuracy.load_cases 对空用例集的拒绝（#766） | HostUT | tests/complex_qr/package_accuracy.py、测试自身 |
@@ -78,7 +79,7 @@ tests/<op>/
 | tests/common/test_host_solver_handle.py | Solver 句柄和流接口的空指针、设备指针和流绑定检查 | HostUT | src/utils/aclsolver_auxiliary.cpp、测试自身 |
 | tests/get_property/ut/test_host_get_property.py | 版本解析与范围、C 头文件、直接编译生产源码验证无 ACL Runtime 的版本查询和参数校验 | HostUT | include/cann_ops_solver.h, include/cann_ops_solver_common.h, cmake/version.cmake, src/get_property/get_property.cpp, src/utils/aclsolver_version_internal.h, tests/get_property/get_property_test.cpp, tests/common/host_api.py |
 | tests/common/test_host_solver_params_logger.py | 参数对象与日志接口：Create/Destroy/SetAdvOptions 的空指针、Device 指针、越界取值校验，未创建或已销毁的指针不被访问；日志默认关闭、级别与掩码过滤、文件与回调输出、ForceDisable 后不再输出；错误上报函数在日志开启时送达回调；API 跟踪与错误日志带有接口名；环境变量开启日志（含进程号替换，非法取值被忽略）；用户回调内再次调用本库接口不死锁；调用方持有标准输出流锁时调用本库接口不死锁（生产源文件与逐字抽取的 ReportError 在 Host 编译，每个场景独立进程并带超时，需 g++，环境缺失自动 skip） | HostUT | src/utils/aclsolver_params.cpp、src/utils/aclsolver_params.h、src/utils/aclsolver_logger.cpp、src/utils/aclsolver_logger.h、src/utils/aclsolver_scratch.cpp、src/utils/aclsolver_auxiliary.cpp、tests/common/acl_device_pointer_stub.h、测试自身 |
-| tests/common/test_host_framework_lapack.py | C++ 一致性测试基础库的主机自检。覆盖四种类型的 xGETRF、奇异矩阵 info、LU 残差、异常值和列下标越界。检查 SGESVD 和 CGESVD 的三种输出形状、V/V^H 转换、酉性和重构。验证 DSYEV 的下三角读取、空矩阵和尺寸校验，以及对称特征值分解的四项残差检查能否识别错误结果和非有限值。输出链接的 LAPACK 版本并核对指定版本。缺少 g++ 或系统 LAPACK 时跳过 | HostUT | tests/common/framework/selfcheck.cpp、tests/common/framework/src/lapack_reference.cpp、tests/common/framework/include/solver_test/、测试自身 |
+| tests/common/test_host_framework_lapack.py | C++ 一致性测试基础库的主机自检。覆盖四种类型的 xGETRF、奇异矩阵 info、LU 残差、异常值和列下标越界，四种类型的 xGESV 参考求解和求解结果的残差检查。检查 SGESVD 和 CGESVD 的三种输出形状、V/V^H 转换、酉性和重构。验证 DSYEV 的下三角读取、空矩阵和尺寸校验，以及对称特征值分解的四项残差检查能否识别错误结果和非有限值。输出链接的 LAPACK 版本并核对指定版本。缺少 g++ 或系统 LAPACK 时跳过 | HostUT | tests/common/framework/selfcheck.cpp、tests/common/framework/src/lapack_reference.cpp、tests/common/framework/include/solver_test/、测试自身 |
 | tests/common/test_host_real_lu_context_workspace.py | ContextWorkspace 单一入口 nullptr 守卫（移除后段不可达重复分支并在 Host 验证 HANDLE_IS_NULLPTR / NOT_INITIALIZED 返回） | HostUT | src/utils/real_lu_runtime.h、测试自身 |
 | tests/cgetri/ut/test_host_cgetri_entry_guards.py | Cgetri 与工作区查询的入参、状态码和输出哨兵 | HostUT | cgetri Host 实现、共享 ACL 桩、测试自身 |
 | tests/complex_solver/ut/test_host_complex_lu_entry_guards.py | Cgetrf/Cgetri 及批量求逆入口的缓冲区重叠和边界 | HostUT | 复数 LU 族 Host 实现、共享 ACL 桩、测试自身 |
@@ -263,7 +264,7 @@ export SOLVER_MAKESELF_PATH=/usr/local/Ascend/ascend-toolkit/latest/aarch64-linu
 - 历史钩子挂接动机（已于 #1545 精简）：见各合入 PR（#273/#435/#440/#446/#449/#450 等）；
 - `tests/` 下设备测试与 CLI 脚本的运行：各目录 README 与 `build.sh --run`。
 - 声明式冒烟用例框架（cases.json + golden.py，公共生成/执行/比对）：`tests/common/solver_smoke/README.md`。
-- [C++ 一致性测试基础库](common/framework/framework.cmake)提供 LAPACK 参考实现、残差检查和设备环境封装。用例写法见 [LU 分解](utils/getrf_lapack_test.h)和[对称特征值分解](../src/syevj/README.md#测试用例)。
+- [C++ 一致性测试基础库](common/framework/framework.cmake)提供 LAPACK 参考实现、残差检查和设备环境封装。用例写法见 [LU 分解](utils/getrf_lapack_test.h)和[对称特征值分解](../src/syevj/README.md#测试用例)，求解结果残差检查的用法见 `tests/ccgesv/ccgesv_lapack_test.cpp`。
 
 ## conftest.py（共享 fixture）
 

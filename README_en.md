@@ -67,6 +67,7 @@ Note: For the CANNLab cloud development environment, the source code matching th
 - [Directory Structure](docs/en/install/dir_structure.md)
 - [API List](docs/api_list_en.md)
 - Ascend 950 complex QR and least squares: [Cgeqrf](docs/en/cgeqrf.md), [Cungqr](docs/en/cungqr.md), [Cunmqr](docs/en/cunmqr.md), [CCgels](docs/en/ccgels.md); [Build and tests](tests/complex_qr/README.md).
+- Ascend 950 solving of complex square linear systems: [CCgesv](docs/en/ccgesv.md).
 - [Contribution Guide](CONTRIBUTING_en.md)
 - [Security Statement](SECURITY_en.md)
 - [License](LICENSE)

@@ -27,6 +27,7 @@ COMPLEX_QR_CONSUMERS = {
     "src/cunmqr/arch35/cunmqr_apply_helpers.h": {"cgeqrf"},
     "src/cunmqr/arch35/cunmqr_internal.h": {"ccgels", "cungqr"},
     "src/cunmqr/arch35/cunmqr_launch.h": {"ccgels", "cgeqrf", "cungqr"},
+    "src/ccgels/arch35/ccgels_internal.h": {"ccgels"},
 }
 # Shared arch35 kernels live under cpotrf, including the solve and inverse paths.
 CHOLESKY_SOLVE_OPS = {"cpotri", "cpotrs", "cpotrs_batched"}

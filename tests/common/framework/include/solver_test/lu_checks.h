@@ -154,7 +154,27 @@ LuResidual<T> LuReconstructionResidual(const std::vector<T>& a, const std::vecto
     return result;
 }
 
-// LU 分解结果的结构检查：主元下标在合法范围内。L 的单位对角元不占用存储，结果矩阵的对角线位置
+// 主元下标的范围检查：第 pivot 个主元（pivot 从 0 开始计数）只能与本行或它下面的行交换，
+// 所以下标在 [pivot + 1, m] 内。发现问题时把原因写入 reason。
+inline bool PivotsAreWellFormed(const std::vector<int>& ipiv, std::size_t m, std::string* reason)
+{
+    if (reason == nullptr)
+    {
+        throw std::invalid_argument("PivotsAreWellFormed: reason must not be null");
+    }
+    for (std::size_t pivot = 0; pivot < ipiv.size(); ++pivot)
+    {
+        if (ipiv[pivot] < static_cast<int>(pivot) + 1 || static_cast<std::size_t>(ipiv[pivot]) > m)
+        {
+            *reason = "pivot " + std::to_string(pivot + 1) + " is " + std::to_string(ipiv[pivot]) + ", expected in [" +
+                      std::to_string(pivot + 1) + ", " + std::to_string(m) + "]";
+            return false;
+        }
+    }
+    return true;
+}
+
+// LU 分解结果的结构检查：主元下标在合法范围内（见 PivotsAreWellFormed）。L 的单位对角元不占用存储，结果矩阵的对角线位置
 // 存放的是 U 的对角元，因此不能用它判断 L 的对角元是否为 1。
 // 发现问题时把原因写入 reason。
 template <typename T>
@@ -171,17 +191,7 @@ bool LuFactorsAreWellFormed(const std::vector<T>& lu, const std::vector<int>& ip
         *reason = "argument sizes do not match the dimensions";
         return false;
     }
-    // pivot 从 0 开始计数：第 pivot 个主元只能与本行或它下面的行交换，所以下标在 [pivot + 1, m] 内。
-    for (std::size_t pivot = 0; pivot < k; ++pivot)
-    {
-        if (ipiv[pivot] < static_cast<int>(pivot) + 1 || static_cast<std::size_t>(ipiv[pivot]) > m)
-        {
-            *reason = "pivot " + std::to_string(pivot + 1) + " is " + std::to_string(ipiv[pivot]) + ", expected in [" +
-                      std::to_string(pivot + 1) + ", " + std::to_string(m) + "]";
-            return false;
-        }
-    }
-    return true;
+    return PivotsAreWellFormed(ipiv, m, reason);
 }
 }  // namespace solver_test::checks
 

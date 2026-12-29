@@ -19,6 +19,7 @@
 #include <string>
 #include <vector>
 
+#include "acl/acl.h"
 #include "cann_ops_solver.h"
 #include "test_utils.h"
 
@@ -37,9 +38,12 @@ inline void Check(int status, const char* operation)
 class DeviceBuffer
 {
    public:
-    explicit DeviceBuffer(size_t bytes) : bytes_(std::max<size_t>(bytes, 1))
+    // The policy defaults to normal pages, as before. A test that needs more than the normal-page pool of the
+    // device (a few GB on some devices) passes ACL_MEM_MALLOC_HUGE_FIRST.
+    explicit DeviceBuffer(size_t bytes, aclrtMemMallocPolicy policy = ACL_MEM_MALLOC_NORMAL_ONLY)
+        : bytes_(std::max<size_t>(bytes, 1))
     {
-        Check(aclrtMalloc(&pointer_, bytes_, ACL_MEM_MALLOC_NORMAL_ONLY), "aclrtMalloc");
+        Check(aclrtMalloc(&pointer_, bytes_, policy), "aclrtMalloc");
     }
     ~DeviceBuffer()
     {

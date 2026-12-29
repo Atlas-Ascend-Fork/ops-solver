@@ -119,6 +119,14 @@ All operator categories and the operator list provided by the project are as fol
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./en/ccgesv.md">ccgesv</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Solving a single-precision complex square linear system with LU factorization and same-precision iterative refinement. dA is unchanged on convergence; the pivot sequence and the iteration count are returned.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./en/sgetri.md">sgetri</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -287,6 +295,7 @@ Complex QR and least squares APIs (Ascend 950PR, AI Core):
 | `src/cungqr/arch35` | [Cungqr](en/cungqr.md) | Generates the explicit Q from Householder reflectors |
 | `src/cunmqr/arch35` | [Cunmqr](en/cunmqr.md) | Left/right unitary transformations |
 | `src/ccgels/arch35` | [CCgels](en/ccgels.md) | Square and overdetermined complex least squares |
+| `src/ccgesv/arch35` | [CCgesv](en/ccgesv.md) | Complex square LU solving with iterative refinement |
 
 ## Operator APIs
 
@@ -403,6 +412,7 @@ Both queries require a valid solver handle and a host output pointer. Before the
 | [aclsolverDnCungtr](en/cungtr.md) | Forms the single-precision unitary matrix Q in place from the reflectors returned by Chetrd. |
 | [aclsolverCunmqr](en/cunmqr.md) / [aclsolverCunmqr_bufferSize](en/cunmqr.md) | Unitary transformation, and the workspace query |
 | [aclsolverCCgels](en/ccgels.md) / [aclsolverCCgels_bufferSize](en/ccgels.md) | Complex least squares, and the workspace query |
+| [aclsolverDnCCgesv](en/ccgesv.md) / [aclsolverDnCCgesv_bufferSize](en/ccgesv.md) | Solving a complex square linear system (LU factorization with iterative refinement), and the workspace query |
 | [aclsolverSgetrs](en/sgetrs.md) | Solving a single-precision linear system |
 | [aclsolverCgetrs](en/cgetrs.md) | Solving a complex linear system (C ABI, with aclFloatComplex as the complex parameter) |
 | `aclsolverCpotrf` | Cholesky factorization of a complex matrix. A2/A3 (Host buffer contract returning `aclError`) and Ascend 950 (Device buffer contract returning `aclsolverStatus_t`) use different prototypes. For details, see the [API description](en/cpotrf.md) |
@@ -478,6 +488,7 @@ For complete parameters and usage constraints, see the [Cholesky API Description
 | `ACLSOLVER_STATUS_UNKNOWN` | 11 | The backend returns an unsupported status code |
 | `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | Null IRS parameter object |
 | `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | Invalid IRS parameter setting |
+| `ACLSOLVER_STATUS_IRS_OUT_OF_RANGE` | 14 | The iterative refinement solve failed; `niter` reports the reason |
 
 > Note: Legacy APIs such as `aclsolverCheevj` and `aclsolverSgetrs`/`Cgetrs` return `aclError` (ACL error domain, such as `ACL_SUCCESS`/`ACL_ERROR_INVALID_PARAM`), which is a different domain from this table.
 

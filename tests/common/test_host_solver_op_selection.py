@@ -107,6 +107,7 @@ def test_gesvdj_info_with_another_operator(tmp_path, cmake_binary):
         ("complex_solver", "cgetrf cgetri cgetri_batched cmatinv_batched"),
         ("cungqr", "ccgels cgeqrf cungqr cunmqr"),
         ("complex_qr", "ccgels cgeqrf cungqr cunmqr"),
+        ("ccgesv", "ccgesv"),
         ("cpotrf_950", "cpotrf cpotrs cpotri cpotrf_batched cpotrs_batched"),
         ("sgels", "sgels sgeqrf sormqr sorgqr xlarft"),
         ("cholesky", "cholesky cpotrf cpotrs cpotrs_batched"),

@@ -15,6 +15,7 @@ ACL_STUB = r"""#pragma once
 #include <map>
 using aclError = int;
 using aclrtStream = void*;
+using aclrtMemMallocPolicy = int;
 constexpr int ACL_SUCCESS = 0, ACL_MEM_MALLOC_HUGE_FIRST = 0;
 constexpr int ACL_MEMCPY_HOST_TO_DEVICE = 0, ACL_MEMCPY_DEVICE_TO_HOST = 1;
 constexpr int ACL_ERROR_INVALID_PARAM = 100000;

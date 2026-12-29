@@ -253,6 +253,48 @@ double PromotedOneNorm(const std::vector<P>& a, std::size_t m, std::size_t n, st
     }
     return norm;
 }
+
+namespace detail
+{
+// 列主序矩阵的行求和范数，元素值由 value 取出。
+template <typename T, typename Getter>
+double RowSumNorm(const std::vector<T>& a, std::size_t m, std::size_t n, std::size_t lda, Getter value)
+{
+    double norm = 0.0;
+    for (std::size_t row = 0; row < m; ++row)
+    {
+        double sum = 0.0;
+        for (std::size_t col = 0; col < n; ++col)
+        {
+            sum += std::abs(value(a, lda, row, col));
+        }
+        if (std::isnan(sum))
+        {
+            return sum;
+        }
+        norm = std::max(norm, sum);
+    }
+    return norm;
+}
+}  // namespace detail
+
+// 行求和范数（LAPACK 中的 "无穷" 范数）：各行元素绝对值之和的最大值。含 NaN 或 Inf 时返回该值。
+template <typename T>
+double InfinityNorm(const std::vector<T>& a, std::size_t m, std::size_t n, std::size_t lda)
+{
+    return detail::RowSumNorm(a, m, n, lda,
+                              [](const std::vector<T>& v, std::size_t ld, std::size_t row, std::size_t col)
+                              { return ReadElement<T>(v, ld, row, col); });
+}
+
+// 已提升精度（double 或 complex<double>）的列主序矩阵的行求和范数。
+template <typename P>
+double PromotedInfinityNorm(const std::vector<P>& a, std::size_t m, std::size_t n, std::size_t lda)
+{
+    return detail::RowSumNorm(a, m, n, lda,
+                              [](const std::vector<P>& v, std::size_t ld, std::size_t row, std::size_t col)
+                              { return v[ColumnMajorIndex(ld, row, col)]; });
+}
 }  // namespace solver_test
 
 #endif  // TESTS_COMMON_FRAMEWORK_INCLUDE_SOLVER_TEST_FRAMEWORK_H

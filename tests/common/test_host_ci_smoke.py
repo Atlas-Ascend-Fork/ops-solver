@@ -952,7 +952,16 @@ def test_declared_suite_followup_runners_preserve_exit_code(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "op", ["sgetri", "sgetri_batched", "smatinv_batched", "sgeqrf", "sorgqr", "sormqr"]
+    "op",
+    [
+        "sgetri",
+        "sgetri_batched",
+        "smatinv_batched",
+        "sgeqrf",
+        "sorgqr",
+        "sormqr",
+        "ccgesv",
+    ],
 )
 @pytest.mark.parametrize(
     ("device_environment", "expected_device"),
@@ -977,12 +986,15 @@ def test_basic_device_selection(
     result = run_smoke(tmp_path, op)
     assert result.returncode == 0, result.stdout + result.stderr
     expected = (
-        expected_device if op in {"sgetri", "sgetri_batched", "smatinv_batched"} else ""
+        expected_device
+        if op in {"sgetri", "sgetri_batched", "smatinv_batched", "ccgesv"}
+        else ""
     )
     assert (tmp_path / "basic.log").read_text().strip() == expected
 
 
 def test_cgetrf_selects_complex_panel_regression():
+    # The factorization feeds the complex panel regression. CCgesv has its own factorization.
     changed = ["src/cgetrf/cgetrf_host.cpp"]
     available = select_module.discover_ops(ROOT)
     assert select_module.select_ops(changed, available) == (
@@ -990,6 +1002,26 @@ def test_cgetrf_selects_complex_panel_regression():
         "selected",
     )
     assert select_module.select_ops(changed, {"cgetrf"}) == (["cgetrf"], "selected")
+
+
+def test_ccgesv_follows_no_other_operator_sources():
+    """CCgesv has its own LU factorization and back substitution: no change under another operator selects it."""
+    available = {"cgetrf", "ccgels", "ccgesv", "cungqr"}
+    # path -> operators whose smoke tests must run when the path changes
+    consumers = {
+        "src/ccgels/arch35/ccgels_internal.h": {"ccgels"},
+        "src/cungqr/arch35/cungqr_internal.h": {"ccgels", "cungqr"},
+        "src/ccgels/arch35/ccgels_kernel.cpp": {"ccgels"},
+        "src/cgetrf/cgetrf_kernel.cpp": {"cgetrf"},
+    }
+    for path, expected in consumers.items():
+        selected, reason = select_module.select_ops([path], available)
+        assert reason == "selected" and set(selected) == expected, path
+    # Without a CCgesv test directory the mapping falls back to the owning operator.
+    fallback = select_module.select_ops(
+        ["src/ccgels/arch35/ccgels_kernel.cpp"], {"ccgels"}
+    )
+    assert fallback == (["ccgels"], "selected")
 
 
 def test_bidiagonal_shared_sources():
@@ -1001,13 +1033,18 @@ def test_bidiagonal_shared_sources():
         ("sgebrd/arch35/bidiagonal_host.h", br | svd),
         ("sgesvda_strided_batched/arch35/gesvda_device.h", svd),
     ]:
-        assert select_module.select_ops(["src/" + path], available) == (sorted(expected), "selected")
+        assert select_module.select_ops(["src/" + path], available) == (
+            sorted(expected),
+            "selected",
+        )
     for op in br | svd:
         path = f"src/{op}/arch35/{op}_kernel.cpp"
         assert select_module.select_ops([path], available) == ([op], "selected")
 
 
-@pytest.mark.parametrize("op", sorted({"gebrd"} | select_module.BIDIAGONAL_OPS | select_module.GESVDA_OPS))
+@pytest.mark.parametrize(
+    "op", sorted({"gebrd"} | select_module.BIDIAGONAL_OPS | select_module.GESVDA_OPS)
+)
 @pytest.mark.parametrize("arch", ["arch22", "arch20", "arch35", "unknown", ""])
 def test_bidiagonal_runner_arch_gate(tmp_path, op, arch):
     cache = tmp_path / "CMakeCache.txt"

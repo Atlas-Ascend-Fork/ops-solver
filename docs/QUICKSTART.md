@@ -184,6 +184,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 | `ACLSOLVER_STATUS_UNKNOWN` | 11 | 后端返回了未定义的状态码（预留：当前实现未返回） | 打开 plog 查看设备侧根因，并附完整日志向社区反馈 |
 | `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | IRS 参数对象为空 | 检查 [`aclsolverDnIRSParamsCreate`](zh/irs_params_create.md) 是否成功，确认对象仍然有效 |
 | `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | IRS 参数设置无效 | 检查[迭代改进方法](zh/irs_params_set_refinement_solver.md)，确认[内层上限](zh/irs_params_set_max_iters_inner.md)不超过[总上限](zh/irs_params_set_max_iters.md) |
+| `ACLSOLVER_STATUS_IRS_OUT_OF_RANGE` | 14 | 迭代求精求解失败 | 查看 `niter` 和 `dinfo` 报告的原因，见 [CCgesv](zh/ccgesv.md) |
 
 若设置 IRS 外层或内层容差时返回 `ACLSOLVER_STATUS_INVALID_VALUE`（3），请先通过 [`aclsolverDnIRSParamsSetSolverPrecisions`](zh/irs_params_set_solver_precisions.md) 将主精度设为实数或复数的 32F 或 64F。
 
