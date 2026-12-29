@@ -197,7 +197,6 @@ struct Columns
         if (!(a > 0 && b > 0)) return;
         Z dot = Dot(p, q, a, b);
         float rho = Length(dot.r, dot.i), scale = fmaxf(a, b);
-        if (scale == 0.0f) return;
         Z ratio = Div({a, b}, scale);
         float x = ratio.r, y = ratio.i;
         if (rho > 0 && (x < FLT_MIN || y < FLT_MIN))
