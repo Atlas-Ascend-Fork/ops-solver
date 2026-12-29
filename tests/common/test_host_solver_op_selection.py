@@ -192,6 +192,20 @@ def test_jacobi_info_is_shared_only_by_its_solvers(
     assert ("utils/jacobi/syevj_info.cpp" in sources) == expected
 
 
+@pytest.mark.parametrize("arch", ["", "arch20", "arch35"])
+def test_syevj_compute_sources_are_arch35_only(tmp_path, cmake_binary, arch):
+    sources = select(tmp_path, cmake_binary, "syevj", arch=arch)
+    assert "utils/jacobi/syevj_info.cpp" in sources
+    compute = {path for path in sources if path.startswith("syevj/")}
+    if arch == "arch35":
+        assert compute == {
+            "syevj/arch35/ssyevj_host.cpp",
+            "syevj/arch35/ssyevj_kernel.cpp",
+        }
+    else:
+        assert not compute
+
+
 @pytest.mark.parametrize(
     "ops",
     [

@@ -47,9 +47,15 @@ void Require(int code, const char* what)
     }
 }
 
-int DeviceIdFromEnvironment()
+int DeviceIdFromEnvironment(const char* fallbackEnv)
 {
-    const char* value = std::getenv("NPU_DEVICE_ID");
+    const char* name = "NPU_DEVICE_ID";
+    const char* value = std::getenv(name);
+    if ((value == nullptr || *value == '\0') && fallbackEnv != nullptr)
+    {
+        name = fallbackEnv;
+        value = std::getenv(name);
+    }
     if (value == nullptr || *value == '\0')
     {
         return 0;
@@ -61,8 +67,8 @@ int DeviceIdFromEnvironment()
     if (end == value || *end != '\0' || parsed < 0 || errno == ERANGE ||
         parsed > static_cast<long>(std::numeric_limits<int>::max()))
     {
-        throw std::invalid_argument("NPU_DEVICE_ID must be a non-negative integer within the range of int, got '" +
-                                    std::string(value) + "'");
+        throw std::invalid_argument(std::string(name) +
+                                    " must be a non-negative integer within the range of int, got '" + value + "'");
     }
     return static_cast<int>(parsed);
 }

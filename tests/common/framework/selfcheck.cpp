@@ -23,6 +23,7 @@
 #include <string>
 #include <vector>
 
+#include "solver_test/eigen_checks.h"
 #include "solver_test/framework.h"
 #include "solver_test/lapack_reference.h"
 #include "solver_test/lu_checks.h"
@@ -225,6 +226,66 @@ void CheckSvdReference(const std::string& prefix)
               dimTag + " A = U S V^H", "reconstruction error too large");
     }
 }
+
+void CheckSyevEigenvalues()
+{
+    using solver_test::reference::SyevEigenvalues;
+    // 只读下三角。上三角故意填入不同的值，防止把列主序误作行主序。
+    const auto w = SyevEigenvalues({2, -3, 0, 2}, 2);
+    Check(w.size() == 2 && std::abs(w[0] + 1) < 1e-12 && std::abs(w[1] - 5) < 1e-12, "DSYEV lower triangle",
+          "expected eigenvalues -1 and 5");
+    Check(SyevEigenvalues({}, 0).empty(), "DSYEV empty matrix", "expected no eigenvalues");
+
+    bool rejected = false;
+    try
+    {
+        (void)SyevEigenvalues({1}, 2);
+    }
+    catch (const std::invalid_argument&)
+    {
+        rejected = true;
+    }
+    Check(rejected, "DSYEV mismatched dimensions are rejected", "no exception was thrown");
+}
+
+// 已知谱分解 A = Q·diag(-10, 15)·Qᵀ，Q 取非对称的旋转矩阵，用于检查列主序索引。
+void CheckEigenResiduals()
+{
+    using solver_test::checks::kEigenResidualThreshold;
+    using solver_test::checks::SymmetricEigenResiduals;
+    const std::vector<float> a{6, -12, -12, -1};
+    const std::vector<float> w{-10, 15};
+    const std::vector<float> q{0.6f, 0.8f, -0.8f, 0.6f};
+    const auto reference = solver_test::reference::SyevEigenvalues(a, 2);
+    const auto good = SymmetricEigenResiduals(a, w, q, w, reference);
+    Check(good.reconstruction < kEigenResidualThreshold && good.orthogonality < kEigenResidualThreshold &&
+              good.modeDifference == 0 && good.referenceDifference < kEigenResidualThreshold,
+          "symmetric eigen decomposition", "incorrect residuals for a known eigensystem");
+
+    const auto zero = SymmetricEigenResiduals({0}, {0}, {1}, {0}, {0});
+    Check(zero.reconstruction == 0 && zero.orthogonality == 0 && zero.modeDifference == 0 &&
+              zero.referenceDifference == 0,
+          "symmetric eigen zero matrix", "expected four zero residuals");
+
+    // 分别破坏特征向量、模式间一致性和参考特征值，确保每个判据都能独立发现错误。
+    const auto wrongBasis = SymmetricEigenResiduals(a, w, {1, 0, 0, 1}, w, reference);
+    Check(wrongBasis.reconstruction >= kEigenResidualThreshold, "wrong eigenbasis is rejected",
+          "reconstruction residual below threshold");
+    const auto nonOrthogonal = SymmetricEigenResiduals({0}, {0}, {2}, {0}, {0});
+    Check(nonOrthogonal.orthogonality >= kEigenResidualThreshold, "non-orthogonal eigenvectors are rejected",
+          "orthogonality residual below threshold");
+    const auto wrongMode = SymmetricEigenResiduals(a, w, q, {-10, 14}, reference);
+    Check(wrongMode.modeDifference >= kEigenResidualThreshold, "inconsistent eigenvalues are rejected",
+          "mode difference below threshold");
+    const auto wrongReference = SymmetricEigenResiduals(a, w, q, w, {-11, 15});
+    Check(wrongReference.referenceDifference >= kEigenResidualThreshold, "wrong reference eigenvalues are rejected",
+          "reference difference below threshold");
+
+    const auto nan = SymmetricEigenResiduals({0}, {0}, {std::numeric_limits<float>::quiet_NaN()}, {0}, {0});
+    Check(!std::isfinite(nan.orthogonality), "NaN eigenvectors are rejected", "finite residual for NaN input");
+    const auto inf = SymmetricEigenResiduals({0}, {0}, {1}, {std::numeric_limits<float>::infinity()}, {0});
+    Check(!std::isfinite(inf.modeDifference), "infinite eigenvalues are rejected", "finite residual for Inf input");
+}
 }  // namespace
 
 int main()
@@ -246,6 +307,8 @@ int main()
     CheckZeroColumnRange();
     CheckSvdReference<float>("float32");
     CheckSvdReference<std::complex<float>>("complex64");
+    CheckSyevEigenvalues();
+    CheckEigenResiduals();
 
     std::cout << "SELFCHECK checks=" << g_checks << " failures=" << g_failures << "\n";
     return g_failures == 0 ? 0 : 1;

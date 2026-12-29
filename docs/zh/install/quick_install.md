@@ -120,8 +120,8 @@ docker run --name cann_container --device /dev/davinci0 --device /dev/davinci_ma
 - make
 - patch
 - pre-commit（可选；仅用于编码贡献的本地质量门禁）。仓库要求 pre-commit 4.0.0 或更新版本，运行门禁请使用 Python 3.9 或更新版本。若 CANN 环境使用 Python 3.7 或 3.8，可在单独的虚拟环境安装并运行门禁。安装与用法见[贡献指南](../../../CONTRIBUTING.md)「提交前本地质量门禁」。
-- LAPACK（`tests/complex_qr` 的 Ascend 950 测试目标和 C++ 一致性测试基础库 `tests/common/framework` 需要：前者在 CMake 中配置为 `find_package(LAPACK REQUIRED)`，缺失时 configure 阶段直接失败，见 issue #373；Debian/Ubuntu 装 `liblapack-dev`、RHEL/openEuler 装 `lapack-devel`，或由仓库根目录的 `install_deps.sh` 一并安装）
-- GoogleTest（仅使用 C++ 一致性测试基础库的测试需要，目前是 `tests/sgetrf`、`tests/cgetrf` 的 Ascend 950 LAPACK 对比测试；Debian/Ubuntu 装 `libgtest-dev`、RHEL/openEuler 装 `gtest-devel`，或由仓库根目录的 `install_deps.sh` 一并安装）
+- LAPACK（Ascend 950 上的 `tests/complex_qr` 和 C++ 一致性测试基础库 `tests/common/framework` 需要。缺少时，`tests/complex_qr` 的 `find_package(LAPACK REQUIRED)` 会在配置阶段失败，见 issue #373。Debian/Ubuntu 安装 `liblapack-dev` 和 `libblas-dev`，RHEL/openEuler 安装 `lapack-devel` 和 `blas-devel`）
+- GoogleTest（Ascend 950 上 `tests/sgetrf`、`tests/cgetrf` 和 `tests/syevj` 的 LAPACK 对比测试需要。Debian/Ubuntu 安装 `libgtest-dev`，RHEL/openEuler 安装 `gtest-devel`，也可用仓库根目录的 `install_deps.sh` 一并安装测试依赖）
 
 > **SoC 覆盖概览**：`--soc` 取值必须带 `ascend` 前缀（`ascend910b`/`ascend910_93`/`ascend950`/`ascend310p`），各取值对应的算子族覆盖见 [QuickStart 的 --soc 说明](../../QUICKSTART.md#2---soc-应该填什么) 与 [SoC 覆盖概览](../../QUICKSTART.md#各-soc-的算子覆盖概览)。
 

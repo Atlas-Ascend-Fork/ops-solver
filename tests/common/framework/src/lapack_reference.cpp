@@ -48,6 +48,8 @@ extern "C"
     void cgesvd_(const char* jobu, const char* jobvt, const int* m, const int* n, ComplexFloat* a, const int* lda,
                  float* s, ComplexFloat* u, const int* ldu, ComplexFloat* vt, const int* ldvt, ComplexFloat* work,
                  const int* lwork, float* rwork, int* info);
+    void dsyev_(const char* jobz, const char* uplo, const int* n, double* a, const int* lda, double* w, double* work,
+                const int* lwork, int* info);
     void ilaver_(int* major, int* minor, int* patch);
 }
 
@@ -280,4 +282,25 @@ SvdReference<T> Gesvd(const std::vector<T>& a, std::size_t m, std::size_t n, Svd
 template SvdReference<float> Gesvd<float>(const std::vector<float>&, std::size_t, std::size_t, SvdJob);
 template SvdReference<std::complex<float>> Gesvd<std::complex<float>>(const std::vector<std::complex<float>>&,
                                                                       std::size_t, std::size_t, SvdJob);
+
+std::vector<double> SyevEigenvalues(const std::vector<float>& a, std::size_t n)
+{
+    const int order = ToLapackInt(n);
+    if (a.size() != n * n)
+    {
+        throw std::invalid_argument("SyevEigenvalues: matrix size does not match its order");
+    }
+    if (n == 0) return {};
+
+    std::vector<double> matrix(a.begin(), a.end()), w(n);
+    const int lwork = 3 * order - 1;
+    std::vector<double> work(lwork);
+    int info = 0;
+    dsyev_("N", "L", &order, matrix.data(), &order, w.data(), work.data(), &lwork, &info);
+    if (info != 0)
+    {
+        throw std::runtime_error("DSYEV failed with info=" + std::to_string(info));
+    }
+    return w;
+}
 }  // namespace solver_test::reference

@@ -8,9 +8,11 @@
 
 """C++ 一致性测试基础库的主机自检。
 
-在没有 NPU 的环境下编译并运行 tests/common/framework/selfcheck.cpp，验证两件事：
-- LAPACK 参考实现对四种数据类型都给出正确的 xGETRF 结果，奇异矩阵的 info 与 LAPACK 语义一致；
+在没有 NPU 的环境下编译并运行 tests/common/framework/selfcheck.cpp。
+- LAPACK 参考实现对四种数据类型都给出正确的 xGETRF 结果，奇异矩阵的 info 与 LAPACK 语义一致。
 - LU 残差检查能接受正确的分解结果，并能拒绝被人为破坏的结果。
+- DSYEV 读取下三角，支持空矩阵并拒绝尺寸不匹配的输入。
+- 实对称特征值检查接受已知谱分解，拒绝错误的特征值、特征向量和非有限值。
 
 本机没有 g++ 或系统 LAPACK 时自动 skip。
 """
@@ -104,7 +106,7 @@ def run_selfcheck(binary, extra_env=None):
 
 
 def test_lapack_reference_and_lu_checks_pass(selfcheck):
-    """四种数据类型的参考分解、奇异矩阵的 info 语义和残差检查全部通过。"""
+    """验证 xGETRF、DSYEV 参考结果及对应的归一化残差检查。"""
     completed = run_selfcheck(selfcheck)
     output = completed.stdout + completed.stderr
     assert completed.returncode == 0, output
@@ -122,6 +124,20 @@ def test_lapack_reference_and_lu_checks_pass(selfcheck):
     assert "[PASS] zero column index out of range is rejected" in completed.stdout, (
         output
     )
+    assert "[PASS] DSYEV lower triangle" in completed.stdout, output
+    assert "[PASS] DSYEV empty matrix" in completed.stdout, output
+    assert "[PASS] DSYEV mismatched dimensions are rejected" in completed.stdout, output
+    for check in (
+        "symmetric eigen decomposition",
+        "symmetric eigen zero matrix",
+        "wrong eigenbasis is rejected",
+        "non-orthogonal eigenvectors are rejected",
+        "inconsistent eigenvalues are rejected",
+        "wrong reference eigenvalues are rejected",
+        "NaN eigenvectors are rejected",
+        "infinite eigenvalues are rejected",
+    ):
+        assert f"[PASS] {check}" in completed.stdout, output
 
 
 def test_lapack_version_is_reported_and_mismatch_is_rejected(selfcheck):

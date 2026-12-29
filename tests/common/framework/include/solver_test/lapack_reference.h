@@ -89,6 +89,9 @@ struct SvdReference
 // 不修改输入 a；LAPACK 内部会覆写传入的工作副本。支持 jobz 的三种模式（full / econ / 仅奇异值）。
 template <typename T>
 SvdReference<T> Gesvd(const std::vector<T>& a, std::size_t m, std::size_t n, SvdJob job);
+
+// 将列主序的 FP32 实对称矩阵提升到双精度，用 DSYEV 读取下三角并返回升序特征值。
+std::vector<double> SyevEigenvalues(const std::vector<float>& a, std::size_t n);
 }  // namespace solver_test::reference
 
 #endif  // TESTS_COMMON_FRAMEWORK_INCLUDE_SOLVER_TEST_LAPACK_REFERENCE_H

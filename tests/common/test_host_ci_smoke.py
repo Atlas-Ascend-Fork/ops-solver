@@ -133,7 +133,10 @@ def test_gesvdj_shared_headers_select_their_consumers():
         }
         assert headers == select_module.GESVDJ_SHARED_HEADERS, op
     for header in select_module.GESVDJ_SHARED_HEADERS:
-        assert select_module.select_ops([header], available) == (sorted(ops), "selected")
+        assert select_module.select_ops([header], available) == (
+            sorted(ops),
+            "selected",
+        )
     for op in ops:
         private = f"src/{op}/arch35/{op}_kernel.cpp"
         assert select_module.select_ops([private], available) == ([op], "selected")
@@ -567,19 +570,19 @@ def test_framework_dependencies_follow_soc_case(
     assert f"--soc={soc}" in (tmp_path / "build-invocation.txt").read_text()
 
 
-@pytest.mark.parametrize("op", ["sgetrf", "cgetrf"])
+@pytest.mark.parametrize("op", ["sgetrf", "cgetrf", "syevj"])
 def test_lapack_test_of_an_existing_operator_runs_without_data_scripts(tmp_path, op):
-    """sgetrf and cgetrf keep their legacy <op>_test; their LAPACK test is a second executable."""
+    """The LAPACK comparison runs alongside the operator's original test."""
     make_smoke_repository(tmp_path)
     add_operator(tmp_path, op, subnormal=op == "sgetrf")
     add_framework_test(tmp_path, op, f"{op}_lapack_test")
-    result = run_smoke(tmp_path, op)
+    result = run_smoke(tmp_path, op, soc="ascend950")
     assert result.returncode == 0, result.stdout + result.stderr
     assert f"[PASS] {op}_lapack_test" in result.stdout
-    assert (
-        f"{tmp_path}/build/tests/{op}/{op}_lapack_test\n"
-        in (tmp_path / "execution.log").read_text()
-    )
+    execution = (tmp_path / "execution.log").read_text().splitlines()
+    assert execution.count(f"{tmp_path}/build/tests/{op}/{op}_lapack_test") == 1
+    if op == "syevj":
+        assert execution.count(f"{tmp_path}/build/tests/syevj/syevj_test") == 1
 
 
 def test_new_operator_main_test_runs_once_and_is_not_reported_as_build_only(tmp_path):
@@ -968,7 +971,9 @@ def test_basic_device_selection(
     binary.chmod(0o700)
     result = run_smoke(tmp_path, op)
     assert result.returncode == 0, result.stdout + result.stderr
-    expected = expected_device if op in {"sgetri", "sgetri_batched", "smatinv_batched"} else ""
+    expected = (
+        expected_device if op in {"sgetri", "sgetri_batched", "smatinv_batched"} else ""
+    )
     assert (tmp_path / "basic.log").read_text().strip() == expected
 
 

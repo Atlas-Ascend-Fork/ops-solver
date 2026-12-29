@@ -135,6 +135,14 @@
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./zh/syevj.md">syevj</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Ascend 950 单精度实对称矩阵 Jacobi 特征值分解，可选计算特征向量。</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./zh/cheevj.md">cheevj</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -350,6 +358,8 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverSmatinvBatched](zh/smatinv_batched.md) | 单精度实数小矩阵直接批量求逆，n≤32 |
 | [aclsolverCmatinvBatched](zh/cmatinv_batched.md) | 原始复数小矩阵直接批量求逆，n≤32、`0≤batchSize≤10000000`，Device指针数组 |
 | [aclsolverCgetriBatched](zh/cgetri_batched.md) | 从LU及主元批量求逆，Device指针数组 |
+| [aclsolverDnSsyevj_bufferSize](zh/syevj.md) | 查询 Device 工作区大小，单位为 float 元素 |
+| [aclsolverDnSsyevj](zh/syevj.md) | FP32 实对称矩阵 Jacobi 特征值分解，可选输出特征向量 |
 | [aclsolverCheevj](zh/cheevj.md) | 单精度复数Hermitian矩阵特征值分解 |
 | [aclsolverDnSgesvdj_bufferSize](zh/gesvdj.md) | 实数Jacobi SVD工作区查询，返回FLOAT32元素数（Ascend 950） |
 | [aclsolverDnSgesvdj](zh/gesvdj.md) | 实数矩阵Jacobi SVD，支持jobz/econ，返回V（Ascend 950） |

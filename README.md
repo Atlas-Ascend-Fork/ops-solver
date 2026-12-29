@@ -43,7 +43,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 
 CANN 软件包（toolkit / ops 包）请从 [CANN 官网下载中心](https://www.hiascend.com/cann/download) 获取，并按产品系列、CPU 架构、操作系统选择与硬件匹配的版本。
 
-host 侧构建依赖（Python/GCC/CMake/pigz/patch/LAPACK/GoogleTest）可由仓库根目录的 `install_deps.sh` 一次装齐。其中 LAPACK 由 `tests/complex_qr`（Ascend 950）测试目标和 C++ 一致性测试基础库 `tests/common/framework`（以 LAPACK 为参考实现）需要，GoogleTest 由使用 C++ 一致性测试基础库（`tests/common/framework`）的测试需要，目前是 `tests/sgetrf`、`tests/cgetrf` 的 LAPACK 对比测试（Ascend 950）。`tests/complex_qr` 缺少 LAPACK 时，该测试工程 configure 阶段的 `find_package(LAPACK REQUIRED)` 会直接失败（issue #373）。
+仓库根目录的 `install_deps.sh` 可一次安装 Host 侧构建依赖（Python/GCC/CMake/pigz/patch/LAPACK/GoogleTest）。在 Ascend 950 上，`tests/complex_qr` 需要 LAPACK，缺少时 CMake 的 `find_package(LAPACK REQUIRED)` 会失败（issue #373）。`tests/sgetrf`、`tests/cgetrf` 和 `tests/syevj` 的一致性测试使用 `tests/common/framework`，需要 LAPACK、BLAS 和 GoogleTest。
 
 ## ⬇️源码下载
 

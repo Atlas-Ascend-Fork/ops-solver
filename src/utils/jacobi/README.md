@@ -4,11 +4,11 @@
 
 ## 计算接口接入约定
 
-A5 的计算接口尚未实现。各自的 Host 入口负责工作区规划和任务下发，向 Kernel 传递所需标量。`aclsolverSyevjInfo_t` 指向 Host 对象，对同一对象的操作须串行执行。
+A5 已支持单矩阵 FP32 实对称求解。各自的 Host 入口负责工作区规划和任务下发，向 Kernel 传递所需标量。`aclsolverSyevjInfo_t` 指向 Host 对象，对同一对象的操作须串行执行。
 
 | 计算目录 | 特征值排序 | 求解完成后的结果记录 |
 | --- | --- | --- |
-| [syevj](../../syevj/arch35/README.md) | 升序 | `RecordResult(residual, executedSweeps)` |
+| [syevj](../../syevj/README.md) | 升序 | `RecordResult(residual, executedSweeps)` |
 | [syevjBatched](../../syevj_batched/arch35/README.md) | 由 `sortEig` 控制 | `RecordBatched()` |
 | [sygvj](../../sygvj/arch35/README.md) | 升序 | `RecordResult(residual, executedSweeps)` |
 
@@ -22,9 +22,9 @@ A5 的计算接口尚未实现。各自的 Host 入口负责工作区规划和�
 # Host 单元测试，覆盖参数校验和结果状态切换
 python3 -m pytest -q tests/syevj/ut
 
-# 配置 CANN 环境后，编译并验证动态库中的 7 个 C 接口
-bash build.sh --soc=ascend950 --ops=syevj --run
-
-# 复用上一步的构建产物，单独重跑 C 接口测试
+# 配置 CANN 环境后，编译并单独验证动态库中的 C 接口
+bash build.sh --soc=ascend950 --ops=syevj
 ctest --test-dir build -R '^syevj_info_c_api$' --output-on-failure
 ```
+
+在 Ascend 950 上可追加 `--run`，同时执行 [Ssyevj 设备精度测试](../../syevj/README.md#运行测试)。

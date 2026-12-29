@@ -30,6 +30,15 @@ int main(void)
                 aclsolverDnXsyevjGetResidual(NULL, info, &residual) == ACLSOLVER_STATUS_HANDLE_IS_NULLPTR &&
                 aclsolverDnXsyevjGetSweeps(NULL, info, &sweeps) == ACLSOLVER_STATUS_HANDLE_IS_NULLPTR &&
                 residual == -1.0 && sweeps == -1;
+#ifdef HAVE_SSYEVJ
+    int lwork = -1;
+    valid = valid &&
+            aclsolverDnSsyevj_bufferSize(NULL, ACLSOLVER_EIG_MODE_VECTOR, ACLSOLVER_FILL_MODE_LOWER, 2, NULL, 2, NULL,
+                                         &lwork, info) == ACLSOLVER_STATUS_HANDLE_IS_NULLPTR &&
+            aclsolverDnSsyevj(NULL, ACLSOLVER_EIG_MODE_NOVECTOR, ACLSOLVER_FILL_MODE_UPPER, 0, NULL, 1, NULL, NULL, 0,
+                              NULL, info) == ACLSOLVER_STATUS_HANDLE_IS_NULLPTR &&
+            lwork == -1;
+#endif
     if (aclsolverDnDestroySyevjInfo(info) != ACLSOLVER_STATUS_SUCCESS || !valid)
     {
         fprintf(stderr, "SyevjInfo C API check failed\n");

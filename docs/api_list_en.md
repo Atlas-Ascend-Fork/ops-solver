@@ -135,6 +135,14 @@ All operator categories and the operator list provided by the project are as fol
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./en/syevj.md">syevj</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Single-precision real symmetric Jacobi eigensolver on Ascend 950 with optional eigenvectors.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./en/cheevj.md">cheevj</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -350,6 +358,8 @@ Both queries require a valid solver handle and a host output pointer. Before the
 | [aclsolverSmatinvBatched](en/smatinv_batched.md) | Direct batched inversion of single-precision real small matrices, n≤32 |
 | [aclsolverCmatinvBatched](en/cmatinv_batched.md) | Direct batched inversion of raw complex small matrices, n≤32, `0≤batchSize≤10000000`, Device pointer array |
 | [aclsolverCgetriBatched](en/cgetri_batched.md) | Batched inversion from the LU factors and pivots, Device pointer array |
+| [aclsolverDnSsyevj_bufferSize](en/syevj.md) | Query Device workspace in float elements |
+| [aclsolverDnSsyevj](en/syevj.md) | Solve the real symmetric FP32 eigenproblem with optional eigenvectors |
 | [aclsolverCheevj](en/cheevj.md) | Eigenvalue decomposition of a single-precision complex Hermitian matrix |
 | [aclsolverDnSgesvdj_bufferSize](en/gesvdj.md) | Real Jacobi SVD workspace query in FLOAT32 elements (Ascend 950) |
 | [aclsolverDnSgesvdj](en/gesvdj.md) | Real Jacobi SVD with jobz/econ, returning V (Ascend 950) |

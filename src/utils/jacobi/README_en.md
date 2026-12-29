@@ -4,11 +4,11 @@
 
 ## Integrating the computation APIs
 
-The A5 computation APIs are pending. Each solver's Host entry point plans its workspace, launches kernels and passes them the required scalar values. The `aclsolverSyevjInfo_t` object lives on the Host. Serialize all operations on the same object.
+A5 supports the single-matrix FP32 real symmetric solver. Each solver's Host entry point plans its workspace, launches kernels and passes them the required scalar values. The `aclsolverSyevjInfo_t` object lives on the Host. Serialize all operations on the same object.
 
 | Computation directory | Eigenvalue order | Result recording after a solve |
 | --- | --- | --- |
-| [syevj](../../syevj/arch35/README_en.md) | Ascending | `RecordResult(residual, executedSweeps)` |
+| [syevj](../../syevj/README_en.md) | Ascending | `RecordResult(residual, executedSweeps)` |
 | [syevjBatched](../../syevj_batched/arch35/README_en.md) | Controlled by `sortEig` | `RecordBatched()` |
 | [sygvj](../../sygvj/arch35/README_en.md) | Ascending | `RecordResult(residual, executedSweeps)` |
 
@@ -22,9 +22,9 @@ The [Host unit test](../../../tests/syevj/ut/syevj_info_test.cpp) and [C API smo
 # Check parameter validation and result state transitions on the Host
 python3 -m pytest -q tests/syevj/ut
 
-# After setting up CANN, build and check the seven C APIs in the shared library
-bash build.sh --soc=ascend950 --ops=syevj --run
-
-# Repeat the C API check using the same build
+# After setting up CANN, build the shared library and run only the C API check
+bash build.sh --soc=ascend950 --ops=syevj
 ctest --test-dir build -R '^syevj_info_c_api$' --output-on-failure
 ```
+
+On Ascend 950, add `--run` to the build command to include the [Ssyevj device accuracy test](../../syevj/README_en.md#running-the-tests).

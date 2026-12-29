@@ -593,17 +593,15 @@ install_lapack() {
             echo "Cannot verify LAPACK after installation: failed to create a temporary probe directory" >&2
             exit 1
         elif [[ ${lapack_rc} -ne 0 ]]; then
-            echo "LAPACK installation failed, install manually (required by tests/complex_qr and the LAPACK comparison tests of tests/sgetrf and tests/cgetrf on Ascend 950, and by the host self-check tests/common/test_host_framework_lapack.py)"
+            echo "LAPACK installation failed, install manually (required by tests/complex_qr and the C++ conformance tests on Ascend 950, and by the host self-check tests/common/test_host_framework_lapack.py)"
             exit 1
         fi
     fi
     echo "LAPACK installed successfully"
 }
 
-# C++ 一致性测试基础库（tests/common/framework/framework.cmake）需要 GoogleTest，目前的使用方是
-# tests/sgetrf、tests/cgetrf 的 LAPACK 对比测试（Ascend 950）。基础库优先链接系统中已编译的 GoogleTest，找不到时从
-# /usr/src/googletest 的源码现场编译；Debian/Ubuntu 的 libgtest-dev 只提供源码，因此两种形式
-# 任意一种存在都算已安装。
+# C++ 一致性测试基础库（tests/common/framework/framework.cmake）优先链接系统中已编译的
+# GoogleTest，找不到时从 /usr/src/googletest 的源码现场编译。
 gtest_findable() {
     local pattern
     if [[ -f /usr/src/googletest/CMakeLists.txt ]]; then
@@ -641,7 +639,7 @@ install_gtest() {
     if gtest_findable; then
         echo "GoogleTest installed successfully"
     else
-        echo "GoogleTest installation failed, install manually (required by the LAPACK comparison tests under tests/sgetrf and tests/cgetrf on Ascend 950; Debian/Ubuntu: libgtest-dev, RHEL/openEuler: gtest-devel, macOS: brew install googletest)"
+        echo "GoogleTest installation failed, install manually (required by the C++ conformance tests on Ascend 950). On Debian/Ubuntu install libgtest-dev, on RHEL/openEuler install gtest-devel, or on macOS run brew install googletest."
     fi
 }
 

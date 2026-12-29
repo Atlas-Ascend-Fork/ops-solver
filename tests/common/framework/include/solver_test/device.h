@@ -40,9 +40,9 @@ class Error : public std::runtime_error
 // ACL 调用失败时抛出 device::Error。
 void Require(int code, const char* what);
 
-// 测试使用的设备号：取环境变量 NPU_DEVICE_ID（CI 冒烟时会设置），未设置时为 0。
+// 优先使用 NPU_DEVICE_ID，未设置时可指定备用环境变量名，均未设置时为 0。
 // 取值不是非负整数，或者超出 int 的范围时抛出 std::invalid_argument。
-int DeviceIdFromEnvironment();
+int DeviceIdFromEnvironment(const char* fallbackEnv = nullptr);
 
 // 设备环境：选择设备、创建流和求解器句柄。析构时按相反的顺序释放。
 // ACL 的初始化在整个进程中只进行一次，由全部 Session 共享，因此可以有多个 Session。

@@ -1397,6 +1397,28 @@ extern "C"
 #endif
 
     /**
+     * Query the Device workspace for aclsolverDnSsyevj on Ascend 950. The Host output lwork
+     * counts float elements. A and W are not accessed and may be NULL. Requires n >= 0,
+     * lda >= max(1,n) and a Host params object created by aclsolverDnCreateSyevjInfo.
+     */
+    aclsolverStatus_t aclsolverDnSsyevj_bufferSize(aclsolverHandle_t handle, aclsolverEigMode_t jobz,
+                                                   aclsolverFillMode_t uplo, int n, const float* A, int lda,
+                                                   const float* W, int* lwork, aclsolverSyevjInfo_t params);
+
+    /**
+     * Solve A Q = Q diag(W) for a real symmetric column-major matrix on Ascend 950.
+     * Only the specified triangle of A is read. VECTOR returns the corresponding orthonormal
+     * columns in A. NOVECTOR leaves A unspecified. W is always sorted in ascending order.
+     * A, W, work and info are non-overlapping Device buffers. For n == 0 only info is required.
+     * The call synchronizes the bound stream and records the residual and sweep count in params.
+     * info is 0 on convergence, n+1 on nonconvergence, or -i for an invalid argument excluding
+     * handle when info is usable. Nonconvergence returns ACLSOLVER_STATUS_SUCCESS.
+     */
+    aclsolverStatus_t aclsolverDnSsyevj(aclsolverHandle_t handle, aclsolverEigMode_t jobz, aclsolverFillMode_t uplo,
+                                        int n, float* A, int lda, float* W, float* work, int lwork, int* info,
+                                        aclsolverSyevjInfo_t params);
+
+    /**
      * @brief Query single-matrix real Jacobi SVD workspace in float elements.
      *
      * Device data pointers are accepted for ABI compatibility but are never read and may be null.
