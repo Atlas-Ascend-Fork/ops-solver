@@ -388,3 +388,23 @@ def test_no_selection_builds_all_operators(tmp_path, cmake_binary):
     assert {p for p in sources if p.startswith("irs_params_")} == {
         f"{op}/{op}.cpp" for op in IRS_APIS
     }
+
+
+@pytest.mark.parametrize("op,peer", [
+    ("sgebrd", "sorgbr"), ("cgebrd", "cungbr"),
+    ("sorgbr", "sgebrd"), ("cungbr", "cgebrd"),
+    ("sgesvda_strided_batched", None), ("cgesvda_strided_batched", None),
+])
+def test_bidiagonal_build_selection(tmp_path, cmake_binary, op, peer):
+    library = select(tmp_path, cmake_binary, op, tests=False)
+    assert f"{op}/arch35/{op}_kernel.cpp" in library
+    assert f"{op}/{op}_unsupported.cpp" not in library
+    suite = select(tmp_path, cmake_binary, op)
+    if peer:
+        kernel = f"{peer}/arch35/{peer}_kernel.cpp"
+        assert kernel not in library and kernel in suite
+    else:
+        assert suite == library
+    fallback = select(tmp_path, cmake_binary, op, arch="", tests=False)
+    assert f"{op}/{op}_unsupported.cpp" in fallback
+    assert not any("/arch35/" in path for path in fallback)

@@ -133,8 +133,13 @@ def test_gesvdj_shared_headers_select_their_consumers():
         }
         assert headers == select_module.GESVDJ_SHARED_HEADERS, op
     for header in select_module.GESVDJ_SHARED_HEADERS:
+        expected = set(ops)
+        if header.endswith("/gesvdj_device.h"):
+            expected.update(select_module.BIDIAGONAL_OPS | select_module.GESVDA_OPS)
+        if header.endswith("/gesvdj_parallel.h"):
+            expected.update(select_module.GESVDA_OPS)
         assert select_module.select_ops([header], available) == (
-            sorted(ops),
+            sorted(expected),
             "selected",
         )
     for op in ops:
@@ -985,3 +990,45 @@ def test_cgetrf_selects_complex_panel_regression():
         "selected",
     )
     assert select_module.select_ops(changed, {"cgetrf"}) == (["cgetrf"], "selected")
+
+
+def test_bidiagonal_shared_sources():
+    available = select_module.discover_ops(ROOT)
+    br = {"sgebrd", "cgebrd", "sorgbr", "cungbr"}
+    svd = {"sgesvda_strided_batched", "cgesvda_strided_batched"}
+    for path, expected in [
+        ("sgebrd/arch35/bidiagonal_device.h", br),
+        ("sgebrd/arch35/bidiagonal_host.h", br | svd),
+        ("sgesvda_strided_batched/arch35/gesvda_device.h", svd),
+    ]:
+        assert select_module.select_ops(["src/" + path], available) == (sorted(expected), "selected")
+    for op in br | svd:
+        path = f"src/{op}/arch35/{op}_kernel.cpp"
+        assert select_module.select_ops([path], available) == ([op], "selected")
+
+
+@pytest.mark.parametrize("op", sorted({"gebrd"} | select_module.BIDIAGONAL_OPS | select_module.GESVDA_OPS))
+@pytest.mark.parametrize("arch", ["arch22", "arch20", "arch35", "unknown", ""])
+def test_bidiagonal_runner_arch_gate(tmp_path, op, arch):
+    cache = tmp_path / "CMakeCache.txt"
+    cache.write_text(f"SOLVER_TEST_ARCH:INTERNAL={arch}\n" if arch else "")
+    # A failing pytest must still fail the supported architecture's smoke job.
+    python = tmp_path / "python3"
+    python.write_text('#!/bin/sh\necho "$@"\nexit 17\n')
+    python.chmod(0o755)
+    result = subprocess.run(
+        [ROOT / "tests" / op / "run_tests.sh", tmp_path],
+        env={**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"},
+        capture_output=True,
+        text=True,
+    )
+    if arch == "arch35":
+        assert result.returncode == 17
+        assert "check_gebrd.py" in result.stdout
+        assert (" -k " in result.stdout) == (op != "gebrd")
+    elif arch in {"arch22", "arch20"}:
+        assert result.returncode == 0
+        assert "[SKIP]" in result.stdout
+    else:
+        assert result.returncode == 1
+        assert "SOLVER_TEST_ARCH" in result.stderr

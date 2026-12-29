@@ -1425,6 +1425,91 @@ extern "C"
 #endif
 
     /**
+     * @brief Query the in-place reduction workspace (zero elements).
+     */
+    aclsolverStatus_t aclsolverDnSgebrd_bufferSize(aclsolverHandle_t handle, int m, int n, int* lwork);
+    /**
+     * @brief Reduce column-major A to upper (m >= n) or lower bidiagonal form. D and E are real.
+     * A stores the reflectors, tauq and taup store their coefficients. devInfo is a device scalar.
+     */
+    aclsolverStatus_t aclsolverDnSgebrd(aclsolverHandle_t handle, int m, int n, float* A, int lda, float* D, float* E,
+                                        float* tauq, float* taup, float* work, int lwork, int* devInfo);
+    /**
+     * @brief Query the in-place factor generation workspace (zero elements).
+     */
+    aclsolverStatus_t aclsolverDnSorgbr_bufferSize(aclsolverHandle_t handle, aclsolverSideMode_t side, int m, int n,
+                                                   int k, const float* A, int lda, const float* tau, int* lwork);
+    /**
+     * @brief Overwrite packed reflectors with Q (LEFT, tauq) or the adjoint of P (RIGHT, taup).
+     * k is the original column count for Q and the original row count for P.
+     */
+    aclsolverStatus_t aclsolverDnSorgbr(aclsolverHandle_t handle, aclsolverSideMode_t side, int m, int n, int k,
+                                        float* A, int lda, const float* tau, float* work, int lwork, int* devInfo);
+    /**
+     * @brief Return device workspace in scalar elements for the whole batch. Data pointers may be null.
+     */
+    aclsolverStatus_t aclsolverDnSgesvdaStridedBatched_bufferSize(aclsolverHandle_t handle, aclsolverEigMode_t jobz,
+                                                                  int rank, int m, int n, const float* A, int lda,
+                                                                  long long strideA, const float* S, long long strideS,
+                                                                  const float* U, int ldu, long long strideU,
+                                                                  const float* V, int ldv, long long strideV,
+                                                                  int* lwork, int batchSize);
+    /**
+     * @brief Compute the leading rank singular triplets for column-major matrices with m >= n.
+     * Strides count elements. V contains right singular vectors. devInfo has batchSize entries.
+     * A non-null Host h_RnrmF requests a synchronized residual readback for every matrix.
+     */
+    aclsolverStatus_t aclsolverDnSgesvdaStridedBatched(aclsolverHandle_t handle, aclsolverEigMode_t jobz, int rank,
+                                                       int m, int n, const float* A, int lda, long long strideA,
+                                                       float* S, long long strideS, float* U, int ldu,
+                                                       long long strideU, float* V, int ldv, long long strideV,
+                                                       float* work, int lwork, int* devInfo, double* h_RnrmF,
+                                                       int batchSize);
+    /**
+     * @brief Query the in-place reduction workspace (zero elements).
+     */
+    aclsolverStatus_t aclsolverDnCgebrd_bufferSize(aclsolverHandle_t handle, int m, int n, int* lwork);
+    /**
+     * @brief Reduce column-major A to upper (m >= n) or lower bidiagonal form. D and E are real.
+     * A stores the reflectors, tauq and taup store their coefficients. devInfo is a device scalar.
+     */
+    aclsolverStatus_t aclsolverDnCgebrd(aclsolverHandle_t handle, int m, int n, aclsolverFloatComplex* A, int lda,
+                                        float* D, float* E, aclsolverFloatComplex* tauq, aclsolverFloatComplex* taup,
+                                        aclsolverFloatComplex* work, int lwork, int* devInfo);
+    /**
+     * @brief Query the in-place factor generation workspace (zero elements).
+     */
+    aclsolverStatus_t aclsolverDnCungbr_bufferSize(aclsolverHandle_t handle, aclsolverSideMode_t side, int m, int n,
+                                                   int k, const aclsolverFloatComplex* A, int lda,
+                                                   const aclsolverFloatComplex* tau, int* lwork);
+    /**
+     * @brief Overwrite packed reflectors with Q (LEFT, tauq) or the adjoint of P (RIGHT, taup).
+     * k is the original column count for Q and the original row count for P.
+     */
+    aclsolverStatus_t aclsolverDnCungbr(aclsolverHandle_t handle, aclsolverSideMode_t side, int m, int n, int k,
+                                        aclsolverFloatComplex* A, int lda, const aclsolverFloatComplex* tau,
+                                        aclsolverFloatComplex* work, int lwork, int* devInfo);
+    /**
+     * @brief Return device workspace in scalar elements for the whole batch. Data pointers may be null.
+     */
+    aclsolverStatus_t aclsolverDnCgesvdaStridedBatched_bufferSize(
+        aclsolverHandle_t handle, aclsolverEigMode_t jobz, int rank, int m, int n, const aclsolverFloatComplex* A,
+        int lda, long long strideA, const float* S, long long strideS, const aclsolverFloatComplex* U, int ldu,
+        long long strideU, const aclsolverFloatComplex* V, int ldv, long long strideV, int* lwork, int batchSize);
+    /**
+     * @brief Compute the leading rank singular triplets for column-major matrices with m >= n.
+     * Strides count elements. V contains right singular vectors. devInfo has batchSize entries.
+     * A non-null Host h_RnrmF requests a synchronized residual readback for every matrix.
+     */
+    aclsolverStatus_t aclsolverDnCgesvdaStridedBatched(aclsolverHandle_t handle, aclsolverEigMode_t jobz, int rank,
+                                                       int m, int n, const aclsolverFloatComplex* A, int lda,
+                                                       long long strideA, float* S, long long strideS,
+                                                       aclsolverFloatComplex* U, int ldu, long long strideU,
+                                                       aclsolverFloatComplex* V, int ldv, long long strideV,
+                                                       aclsolverFloatComplex* work, int lwork, int* devInfo,
+                                                       double* h_RnrmF, int batchSize);
+
+    /**
      * Query the Device workspace for aclsolverDnSsyevj on Ascend 950. The Host output lwork
      * counts float elements. A and W are not accessed and may be NULL. Requires n >= 0,
      * lda >= max(1,n) and a Host params object created by aclsolverDnCreateSyevjInfo.

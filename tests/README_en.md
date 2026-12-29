@@ -6,6 +6,7 @@ The Host regression cases of a single operator are placed together with the test
 
 | Test File | Coverage | Run gate | Trigger anchor (files) |
 |---|---|---|---|
+| tests/gebrd/ut/test_host_gebrd.py | Bidiagonal reduction, factor generation and strided SVD arguments and workspace (requires CANN headers) | HostUT | src/sgebrd/arch35/bidiagonal_host.h and test files |
 | tests/sgesvdj/ut/test_host_gesvdj.py | Jacobi SVD workspace boundaries, byte overflow and overlap checks (requires CANN headers) | HostUT | Shared Host code and test files |
 | tests/gesvdj_info/ut/test_host_gesvdj_info.py | Seven Jacobi SVD auxiliary APIs covering lifetime, setter boundaries, result states and device pointer guards | HostUT | Helper sources, public headers and test files |
 | tests/common/test_host_build_path_arguments.py | build.sh driver contract: parameter fidelity for paths containing spaces, CMake option argv boundaries, and three-phase exit code passthrough (#214/#445); the SoC gate message format of tests/*/CMakeLists.txt mutually matches the build.sh Skipped regex, and the gate conditions are consistent with the message SoC family (#745); the LD_LIBRARY_PATH exported by --run and the two run scripts of complex_qr prepends the build directory and leaves no trailing empty item (#865) | HostUT | build.sh, tests/complex_qr/run_tests.sh, run_package.sh, tests/*/CMakeLists.txt, and the tests themselves |

@@ -16,6 +16,7 @@ tests/<op>/
 
 | 测试文件 | 覆盖面 | 运行门禁 | PreSmoke 选择锚 |
 |---|---|---|---|
+| tests/gebrd/ut/test_host_gebrd.py | 双对角约化、正交及酉矩阵生成、步长批量 SVD 参数和工作区（需要 CANN 头文件） | HostUT | src/sgebrd/arch35/bidiagonal_host.h 及测试自身 |
 | tests/sgesvdj/ut/test_host_gesvdj.py | Jacobi SVD工作区边界、字节数溢出与指针区间重叠（需要CANN头文件） | HostUT | 共享Host源码及测试自身 |
 | tests/gesvdj_info/ut/test_host_gesvdj_info.py | Jacobi SVD 七个辅助接口的生命周期、参数边界、结果状态与设备指针保护 | HostUT | 辅助接口源码、公共头文件及测试自身 |
 | tests/common/test_host_build_path_arguments.py | build.sh 驱动契约：路径含空格的参数保真、CMake 选项 argv 边界、三阶段退出码透传（#214/#445）；tests/*/CMakeLists.txt 的 SoC 门控消息格式与 build.sh Skipped 正则互匹配、门控条件与消息 SoC 族一致（#745）；--run 与 complex_qr 两个 run 脚本导出的 LD_LIBRARY_PATH 前置构建目录且不留尾随空项（#865） | HostUT | build.sh、tests/complex_qr/run_tests.sh、run_package.sh、tests/*/CMakeLists.txt、测试自身 |

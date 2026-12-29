@@ -10,6 +10,7 @@
 
 cmake_minimum_required(VERSION 3.16)
 
+set(SOLVER_BIDIAGONAL_OPS sgebrd cgebrd sorgbr cungbr sgesvda_strided_batched cgesvda_strided_batched)
 set(SOLVER_COMPLEX_QR_OPS cgeqrf cungqr cunmqr ccgels)
 set(SOLVER_CATLASS_OPS cholesky cpotrf sgeqrf sorgqr sormqr sgels xlarft)
 set(SOLVER_JACOBI_INFO_OPS syevj syevj_batched sygvj)
@@ -21,6 +22,12 @@ function(solver_select_dirs out)
     set(complex_cholesky cpotrf cpotrs cpotri cpotrf_batched cpotrs_batched)
 
     # Direct dependencies. The queue below resolves transitive and cyclic edges.
+    set(deps_gebrd ${SOLVER_BIDIAGONAL_OPS})
+    # Reconstruction tests generate both factors from the corresponding reduction.
+    set(test_deps_sgebrd sorgbr)
+    set(test_deps_sorgbr sgebrd)
+    set(test_deps_cgebrd cungbr)
+    set(test_deps_cungbr cgebrd)
     set(deps_sgetri sgetrf)
     set(deps_sgetri_batched sgetri)
     set(deps_smatinv_batched sgetri)
@@ -151,6 +158,11 @@ foreach(child IN LISTS solver_dirs)
     foreach(arch_dir IN LISTS ARCH_SPECIFIC_DIRS)
         list(FILTER dir_srcs EXCLUDE REGEX "/${arch_dir}/")
     endforeach()
+    if(child IN_LIST SOLVER_BIDIAGONAL_OPS)
+        if("arch35" IN_LIST SOC_ARCH_DIRS)
+            list(FILTER dir_srcs EXCLUDE REGEX "/${child}_unsupported[.]cpp$")
+        endif()
+    endif()
     if(child IN_LIST SOLVER_GESVDJ_INFO_OPS)
         set(needs_gesvdj_info ON)
         list(APPEND gesvdj_dirs "${child}")
