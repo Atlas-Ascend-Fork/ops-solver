@@ -1016,6 +1016,25 @@ extern "C"
                                       const float* tau, float* work, int lwork, int* devInfo);
 
     /**
+     * @brief Query the Device workspace for aclsolverDnSorgtr on Ascend 950PR and 950DT.
+     * A and tau may be null. On success the Host output lwork contains max(0, n - 1)
+     * float elements. The query requires no stream and leaves lwork unchanged on error.
+     */
+    aclsolverStatus_t aclsolverDnSorgtr_bufferSize(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n,
+                                                   const float* A, int lda, const float* tau, int* lwork);
+
+    /**
+     * @brief Form the orthogonal matrix Q in place from Ssytrd reflectors.
+     * A holds lda * n column-major Device elements, with n >= 0 and lda >= max(1, n).
+     * LOWER uses H(1)...H(n-1) and UPPER uses H(n-1)...H(1). Padding and tau are preserved.
+     * For n > 1, pass n - 1 Device scalars in tau and at least n - 1 elements in work.
+     * A successful call enqueues work on the bound stream. Device devInfo receives 0 on
+     * success or -i for invalid argument i, excluding handle, when safe to write.
+     */
+    aclsolverStatus_t aclsolverDnSorgtr(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int n, float* A, int lda,
+                                        const float* tau, float* work, int lwork, int* devInfo);
+
+    /**
      * @brief Query the workspace size, in elements, required by aclsolverSormqr.
      *
      * A, tau and C are not read, so passing nullptr is accepted: callers commonly query the

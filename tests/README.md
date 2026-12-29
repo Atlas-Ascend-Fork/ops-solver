@@ -174,6 +174,7 @@ tests/<op>/
 | tests/xtrtri/ut/test_host_xtrtri.py | Xtrtri 两个接口的 C 签名和非 950 架构返回值、四种数据类型的工作区字节数、64 位尺寸检查、缓冲区重叠和下发失败 | HostUT | include、src/xtrtri、src/utils/complex_solver_host.h、tests/utils/lu_acl_stub.h、测试自身 |
 | tests/sormqr/ut/test_host_sormqr_cli_mode.py | sormqr_test 在初始化 ACL 前严格校验模式与参数个数，拒绝缺少清单或多余参数调用（#1554） | HostUT | tests/sormqr/sormqr_test.cpp、测试自身 |
 | tests/sorgqr/ut/test_host_sorgqr_cli_mode.py | sorgqr_test 命令行模式与 sweep/perfsweep 参数个数守卫（#1555）：未知模式、空模式与超额位置参数在 InitAcl 前以退出码 2 拒绝；无参默认流程、--files、sweep（<=5 参）与 perfsweep（<=4 参）正常分发（逐字抽取 main 编译执行，需 Host g++，缺失自动 skip） | HostUT | tests/sorgqr/sorgqr_test.cpp、测试自身 |
+| tests/sorgtr/ut/test_host_sorgtr.py | Sorgtr 的 C 接口签名、工作区、流、参数校验与反射子顺序 | HostUT | include/cann_ops_solver*.h, src/sorgtr, src/utils/form_q, tests/sorgtr/ut |
 | tests/cpotrf/ut/test_host_cpotrf_cli_validation.py | cpotrf_test 命令行参数个数与范围守卫（#1556）：保留 perf 性能模式同时拒绝多余位置参数、负数 deviceId、非正数 N 与非法整数并提前退出；合法 [deviceId, N] 在完整输入下正常完成正反上下三角分解并退出 0（模块级编译一次 cpotrf 桩程序，需 Host g++，缺失自动 skip） | HostUT | tests/cpotrf/cpotrf_test.cpp、tests/common/cli_test_program.py、tests/common/cli_acl_stub.h、测试自身 |
 
 | tests/common/complex_qr/test_host_complex_qr_dma_stride.py | ComplexQrTransfer::Read/Write 超出 16 位 DataCopyExtParams stride 或 blockCount 时降级逐块搬运防回绕回归 | HostUT | src/utils/complex_qr/arch35/complex_qr_transfer.h、测试自身 |

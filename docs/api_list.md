@@ -239,6 +239,14 @@
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./zh/sorgtr.md">sorgtr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>用 Ssytrd 返回的反射子原地生成单精度正交矩阵 Q。</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./zh/sormqr.md">sormqr</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -356,6 +364,8 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverSgeqrf](zh/sgeqrf.md) | 单精度矩阵QR分解 |
 | [aclsolverSgeqrf_bufferSize](zh/sgeqrf.md) | 单精度矩阵 QR 分解 workspace 查询（FLOAT32 元素数） |
 | [aclsolverSorgqr](zh/sorgqr.md) / [aclsolverSorgqr_bufferSize](zh/sorgqr.md) | 显式生成正交矩阵 Q 及工作空间查询 |
+| [aclsolverDnSorgtr_bufferSize](zh/sorgtr_buffer_size.md) | 查询 aclsolverDnSorgtr 所需的 Device 工作区大小，单位为 FLOAT32 元素个数。 |
+| [aclsolverDnSorgtr](zh/sorgtr.md) | 用 Ssytrd 返回的反射子原地生成单精度正交矩阵 Q。 |
 | [aclsolverSormqr](zh/sormqr.md) / [aclsolverSormqr_bufferSize](zh/sormqr.md) | 正交变换乘法及工作空间查询 |
 | [aclsolverXlarft](zh/xlarft.md) / [aclsolverXlarft_bufferSize](zh/xlarft.md) | 块反射子三角因子 T 生成及工作空间查询（字节） |
 | [aclsolverSSgels](zh/sgels.md) / [aclsolverSSgels_bufferSize](zh/sgels.md) | 单精度线性最小二乘求解及工作空间查询（字节） |

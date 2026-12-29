@@ -239,6 +239,14 @@ All operator categories and the operator list provided by the project are as fol
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./en/sorgtr.md">sorgtr</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Forms the single-precision orthogonal matrix Q in place from the reflectors returned by Ssytrd.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./en/sormqr.md">sormqr</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -356,6 +364,8 @@ Both queries require a valid solver handle and a host output pointer. Before the
 | [aclsolverSgeqrf](en/sgeqrf.md) | QR factorization of a single-precision matrix |
 | [aclsolverSgeqrf_bufferSize](en/sgeqrf.md) | Workspace query for QR factorization of a single-precision matrix (number of FLOAT32 elements) |
 | [aclsolverSorgqr](en/sorgqr.md) / [aclsolverSorgqr_bufferSize](en/sorgqr.md) | Explicitly generates the orthogonal matrix Q, and the workspace query |
+| [aclsolverDnSorgtr_bufferSize](en/sorgtr_buffer_size.md) | Queries the Device workspace in FLOAT32 elements for aclsolverDnSorgtr. |
+| [aclsolverDnSorgtr](en/sorgtr.md) | Forms the single-precision orthogonal matrix Q in place from the reflectors returned by Ssytrd. |
 | [aclsolverSormqr](en/sormqr.md) / [aclsolverSormqr_bufferSize](en/sormqr.md) | Orthogonal transformation multiplication, and the workspace query |
 | [aclsolverXlarft](en/xlarft.md) / [aclsolverXlarft_bufferSize](en/xlarft.md) | Generation of the triangular factor T of a block reflector, and the workspace query (in bytes) |
 | [aclsolverSSgels](en/sgels.md) / [aclsolverSSgels_bufferSize](en/sgels.md) | Solving a single-precision linear least squares problem, and the workspace query (in bytes) |
