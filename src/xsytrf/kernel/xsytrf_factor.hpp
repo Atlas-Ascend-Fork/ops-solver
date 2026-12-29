@@ -210,7 +210,9 @@ struct Value
     {
         using Traits = ScalarTraits<T>;
         if (BitMagnitude(x) != Traits::EXP_MASK) return 0;
-        return (Traits::ToBits(x) & Traits::SIGN_MASK) != 0 ? T(-1) : T(1);
+        // Keep the sign conversion in integer arithmetic to avoid fcopysign on Ascend 950 SIMT.
+        const int sign = static_cast<int>((Traits::ToBits(x) & Traits::SIGN_MASK) != 0);
+        return static_cast<T>(1 - 2 * sign);
     }
 
     XSYTRF_INLINE static T InfFromDirection(T dir, bool indeterminate = false)

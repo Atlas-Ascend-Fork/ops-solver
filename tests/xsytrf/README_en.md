@@ -33,7 +33,9 @@ The same command runs the separate `xsytrf_lapack_test` target. Its original 432
 
 `xsytrf_lapack_test.cpp` includes `st/xsytrf_cases.inc` to generate and register the L0 and L1 parameterized cases. `st/xsytrf_boundary.cpp` covers empty matrices at L0 and L1 and invalid inputs at L2. All three levels run in `xsytrf_lapack_test` alongside the original `Reference` suite.
 
-The 45 Host UTs cover real and complex FP64 factorization, pivot retention and interchange, degenerate blocks, invalid enums, workspace limits, environment, stream, pointer attribute and address range query failures, and matrix, pivot and info transfer failures. Run the device command above to include both the original cases and the following system tests.
+Of the 51 Host UTs, 45 cover real and complex FP64 factorization, pivot retention and interchange, degenerate blocks, invalid enums, workspace limits, environment, stream, pointer attribute and address range query failures, and matrix, pivot and info transfer failures. The other 6 check division range, subnormal handling and the sign of infinite components at both `-O0` and `-O2`.
+
+The `UnitInfComponent` tests check that positive and negative infinity map to +1 and −1 respectively for FP32 and FP64. Both signs of zero, NaNs and finite boundary values must yield positive zero. Run the device command above on Ascend 950 to verify SIMT kernel compilation and run the original cases and the system tests below.
 
 Pointer tests verify that a valid handle, both workspace size outputs and the FP64 Host workspace remain usable when the runtime cannot identify an ordinary Host address. These arguments reject known Device pointers. The tests also check rejection of a misaligned Host workspace and a matrix whose Device location cannot be confirmed.
 

@@ -350,6 +350,48 @@ int main()
 """
 
 
+UNIT_INF_COMPONENT_CPP = r"""
+#include <limits>
+#include "xsytrf_factor.hpp"
+
+template <typename T>
+static bool CheckUnitInfComponent()
+{
+    using Limits = std::numeric_limits<T>;
+    using Traits = Xsytrf::ScalarTraits<T>;
+    using Value = Xsytrf::Value<T, true>;
+    const T inf = Limits::infinity();
+    const T nan = Limits::quiet_NaN();
+    // Exercise the optimized function with runtime values, including both signs of zero.
+    struct Case
+    {
+        T input;
+        T expected;
+    };
+    const Case cases[] = {
+        {inf, T(1)}, {-inf, T(-1)}, {T(0), T(0)}, {-T(0), T(0)}, {nan, T(0)}, {-nan, T(0)},
+        {Limits::max(), T(0)}, {Limits::lowest(), T(0)}, {Limits::min(), T(0)}, {-Limits::min(), T(0)},
+        {Limits::denorm_min(), T(0)}, {-Limits::denorm_min(), T(0)}
+    };
+    for (const auto& item : cases)
+    {
+        const volatile T input = item.input;
+        const T actual = Value::UnitInfComponent(input);
+        if (Traits::ToBits(actual) != Traits::ToBits(item.expected))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+int main()
+{
+    return CheckUnitInfComponent<float>() && CheckUnitInfComponent<double>() ? 0 : 1;
+}
+"""
+
+
 def _compile_and_run(tmp_path, name, source, opt_flag):
     compiler = shutil.which("g++") or shutil.which("clang++")
     if not compiler:
@@ -383,3 +425,10 @@ def test_xsytrf_divide_by_host(tmp_path, opt_flag):
 @pytest.mark.parametrize("opt_flag", ["-O0", "-O2"])
 def test_xsytrf_divide_by_daz_ftz(tmp_path, opt_flag):
     _compile_and_run(tmp_path, "check_xsytrf_daz", DAZ_FTZ_CPP, opt_flag)
+
+
+@pytest.mark.parametrize("opt_flag", ["-O0", "-O2"])
+def test_xsytrf_unit_inf_component(tmp_path, opt_flag):
+    _compile_and_run(
+        tmp_path, "check_xsytrf_unit_inf", UNIT_INF_COMPONENT_CPP, opt_flag
+    )
