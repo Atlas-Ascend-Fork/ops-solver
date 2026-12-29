@@ -33,6 +33,75 @@ XSYTRF_INLINE T Abs(T x)
     return x < 0 ? -x : x;
 }
 
+template <typename T>
+struct ScalarTraits;
+
+template <>
+struct ScalarTraits<float>
+{
+    using Bits = uint32_t;
+    static constexpr Bits MAG_MASK = 0x7fffffffU;
+    static constexpr Bits SIGN_MASK = 0x80000000U;
+    static constexpr Bits MIN_NORMAL_BITS = 0x00800000U;
+    static constexpr Bits TINY_BITS = 0x0d800000U;
+    static constexpr Bits HUGE_BITS = 0x7d800000U;
+    static constexpr Bits EXP_MASK = 0x7f800000U;
+    static constexpr Bits SUBNORMAL_BIAS_BITS = 0x0c800000U;
+    static constexpr float MAX_VALUE = FLT_MAX;
+    static constexpr float SCALE_UP = 0x1p24f;
+    static constexpr float UNSCALE_UP = 0x1p-24f;
+
+    XSYTRF_INLINE static Bits ToBits(float x) { union { float v; Bits b; } r{x}; return r.b; }
+    XSYTRF_INLINE static float FromBits(Bits b) { union { Bits b; float v; } r{b}; return r.v; }
+};
+
+template <>
+struct ScalarTraits<double>
+{
+    using Bits = uint64_t;
+    static constexpr Bits MAG_MASK = 0x7fffffffffffffffULL;
+    static constexpr Bits SIGN_MASK = 0x8000000000000000ULL;
+    static constexpr Bits MIN_NORMAL_BITS = 0x0010000000000000ULL;
+    static constexpr Bits TINY_BITS = 0x03f0000000000000ULL;
+    static constexpr Bits HUGE_BITS = 0x7fb0000000000000ULL;
+    static constexpr Bits EXP_MASK = 0x7ff0000000000000ULL;
+    static constexpr Bits SUBNORMAL_BIAS_BITS = 0x0370000000000000ULL;
+    static constexpr double MAX_VALUE = DBL_MAX;
+    static constexpr double SCALE_UP = 0x1p54;
+    static constexpr double UNSCALE_UP = 0x1p-54;
+
+    XSYTRF_INLINE static Bits ToBits(double x) { union { double v; Bits b; } r{x}; return r.b; }
+    XSYTRF_INLINE static double FromBits(Bits b) { union { Bits b; double v; } r{b}; return r.v; }
+};
+
+template <typename T>
+XSYTRF_INLINE typename ScalarTraits<T>::Bits BitMagnitude(T x)
+{
+    return ScalarTraits<T>::ToBits(x) & ScalarTraits<T>::MAG_MASK;
+}
+
+template <typename T>
+XSYTRF_INLINE bool IsSubnormalScalar(T x)
+{
+    const auto mag = BitMagnitude(x);
+    return mag > 0 && mag < ScalarTraits<T>::MIN_NORMAL_BITS;
+}
+
+// Lift subnormal operands into the normal range via integer bias subtraction to avoid DAZ/FTZ flushing.
+template <typename T>
+XSYTRF_INLINE T ScaleUpSubnormal(T x)
+{
+    using Traits = ScalarTraits<T>;
+    const typename Traits::Bits bits = Traits::ToBits(x);
+    const typename Traits::Bits mag = bits & Traits::MAG_MASK;
+    if (mag > 0 && mag < Traits::MIN_NORMAL_BITS)
+    {
+        const typename Traits::Bits biasBits = (bits & Traits::SIGN_MASK) | Traits::SUBNORMAL_BIAS_BITS;
+        return Traits::FromBits(biasBits | mag) - Traits::FromBits(biasBits);
+    }
+    return x * Traits::SCALE_UP;
+}
+
 // Real and interleaved complex arithmetic. Symmetric rank updates use a transpose, never an adjoint.
 template <typename T, bool Complex>
 struct Value
@@ -40,7 +109,16 @@ struct Value
     T re;
     T im;
 
-    static constexpr T MAX_VALUE = sizeof(T) == sizeof(float) ? FLT_MAX : DBL_MAX;
+    static constexpr T MAX_VALUE = ScalarTraits<T>::MAX_VALUE;
+
+    XSYTRF_INLINE bool IsZero() const
+    {
+        if constexpr (!Complex)
+        {
+            return BitMagnitude(re) == 0;
+        }
+        return BitMagnitude(re) == 0 && BitMagnitude(im) == 0;
+    }
 
     XSYTRF_INLINE T Magnitude() const
     {
@@ -72,29 +150,167 @@ struct Value
         return {re * b.re, 0};
     }
 
+    struct ScaledOperand
+    {
+        T re;
+        T im;
+        T scale;
+        T invScale;
+    };
+
+    XSYTRF_INLINE static ScaledOperand ScaleComplexOperand(Value v)
+    {
+        using Traits = ScalarTraits<T>;
+        const auto reMag = BitMagnitude(v.re);
+        const auto imMag = BitMagnitude(v.im);
+        const auto maxMag = reMag > imMag ? reMag : imMag;
+        if (maxMag >= Traits::HUGE_BITS && maxMag < Traits::EXP_MASK)
+        {
+            return {v.re * T(0.0625), v.im * T(0.0625), T(0.0625), T(16)};
+        }
+        if (maxMag > 0 && maxMag < Traits::TINY_BITS)
+        {
+            return {ScaleUpSubnormal(v.re), ScaleUpSubnormal(v.im), Traits::SCALE_UP, Traits::UNSCALE_UP};
+        }
+        return {v.re, v.im, T(1), T(1)};
+    }
+
+    XSYTRF_INLINE static T QuietNan()
+    {
+        using Traits = ScalarTraits<T>;
+        return Traits::FromBits(Traits::EXP_MASK | (Traits::MIN_NORMAL_BITS >> 1));
+    }
+
+    XSYTRF_INLINE static Value DivideByZeroReal(T num, T den)
+    {
+        using Traits = ScalarTraits<T>;
+        const auto numMag = BitMagnitude(num);
+        if (numMag == 0 || numMag > Traits::EXP_MASK) return {QuietNan(), 0};
+        const auto sign = (Traits::ToBits(num) ^ Traits::ToBits(den)) & Traits::SIGN_MASK;
+        return {Traits::FromBits(sign | Traits::EXP_MASK), 0};
+    }
+
+    XSYTRF_INLINE static Value DivideReal(Value a, Value b)
+    {
+        using Traits = ScalarTraits<T>;
+        if (IsSubnormalScalar(b.re))
+        {
+            return {ScaleUpSubnormal(a.re) / ScaleUpSubnormal(b.re), 0};
+        }
+        if (b.re == 0) return DivideByZeroReal(a.re, b.re);
+        if (b.re > 0 || b.re < 0)
+        {
+            if (IsSubnormalScalar(a.re)) return {(ScaleUpSubnormal(a.re) / b.re) * Traits::UNSCALE_UP, 0};
+            return {a.re / b.re, 0};
+        }
+        return {a.re + b.re, 0};
+    }
+
+    XSYTRF_INLINE static T UnitInfComponent(T x)
+    {
+        using Traits = ScalarTraits<T>;
+        if (BitMagnitude(x) != Traits::EXP_MASK) return 0;
+        return (Traits::ToBits(x) & Traits::SIGN_MASK) != 0 ? T(-1) : T(1);
+    }
+
+    XSYTRF_INLINE static T InfFromDirection(T dir, bool indeterminate = false)
+    {
+        using Traits = ScalarTraits<T>;
+        if (dir > 0) return Traits::FromBits(Traits::EXP_MASK);
+        if (dir < 0) return Traits::FromBits(Traits::SIGN_MASK | Traits::EXP_MASK);
+        return indeterminate ? QuietNan() : T(0);
+    }
+
+    XSYTRF_INLINE static Value DivideInfiniteNumerator(Value a, Value b)
+    {
+        const ScaledOperand sb = ScaleComplexOperand(b);
+        if (sb.re == 0 && sb.im == 0) return {QuietNan(), QuietNan()};
+        const T arU = UnitInfComponent(a.re), aiU = UnitInfComponent(a.im);
+        if (sb.im == 0)
+            return {arU != 0 ? InfFromDirection(arU * sb.re) : DivideReal({a.re, 0}, {b.re, 0}).re,
+                    aiU != 0 ? InfFromDirection(aiU * sb.re) : DivideReal({a.im, 0}, {b.re, 0}).re};
+        if (sb.re == 0)
+            return {aiU != 0 ? InfFromDirection(aiU * sb.im) : DivideReal({a.im, 0}, {b.im, 0}).re,
+                    arU != 0 ? InfFromDirection(-arU * sb.im) : DivideReal({-a.re, 0}, {b.im, 0}).re};
+        const bool bothInf = arU != 0 && aiU != 0;
+        return {InfFromDirection(arU * sb.re + aiU * sb.im, bothInf),
+                InfFromDirection(aiU * sb.re - arU * sb.im, bothInf)};
+    }
+
+    XSYTRF_INLINE static bool TryDivideNonFinite(Value a, Value b, Value& out)
+    {
+        using Traits = ScalarTraits<T>;
+        const auto aReMag = BitMagnitude(a.re);
+        const auto aImMag = BitMagnitude(a.im);
+        const auto aMax = aReMag > aImMag ? aReMag : aImMag;
+        const auto bReMag = BitMagnitude(b.re);
+        const auto bImMag = BitMagnitude(b.im);
+        const auto bMax = bReMag > bImMag ? bReMag : bImMag;
+        if (bMax > Traits::EXP_MASK)
+        {
+            const T nan = b.re + b.im;
+            out = {nan, nan};
+            return true;
+        }
+        if (bMax == Traits::EXP_MASK)
+        {
+            if (aMax < Traits::EXP_MASK)
+            {
+                out = {0, 0};
+                return true;
+            }
+            const T infVal = bReMag == Traits::EXP_MASK ? b.re : b.im;
+            const T nan = infVal - infVal;
+            out = {nan, nan};
+            return true;
+        }
+        if (aMax > Traits::EXP_MASK)
+        {
+            const T nan = a.re + a.im;
+            out = {nan, nan};
+            return true;
+        }
+        if (aMax == Traits::EXP_MASK)
+        {
+            out = DivideInfiniteNumerator(a, b);
+            return true;
+        }
+        return false;
+    }
+
+    XSYTRF_INLINE static Value DivideComplex(Value a, Value b)
+    {
+        Value special{};
+        if (TryDivideNonFinite(a, b, special))
+        {
+            return special;
+        }
+        // Scale numerator and denominator independently so huge/tiny pairs never underflow the divisor.
+        const ScaledOperand sa = ScaleComplexOperand(a);
+        const ScaledOperand sb = ScaleComplexOperand(b);
+        if (sb.re == 0 && sb.im == 0) return {QuietNan(), QuietNan()};
+        const T postScale = sb.scale * sa.invScale;
+        if (BitMagnitude(sb.re) >= BitMagnitude(sb.im))
+        {
+            const T ratio = sb.im / sb.re;
+            const T denominator = sb.re + sb.im * ratio;
+            return {((sa.re + sa.im * ratio) / denominator) * postScale,
+                    ((sa.im - sa.re * ratio) / denominator) * postScale};
+        }
+        const T ratio = sb.re / sb.im;
+        const T denominator = sb.im + sb.re * ratio;
+        return {((sa.re * ratio + sa.im) / denominator) * postScale,
+                ((sa.im * ratio - sa.re) / denominator) * postScale};
+    }
+
     // PrepareBlock checks the pivot and scaled determinant before any row is updated.
     XSYTRF_INLINE Value DivideBy(Value b) const
     {
         if constexpr (!Complex)
         {
-            return {re / b.re, 0};
+            return DivideReal(*this, b);
         }
-        // Smith's division avoids squaring the pivot, but its component sums can still
-        // overflow. A common power of two also leaves headroom for a normal reciprocal.
-        const T scale = Magnitude() > MAX_VALUE / 16 || b.Magnitude() > MAX_VALUE / 16 ? T(0.0625) : T(1);
-        const T ar = re * scale;
-        const T ai = im * scale;
-        b.re *= scale;
-        b.im *= scale;
-        if (Abs(b.re) >= Abs(b.im))
-        {
-            const T ratio = b.im / b.re;
-            const T denominator = b.re + b.im * ratio;
-            return {(ar + ai * ratio) / denominator, (ai - ar * ratio) / denominator};
-        }
-        const T ratio = b.re / b.im;
-        const T denominator = b.im + b.re * ratio;
-        return {(ar * ratio + ai) / denominator, (ai * ratio - ar) / denominator};
+        return DivideComplex(*this, b);
     }
 };
 
@@ -223,7 +439,7 @@ struct Triangle
     XSYTRF_INLINE bool PrepareBlock(int64_t k, int64_t width, PivotBlock& block) const
     {
         block.divisor = Load(k + width - 1, k);
-        if (block.divisor.Magnitude() == 0)
+        if (block.divisor.IsZero())
         {
             return false;
         }
@@ -235,7 +451,7 @@ struct Triangle
         block.first = Load(k, k).DivideBy(block.divisor);
         block.second = Load(k + 1, k + 1).DivideBy(block.divisor);
         block.determinant = block.first * block.second - Scalar{1, 0};
-        return block.determinant.Magnitude() != 0;
+        return !block.determinant.IsZero();
     }
 
     XSYTRF_INLINE void Multipliers(int64_t k, int64_t width, int64_t row, const PivotBlock& block, Scalar& x,
