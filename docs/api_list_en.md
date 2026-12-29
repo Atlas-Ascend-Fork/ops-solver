@@ -47,6 +47,14 @@ All operator categories and the operator list provided by the project are as fol
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./en/xhetrf.md">xhetrf</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core / Host CPU (by precision)</td>
+    <td>Factors complex Hermitian indefinite matrices with Bunch-Kaufman pivoting or with pivoting disabled.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./en/xsytrf.md">xsytrf</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -340,6 +348,8 @@ Both queries require a valid solver handle and a host output pointer. Before the
 | [aclsolverCgetri](en/cgetri.md) | In-place inversion from the LU factors and pivots, Device column-major order |
 | [aclsolverSgetrf_bufferSize](en/sgetrf.md) | Workspace query for single-matrix LU factorization, returning the number of FLOAT32 elements |
 | [aclsolverSgetrf](en/sgetrf.md) | LU factorization of a single-precision real matrix, Device column-major order |
+| [aclsolverDnXhetrf_bufferSize](en/xhetrf_buffer_size.md) | Queries Device and Host workspace sizes in bytes for Hermitian indefinite factorization. |
+| [aclsolverDnXhetrf](en/xhetrf.md) | Factors complex Hermitian indefinite matrices with Bunch-Kaufman pivoting or with pivoting disabled. |
 | [aclsolverDnXsytrf_bufferSize](en/xsytrf_buffer_size.md) | Queries Device and Host workspace sizes in bytes for symmetric indefinite factorization. |
 | [aclsolverDnXsytrf](en/xsytrf.md) | Factors real or complex symmetric indefinite matrices with Bunch-Kaufman pivoting or with pivoting disabled. |
 | [`aclsolverSpotrf`](en/spotrf.md) | Single-precision Cholesky factorization. A2/A3 and Ascend 950 use different prototypes. For details, see the API description |

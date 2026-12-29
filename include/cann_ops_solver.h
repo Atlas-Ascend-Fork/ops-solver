@@ -237,6 +237,34 @@ extern "C"
                                                aclsolverAlgMode_t algo);
 
     /**
+     * @brief Query Device and Host workspace sizes in bytes for aclsolverDnXhetrf on Ascend 950.
+     * A and ipiv are not dereferenced. Pass the same pivoting choice (null or non-null ipiv)
+     * to both calls. The output sizes must be separate writable Host variables.
+     * The data type and compute type must match (complex FP32 or FP64).
+     */
+    aclsolverStatus_t aclsolverDnXhetrf_bufferSize(aclsolverHandle_t handle, aclsolverParams_t params,
+                                                   aclsolverFillMode_t uplo, int64_t n, aclsolverDataType_t dataTypeA,
+                                                   const void* A, int64_t lda, const int64_t* ipiv,
+                                                   aclsolverDataType_t computeType, size_t* workspaceInBytesOnDevice,
+                                                   size_t* workspaceInBytesOnHost);
+
+    /**
+     * @brief Factor a column-major Hermitian matrix in place using Bunch-Kaufman diagonal pivoting.
+     * Only the selected triangle of Device A is accessed. The diagonal is real. Its input imaginary part is ignored.
+     * params may be null or a live aclsolverDnCreateParams object. lda must be at least max(1,n).
+     * Device ipiv holds n one-based pivots. Equal negative pairs mark 2x2 blocks. Null disables pivoting.
+     * Device info receives zero on success or the first one-based singular pivot index.
+     * Bind a non-null stream before execution. Device buffers must be disjoint and naturally aligned.
+     * FP32 runs on the handle stream. FP64 synchronizes it and uses caller-provided, 8-byte aligned
+     * Host workspace for double-precision arithmetic. Neither path requires Device workspace.
+     */
+    aclsolverStatus_t aclsolverDnXhetrf(aclsolverHandle_t handle, aclsolverParams_t params, aclsolverFillMode_t uplo,
+                                        int64_t n, aclsolverDataType_t dataTypeA, void* A, int64_t lda, int64_t* ipiv,
+                                        aclsolverDataType_t computeType, void* bufferOnDevice,
+                                        size_t workspaceInBytesOnDevice, void* bufferOnHost,
+                                        size_t workspaceInBytesOnHost, int* info);
+
+    /**
      * @brief Query Device and Host workspace sizes in bytes for aclsolverDnXsytrf on Ascend 950.
      * A and ipiv are not dereferenced. Pass the same pivoting choice (null or non-null ipiv)
      * to both calls. The output sizes must be separate writable Host variables.
