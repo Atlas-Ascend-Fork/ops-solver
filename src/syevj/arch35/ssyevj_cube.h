@@ -16,48 +16,59 @@ namespace Syevj
 {
 namespace
 {
-// One 32 x 256 FP32 strip of Q occupies 32 KiB in L0B.
-constexpr int VECTOR_WIDTH = 256;
 constexpr int PACK = 32 / sizeof(float);
 
 struct CubeUpdate
 {
+    static constexpr int ROTATION_SIZE = PANEL * PANEL;
+    static constexpr int STRIP_SIZE = PANEL * VECTOR_WIDTH;
+    static_assert(2 * STRIP_SIZE * sizeof(float) <= 64 * 1024, "Both input strips must fit in L0B");
+
     int m;
+    int slot;
     AscendC::GlobalTensor<float> data;
     AscendC::GlobalTensor<float> rotations;
     AscendC::LocalTensor<float> input;
     AscendC::LocalTensor<float> output;
 
-    // A1 and B1 share L1. Reserve the first 32 x 32 floats for the rotation.
     __aicore__ inline void Init(LaunchParams shape, __gm__ float* work)
     {
         m = shape.order;
-        input =
-            AscendC::LocalTensor<float>(AscendC::TPosition::B1, PANEL * PANEL * sizeof(float), PANEL * VECTOR_WIDTH);
-        output = AscendC::LocalTensor<float>(AscendC::TPosition::CO1, 0, PANEL * VECTOR_WIDTH);
         data.SetGlobalBuffer(work);
         rotations.SetGlobalBuffer(work + shape.rotationOffset);
     }
 
-    // The row-major view of symmetric A equals A. Column-major Q and J
-    // appear transposed, so both updates use a left product by J^T.
-    __aicore__ inline void Product(int pair, uint16_t width = PANEL)
+    // A1 and B1 share L1. Place the two rotations per slot before the two input strips.
+    __aicore__ inline void SelectSlot(int index)
     {
         using namespace AscendC;
-        LocalTensor<float> j(TPosition::A1, 0, PANEL * PANEL);
-        LocalTensor<float> a(TPosition::A2, 0, PANEL * PANEL);
-        LocalTensor<float> b(TPosition::B2, 0, PANEL * VECTOR_WIDTH);
-        DataCopy(j, rotations[pair * PANEL * PANEL], Nd2NzParams{1, PANEL, PANEL, 0, PANEL, PANEL, 1, 0});
-        SyncPipes<HardEvent::MTE2_MTE1>();
+        slot = index;
+        input = LocalTensor<float>(TPosition::B1, (4 * ROTATION_SIZE + slot * STRIP_SIZE) * sizeof(float), STRIP_SIZE);
+        output = LocalTensor<float>(TPosition::CO1, slot * STRIP_SIZE * sizeof(float), STRIP_SIZE);
+    }
+
+    __aicore__ inline AscendC::LocalTensor<float> LoadRotation(int pair, int index)
+    {
+        using namespace AscendC;
+        LocalTensor<float> j(TPosition::A1, (2 * slot + index) * ROTATION_SIZE * sizeof(float), ROTATION_SIZE);
+        DataCopy(j, rotations[pair * ROTATION_SIZE], Nd2NzParams{1, PANEL, PANEL, 0, PANEL, PANEL, 1, 0});
+        return j;
+    }
+
+    // The row-major view of symmetric A equals A. Column-major Q and J
+    // appear transposed, so both updates use a left product by J^T.
+    __aicore__ inline void Product(AscendC::LocalTensor<float> j, uint16_t width = PANEL)
+    {
+        using namespace AscendC;
+        LocalTensor<float> a(TPosition::A2, slot * ROTATION_SIZE * sizeof(float), ROTATION_SIZE);
+        LocalTensor<float> b(TPosition::B2, slot * STRIP_SIZE * sizeof(float), STRIP_SIZE);
         LoadData(a, j, LoadData2DParamsV2{0, 0, PANEL / TILE, PANEL / PACK, PANEL / TILE, PANEL / TILE, false, 0});
         LoadData(b, input,
                  LoadData2DParamsV2{0, 0, PANEL / TILE, static_cast<uint16_t>(width / PACK), PANEL / TILE,
                                     static_cast<uint16_t>(width / TILE), true, 0});
-        // L1 can accept the next GM transfer as soon as both operands are in L0.
-        SyncPipes<HardEvent::MTE1_MTE2>();
-        SyncPipes<HardEvent::MTE1_M>();
+        SyncPipes<HardEvent::MTE1_M>(slot);
         Mmad(output, a, b, MmadParams{PANEL, width, PANEL, 0, false, true});
-        SyncPipes<HardEvent::M_FIX>();
+        SyncPipes<HardEvent::M_FIX>(slot);
     }
 
     __aicore__ inline void UpdateVectors(int i, Pair rows, int col)
@@ -70,7 +81,9 @@ struct CubeUpdate
         Nd2NzParams load{1, TILE, width, 0, static_cast<uint64_t>(m), PANEL, 1, 0};
         DataCopy(input, data[p], load);
         DataCopy(input[TILE * PACK], data[q], load);
-        Product(i, width);
+        auto rotation = LoadRotation(i, 0);
+        SyncPipes<HardEvent::MTE2_MTE1>(slot);
+        Product(rotation, width);
         FixpipeParamsC310<CO2Layout::ROW_MAJOR> store{width, TILE, PANEL, static_cast<uint32_t>(m)};
         Fixpipe<float, float, CFG_ROW_MAJOR>(data[p], output, store);
         Fixpipe<float, float, CFG_ROW_MAJOR>(data[q], output[TILE * TILE], store);
@@ -90,15 +103,20 @@ struct CubeUpdate
                 DataCopy(input[r * TILE * PACK + c * TILE * PANEL], data[row * m + col], load);
             }
         }
-        Product(i);
+        auto left = LoadRotation(i, 0);
+        SyncPipes<HardEvent::MTE2_MTE1>(slot);
+        // Give the second rotation its own event so it can load during the first product.
+        auto right = LoadRotation(j, 1);
+        Product(left);
 
         // Feed (J_i^T A_ij)^T back to the second product without a GM round trip.
         FixpipeParamsC310<CO2Layout::COLUMN_MAJOR> transpose{PANEL, PACK, PANEL, PACK};
         transpose.params.srcNzC0Stride = 1;
         for (int k = 0; k < PANEL; k += PACK)
             Fixpipe<float, float, CFG_COLUMN_MAJOR>(input[k * PANEL], output[k * TILE], transpose);
-        SyncPipes<HardEvent::FIX_MTE1>();
-        Product(j);
+        SyncPipes<HardEvent::FIX_MTE1>(slot);
+        SyncPipes<HardEvent::MTE2_MTE1>(slot + 2);
+        Product(right);
 
         // Store both the result A_ji and its exact transpose A_ij.
         FixpipeParamsC310<CO2Layout::ROW_MAJOR> direct{TILE, TILE, PANEL, static_cast<uint32_t>(m)};
@@ -129,8 +147,13 @@ __aicore__ inline void ApplyCube(LaunchParams shape, __gm__ float* work, int sta
     const int offDiagonal = pairs * (pairs - 1) / 2;
     const int strips = (shape.order + VECTOR_WIDTH - 1) / VECTOR_WIDTH;
     const int jobs = offDiagonal + shape.vectors * pairs * strips;
-    for (int job = GetBlockIdx(); job < jobs; job += GetBlockNum())
+    const int reuseDistance = 2 * shape.workers;
+    int slot = 0;
+    for (int job = shape.worker; job < jobs; job += shape.workers)
     {
+        // A core alternates slots on successive jobs. Only wait for FIX when reusing the same slot.
+        if (job >= reuseDistance) WaitFlag<HardEvent::FIX_MTE2>(slot);
+        update.SelectSlot(slot);
         if (job < offDiagonal)
         {
             // Enumerate one triangle by cyclic distance. For even pairs, only
@@ -148,8 +171,9 @@ __aicore__ inline void ApplyCube(LaunchParams shape, __gm__ float* work, int sta
             const int i = index % pairs;
             update.UpdateVectors(i, Pivot<TILE>(2 * pairs, stage, i), index / pairs * VECTOR_WIDTH);
         }
-        // Finish consuming L0C before reloading operands and reusing L0.
-        SyncPipes<HardEvent::FIX_MTE1>();
+        // The stage barrier drains the last two jobs without leaving any pending flags.
+        if (job + reuseDistance < jobs) SetFlag<HardEvent::FIX_MTE2>(slot);
+        slot ^= 1;
     }
     PipeBarrier<PIPE_ALL>();
 }

@@ -1797,6 +1797,30 @@ extern "C"
                                         aclsolverSyevjInfo_t params);
 
     /**
+     * Query the total Device workspace for aclsolverDnSsyevjBatched on Ascend 950.
+     * Host output lwork counts float elements. A and W may be NULL. Requires n >= 0,
+     * lda >= max(1,n), batchSize >= 0 and a valid Host params object.
+     */
+    aclsolverStatus_t aclsolverDnSsyevjBatched_bufferSize(aclsolverHandle_t handle, aclsolverEigMode_t jobz,
+                                                          aclsolverFillMode_t uplo, int n, const float* A, int lda,
+                                                          const float* W, int* lwork, aclsolverSyevjInfo_t params,
+                                                          int batchSize);
+
+    /**
+     * Solve batchSize real symmetric eigenproblems on the bound stream. Matrix k starts at
+     * A + k*lda*n in column-major storage. Only the selected triangle is read. W + k*n
+     * receives its eigenvalues in ascending order unless XsyevjSetSortEig disables sorting.
+     * VECTOR returns matching orthonormal columns in A. NOVECTOR leaves A unspecified.
+     * A, W, work and info are disjoint Device buffers. Synchronize before reading results.
+     * info[k] is 0 on convergence or n+1 otherwise. Invalid arguments set info[0] to -i
+     * (excluding handle) when writable. Residual and sweep queries are unsupported.
+     */
+    aclsolverStatus_t aclsolverDnSsyevjBatched(aclsolverHandle_t handle, aclsolverEigMode_t jobz,
+                                               aclsolverFillMode_t uplo, int n, float* A, int lda, float* W,
+                                               float* work, int lwork, int* info, aclsolverSyevjInfo_t params,
+                                               int batchSize);
+
+    /**
      * @brief Query single-matrix real Jacobi SVD workspace in float elements.
      *
      * Device data pointers are accepted for ABI compatibility but are never read and may be null.

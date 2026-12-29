@@ -44,7 +44,7 @@ Based on the actual CPU architecture, select the corresponding `.run` installati
 
 Obtain the CANN software packages (toolkit/ops packages) from the [CANN official download center](https://www.hiascend.com/cann/download), and select the version matching the hardware based on the product series, CPU architecture, and operating system.
 
-Run `install_deps.sh` in the repository root to install the host build dependencies (Python/GCC/CMake/pigz/patch/LAPACK/GoogleTest). On Ascend 950, `tests/complex_qr` requires LAPACK. Without it, CMake fails at `find_package(LAPACK REQUIRED)` (issue #373). The conformance tests in `tests/sgetrf`, `tests/cgetrf`, and `tests/syevj` use `tests/common/framework` and require LAPACK, BLAS, and GoogleTest.
+Run `install_deps.sh` in the repository root to install the host build dependencies (Python/GCC/CMake/pigz/patch/LAPACK/GoogleTest). On Ascend 950, `tests/complex_qr` requires LAPACK. Without it, CMake fails at `find_package(LAPACK REQUIRED)` (issue #373). The conformance tests in `tests/sgetrf`, `tests/cgetrf`, `tests/syevj`, and `tests/syevj_batched` use `tests/common/framework` and require LAPACK, BLAS, and GoogleTest.
 
 ## ⬇️Source Code Download
 

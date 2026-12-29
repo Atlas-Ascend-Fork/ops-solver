@@ -120,6 +120,20 @@ def test_shared_qr_headers_cover_their_source_consumers():
         assert operators <= set(selected), header
 
 
+def test_syevj_shared_sources_select_the_batched_solver():
+    available = select_module.discover_ops(ROOT)
+    shared = "src/syevj/arch35/ssyevj_kernel.cpp"
+    private = "src/syevj_batched/arch35/ssyevj_batched_host.cpp"
+    assert select_module.select_ops([shared], available) == (
+        ["syevj", "syevj_batched"],
+        "selected",
+    )
+    assert select_module.select_ops([private], available) == (
+        ["syevj_batched"],
+        "selected",
+    )
+
+
 def test_gesvdj_shared_headers_select_their_consumers():
     ops = {"sgesvdj", "cgesvdj", "sgesvdj_batched", "cgesvdj_batched"}
     shared = ROOT / "src/sgesvdj/arch35"

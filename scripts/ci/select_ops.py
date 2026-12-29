@@ -16,6 +16,19 @@ from pathlib import Path, PurePosixPath
 from typing import List, Set, Tuple
 
 CI_SELFTEST_OP = "spotrf"
+# Each consumer depends on changes anywhere under the listed source directories.
+SOURCE_PREFIXES_BY_CONSUMER = {
+    # Sgels queries and executes both QR stages in its solve path.
+    "sgels": ("src/sgeqrf/", "src/sormqr/"),
+    # Sormqr's file cases use Sorgqr to construct the explicit reference Q.
+    "sormqr": ("src/sorgqr/",),
+    # The complex_solver panel regression calls aclsolverCgetrf.
+    "complex_solver": ("src/cgetrf/",),
+    # The batched eigensolver shares the Host tiling code and device kernels.
+    "syevj_batched": ("src/syevj/",),
+    # The dedicated 950 fixture suite exercises the arch35 Cpotrf implementation.
+    "cpotrf_950": ("src/cpotrf/arch35/",),
+}
 COMPLEX_QR_OPS = {"cgeqrf", "cungqr", "cunmqr", "ccgels"}
 # Cross-operator includes in the arch35 complex QR sources.
 COMPLEX_QR_CONSUMERS = {
@@ -118,21 +131,14 @@ def _is_harmless(path: str) -> bool:
 def _add_source_consumers(
     paths: List[str], available: Set[str], selected: Set[str]
 ) -> None:
-    for header in COMPLEX_QR_CONSUMERS.keys() & set(paths):
-        selected.update(COMPLEX_QR_CONSUMERS[header] & available)
-    # Sgels queries and executes both QR stages in its solve path.
-    if "sgels" in available and any(
-        path.startswith(("src/sgeqrf/", "src/sormqr/")) for path in paths
-    ):
-        selected.add("sgels")
-    # Sormqr's file cases use Sorgqr to construct the explicit reference Q.
-    if "sormqr" in available and any(path.startswith("src/sorgqr/") for path in paths):
-        selected.add("sormqr")
-    # The complex_solver panel regression calls aclsolverCgetrf.
-    if "complex_solver" in available and any(
-        path.startswith("src/cgetrf/") for path in paths
-    ):
-        selected.add("complex_solver")
+    for consumer in SOURCE_PREFIXES_BY_CONSUMER.keys() & available:
+        prefixes = SOURCE_PREFIXES_BY_CONSUMER[consumer]
+        if any(path.startswith(prefixes) for path in paths):
+            selected.add(consumer)
+    changed = set(paths)
+    for consumers in (COMPLEX_QR_CONSUMERS, CHOLESKY_CONSUMERS):
+        for source in consumers.keys() & changed:
+            selected.update(consumers[source] & available)
     if (
         "src/sgesvdj/arch35/gesvdj_device.h" in paths
         or "src/sgesvdj/arch35/gesvdj_scalar.h" in paths
@@ -150,13 +156,6 @@ def _add_source_consumers(
         selected.update(GESVDJ_OPS & available)
     if REAL_QR_MIX_HEADERS.intersection(paths):
         selected.update(REAL_QR_MIX_OPS & available)
-    for source in CHOLESKY_CONSUMERS.keys() & set(paths):
-        selected.update(CHOLESKY_CONSUMERS[source] & available)
-    # The dedicated 950 fixture suite also exercises the arch35 Cpotrf implementation.
-    if "cpotrf_950" in available and any(
-        path.startswith("src/cpotrf/arch35/") for path in paths
-    ):
-        selected.add("cpotrf_950")
     if CGETRI_KERNEL_SOURCES.intersection(paths):
         selected.update(CGETRI_SHARED_OPS & available)
 

@@ -43,7 +43,7 @@ bash build.sh --soc=ascend950 --ops=cmatinv_batched --run
 
 CANN 软件包（toolkit / ops 包）请从 [CANN 官网下载中心](https://www.hiascend.com/cann/download) 获取，并按产品系列、CPU 架构、操作系统选择与硬件匹配的版本。
 
-仓库根目录的 `install_deps.sh` 可一次安装 Host 侧构建依赖（Python/GCC/CMake/pigz/patch/LAPACK/GoogleTest）。在 Ascend 950 上，`tests/complex_qr` 需要 LAPACK，缺少时 CMake 的 `find_package(LAPACK REQUIRED)` 会失败（issue #373）。`tests/sgetrf`、`tests/cgetrf` 和 `tests/syevj` 的一致性测试使用 `tests/common/framework`，需要 LAPACK、BLAS 和 GoogleTest。
+仓库根目录的 `install_deps.sh` 可一次安装 Host 侧构建依赖（Python/GCC/CMake/pigz/patch/LAPACK/GoogleTest）。在 Ascend 950 上，`tests/complex_qr` 需要 LAPACK，缺少时 CMake 的 `find_package(LAPACK REQUIRED)` 会失败（issue #373）。`tests/sgetrf`、`tests/cgetrf`、`tests/syevj` 和 `tests/syevj_batched` 的一致性测试使用 `tests/common/framework`，需要 LAPACK、BLAS 和 GoogleTest。
 
 ## ⬇️源码下载
 

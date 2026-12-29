@@ -194,15 +194,21 @@ def test_jacobi_info_is_shared_only_by_its_solvers(
 
 
 @pytest.mark.parametrize("arch", ["", "arch20", "arch35"])
-def test_syevj_compute_sources_are_arch35_only(tmp_path, cmake_binary, arch):
-    sources = select(tmp_path, cmake_binary, "syevj", arch=arch)
+@pytest.mark.parametrize("ops", ["syevj", "syevj_batched", "syevj;syevj_batched"])
+def test_syevj_compute_sources_are_arch35_only(tmp_path, cmake_binary, arch, ops):
+    sources = select(tmp_path, cmake_binary, ops, arch=arch, tests=False)
     assert "utils/jacobi/syevj_info.cpp" in sources
-    compute = {path for path in sources if path.startswith("syevj/")}
+    compute = {
+        path for path in sources if path.startswith(("syevj/", "syevj_batched/"))
+    }
     if arch == "arch35":
-        assert compute == {
+        expected = {
             "syevj/arch35/ssyevj_host.cpp",
             "syevj/arch35/ssyevj_kernel.cpp",
         }
+        if "syevj_batched" in ops:
+            expected.add("syevj_batched/arch35/ssyevj_batched_host.cpp")
+        assert compute == expected
     else:
         assert not compute
 
@@ -391,11 +397,17 @@ def test_no_selection_builds_all_operators(tmp_path, cmake_binary):
     }
 
 
-@pytest.mark.parametrize("op,peer", [
-    ("sgebrd", "sorgbr"), ("cgebrd", "cungbr"),
-    ("sorgbr", "sgebrd"), ("cungbr", "cgebrd"),
-    ("sgesvda_strided_batched", None), ("cgesvda_strided_batched", None),
-])
+@pytest.mark.parametrize(
+    "op,peer",
+    [
+        ("sgebrd", "sorgbr"),
+        ("cgebrd", "cungbr"),
+        ("sorgbr", "sgebrd"),
+        ("cungbr", "cgebrd"),
+        ("sgesvda_strided_batched", None),
+        ("cgesvda_strided_batched", None),
+    ],
+)
 def test_bidiagonal_build_selection(tmp_path, cmake_binary, op, peer):
     library = select(tmp_path, cmake_binary, op, tests=False)
     assert f"{op}/arch35/{op}_kernel.cpp" in library

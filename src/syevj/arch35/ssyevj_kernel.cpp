@@ -31,7 +31,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void InitializeVF(LaunchParams
                                                                     __gm__ float* work)
 {
     const int m = shape.order;
-    for (uint32_t k = blockIdx.x * THREADS + threadIdx.x; k < m * m; k += shape.vectorCores * THREADS)
+    for (uint32_t k = shape.worker * THREADS + threadIdx.x; k < m * m; k += shape.workers * THREADS)
     {
         const int row = k % m;
         const int col = k / m;
@@ -183,11 +183,11 @@ __simt_callee__ inline float Read(__gm__ float* p) { return asc_ldcg(p); }
 __simt_callee__ inline float Read(__ubuf__ float* p) { return *p; }
 
 template <typename Pointer>
-__simt_callee__ inline Norms Measure(LaunchParams shape, Pointer matrix, __ubuf__ float* partial)
+__simt_callee__ inline Norms Measure(LaunchParams shape, Pointer matrix, __ubuf__ float* partial, int worker)
 {
     const int m = shape.order;
-    const uint32_t first = blockIdx.x * THREADS + threadIdx.x;
-    const uint32_t stride = shape.vectorCores * THREADS;
+    const uint32_t first = worker * THREADS + threadIdx.x;
+    const uint32_t stride = shape.workers * THREADS;
     float diagonal = 0.0f;
     float off = 0.0f;
     for (uint32_t k = first; k < m * m; k += stride)
@@ -226,10 +226,10 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void MeasureVF(LaunchParams sh
                                                                  __ubuf__ BlockScratch* local)
 {
     asc_threadfence();
-    const Norms norms = Measure(shape, work, local->partial);
+    const Norms norms = Measure(shape, work, local->partial, shape.worker);
     if (threadIdx.x == 0)
     {
-        auto* dst = reinterpret_cast<__gm__ Norms*>(work + shape.rotationOffset) + blockIdx.x;
+        auto* dst = reinterpret_cast<__gm__ Norms*>(work + shape.rotationOffset) + shape.worker;
         asc_stcg(&dst->offScale, norms.offScale);
         asc_stcg(&dst->offSum, norms.offSum);
         asc_stcg(&dst->diagScale, norms.diagScale);
@@ -251,7 +251,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void DecideVF(LaunchParams sha
 {
     asc_threadfence();
     Norms norms{};
-    if (threadIdx.x < shape.vectorCores)
+    if (threadIdx.x < shape.workers)
     {
         auto* src = reinterpret_cast<__gm__ Norms*>(work + shape.rotationOffset) + threadIdx.x;
         norms = {asc_ldcg(&src->offScale), asc_ldcg(&src->offSum), asc_ldcg(&src->diagScale), asc_ldcg(&src->diagSum)};
@@ -330,13 +330,15 @@ __simt_callee__ inline void Rotate(float& x, float& y, Rotation r)
 
 // The same UB panel holds a complete small problem, or the two diagonal tiles and
 // their coupling. In the latter case vectors accumulates the local transformation J.
-struct Panel
+template <int CAPACITY>
+struct LocalPanel
 {
-    float matrix[PANEL * PANEL];
-    float vectors[PANEL * PANEL];
-    float low[PANEL];
-    Rotation rotations[TILE];
+    float matrix[CAPACITY * CAPACITY];
+    float vectors[CAPACITY * CAPACITY];
+    float low[CAPACITY];
+    Rotation rotations[CAPACITY / 2];
 };
+using Panel = LocalPanel<PANEL>;
 
 __simt_callee__ inline void UpdateTile(__ubuf__ float* matrix, int m, Pair rows, Pair cols, Rotation left,
                                        Rotation right)
@@ -363,21 +365,25 @@ __simt_callee__ inline Pair LocalPair(int m, bool full, int round, int i)
     return full ? Pivot(m, round, i) : Pair{i, TILE + (i + round) % TILE};
 }
 
-__simt_callee__ inline void LocalSweep(__ubuf__ Panel* panel, int m, bool full, bool vectors)
+template <int CAPACITY>
+__simt_callee__ inline void LocalSweep(__ubuf__ LocalPanel<CAPACITY>* panel, int m, bool full, bool vectors)
 {
-    const int i = threadIdx.x % TILE;
-    const int j = threadIdx.x / TILE;
+    // Cover the pair grid in one pass for a 32x32 panel, up to four passes for 64x64.
+    constexpr int MAX_PAIRS = CAPACITY / 2;
+    constexpr int COLUMN_STEP = THREADS / MAX_PAIRS;
+    const int i = threadIdx.x % MAX_PAIRS;
+    const int firstColumn = threadIdx.x / MAX_PAIRS;
     const int pairs = m / 2;
     for (int round = 0; round < (full ? m - 1 : TILE); ++round)
     {
-        if (j == 0 && i < pairs)
+        if (firstColumn == 0 && i < pairs)
         {
             const auto r = Diagonalize(panel->matrix, panel->low, m, LocalPair(m, full, round, i));
             panel->rotations[i].sine = r.sine;
             panel->rotations[i].halfTangent = r.halfTangent;
         }
         asc_syncthreads();
-        if (i < pairs && j < pairs)
+        for (int j = firstColumn; i < pairs && j < pairs && j < MAX_PAIRS; j += COLUMN_STEP)
         {
             const Pair cols = LocalPair(m, full, round, j);
             const Rotation right{panel->rotations[j].sine, panel->rotations[j].halfTangent};
@@ -410,7 +416,7 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void PanelVF(LaunchParams shap
     asc_threadfence();
     const int m = shape.order;
     auto* low = work + shape.rotationOffset - m;
-    for (int pair = blockIdx.x; pair < m / PANEL; pair += shape.vectorCores)
+    for (int pair = shape.worker; pair < m / PANEL; pair += shape.workers)
     {
         const Pair tiles = Pivot(m / TILE, stage, pair);
         for (int k = threadIdx.x; k < PANEL * PANEL; k += THREADS)
@@ -440,77 +446,102 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void PanelVF(LaunchParams shap
 __simt_vf__ __aicore__ __launch_bounds__(THREADS) void ScaleVF(LaunchParams shape, __gm__ float* work, float scale)
 {
     const int m = shape.order;
-    for (uint32_t k = blockIdx.x * THREADS + threadIdx.x; k < m * m; k += shape.vectorCores * THREADS)
+    for (uint32_t k = shape.worker * THREADS + threadIdx.x; k < m * m; k += shape.workers * THREADS)
         asc_stcg(work + k, asc_ldcg(work + k) * scale);
     asc_threadfence();
 }
 
-// Synchronize the AIV and AIC workers between panel rotations and block updates.
-__aicore__ inline Step CheckConvergence(LaunchParams shape, __gm__ float* work, int sweeps,
-                                        __ubuf__ BlockScratch* local)
+__aicore__ inline int ReadAction(__gm__ float* rotations)
+{
+    using namespace AscendC;
+    GlobalTensor<int> decision;
+    decision.SetGlobalBuffer(&reinterpret_cast<__gm__ Step*>(rotations)->action);
+    DataCacheCleanAndInvalid<int, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(decision);
+    return decision.GetValue(0);
+}
+
+// Mixed blocks share global barriers. A converged group keeps its decision in the
+// unused rotation buffer and participates in the barriers until all groups finish.
+__aicore__ inline bool CheckConvergence(LaunchParams shape, __gm__ float* work, __gm__ float* base, int sweeps,
+                                        bool assigned, __ubuf__ BlockScratch* local, Step& step)
 {
     using namespace AscendC;
     if ASCEND_IS_AIV
     {
-        asc_vf_call<MeasureVF>(dim3(THREADS), shape, work, local);
+        const bool measure = assigned && step.action == SWEEP;
+        if (measure) asc_vf_call<MeasureVF>(dim3(THREADS), shape, work, local);
         SyncAll();
-        if (GetBlockIdx() == 0) asc_vf_call<DecideVF>(dim3(THREADS), shape, work, sweeps, local);
+        if (measure && shape.worker == 0) asc_vf_call<DecideVF>(dim3(THREADS), shape, work, sweeps, local);
     }
     SyncAll<false>();
-    auto* step = reinterpret_cast<__gm__ Step*>(work + shape.rotationOffset);
-    Step next{};
+    auto* rotations = work + shape.rotationOffset;
     if ASCEND_IS_AIV
     {
-        asc_vf_call<ReadStepVF>(dim3(WARP), step, &local->step);
+        asc_vf_call<ReadStepVF>(dim3(WARP), reinterpret_cast<__gm__ Step*>(rotations), &local->step);
         SyncPipes<HardEvent::V_S>();
-        next = {local->step.action, local->step.scale};
+        step = {local->step.action, local->step.scale};
     }
     if ASCEND_IS_AIC
     {
-        GlobalTensor<int> decision;
-        decision.SetGlobalBuffer(&step->action);
-        DataCacheCleanAndInvalid<int, CacheLine::SINGLE_CACHE_LINE, DcciDst::CACHELINE_OUT>(decision);
-        next.action = decision.GetValue(0);
+        step.action = ReadAction(rotations);
     }
-    // All cores must consume the decision before the rotation array can be reused.
-    SyncAll<false>();
-    return next;
-}
-
-__aicore__ inline void Sweep(LaunchParams shape, __gm__ float* work, float scale, __ubuf__ Panel* panel)
-{
-    if ASCEND_IS_AIV
+    bool anyActive = step.action == SWEEP;
+    if (!anyActive && shape.groupCount > 1)
     {
-        if (scale != 1.0f)
+        for (int i = 0; i < shape.groupCount; ++i)
         {
-            asc_vf_call<ScaleVF>(dim3(THREADS), shape, work, scale);
-            AscendC::SyncAll();
+            if (ReadAction(base + int64_t(i) * shape.workStride + shape.rotationOffset) == SWEEP)
+            {
+                anyActive = true;
+                break;
+            }
         }
     }
+    // All cores must consume the decisions before the rotation arrays can be reused.
+    SyncAll<false>();
+    return anyActive;
+}
+
+__aicore__ inline void Sweep(LaunchParams shape, __gm__ float* work, bool active, __ubuf__ Panel* panel)
+{
     // Each stage partitions A into disjoint diagonal panels for the AIVs.
     // AICs then apply the same rotations to the remaining blocks and to Q.
     for (int stage = 0; stage < shape.order / TILE - 1; ++stage)
     {
         if ASCEND_IS_AIV
         {
-            asc_vf_call<PanelVF>(dim3(THREADS), shape, work, stage, panel);
+            if (active && shape.worker < shape.order / PANEL)
+                asc_vf_call<PanelVF>(dim3(THREADS), shape, work, stage, panel);
         }
         AscendC::SyncAll<false>();
         if ASCEND_IS_AIC
         {
-            ApplyCube(shape, work, stage);
+            if (active) ApplyCube(shape, work, stage);
         }
         AscendC::SyncAll<false>();
     }
+}
+
+// Stable ranks map repeated eigenvalues to distinct output columns.
+template <typename Pointer>
+__simt_callee__ inline int Rank(Pointer matrix, int n, int m, int col, float value)
+{
+    int before = 0;
+    for (int k = threadIdx.x % WARP; k < n; k += WARP)
+    {
+        const float other = Read(matrix + k * (m + 1));
+        before += other < value || (other == value && k < col);
+    }
+    return asc_reduce_add(before);
 }
 
 // Final residual, eigenvalue ordering and eigenvector output.
 template <typename Pointer>
 __simt_callee__ inline void Finish(LaunchParams shape, Pointer matrix, Pointer vectors, __gm__ float* work,
                                    __gm__ float* a, __gm__ float* w, __gm__ int* info, __ubuf__ State* state,
-                                   int sweeps, Step step)
+                                   int sweeps, Step step, int worker)
 {
-    if (blockIdx.x == 0 && threadIdx.x == 0)
+    if (worker == 0 && threadIdx.x == 0)
     {
         auto* result = reinterpret_cast<__gm__ Result*>(work + shape.rotationOffset);
         asc_stcg(&result->offScale, state->offScale);
@@ -523,17 +554,10 @@ __simt_callee__ inline void Finish(LaunchParams shape, Pointer matrix, Pointer v
     const int m = shape.order;
     const int lane = threadIdx.x % WARP;
     const int warp = threadIdx.x / WARP;
-    for (int col = blockIdx.x * (THREADS / WARP) + warp; col < shape.n; col += shape.vectorCores * (THREADS / WARP))
+    for (int col = worker * (THREADS / WARP) + warp; col < shape.n; col += shape.workers * (THREADS / WARP))
     {
         const float value = Read(matrix + col * (m + 1));
-        // Stable ranks ensure repeated eigenvalues map to distinct output columns.
-        int before = 0;
-        for (int k = lane; k < shape.n; k += WARP)
-        {
-            const float other = Read(matrix + k * (m + 1));
-            before += other < value || (other == value && k < col);
-        }
-        const int dest = asc_reduce_add(before);
+        const int dest = shape.sortEig ? Rank(matrix, shape.n, m, col, value) : col;
         if (lane == 0) w[dest] = value / step.scale;
         if (shape.vectors)
         {
@@ -559,11 +583,12 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void FinishVF(LaunchParams sha
                                                                 __gm__ float* w, __gm__ int* info,
                                                                 __ubuf__ State* state, int sweeps, Step step)
 {
-    Finish(shape, work, work + shape.order * shape.order, work, a, w, info, state, sweeps, step);
+    Finish(shape, work, work + shape.order * shape.order, work, a, w, info, state, sweeps, step, shape.worker);
 }
 
+template <int CAPACITY>
 __simt_vf__ __aicore__ __launch_bounds__(THREADS) void SmallInitVF(LaunchParams shape, __gm__ float* a,
-                                                                   __ubuf__ Panel* panel)
+                                                                   __ubuf__ LocalPanel<CAPACITY>* panel)
 {
     const int m = shape.order;
     for (int k = threadIdx.x; k < m * m; k += THREADS)
@@ -575,15 +600,18 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void SmallInitVF(LaunchParams 
     asc_syncthreads();
 }
 
-__simt_vf__ __aicore__ __launch_bounds__(THREADS) void SmallMeasureVF(LaunchParams shape, __ubuf__ Panel* panel,
-                                                                      int sweeps, __ubuf__ BlockScratch* local)
+template <int CAPACITY>
+__simt_vf__ __aicore__ __launch_bounds__(THREADS) void SmallMeasureVF(LaunchParams shape,
+                                                                      __ubuf__ LocalPanel<CAPACITY>* panel, int sweeps,
+                                                                      __ubuf__ BlockScratch* local)
 {
-    const Norms norms = Measure(shape, panel->matrix, local->partial);
+    const Norms norms = Measure(shape, panel->matrix, local->partial, 0);
     if (threadIdx.x == 0) Decide(shape, sweeps, norms, &local->state);
 }
 
-__simt_vf__ __aicore__ __launch_bounds__(THREADS) void SmallSweepVF(LaunchParams shape, __ubuf__ Panel* panel,
-                                                                    float scale)
+template <int CAPACITY>
+__simt_vf__ __aicore__ __launch_bounds__(THREADS) void SmallSweepVF(LaunchParams shape,
+                                                                    __ubuf__ LocalPanel<CAPACITY>* panel, float scale)
 {
     const int m = shape.order;
     if (scale != 1.0f)
@@ -594,39 +622,102 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void SmallSweepVF(LaunchParams
     LocalSweep(panel, m, true, shape.vectors);
 }
 
+template <int CAPACITY>
 __simt_vf__ __aicore__ __launch_bounds__(THREADS) void SmallFinishVF(LaunchParams shape, __gm__ float* a,
                                                                      __gm__ float* w, __gm__ float* work,
-                                                                     __gm__ int* info, __ubuf__ Panel* panel,
+                                                                     __gm__ int* info,
+                                                                     __ubuf__ LocalPanel<CAPACITY>* panel,
                                                                      __ubuf__ State* state, int sweeps)
 {
     const Step step{state->action, state->scale};
-    Finish(shape, panel->matrix, panel->vectors, work, a, w, info, state, sweeps, step);
+    Finish(shape, panel->matrix, panel->vectors, work, a, w, info, state, sweeps, step, 0);
 }
 
 // Kernel entry points and host launch dispatch.
+template <int CAPACITY>
 __global__ __aicore__ __vector__ void SmallKernel(LaunchParams shape, __gm__ float* a, __gm__ float* w,
                                                   __gm__ float* work, __gm__ int* info)
 {
     AscendC::InitSocState();
     alignas(32) __ubuf__ uint8_t state[sizeof(BlockScratch)];
-    alignas(32) __ubuf__ uint8_t panels[sizeof(Panel)];
+    alignas(32) __ubuf__ uint8_t panels[sizeof(LocalPanel<CAPACITY>)];
     auto* local = reinterpret_cast<__ubuf__ BlockScratch*>(state);
-    auto* panel = reinterpret_cast<__ubuf__ Panel*>(panels);
-    asc_vf_call<SmallInitVF>(dim3(THREADS), shape, a, panel);
-    int sweeps = 0;
-    while (true)
+    auto* panel = reinterpret_cast<__ubuf__ LocalPanel<CAPACITY>*>(panels);
+    // Each AIV owns a full problem in UB. Its worker index within that matrix is always zero.
+    for (int64_t k = AscendC::GetBlockIdx(); k < shape.batchSize; k += AscendC::GetBlockNum())
     {
-        asc_vf_call<SmallMeasureVF>(dim3(THREADS), shape, panel, sweeps, local);
-        SyncPipes<AscendC::HardEvent::V_S>();
-        if (local->state.action != SWEEP || sweeps == shape.maxSweeps) break;
-        asc_vf_call<SmallSweepVF>(dim3(THREADS), shape, panel, sweeps == 0 ? local->state.scale : 1.0f);
-        ++sweeps;
+        auto* matrix = a + k * shape.lda * shape.n;
+        asc_vf_call<SmallInitVF<CAPACITY>>(dim3(THREADS), shape, matrix, panel);
+        int sweeps = 0;
+        while (true)
+        {
+            asc_vf_call<SmallMeasureVF<CAPACITY>>(dim3(THREADS), shape, panel, sweeps, local);
+            SyncPipes<AscendC::HardEvent::V_S>();
+            if (local->state.action != SWEEP || sweeps == shape.maxSweeps) break;
+            asc_vf_call<SmallSweepVF<CAPACITY>>(dim3(THREADS), shape, panel, sweeps == 0 ? local->state.scale : 1.0f);
+            ++sweeps;
+        }
+        asc_vf_call<SmallFinishVF<CAPACITY>>(dim3(THREADS), shape, matrix, w + k * shape.n, work + k * shape.workStride,
+                                             info + k, panel, &local->state, sweeps);
     }
-    asc_vf_call<SmallFinishVF>(dim3(THREADS), shape, a, w, work, info, panel, &local->state, sweeps);
+}
+
+__aicore__ inline void SolveMixedWave(LaunchParams shape, WavePlan wave, __gm__ float* a, __gm__ float* w,
+                                      __gm__ float* work, __gm__ int* info, __ubuf__ BlockScratch* local,
+                                      __ubuf__ Panel* panel)
+{
+    // Cube and vector workers are assigned independently, each in contiguous ranges.
+    WorkerPlan workers = wave.cube;
+    if ASCEND_IS_AIV
+    {
+        workers = wave.vector;
+    }
+    const int index = AscendC::GetBlockIdx();
+    const int wide = workers.perGroup + 1;
+    const int split = workers.extraGroups * wide;
+    const int rank = index < split ? index / wide : (index - workers.extraGroups) / workers.perGroup;
+    // Surplus blocks follow group zero's decisions and barriers without touching its input or output.
+    const bool assigned = rank < wave.groups;
+    const int group = assigned ? rank : 0;
+    const int begin = group * workers.perGroup + (group < workers.extraGroups ? group : workers.extraGroups);
+    shape.groupCount = wave.groups;
+    shape.worker = index - begin;
+    shape.workers = workers.perGroup + (group < workers.extraGroups);
+    auto* matrix = a + int64_t(group) * shape.lda * shape.n;
+    auto* scratch = work + int64_t(group) * shape.workStride;
+    if ASCEND_IS_AIV
+    {
+        if (assigned) asc_vf_call<InitializeVF>(dim3(THREADS), shape, matrix, scratch);
+        AscendC::SyncAll();
+    }
+    int sweeps = 0;
+    Step step{SWEEP, 1.0f};
+    for (int round = 0;; ++round)
+    {
+        if (!CheckConvergence(shape, scratch, work, sweeps, assigned, local, step) || round == shape.maxSweeps) break;
+        const bool active = assigned && step.action == SWEEP;
+        if ASCEND_IS_AIV
+        {
+            // Only some matrices may need rescaling, but every AIV must reach the barrier.
+            if (round == 0 && (shape.groupCount > 1 || step.scale != 1.0f))
+            {
+                if (active && step.scale != 1.0f) asc_vf_call<ScaleVF>(dim3(THREADS), shape, scratch, step.scale);
+                AscendC::SyncAll();
+            }
+        }
+        Sweep(shape, scratch, active, panel);
+        if (step.action == SWEEP) ++sweeps;
+    }
+    if ASCEND_IS_AIV
+    {
+        if (assigned)
+            asc_vf_call<FinishVF>(dim3(THREADS), shape, scratch, matrix, w + int64_t(group) * shape.n, info + group,
+                                  &local->state, sweeps, step);
+    }
 }
 
 __global__ __mix__(1, 2) void SyevjKernel(LaunchParams shape, __gm__ float* a, __gm__ float* w, __gm__ float* work,
-                                          __gm__ int* info)
+                                          __gm__ int* info, MixedPlan plan)
 {
     AscendC::InitSocState();
     alignas(32) __ubuf__ uint8_t state[sizeof(BlockScratch)];
@@ -637,31 +728,28 @@ __global__ __mix__(1, 2) void SyevjKernel(LaunchParams shape, __gm__ float* a, _
     {
         AscendC::SetHF32Mode(AscendC::HF32Mode::DISABLE);
     }
-    if ASCEND_IS_AIV
+
+    const int capacity = shape.groupCount;
+    for (int64_t first = 0; first < shape.batchSize; first += capacity)
     {
-        asc_vf_call<InitializeVF>(dim3(THREADS), shape, a, work);
-        AscendC::SyncAll();
-    }
-    int sweeps = 0;
-    Step step = CheckConvergence(shape, work, sweeps, local);
-    while (step.action == SWEEP && sweeps < shape.maxSweeps)
-    {
-        Sweep(shape, work, sweeps == 0 ? step.scale : 1.0f, panel);
-        ++sweeps;
-        step = CheckConvergence(shape, work, sweeps, local);
-    }
-    if ASCEND_IS_AIV
-    {
-        asc_vf_call<FinishVF>(dim3(THREADS), shape, work, a, w, info, &local->state, sweeps, step);
+        const WavePlan wave = shape.batchSize - first < capacity ? plan.tail : plan.full;
+        // With a bounded workspace, wait for every AIV to finish reading the previous matrices.
+        if (shape.reuseWorkspace && first != 0) AscendC::SyncAll();
+        auto* base = work + (shape.reuseWorkspace ? int64_t{0} : first) * shape.workStride;
+        SolveMixedWave(shape, wave, a + first * shape.lda * shape.n, w + first * shape.n, base, info + first, local,
+                       panel);
     }
 }
 }  // namespace
 
-void Launch(LaunchParams shape, float* a, float* w, float* work, int* info, uint32_t blocks, void* stream)
+void Launch(LaunchParams shape, float* a, float* w, float* work, int* info, uint32_t blocks, MixedPlan plan,
+            void* stream)
 {
     if (shape.n <= PANEL)
-        SmallKernel<<<1, nullptr, stream>>>(shape, a, w, work, info);
+        SmallKernel<PANEL><<<blocks, nullptr, stream>>>(shape, a, w, work, info);
+    else if (shape.groupCount == 0)
+        SmallKernel<LOCAL_LIMIT><<<blocks, nullptr, stream>>>(shape, a, w, work, info);
     else
-        SyevjKernel<<<blocks, nullptr, stream>>>(shape, a, w, work, info);
+        SyevjKernel<<<blocks, nullptr, stream>>>(shape, a, w, work, info, plan);
 }
 }  // namespace Syevj

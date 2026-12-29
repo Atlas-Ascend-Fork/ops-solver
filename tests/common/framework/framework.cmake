@@ -119,7 +119,8 @@ endfunction()
 function(solver_test_link_framework target)
     _solver_test_ensure_gtest()
     _solver_test_framework_target()
-    target_link_libraries(${target} PRIVATE solver_test_framework solver_test_gtest solver_test_gtest_main Threads::Threads)
+    # Threads::Threads 由基础库公开传递，其他测试目录无法直接引用首次查找时创建的局部目标。
+    target_link_libraries(${target} PRIVATE solver_test_framework solver_test_gtest solver_test_gtest_main)
     # 登记到清单：构建脚本和冒烟脚本据此运行本程序。<算子名> 取自调用方所在的测试目录名。
     get_filename_component(_solver_test_op "${CMAKE_CURRENT_SOURCE_DIR}" NAME)
     file(APPEND "${SOLVER_TEST_FRAMEWORK_TARGETS_FILE}" "${_solver_test_op}/${target}\n")

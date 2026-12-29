@@ -37,10 +37,10 @@ __aicore__ inline constexpr Pair Pivot(int m, int round, int index)
 }
 
 template <AscendC::HardEvent EVENT>
-__aicore__ inline void SyncPipes()
+__aicore__ inline void SyncPipes(int eventId = EVENT_ID0)
 {
-    AscendC::SetFlag<EVENT>(EVENT_ID0);
-    AscendC::WaitFlag<EVENT>(EVENT_ID0);
+    AscendC::SetFlag<EVENT>(eventId);
+    AscendC::WaitFlag<EVENT>(eventId);
 }
 }  // namespace
 }  // namespace Syevj

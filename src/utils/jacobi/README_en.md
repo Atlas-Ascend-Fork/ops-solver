@@ -4,12 +4,12 @@
 
 ## Integrating the computation APIs
 
-A5 supports the single-matrix FP32 real symmetric solver. Each solver's Host entry point plans its workspace, launches kernels and passes them the required scalar values. The `aclsolverSyevjInfo_t` object lives on the Host. Serialize all operations on the same object.
+A5 supports both single and batched FP32 real symmetric eigensolvers. Each solver's Host entry point plans its workspace, launches kernels and passes them the required scalar values. The `aclsolverSyevjInfo_t` object lives on the Host. Serialize all operations on the same object.
 
 | Computation directory | Eigenvalue order | Result recording after a solve |
 | --- | --- | --- |
 | [syevj](../../syevj/README_en.md) | Ascending | `RecordResult(residual, executedSweeps)` |
-| [syevjBatched](../../syevj_batched/arch35/README_en.md) | Controlled by `sortEig` | `RecordBatched()` |
+| [syevjBatched](../../syevj_batched/README_en.md) | Controlled by `sortEig` | `RecordBatched()` |
 | [sygvj](../../sygvj/arch35/README_en.md) | Ascending | `RecordResult(residual, executedSweeps)` |
 
 ## Selective builds and tests

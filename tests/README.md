@@ -125,6 +125,7 @@ tests/<op>/
 | tests/cholesky/ut/test_host_cholesky_gen_data_cli.py | tests/cholesky 样例 data/gen_data.py 的 `--help` / 非法参数零副作用退出与 `output/` 非测试文件保护守卫（#959；Cholesky 族其余目录已迁入声明式框架，由 test_host_solver_smoke.py 覆盖） | HostUT | tests/utils/cholesky/fixtures.py、tests/cholesky/data/gen_data.py、测试自身 |
 | tests/spotrf/ut/test_host_spotrf_test_info_and_cli.py | spotrf_test 对非零 info 拒写输出并非零退出、保留 A2/A3 *info=0 语义，以及单字符 uplo 与多余命令行参数校验 | HostUT | tests/spotrf/spotrf_test.cpp、tests/utils/test_utils.h、tests/utils/acl_runtime_guard.h、include/cann_ops_solver*.h、测试自身 |
 | tests/syevj/ut/test_host_syevj_info.py | SyevjInfo 创建、配置、单矩阵与批量结果查询、分配失败和设备指针保护 | HostUT | src/utils/jacobi/syevj_info.cpp、src/utils/jacobi/syevj_info_internal.h、tests/syevj/ut/syevj_info_test.cpp、测试自身 |
+| tests/syevj_batched/ut/test_host_syevj_batched.py | SsyevjBatched 工作区查询和求解接口的 C 函数签名 | HostUT | include/cann_ops_solver.h, tests/common/host_api.py |
 | tests/common/test_host_getrs_entry_guards.py | Sgetrs 和 Cgetrs 的入参、流和主元 | HostUT | 对应 Host 实现、测试自身 |
 | tests/utils/test_host_load_pivots.py | load_pivots 的 1-based 主元校验 | HostUT | tests/utils/lu_verify_utils.py、测试自身 |
 | tests/sgetri/ut/test_host_sgetri_entry_guards.py | Sgetri 的形状、设备指针和工作区 | HostUT | 对应 Host 实现、测试自身 |

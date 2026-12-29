@@ -42,6 +42,7 @@ function(solver_select_dirs out)
     set(deps_cpotrf_950 ${complex_cholesky})
 
     if("arch35" IN_LIST SOC_ARCH_DIRS)
+        set(deps_syevj_batched syevj)
         set(deps_cgeqrf cunmqr)
         set(deps_cungqr cunmqr)
         set(deps_cunmqr cungqr)
