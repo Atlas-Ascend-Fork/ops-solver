@@ -332,12 +332,12 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverDnSetAdvOptions](zh/set_adv_options.md) | 为参数对象中的指定例程选择算法；可接受的例程与算法组合见接口说明，其他组合返回`ACLSOLVER_STATUS_INVALID_VALUE`。 |
 | [aclsolverDnLoggerSetCallback](zh/logger_set_callback.md) | 设置日志回调；传入`nullptr`表示取消回调，此后日志写入文件或标准输出。 |
 | [aclsolverDnLoggerSetFile](zh/logger_set_file.md) | 设置日志输出文件；文件由调用方管理，在日志输出被重新设置或者进程结束之前必须保持打开。 |
-| [aclsolverDnLoggerOpenFile](zh/logger_open_file.md) | 按路径打开日志输出文件；文件由库管理，在日志输出被重新设置时关闭。 |
+| [aclsolverDnLoggerOpenFile](zh/logger_open_file.md) | 按路径打开日志输出文件；文件由库管理，在日志输出被重新设置或调用`aclsolverDnLoggerForceDisable`时关闭；拒绝空字符串、符号链接和非普通文件。 |
 | [aclsolverDnLoggerSetLevel](zh/logger_set_level.md) | 设置日志的最大级别，取值范围为0到5，默认为0（关闭）。 |
 | [aclsolverDnLoggerSetMask](zh/logger_set_mask.md) | 设置日志掩码，默认为0（关闭）。 |
-| [aclsolverDnLoggerForceDisable](zh/logger_force_disable.md) | 关闭本次运行中的日志，之后的日志设置不能重新开启日志。 |
+| [aclsolverDnLoggerForceDisable](zh/logger_force_disable.md) | 关闭本次运行中的日志，之后的日志设置不能重新开启日志；清空日志回调并关闭库打开的日志文件。 |
 
-日志默认关闭，也可以在进程启动前通过环境变量开启：`ACLSOLVERDN_LOG_LEVEL`（级别，0到5）、`ACLSOLVERDN_LOG_MASK`（掩码）和`ACLSOLVERDN_LOG_FILE`（输出文件路径，其中第一个`%i`会被替换为进程号）。级别和掩码都有效时才会有日志输出，取值无效时日志保持关闭；指定的文件无法打开时，日志输出到标准输出。通过环境变量指定的文件在创建时仅赋予当前用户读写权限；文件已存在且属于当前用户时，日志追加写入。日志接口的设置优先于环境变量；特权进程不读取这些环境变量。
+日志默认关闭，也可以在进程启动前通过环境变量开启：`ACLSOLVERDN_LOG_LEVEL`（级别，0到5）、`ACLSOLVERDN_LOG_MASK`（掩码）和`ACLSOLVERDN_LOG_FILE`（输出文件路径，其中第一个`%i`会被替换为进程号）。级别和掩码都有效时才会有日志输出，取值无效时日志保持关闭；指定的文件无法打开时，日志输出到标准输出。通过环境变量指定的文件在创建时仅赋予当前用户读写权限；文件已存在、属于当前用户且是普通文件时，日志追加写入，符号链接和非普通文件会被拒绝。日志接口的设置优先于环境变量；特权进程不读取这些环境变量。
 
 ### Jacobi 特征值求解参数
 

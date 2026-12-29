@@ -29,7 +29,7 @@ aclsolverStatus_t aclsolverDnLoggerSetFile(FILE* file);
 
 ## Constraints and Status
 
-The file is managed by the caller. The caller must keep the file open until the log output is redirected again or the process ends; the library never closes the file.
+The file is managed by the caller. The caller must keep the file open until the log output is redirected again or the process ends; the library never closes the file. Calling aclsolverDnLoggerForceDisable clears the stream set by this API and returns after messages being written to it have finished; the library does not close the file.
 
 The file must be an ordinary file stream (for example, the return value of fopen) and cannot be a stream with user-defined write functions.
 

@@ -54,9 +54,9 @@ Logging can also be enabled before the process starts through the following envi
 
 The environment variables follow these rules.
 
-- Logging stays off when the level or the mask is invalid.
+- The level and the mask accept only decimal digits; an empty value, a value outside the range above, leading or trailing whitespace, a sign, or any other character makes the value invalid and leaves logging off.
 - Log messages are written to the standard output when the specified file cannot be opened or no file is specified.
-- A file specified through the environment variables is created readable and writable by the current user only. When the file already exists, messages are appended only if the file belongs to the current user.
+- A file specified through the environment variables is created readable and writable by the current user only. When the file already exists, messages are appended only if the file belongs to the current user and is a regular file; symbolic links and other non-regular files are rejected.
 - Settings made through the logging APIs take precedence over the environment variables.
 - A privileged process does not read these environment variables.
 

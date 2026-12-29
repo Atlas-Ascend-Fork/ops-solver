@@ -369,19 +369,24 @@ extern "C"
      * @brief Open a logging output file
      *
      * The file is created or truncated at @p logFile and owned by aclsolver: it is closed when
-     * logging is redirected by this function or aclsolverDnLoggerSetFile. @p logFile must not come
-     * from an untrusted source in a privileged process.
+     * logging is redirected by this function or aclsolverDnLoggerSetFile, and by
+     * aclsolverDnLoggerForceDisable. The target must be a regular file: symbolic links are not
+     * followed and other file types, such as a FIFO, are rejected. When logging has been forcibly
+     * disabled, a non-empty path returns success immediately without waiting for messages and
+     * without creating or truncating the file; null and empty paths are still rejected. @p logFile
+     * must not come from an untrusted source in a privileged process.
      *
      * @note The call waits until messages still being written to the previous output have finished, so
      *       the caller may close the previous stream once it returns. The caller must not hold the lock
      *       of the current logging output stream (for example after flockfile on standard output) while
      *       calling it: messages that other threads are writing to that stream cannot finish and the
-     *       call does not return.
+     *       call does not return. When logging has been forcibly disabled, the call returns after the
+     *       checks above without waiting for messages.
      *
-     * @param logFile Path of the logging output file; nullptr is rejected
-     * @return ACLSOLVER_STATUS_SUCCESS success
-     *         ACLSOLVER_STATUS_INVALID_VALUE logFile is null
-     *         ACLSOLVER_STATUS_INTERNAL_ERROR the file cannot be opened
+     * @param logFile Path of the logging output file; nullptr and an empty string are rejected
+     * @return ACLSOLVER_STATUS_SUCCESS success (for a non-empty path also when logging is forcibly disabled)
+     *         ACLSOLVER_STATUS_INVALID_VALUE logFile is null or empty
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR the file cannot be opened or is not a regular file
      */
     aclsolverStatus_t aclsolverDnLoggerOpenFile(const char* logFile);
 
@@ -396,7 +401,8 @@ extern "C"
      * aclsolverLogMask_t values) and ACLSOLVERDN_LOG_FILE (output path; the first "%i" is replaced
      * with the process id). An invalid level or mask leaves logging off. When a file is named but
      * cannot be opened, standard output is used. The file is created readable and writable by the
-     * current user only; an existing file is appended to. Calls of the logging API override the
+     * current user only; an existing regular file owned by the current user is appended to, while
+     * symbolic links and other non-regular files are rejected. Calls of the logging API override the
      * environment. In a privileged process the environment is not read.
      *
      * @param level One of aclsolverLogLevel_t
@@ -416,8 +422,16 @@ extern "C"
     /**
      * @brief Disable logging for the entire run
      *
-     * No message is emitted through the logging API after this call, and later logging settings
-     * cannot re-enable it.
+     * No new message is logged through the logging API after this call, and later logging settings
+     * cannot re-enable it. The callback is cleared and the file opened by
+     * aclsolverDnLoggerOpenFile or the environment is closed. A logging call that has already
+     * started in another thread may still invoke the old callback after this call returns.
+     * Messages being written to the file opened by aclsolverDnLoggerOpenFile or the environment, or
+     * to the stream set by aclsolverDnLoggerSetFile, finish before this call returns. Messages
+     * written to standard output are not waited for, unless that stream was set by
+     * aclsolverDnLoggerSetFile. The caller must not hold the lock of the file or stream that is
+     * waited for (for example after flockfile on such a stream) while calling it: messages that
+     * other threads are writing to it cannot finish and the call does not return.
      *
      * @return ACLSOLVER_STATUS_SUCCESS success
      */

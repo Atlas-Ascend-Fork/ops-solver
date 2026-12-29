@@ -26,12 +26,12 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <condition_variable>
 #include <mutex>
-#include <string>
 
 #include "cann_ops_solver_common.h"
 
@@ -54,8 +54,14 @@ struct Config
     // Messages still being written to a sink that has since been replaced; see NoteSinkChanged.
     int staleWriters = 0;
     int activeWriters = 0;
+    int activeOwnedWriters = 0;
+    int staleOwnedWriters = 0;
+    int activeSinkWriters = 0;
+    int staleSinkWriters = 0;
     std::size_t nextWriterId = 0;
     std::size_t staleBefore = 0;
+    std::size_t staleOwnedBefore = 0;
+    std::size_t staleSinkBefore = 0;
     int level = ACLSOLVER_LOG_LEVEL_OFF;
     int mask = ACLSOLVER_LOG_MASK_OFF;
     bool forceDisabled = false;
@@ -88,53 +94,75 @@ inline const char* EnvironmentValue(const char* name)
 // Returns a value in [0, 31], or -1 when text is absent or is not a plain decimal integer.
 inline int ParseInteger(const char* text)
 {
-    if (text == nullptr || *text == '\0')
+    if (text == nullptr || text[0] < '0' || text[0] > '9')
     {
         return -1;
     }
     char* end = nullptr;
+    errno = 0;
     long value = std::strtol(text, &end, 10);
-    if (end == text || *end != '\0' || value < 0 || value > LOG_MASK_MAX)
+    if (errno != 0 || end == text || *end != '\0' || value < 0 || value > LOG_MASK_MAX)
     {
         return -1;
     }
     return static_cast<int>(value);
 }
 
-// Replaces the first "%i" in path with the process id and stores the result in expanded. Returns
-// false when the result does not fit; the caller then keeps standard output instead of a truncated name.
-inline bool ExpandProcessId(const char* path, std::string& expanded)
+// Replaces the first "%i" in path with the process id into buffer. Returns path itself when there is no
+// marker, or nullptr when the expanded result does not fit; the caller then keeps standard output instead
+// of a truncated name.
+inline const char* ResolveEnvironmentLogPath(const char* path, char* buffer, std::size_t size)
 {
-    expanded = path;
-    const size_t marker = expanded.find("%i");
-    if (marker == std::string::npos)
+    const char* marker = std::strstr(path, "%i");
+    if (marker == nullptr)
     {
-        return true;
+        return path;
     }
-    const std::string name =
-        expanded.substr(0, marker) + std::to_string(static_cast<long>(getpid())) + expanded.substr(marker + 2);
-    if (name.size() >= LOG_PATH_MAX)
+    const std::size_t prefixLength = static_cast<std::size_t>(marker - path);
+    const char* suffix = marker + 2;
+    const std::size_t suffixLength = std::strlen(suffix);
+    char digits[24] = {};
+    std::size_t digitCount = 0;
+    unsigned long pid = static_cast<unsigned long>(getpid());
+    do
     {
-        return false;
+        digits[digitCount++] = static_cast<char>('0' + pid % 10UL);
+        pid /= 10UL;
+    } while (pid != 0UL);
+    if (prefixLength >= size || digitCount >= size - prefixLength || suffixLength >= size - prefixLength - digitCount)
+    {
+        return nullptr;
     }
-    expanded = name;
-    return true;
+    std::size_t used = 0;
+    for (std::size_t index = 0; index < prefixLength; ++index)
+    {
+        buffer[used++] = path[index];
+    }
+    while (digitCount > 0)
+    {
+        buffer[used++] = digits[--digitCount];
+    }
+    for (std::size_t index = 0; index <= suffixLength; ++index)
+    {
+        buffer[used + index] = suffix[index];
+    }
+    return buffer;
 }
 
-// Opens the log file named by the environment. Symbolic links are not followed and an existing file is
-// appended to rather than truncated, and only when it belongs to the current user, so that a hostile
-// variable cannot overwrite or write into a file of someone else's choosing.
+// Opens the log file named by the environment. Symbolic links are not followed and an existing regular
+// file is appended to rather than truncated, and only when it belongs to the current user, so that a
+// hostile variable cannot overwrite or write into a file of someone else's choosing.
 inline FILE* OpenEnvironmentLog(const char* path)
 {
-#if defined(O_CLOEXEC) && defined(O_NOFOLLOW)
-    int descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, S_IRUSR | S_IWUSR);
+    int descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK, S_IRUSR | S_IWUSR);
     if (descriptor < 0 && errno == EEXIST)
     {
-        descriptor = open(path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC);
+        descriptor = open(path, O_WRONLY | O_APPEND | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
         struct stat status
         {
         };
-        if (descriptor >= 0 && (fstat(descriptor, &status) != 0 || status.st_uid != geteuid()))
+        if (descriptor >= 0 &&
+            (fstat(descriptor, &status) != 0 || status.st_uid != geteuid() || !S_ISREG(status.st_mode)))
         {
             close(descriptor);
             return nullptr;
@@ -144,15 +172,18 @@ inline FILE* OpenEnvironmentLog(const char* path)
     {
         return nullptr;
     }
+    const int flags = fcntl(descriptor, F_GETFL);
+    if (flags < 0 || fcntl(descriptor, F_SETFL, flags & ~O_NONBLOCK) != 0)
+    {
+        close(descriptor);
+        return nullptr;
+    }
     FILE* file = fdopen(descriptor, "a");
     if (file == nullptr)
     {
         close(descriptor);
     }
     return file;
-#else
-    return std::fopen(path, "w");
-#endif
 }
 
 // Initial settings read from ACLSOLVERDN_LOG_LEVEL, ACLSOLVERDN_LOG_MASK and ACLSOLVERDN_LOG_FILE. An
@@ -175,10 +206,11 @@ inline Config InitialConfig()
     if (config.level > ACLSOLVER_LOG_LEVEL_OFF && config.mask != ACLSOLVER_LOG_MASK_OFF && file != nullptr &&
         *file != '\0')
     {
-        std::string path;
-        if (ExpandProcessId(file, path))
+        char expanded[LOG_PATH_MAX] = {};
+        const char* path = ResolveEnvironmentLogPath(file, expanded, sizeof(expanded));
+        if (path != nullptr)
         {
-            config.ownedFile = OpenEnvironmentLog(path.c_str());
+            config.ownedFile = OpenEnvironmentLog(path);
         }
     }
     return config;
@@ -227,8 +259,18 @@ class FileWrite
     void Begin(Config& config)
     {
         sink = SinkOf(config);
+        owned = (config.ownedFile != nullptr);
+        callerSink = (config.ownedFile == nullptr && config.sink != nullptr);
         id = config.nextWriterId++;
         ++config.activeWriters;
+        if (owned)
+        {
+            ++config.activeOwnedWriters;
+        }
+        if (callerSink)
+        {
+            ++config.activeSinkWriters;
+        }
     }
 
     // Runs with Mutex() released. One fprintf is atomic among stdio users.
@@ -245,7 +287,28 @@ class FileWrite
             std::lock_guard<std::mutex> guard(Mutex());
             auto& config = State();
             --config.activeWriters;
+            bool wake = false;
+            if (owned)
+            {
+                --config.activeOwnedWriters;
+                if (id < config.staleOwnedBefore && --config.staleOwnedWriters == 0)
+                {
+                    wake = true;
+                }
+            }
+            if (callerSink)
+            {
+                --config.activeSinkWriters;
+                if (id < config.staleSinkBefore && --config.staleSinkWriters == 0)
+                {
+                    wake = true;
+                }
+            }
             if (id < config.staleBefore && --config.staleWriters == 0)
+            {
+                wake = true;
+            }
+            if (wake)
             {
                 Idle().notify_all();
             }
@@ -260,6 +323,8 @@ class FileWrite
    private:
     FILE* sink = nullptr;
     std::size_t id = 0;
+    bool owned = false;
+    bool callerSink = false;
 };
 
 // Must run with Mutex() held whenever the sink changes: the messages being written at that
@@ -277,6 +342,19 @@ inline void WaitForPreviousWriters()
     std::unique_lock<std::mutex> lock(Mutex());
     auto& config = State();
     while (config.staleWriters != 0)
+    {
+        Idle().wait(lock);
+    }
+}
+
+// Runs with Mutex() released. Returns once no message is still being written to the file opened by
+// aclsolverDnLoggerOpenFile or the environment, or to the stream set by aclsolverDnLoggerSetFile, that
+// ForceDisable detached.
+inline void WaitForDetachedWriters()
+{
+    std::unique_lock<std::mutex> lock(Mutex());
+    auto& config = State();
+    while (config.staleOwnedWriters != 0 || config.staleSinkWriters != 0)
     {
         Idle().wait(lock);
     }

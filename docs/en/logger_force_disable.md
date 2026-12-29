@@ -10,7 +10,7 @@ The output conditions of log messages are described in [LoggerSetLevel](logger_s
 
 ## Function Description
 
-Disables logging for the entire run. After this API is called, no log message is output, and later settings made through the logging APIs cannot enable logging again.
+Disables logging for the entire run. After this API is called, no new log message is accepted, and later settings made through the logging APIs cannot enable logging again.
 
 ## Function Prototype
 
@@ -27,7 +27,9 @@ This API has no parameters.
 
 ## Constraints and Status
 
-This API only affects the output of log messages and does not affect the return values of any API.
+This API disables log output and changes the behavior of the logging APIs while logging is forcibly disabled (for example, LoggerOpenFile returns success directly); it does not affect the return values of non-logging APIs.
+
+After the call the logging callback is cleared, and the log file opened by aclsolverDnLoggerOpenFile or the environment is closed. A logging call that has already started in another thread may still invoke the old callback after this call returns. Messages being written to the file opened by aclsolverDnLoggerOpenFile or the environment, or to the stream set by aclsolverDnLoggerSetFile, finish before this call returns. Messages written to standard output are not waited for unless that stream was set by aclsolverDnLoggerSetFile. The caller must not hold the lock of the file or stream that is waited for (for example after flockfile on such a stream) while calling it: messages that other threads are writing to it cannot finish and the call does not return.
 
 ## Return Values
 

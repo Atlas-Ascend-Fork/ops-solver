@@ -19,13 +19,20 @@ ROOT = Path(__file__).resolve().parents[2]
 INCLUDE = ROOT / "include"
 UTILS = ROOT / "src" / "utils"
 STATUS_INVALID_VALUE = "3"
+STATUS_INTERNAL_ERROR = "6"
 
 DRIVER = r"""
 #include <atomic>
 #include <chrono>
+#include <csignal>
 #include <cstdio>
+#include <cstring>
+#include <fcntl.h>
 #include <iterator>
+#include <string>
+#include <sys/stat.h>
 #include <thread>
+#include <unistd.h>
 #include <vector>
 #include "aclsolver_logger.h"
 #include "aclsolver_params.h"
@@ -198,6 +205,175 @@ static int LoggerScenario(const char* logPath, const char* badPath)
     return 0;
 }
 
+// 统计当前进程打开的文件描述符数量，用于确认 ForceDisable 关闭了库持有的日志文件。
+static int CountOpenFds()
+{
+    int count = 0;
+    for (int fd = 0; fd < 256; ++fd)
+    {
+        if (fcntl(fd, F_GETFD) != -1)
+        {
+            ++count;
+        }
+    }
+    return count;
+}
+
+static volatile std::sig_atomic_t g_fifoBlocked = 0;
+
+static void OnAlarm(int) { g_fifoBlocked = 1; }
+
+struct GuardResults
+{
+    int openEmpty = 0;
+    int openLink = 0;
+    int linkTargetIntact = 0;
+    int fifoNotBlocked = 0;
+    int openFifo = 0;
+    int openDevNull = 0;
+    int rejectNoLeak = 0;
+    int openOk = 0;
+    int closeOnExec = 0;
+    int force = 0;
+    int fdClosed = 0;
+    int stateCleared = 0;
+    int nonBlockingCleared = 0;
+    int openAfterForce = 0;
+    int createdAfterForce = 0;
+    int emptyAfterForce = 0;
+    int openExistingAfterForce = 0;
+};
+
+static int CheckRejectedPaths(const std::string& base, int fdsStart, GuardResults& result)
+{
+    // 空字符串路径：拒绝，不触碰文件系统
+    result.openEmpty = aclsolverDnLoggerOpenFile("");
+    // 符号链接：拒绝，链接目标不被截断
+    const std::string target = base + ".target";
+    const std::string link = base + ".link";
+    FILE* file = std::fopen(target.c_str(), "w");
+    if (file == nullptr)
+    {
+        return 2;
+    }
+    std::fputs("keep-me", file);
+    std::fclose(file);
+    if (symlink(target.c_str(), link.c_str()) != 0)
+    {
+        return 2;
+    }
+    result.openLink = aclsolverDnLoggerOpenFile(link.c_str());
+    char content[32] = {0};
+    file = std::fopen(target.c_str(), "r");
+    if (file == nullptr)
+    {
+        return 2;
+    }
+    std::size_t length = std::fread(content, 1, sizeof(content) - 1, file);
+    std::fclose(file);
+    result.linkTargetIntact = (std::strcmp(content, "keep-me") == 0 && length == 7) ? 1 : 0;
+    // FIFO：拒绝且不阻塞
+    const std::string fifo = base + ".fifo";
+    unlink(fifo.c_str());
+    if (mkfifo(fifo.c_str(), 0600) != 0)
+    {
+        return 2;
+    }
+    struct sigaction action;
+    std::memset(&action, 0, sizeof(action));
+    action.sa_handler = OnAlarm;
+    if (sigaction(SIGALRM, &action, nullptr) != 0 || alarm(2) != 0)
+    {
+        return 2;
+    }
+    result.openFifo = aclsolverDnLoggerOpenFile(fifo.c_str());
+    alarm(0);
+    result.fifoNotBlocked = g_fifoBlocked ? 0 : 1;
+    // 字符设备可以打开但不是普通文件，由 fstat 拒绝
+    result.openDevNull = aclsolverDnLoggerOpenFile("/dev/null");
+    result.rejectNoLeak = (CountOpenFds() == fdsStart) ? 1 : 0;
+    return 0;
+}
+
+static int CheckOwnedFile(const char* logPath, const std::string& base, int fdsStart, GuardResults& result)
+{
+    const std::string existing = base + ".existing";
+    FILE* keep = std::fopen(existing.c_str(), "w");
+    if (keep == nullptr)
+    {
+        return 2;
+    }
+    std::fputs("keep-me", keep);
+    std::fclose(keep);
+    aclsolverDnLoggerSetCallback(Capture);
+    result.openOk = aclsolverDnLoggerOpenFile(logPath);
+    if (AclsolverLogger::State().ownedFile != nullptr)
+    {
+        int flags = fcntl(fileno(AclsolverLogger::State().ownedFile), F_GETFD);
+        result.closeOnExec = ((flags != -1) && ((flags & FD_CLOEXEC) != 0)) ? 1 : 0;
+        int statusFlags = fcntl(fileno(AclsolverLogger::State().ownedFile), F_GETFL);
+        result.nonBlockingCleared = ((statusFlags != -1) && ((statusFlags & O_NONBLOCK) == 0)) ? 1 : 0;
+    }
+    int fdsAfterOpen = CountOpenFds();
+    result.force = aclsolverDnLoggerForceDisable();
+    int fdsAfterForce = CountOpenFds();
+    result.fdClosed = (fdsAfterOpen == fdsStart + 1 && fdsAfterForce == fdsStart) ? 1 : 0;
+    result.stateCleared = (AclsolverLogger::State().ownedFile == nullptr &&
+                           AclsolverLogger::State().sink == nullptr &&
+                           AclsolverLogger::State().callback == nullptr)
+                              ? 1
+                              : 0;
+    // 强制禁用后再调用 OpenFile：非空路径返回成功，不创建新文件也不清空已有文件，空路径仍被拒绝
+    const std::string afterForce = base + ".after";
+    unlink(afterForce.c_str());
+    result.openAfterForce = aclsolverDnLoggerOpenFile(afterForce.c_str());
+    struct stat status;
+    result.createdAfterForce = (stat(afterForce.c_str(), &status) == 0) ? 1 : 0;
+    result.emptyAfterForce = aclsolverDnLoggerOpenFile("");
+    result.openExistingAfterForce = aclsolverDnLoggerOpenFile(existing.c_str());
+    return 0;
+}
+
+static int GuardScenario(const char* logPath)
+{
+    const std::string base(logPath);
+    int fdsStart = CountOpenFds();
+    GuardResults result;
+    if (CheckRejectedPaths(base, fdsStart, result) != 0 || CheckOwnedFile(logPath, base, fdsStart, result) != 0)
+    {
+        return 2;
+    }
+    std::printf("RESULT guard %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", result.openEmpty,
+                result.openLink, result.linkTargetIntact, result.fifoNotBlocked, result.openFifo, result.openDevNull,
+                result.rejectNoLeak, result.openOk, result.closeOnExec, result.nonBlockingCleared, result.force,
+                result.fdClosed, result.stateCleared, result.openAfterForce, result.createdAfterForce,
+                result.emptyAfterForce, result.openExistingAfterForce);
+    return 0;
+}
+
+static int SinkScenario(const char* logPath)
+{
+    const std::string path = std::string(logPath) + ".caller";
+    FILE* file = std::fopen(path.c_str(), "w");
+    if (file == nullptr)
+    {
+        return 2;
+    }
+    aclsolverDnLoggerSetCallback(Capture);
+    int fdsBefore = CountOpenFds();
+    int setFile = aclsolverDnLoggerSetFile(file);
+    int force = aclsolverDnLoggerForceDisable();
+    int fdsAfter = CountOpenFds();
+    int callerStillOpen = (fdsAfter == fdsBefore) ? 1 : 0;
+    int stateCleared = (AclsolverLogger::State().sink == nullptr &&
+                        AclsolverLogger::State().callback == nullptr)
+                           ? 1
+                           : 0;
+    int closeOk = (std::fclose(file) == 0) ? 1 : 0;
+    std::printf("RESULT sink %d %d %d %d %d\n", setFile, force, callerStillOpen, stateCleared, closeOk);
+    return 0;
+}
+
 static int HookScenario()
 {
     int status = Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "hook-off");
@@ -303,6 +479,41 @@ static int StreamLockScenario()
     return 0;
 }
 
+// 调用方持有标准输出的流锁时调用 ForceDisable：没有库自管文件需要关闭，不得等待写往标准输出的线程。
+static int ForceStreamLockScenario()
+{
+    aclsolverDnLoggerSetLevel(ACLSOLVER_LOG_LEVEL_API_TRACE);
+    aclsolverDnLoggerSetMask(31);
+    std::atomic<bool> started{false};
+    int written = 0;
+    std::thread writer([&] {
+        started = true;
+        written = aclsolverDnLoggerSetMask(31);
+    });
+    while (!started)
+    {
+    }
+    flockfile(stdout);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300));
+    int force = aclsolverDnLoggerForceDisable();
+    funlockfile(stdout);
+    writer.join();
+    std::printf("RESULT streamlockforce %d %d\n", force, written);
+    return 0;
+}
+
+static int ParseScenario()
+{
+    const char* values[] = {"3", "16", "0", " 3", "\t5", "+3", "-0", "32", "", "5 ", "999999999999999999999999"};
+    std::printf("RESULT parse");
+    for (const char* value : values)
+    {
+        std::printf(" %d", AclsolverLogger::ParseInteger(value));
+    }
+    std::printf("\n");
+    return 0;
+}
+
 static int EnvScenario()
 {
     // 日志设置完全来自环境变量：这里只触发一条 API 跟踪消息和一条掩码之外的错误消息。
@@ -311,18 +522,30 @@ static int EnvScenario()
     return 0;
 }
 
-int main(int argc, char** argv)
+static int EnvForceScenario()
 {
-    const char* scenario = argc > 1 ? argv[1] : "";
-    const char* logPath = argc > 2 ? argv[2] : "aclsolver_host_test.log";
-    const char* badPath = argc > 3 ? argv[3] : "/nonexistent-dir/aclsolver.log";
-    if (std::strcmp(scenario, "params") == 0)
-    {
-        return ParamsScenario();
-    }
+    int fdsBefore = CountOpenFds();
+    aclsolverDnLoggerSetMask(ACLSOLVER_LOG_MASK_API_TRACE);
+    int fdsOpened = CountOpenFds();
+    aclsolverDnLoggerForceDisable();
+    int fdsAfter = CountOpenFds();
+    std::printf("RESULT envfd %d %d\n", fdsOpened == fdsBefore + 1 ? 1 : 0, fdsAfter == fdsBefore ? 1 : 0);
+    return 0;
+}
+
+static int RunBasicScenario(const char* scenario, const char* logPath, const char* badPath)
+{
     if (std::strcmp(scenario, "logger") == 0)
     {
         return LoggerScenario(logPath, badPath);
+    }
+    if (std::strcmp(scenario, "guard") == 0)
+    {
+        return GuardScenario(logPath);
+    }
+    if (std::strcmp(scenario, "sink") == 0)
+    {
+        return SinkScenario(logPath);
     }
     if (std::strcmp(scenario, "hook") == 0)
     {
@@ -340,6 +563,15 @@ int main(int argc, char** argv)
     {
         return SuppressScenario(logPath);
     }
+    return -1;
+}
+
+static int RunLifecycleScenario(const char* scenario, const char* logPath)
+{
+    if (std::strcmp(scenario, "params") == 0)
+    {
+        return ParamsScenario();
+    }
     if (std::strcmp(scenario, "cleanup") == 0)
     {
         return CleanupScenario(logPath);
@@ -348,11 +580,36 @@ int main(int argc, char** argv)
     {
         return StreamLockScenario();
     }
+    if (std::strcmp(scenario, "streamlockforce") == 0)
+    {
+        return ForceStreamLockScenario();
+    }
+    if (std::strcmp(scenario, "parse") == 0)
+    {
+        return ParseScenario();
+    }
     if (std::strcmp(scenario, "env") == 0)
     {
         return EnvScenario();
     }
-    return 2;
+    if (std::strcmp(scenario, "envforce") == 0)
+    {
+        return EnvForceScenario();
+    }
+    return -1;
+}
+
+int main(int argc, char** argv)
+{
+    const char* scenario = argc > 1 ? argv[1] : "";
+    const char* logPath = argc > 2 ? argv[2] : "aclsolver_host_test.log";
+    const char* badPath = argc > 3 ? argv[3] : "/nonexistent-dir/aclsolver.log";
+    int status = RunBasicScenario(scenario, logPath, badPath);
+    if (status < 0)
+    {
+        status = RunLifecycleScenario(scenario, logPath);
+    }
+    return status >= 0 ? status : 2;
 }
 """
 
@@ -428,7 +685,7 @@ def run_scenario(tmp_path_factory):
         check=True,
     )
 
-    def run(workdir, scenario, env=None):
+    def run(workdir, scenario, env=None, timeout=60):
         log_file = workdir / "aclsolver.log"
         bad_path = workdir / "missing" / "aclsolver.log"
         if env is None:
@@ -445,7 +702,7 @@ def run_scenario(tmp_path_factory):
             check=True,
             env=env,
             # 死锁表现为超时失败，而不是让整个测试会话挂起
-            timeout=60,
+            timeout=timeout,
         )
         return completed.stdout, log_file
 
@@ -627,6 +884,15 @@ def test_caller_holding_the_stdout_lock_does_not_deadlock(tmp_path, run_scenario
     assert result_lines(stdout)["streamlock"] == ["0", "0"]
 
 
+def test_force_disable_while_holding_stdout_lock_does_not_deadlock(
+    tmp_path, run_scenario
+):
+    """没有库自管文件时 ForceDisable 不等待写往标准输出的线程，调用方持流锁也不会死锁。"""
+    stdout, _ = run_scenario(tmp_path, "streamlockforce")
+    # <ForceDisable 返回成功> <另一线程的 SetMask 返回成功>
+    assert result_lines(stdout)["streamlockforce"] == ["0", "0"], stdout
+
+
 def test_environment_enables_logging_before_any_api_call(tmp_path, run_scenario):
     """环境变量设置级别、掩码和带进程号的文件名；掩码之外的消息不输出。"""
     env = dict(os.environ)
@@ -667,6 +933,60 @@ def test_environment_invalid_values_are_ignored(tmp_path, run_scenario, level, m
     assert "[ACLSOLVER]" not in stdout and not list(tmp_path.glob("env.log"))
 
 
+def test_environment_log_file_fifo_does_not_block(tmp_path, run_scenario):
+    """环境变量指定的日志路径是无读端 FIFO 时不阻塞，日志回落到标准输出。"""
+    fifo = tmp_path / "env.fifo"
+    os.mkfifo(fifo)
+    env = dict(os.environ)
+    env.update(
+        {
+            "ACLSOLVERDN_LOG_LEVEL": "5",
+            "ACLSOLVERDN_LOG_MASK": str(16),
+            "ACLSOLVERDN_LOG_FILE": str(fifo),
+        }
+    )
+    stdout, _ = run_scenario(tmp_path, "env", env=env, timeout=10)
+    assert "[ACLSOLVER][ApiTrace][aclsolverDnLoggerSetMask] mask=16" in stdout
+
+
+def test_environment_log_file_fifo_with_reader_is_rejected(tmp_path, run_scenario):
+    """环境变量指定的日志路径是带读端的 FIFO 时由 fstat 拒绝，不写入 FIFO。"""
+    fifo = tmp_path / "env.fifo"
+    os.mkfifo(fifo)
+    reader = os.open(fifo, os.O_RDONLY | os.O_NONBLOCK, 0o600)
+    try:
+        env = dict(os.environ)
+        env.update(
+            {
+                "ACLSOLVERDN_LOG_LEVEL": "5",
+                "ACLSOLVERDN_LOG_MASK": str(16),
+                "ACLSOLVERDN_LOG_FILE": str(fifo),
+            }
+        )
+        stdout, _ = run_scenario(tmp_path, "env", env=env, timeout=10)
+    finally:
+        os.close(reader)
+    assert "[ACLSOLVER][ApiTrace][aclsolverDnLoggerSetMask] mask=16" in stdout
+
+
+def test_environment_integer_parser_accepts_only_plain_digits(tmp_path, run_scenario):
+    """环境变量级别和掩码只接受纯十进制数字，拒绝前导空白、正负号和尾随字符。"""
+    stdout, _ = run_scenario(tmp_path, "parse")
+    assert result_lines(stdout)["parse"] == [
+        "3",
+        "16",
+        "0",
+        "-1",
+        "-1",
+        "-1",
+        "-1",
+        "-1",
+        "-1",
+        "-1",
+        "-1",
+    ], stdout
+
+
 def test_environment_log_file_is_not_followed_through_a_symlink(tmp_path, run_scenario):
     """环境变量指定的日志路径是符号链接时拒绝写入：链接目标不被创建，日志回落到标准输出。"""
     target = tmp_path / "target.log"
@@ -704,3 +1024,62 @@ def test_environment_log_file_is_appended_to_and_private(tmp_path, run_scenario)
     env["ACLSOLVERDN_LOG_FILE"] = str(fresh)
     run_scenario(tmp_path, "env", env=env)
     assert fresh.stat().st_mode & 0o077 == 0
+
+
+def test_logger_file_guards_and_force_disable_cleanup(tmp_path, run_scenario):
+    """空串、符号链接、FIFO、设备文件被拒绝；ForceDisable 关闭库文件并清空状态，之后 OpenFile 不创建文件。"""
+    stdout, _ = run_scenario(tmp_path, "guard")
+    # 状态码：INVALID_VALUE=3，INTERNAL_ERROR=6，SUCCESS=0
+    # <OpenFile(空串)> <OpenFile(符号链接)> <链接目标未被截断> <OpenFile(FIFO) 未阻塞>
+    # <OpenFile(FIFO) 被拒绝> <OpenFile(/dev/null) 被拒绝> <被拒绝路径无 fd 泄漏> <OpenFile(正常)>
+    # <新建文件带 FD_CLOEXEC> <新建文件清除了 O_NONBLOCK> <ForceDisable> <ForceDisable 关闭文件描述符>
+    # <回调、sink 和 ownedFile 被清空> <禁用后 OpenFile(不存在路径)> <禁用后未创建文件>
+    # <禁用后 OpenFile(空串)> <禁用后 OpenFile(已有文件)>
+    assert result_lines(stdout)["guard"] == [
+        STATUS_INVALID_VALUE,
+        STATUS_INTERNAL_ERROR,
+        "1",
+        "1",
+        STATUS_INTERNAL_ERROR,
+        STATUS_INTERNAL_ERROR,
+        "1",
+        "0",
+        "1",
+        "1",
+        "0",
+        "1",
+        "1",
+        "0",
+        "0",
+        STATUS_INVALID_VALUE,
+        "0",
+    ], stdout
+    assert (tmp_path / "aclsolver.log").exists()
+    assert not (tmp_path / "aclsolver.log.after").exists()
+    assert (tmp_path / "aclsolver.log.existing").read_text(
+        encoding="utf-8"
+    ) == "keep-me"
+
+
+def test_force_disable_leaves_caller_owned_file_open(tmp_path, run_scenario):
+    """ForceDisable 清空 sink 但不关闭调用方通过 SetFile 传入的文件。"""
+    stdout, _ = run_scenario(tmp_path, "sink")
+    # <SetFile> <ForceDisable> <调用方文件仍打开> <sink 和回调被清空> <调用方随后可正常关闭>
+    assert result_lines(stdout)["sink"] == ["0", "0", "1", "1", "1"], stdout
+    assert (tmp_path / "aclsolver.log.caller").exists()
+
+
+def test_force_disable_closes_environment_log_file(tmp_path, run_scenario):
+    """环境变量打开的日志文件在 ForceDisable 后关闭。"""
+    env = dict(os.environ)
+    env.update(
+        {
+            "ACLSOLVERDN_LOG_LEVEL": "5",
+            "ACLSOLVERDN_LOG_MASK": str(16),
+            "ACLSOLVERDN_LOG_FILE": str(tmp_path / "env_%i.log"),
+        }
+    )
+    stdout, _ = run_scenario(tmp_path, "envforce", env=env)
+    assert result_lines(stdout)["envfd"] == ["1", "1"], stdout
+    files = sorted(tmp_path.glob("env_*.log"))
+    assert len(files) == 1
