@@ -21,6 +21,7 @@
 
 #include "kernel_operator.h"
 #include "gesvdj_parallel.h"
+#include "gesvdj_scalar.h"
 
 #ifndef GM_ADDR
 #define GM_ADDR uint8_t*
@@ -28,102 +29,33 @@
 
 namespace GesvdjDevice
 {
-struct Value
-{
-    float real;
-    float imag;
-};
-
-template <bool complex>
-__aicore__ inline int Width()
-{
-    return complex ? 2 : 1;
-}
-
-template <bool complex, class Storage>
-__aicore__ inline Value Load(Storage base, int64_t index)
-{
-    const int64_t offset = index * Width<complex>();
-    Value value{base[offset], 0.0f};
-    if (complex)
-    {
-        value.imag = base[offset + 1];
-    }
-    return value;
-}
-
-template <bool complex, class Storage>
-__aicore__ inline void Store(Storage base, int64_t index, Value value)
-{
-    const int64_t offset = index * Width<complex>();
-    base[offset] = value.real;
-    if (complex)
-    {
-        base[offset + 1] = value.imag;
-    }
-}
-
-__aicore__ inline Value MakeValue(float real, float imag = 0.0f) { return Value{real, imag}; }
-
-__aicore__ inline Value Conjugate(Value value) { return MakeValue(value.real, -value.imag); }
-
-__aicore__ inline Value Multiply(Value lhs, Value rhs)
-{
-    return MakeValue(lhs.real * rhs.real - lhs.imag * rhs.imag, lhs.real * rhs.imag + lhs.imag * rhs.real);
-}
-
-__aicore__ inline Value Add(Value lhs, Value rhs) { return MakeValue(lhs.real + rhs.real, lhs.imag + rhs.imag); }
-
-__aicore__ inline Value Scale(Value value, float scale) { return MakeValue(value.real * scale, value.imag * scale); }
-
-__aicore__ inline float Abs(float value) { return value >= 0.0f ? value : -value; }
-
-__aicore__ inline float Maximum(float lhs, float rhs) { return lhs > rhs ? lhs : rhs; }
-
-__aicore__ inline float Magnitude(Value value)
-{
-    if (!(value.real == value.real) || !(value.imag == value.imag))
-    {
-        return value.real + value.imag;
-    }
-    const float maximum = Maximum(Abs(value.real), Abs(value.imag));
-    if (!(maximum > 0.0f) || maximum > FLT_MAX)
-    {
-        return maximum;
-    }
-    const float real = value.real / maximum;
-    const float imag = value.imag / maximum;
-    return maximum * sqrt(real * real + imag * imag);
-}
-
-__aicore__ inline Value Divide(Value value, float divisor)
-{
-    if (divisor == 0.0f)
-    {
-        return MakeValue(0.0f);
-    }
-    return MakeValue(value.real / divisor, value.imag / divisor);
-}
-
 // Scale each column independently so that small columns survive next to large ones.
 template <bool complex, class Storage>
 __aicore__ inline float ColumnNorm(Storage b, int rows, int column)
 {
     const int64_t start = static_cast<int64_t>(column) * rows;
-    float scale = 0.0f;
+    uint32_t maxBits = 0U;
     for (int row = 0; row < rows; ++row)
     {
         const Value value = Load<complex>(b, start + row);
-        if (!(Abs(value.real) <= FLT_MAX && Abs(value.imag) <= FLT_MAX))
+        const uint32_t reBits = BitMagnitude(value.real);
+        const uint32_t imBits = BitMagnitude(value.imag);
+        if (reBits >= FLOAT_EXP_MASK || imBits >= FLOAT_EXP_MASK)
         {
             return Abs(value.real) + Abs(value.imag);
         }
-        scale = Maximum(scale, Maximum(Abs(value.real), Abs(value.imag)));
+        const uint32_t entryMax = reBits > imBits ? reBits : imBits;
+        maxBits = maxBits > entryMax ? maxBits : entryMax;
     }
-    if (scale == 0.0f)
+    if (maxBits == 0U)
     {
         return 0.0f;
     }
+    if (maxBits < FLOAT_TINY_BITS)
+    {
+        return ScaledTinyColumnNorm<complex>(b, start, rows, maxBits);
+    }
+    const float scale = BitsToFloat(maxBits);
     float sum = 0.0f;
     for (int row = 0; row < rows; ++row)
     {
@@ -136,14 +68,14 @@ __aicore__ inline float ColumnNorm(Storage b, int rows, int column)
 template <bool complex, class Storage>
 __aicore__ inline Value NormalizedDot(Storage b, int rows, int p, int q, float normP, float normQ)
 {
-    Value dot = MakeValue(0.0f);
+    Value dotScaled = MakeValue(0.0f);
     for (int row = 0; row < rows; ++row)
     {
-        const Value lhs = Divide(Load<complex>(b, static_cast<int64_t>(p) * rows + row), normP);
-        const Value rhs = Divide(Load<complex>(b, static_cast<int64_t>(q) * rows + row), normQ);
-        dot = Add(dot, Multiply(Conjugate(lhs), rhs));
+        const Value rawLhs = Divide(Load<complex>(b, static_cast<int64_t>(p) * rows + row), normP);
+        const Value rawRhs = Divide(Load<complex>(b, static_cast<int64_t>(q) * rows + row), normQ);
+        dotScaled = Add(dotScaled, Multiply(Conjugate(ScaleValueByPow24(rawLhs)), ScaleValueByPow24(rawRhs)));
     }
-    return dot;
+    return UnscaleValueByPow48(dotScaled);
 }
 
 struct Convergence
@@ -172,7 +104,7 @@ __aicore__ inline Convergence Measure(Storage b, Storage norms, int rows, int co
         {
             const float normP = norms[p];
             const float normQ = norms[q];
-            if (normP > 0.0f && normQ > 0.0f)
+            if (HasPositiveMagnitude(normP) && HasPositiveMagnitude(normQ))
             {
                 const float rho = Magnitude(NormalizedDot<complex>(b, rows, p, q, normP, normQ));
                 result.correlation = Maximum(result.correlation, rho);
@@ -195,8 +127,55 @@ __aicore__ inline void ApplyRotation(Storage b, int rows, int p, int q, float co
         const int64_t qIndex = static_cast<int64_t>(q) * rows + row;
         const Value oldP = Load<complex>(b, pIndex);
         const Value oldQ = Load<complex>(b, qIndex);
-        Store<complex>(b, pIndex, Add(Scale(oldP, cosine), Multiply(pCoefficient, oldQ)));
-        Store<complex>(b, qIndex, Add(Scale(oldP, -sine), Multiply(qCoefficient, oldQ)));
+        const uint32_t maxBits = MaxValueBits(oldP, oldQ);
+        if (maxBits > 0U && maxBits < FLOAT_TINY_BITS)
+        {
+            const Value sp = MakeValue(ScaleByPow24(oldP.real), ScaleByPow24(oldP.imag));
+            const Value sq = MakeValue(ScaleByPow24(oldQ.real), ScaleByPow24(oldQ.imag));
+            const Value np = Add(Scale(sp, cosine), Multiply(pCoefficient, sq));
+            const Value nq = Add(Scale(sp, -sine), Multiply(qCoefficient, sq));
+            Store<complex>(b, pIndex, UnscaleValueByPow24(np));
+            Store<complex>(b, qIndex, UnscaleValueByPow24(nq));
+        }
+        else
+        {
+            Store<complex>(b, pIndex, Add(Scale(oldP, cosine), Multiply(pCoefficient, oldQ)));
+            Store<complex>(b, qIndex, Add(Scale(oldP, -sine), Multiply(qCoefficient, oldQ)));
+        }
+    }
+}
+
+struct LimitingProjectionArgs
+{
+    int64_t smallOffset;
+    int64_t largeOffset;
+    int rows;
+    float smallNorm;
+    float largeNorm;
+    Value rawCoeff;
+};
+
+template <bool complex, class Storage>
+__aicore__ inline void ApplyLimitingProjection(Storage b, const LimitingProjectionArgs& args)
+{
+    const bool useScaled = BitMagnitude(args.smallNorm) < FLOAT_SCALE_LIMIT_BITS;
+    const Value coeff = useScaled ? MakeValue(ScaledProductByPow24(args.rawCoeff.real, -args.smallNorm),
+                                              ScaledProductByPow24(args.rawCoeff.imag, -args.smallNorm))
+                                  : Scale(args.rawCoeff, -args.smallNorm);
+    for (int row = 0; row < args.rows; ++row)
+    {
+        const Value unit = Divide(Load<complex>(b, args.largeOffset + row), args.largeNorm);
+        const Value oldSmall = Load<complex>(b, args.smallOffset + row);
+        if (useScaled)
+        {
+            const Value sOld = ScaleValueByPow24(oldSmall);
+            const Value sUpdate = UnscaleValueByPow24(Multiply(ScaleValueByPow24(unit), coeff));
+            Store<complex>(b, args.smallOffset + row, UnscaleValueByPow24(Add(sOld, sUpdate)));
+        }
+        else
+        {
+            Store<complex>(b, args.smallOffset + row, Add(oldSmall, Multiply(unit, coeff)));
+        }
     }
 }
 
@@ -205,43 +184,40 @@ __aicore__ inline void RotatePair(Storage b, Storage right, int rows, int cols, 
 {
     const float normP = ColumnNorm<complex>(b, rows, p);
     const float normQ = ColumnNorm<complex>(b, rows, q);
-    if (!(normP > 0.0f && normQ > 0.0f))
+    if (!(HasPositiveMagnitude(normP) && HasPositiveMagnitude(normQ)))
     {
         return;
     }
     const Value dot = NormalizedDot<complex>(b, rows, p, q, normP, normQ);
     const float rho = Magnitude(dot);
     // Divide the two-column Gram matrix by the larger squared norm.
-    const float scale = Maximum(normP, normQ);
-    const float x = normP / scale;
-    const float y = normQ / scale;
-    if (rho > 0.0f && (x < FLT_MIN || y < FLT_MIN))
+    const float scale = BitMagnitude(normP) >= BitMagnitude(normQ) ? normP : normQ;
+    const float x = DivideScalar(normP, scale);
+    const float y = DivideScalar(normQ, scale);
+    if (HasPositiveMagnitude(rho) &&
+        (BitMagnitude(x) < FLOAT_MIN_NORMAL_BITS || BitMagnitude(y) < FLOAT_MIN_NORMAL_BITS))
     {
         // The sine rounds to zero (or is flushed) in FP32, but its product
         // with the large column can still be significant. Apply the limiting
         // projection in the small column's units. The right factor rounds to identity.
-        const bool smallP = normP < normQ;
-        const int64_t small = static_cast<int64_t>(smallP ? p : q) * rows;
-        const int64_t large = static_cast<int64_t>(smallP ? q : p) * rows;
-        const Value coefficient = Scale(smallP ? Conjugate(dot) : dot, -(smallP ? normP : normQ));
-        for (int row = 0; row < rows; ++row)
-        {
-            const Value unit = Divide(Load<complex>(b, large + row), scale);
-            Store<complex>(b, small + row, Add(Load<complex>(b, small + row), Multiply(unit, coefficient)));
-        }
+        const bool smallP = BitMagnitude(normP) < BitMagnitude(normQ);
+        const LimitingProjectionArgs args{static_cast<int64_t>(smallP ? p : q) * rows,
+                                          static_cast<int64_t>(smallP ? q : p) * rows, rows, smallP ? normP : normQ,
+                                          scale, smallP ? Conjugate(dot) : dot};
+        ApplyLimitingProjection<complex>(b, args);
         return;
     }
-    const float coupling = rho * x * y;
-    if (!(coupling > 0.0f))
+    const float coupling = MultiplyScalarSafe(rho, x * y);
+    if (!HasPositiveMagnitude(coupling))
     {
         return;
     }
     const float delta = 0.5f * (x - y) * (x + y);
-    const float denominator = Abs(delta) + Magnitude(MakeValue(delta, coupling));
-    const float tangent = (delta >= 0.0f ? coupling : -coupling) / denominator;
+    const float denominator = (delta == 0.0f) ? coupling : (Abs(delta) + Magnitude(MakeValue(delta, coupling)));
+    const float tangent = DivideScalar(delta >= 0.0f ? coupling : -coupling, denominator);
     const float cosine = 1.0f / sqrt(1.0f + tangent * tangent);
-    const float sine = cosine * tangent;
-    const Value conjugatePhase = MakeValue(dot.real / rho, -dot.imag / rho);
+    const float sine = MultiplyScalarSafe(cosine, tangent);
+    const Value conjugatePhase = Divide(Conjugate(dot), rho);
     ApplyRotation<complex>(b, rows, p, q, cosine, sine, conjugatePhase);
     if (vectors)
     {
@@ -400,7 +376,7 @@ __aicore__ inline void WriteLeft(Storage b, Storage s, Storage left, int ld, int
 {
     for (int column = 0; column < leftCols; ++column)
     {
-        if (column < cols && s[column] > 0.0f)
+        if (column < cols && HasPositiveMagnitude(s[column]))
         {
             for (int row = 0; row < rows; ++row)
             {
@@ -419,7 +395,7 @@ __aicore__ inline void WriteLeft(Storage b, Storage s, Storage left, int ld, int
     }
     for (int column = 0; column < leftCols; ++column)
     {
-        if (column >= cols || !(s[column] > 0.0f))
+        if (column >= cols || !HasPositiveMagnitude(s[column]))
         {
             WriteComplement<complex>(left, ld, rows, column, leftCols);
         }

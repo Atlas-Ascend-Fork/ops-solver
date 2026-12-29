@@ -56,6 +56,7 @@ GESVDJ_SHARED_HEADERS = {
     "src/sgesvdj/arch35/gesvdj_kernel.inc",
     "src/sgesvdj/arch35/gesvdj_device.h",
     "src/sgesvdj/arch35/gesvdj_parallel.h",
+    "src/sgesvdj/arch35/gesvdj_scalar.h",
 }
 REAL_QR_MIX_OPS = {"sgels", "sgeqrf", "sorgqr", "sormqr", "xlarft"}
 # The five MIX kernels include mix_common.hpp and its three local headers.
@@ -129,7 +130,11 @@ def _add_source_consumers(
         path.startswith("src/cgetrf/") for path in paths
     ):
         selected.add("complex_solver")
-    if "src/sgesvdj/arch35/gesvdj_device.h" in paths or "src/sgebrd/arch35/bidiagonal_host.h" in paths:
+    if (
+        "src/sgesvdj/arch35/gesvdj_device.h" in paths
+        or "src/sgesvdj/arch35/gesvdj_scalar.h" in paths
+        or "src/sgebrd/arch35/bidiagonal_host.h" in paths
+    ):
         selected.update((BIDIAGONAL_OPS | GESVDA_OPS) & available)
     if "src/sgebrd/arch35/bidiagonal_device.h" in paths:
         selected.update(BIDIAGONAL_OPS & available)

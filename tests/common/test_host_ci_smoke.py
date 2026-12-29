@@ -134,7 +134,7 @@ def test_gesvdj_shared_headers_select_their_consumers():
         assert headers == select_module.GESVDJ_SHARED_HEADERS, op
     for header in select_module.GESVDJ_SHARED_HEADERS:
         expected = set(ops)
-        if header.endswith("/gesvdj_device.h"):
+        if header.endswith(("/gesvdj_device.h", "/gesvdj_scalar.h")):
             expected.update(select_module.BIDIAGONAL_OPS | select_module.GESVDA_OPS)
         if header.endswith("/gesvdj_parallel.h"):
             expected.update(select_module.GESVDA_OPS)
