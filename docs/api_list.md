@@ -316,6 +316,13 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | `aclsolverSetStream` | 设置计算流 |
 | `aclsolverGetStream` | 获取计算流 |
 
+### 确定性模式接口
+
+| 接口 | 说明 |
+|------|------|
+| [`aclsolverDnSetDeterministicMode`](zh/deterministic_mode.md) | 设置 handle 的确定性模式，默认要求按位确定的结果。 |
+| [`aclsolverDnGetDeterministicMode`](zh/deterministic_mode.md) | 查询 handle 当前的确定性模式。 |
+
 ### 参数与日志接口
 
 | 接口 | 说明 |
@@ -468,6 +475,18 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [`aclsolverDnIRSParamsSetMaxItersInner`](zh/irs_params_set_max_iters_inner.md) | 设置内层迭代次数上限 |
 | [`aclsolverDnIRSParamsGetMaxIters`](zh/irs_params_get_max_iters.md) | 查询总迭代次数上限 |
 
+### IRS 结果信息接口（Ascend 950PR/950DT）
+
+| 接口 | 说明 |
+| --- | --- |
+| [`aclsolverDnIRSInfosCreate`](zh/irs_infos.md) | 创建 IRS 结果信息对象，初始迭代次数与上限为 0 |
+| [`aclsolverDnIRSInfosDestroy`](zh/irs_infos.md) | 释放 IRS 结果信息对象 |
+| [`aclsolverDnIRSInfosGetNiters`](zh/irs_infos.md) | 查询总迭代次数 |
+| [`aclsolverDnIRSInfosGetOuterNiters`](zh/irs_infos.md) | 查询外层迭代次数 |
+| [`aclsolverDnIRSInfosGetMaxIters`](zh/irs_infos.md) | 查询当次调用的迭代次数上限 |
+| [`aclsolverDnIRSInfosRequestResidual`](zh/irs_infos.md) | 请求记录残差收敛历史 |
+| [`aclsolverDnIRSInfosGetResidualHistory`](zh/irs_infos.md) | 查询残差历史指针，未请求时返回无效参数 |
+
 ## 状态码说明
 
 `aclsolverStatus_t`（`cann_ops_solver_common.h`）为 `aclsolverStatus_t` 系接口的统一返回状态：
@@ -489,6 +508,7 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | IRS 参数对象为空 |
 | `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | IRS 参数设置无效 |
 | `ACLSOLVER_STATUS_IRS_OUT_OF_RANGE` | 14 | 迭代求精求解失败，原因由 `niter` 报告 |
+| `ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED` | 15 | IRS 结果信息对象为空 |
 
 > 注意：`aclsolverCheevj` 与 `aclsolverSgetrs`/`Cgetrs` 等 Legacy 接口返回 `aclError`（ACL 错误域，如 `ACL_SUCCESS`/`ACL_ERROR_INVALID_PARAM`），与本表不同域。
 

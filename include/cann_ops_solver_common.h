@@ -49,7 +49,8 @@ extern "C"
         ACLSOLVER_STATUS_UNKNOWN = 11,          /**< back-end returned an unsupported status code */
         ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED = 12, /**< missing IRS parameter object */
         ACLSOLVER_STATUS_IRS_PARAMS_INVALID = 13,         /**< invalid IRS parameter setting */
-        ACLSOLVER_STATUS_IRS_OUT_OF_RANGE = 14 /**< numerical failure of iterative refinement, reported by niter */
+        ACLSOLVER_STATUS_IRS_OUT_OF_RANGE = 14, /**< numerical failure of iterative refinement, reported by niter */
+        ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED = 15, /**< missing IRS result object */
     } aclsolverStatus_t;
 
     typedef void* aclsolverHandle_t;
@@ -99,6 +100,9 @@ extern "C"
 
     /*! \brief Opaque Host configuration for iterative refinement. */
     typedef struct aclsolverDnIRSParams* aclsolverDnIRSParams_t;
+
+    /*! \brief Opaque Host result object for iterative refinement. */
+    typedef struct aclsolverDnIRSInfos* aclsolverDnIRSInfos_t;
 
     /*! \brief IRS solver precisions. Floating-point values match cusolverPrecType_t. */
     typedef enum
@@ -182,6 +186,13 @@ extern "C"
         ACLSOLVER_ALG_1 = 1, /**< alternate algorithm */
         ACLSOLVER_ALG_2 = 2  /**< alternate algorithm */
     } aclsolverAlgMode_t;
+
+    /*! \brief Deterministic result mode of a solver handle. */
+    typedef enum
+    {
+        ACLSOLVER_DETERMINISTIC_RESULTS = 1,          /**< Compute bitwise deterministic results (default). */
+        ACLSOLVER_ALLOW_NON_DETERMINISTIC_RESULTS = 2 /**< Allow non-deterministic results. */
+    } aclsolverDeterministicMode_t;
 
     /*! \brief Routine configured through aclsolverDnSetAdvOptions */
     typedef enum

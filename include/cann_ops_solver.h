@@ -169,6 +169,39 @@ extern "C"
     aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t handle, aclrtStream* stream);
 
     /**
+     * @brief Set the deterministic mode of a solver handle
+     *
+     * Selects whether solver routines called with @p handle compute bitwise deterministic
+     * results for repeated executions with the same inputs. A newly created handle uses
+     * ACLSOLVER_DETERMINISTIC_RESULTS. The mode is stored per handle and can be queried
+     * with aclsolverDnGetDeterministicMode.
+     *
+     * @param handle aclsolver handle (void*)
+     * @param mode ACLSOLVER_DETERMINISTIC_RESULTS (1) or
+     *             ACLSOLVER_ALLOW_NON_DETERMINISTIC_RESULTS (2)
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_HANDLE_IS_NULLPTR handle is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE mode is not a supported deterministic mode;
+     *         the previously stored mode is unchanged
+     */
+    aclsolverStatus_t aclsolverDnSetDeterministicMode(aclsolverHandle_t handle, aclsolverDeterministicMode_t mode);
+
+    /**
+     * @brief Get the deterministic mode of a solver handle
+     *
+     * Returns the mode stored by aclsolverDnSetDeterministicMode, or
+     * ACLSOLVER_DETERMINISTIC_RESULTS for a handle that has never been configured.
+     *
+     * @param handle aclsolver handle (void*)
+     * @param mode Host output for the current deterministic mode
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_HANDLE_IS_NULLPTR handle is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE mode is null or points to Device memory;
+     *         the output is unchanged
+     */
+    aclsolverStatus_t aclsolverDnGetDeterministicMode(aclsolverHandle_t handle, aclsolverDeterministicMode_t* mode);
+
+    /**
      * @brief Query a library-level version property of ops-solver
      *
      * Returns a single numeric version component (major, minor, or patch level) of the
@@ -1511,6 +1544,120 @@ extern "C"
      *         ACLSOLVER_STATUS_INTERNAL_ERROR output pointer attribute query failed
      */
     aclsolverStatus_t aclsolverDnIRSParamsGetMaxIters(aclsolverDnIRSParams_t params, int* maxIters);
+
+    /**
+     * @brief Create an iterative refinement result object on the Host.
+     *
+     * The object collects the iteration counts, iteration limit and residual history of one
+     * iterative refinement solve. A newly created object reports zero iterations, a zero
+     * iteration limit and no residual history until a solver populates it. Call
+     * aclsolverDnIRSInfosDestroy after the last use.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param infos Writable Host address of a null aclsolverDnIRSInfos_t. Unchanged on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_INVALID_VALUE null or Device output address, or *infos is already set
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR output pointer attribute query failed
+     *         ACLSOLVER_STATUS_ALLOC_FAILED result allocation failed
+     */
+    aclsolverStatus_t aclsolverDnIRSInfosCreate(aclsolverDnIRSInfos_t* infos);
+
+    /**
+     * @brief Release the Host memory of an iterative refinement result object.
+     *
+     * Releases the object and any residual history buffer owned by it. Clear the caller's
+     * pointer after success. Do not use or destroy the object again.
+     *
+     * @note No current ACL context is required. A live object can be released after aclrtResetDevice
+     *       or aclFinalize.
+     * @param infos A live object created by aclsolverDnIRSInfosCreate.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target
+     *         ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED infos is null on an Ascend 950 build
+     */
+    aclsolverStatus_t aclsolverDnIRSInfosDestroy(aclsolverDnIRSInfos_t infos);
+
+    /**
+     * @brief Read the total number of iterations performed by an IRS solve, initially zero.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param infos A live object created by aclsolverDnIRSInfosCreate.
+     * @param niters Writable Host address for the total iteration count. The output is unchanged on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED infos is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE null or Device output address
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR output pointer attribute query failed
+     */
+    aclsolverStatus_t aclsolverDnIRSInfosGetNiters(aclsolverDnIRSInfos_t infos, int* niters);
+
+    /**
+     * @brief Read the number of outer refinement iterations of an IRS solve, initially zero.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param infos A live object created by aclsolverDnIRSInfosCreate.
+     * @param outerNiters Writable Host address for the outer iteration count. Unchanged on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED infos is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE null or Device output address
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR output pointer attribute query failed
+     */
+    aclsolverStatus_t aclsolverDnIRSInfosGetOuterNiters(aclsolverDnIRSInfos_t infos, int* outerNiters);
+
+    /**
+     * @brief Read the iteration limit that was in effect for an IRS solve, initially zero.
+     *
+     * Separate from aclsolverDnIRSParamsGetMaxIters, which returns the current parameter setting.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param infos A live object created by aclsolverDnIRSInfosCreate.
+     * @param maxIters Writable Host address for the iteration limit. Unchanged on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED infos is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE null or Device output address
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR output pointer attribute query failed
+     */
+    aclsolverStatus_t aclsolverDnIRSInfosGetMaxIters(aclsolverDnIRSInfos_t infos, int* maxIters);
+
+    /**
+     * @brief Request that an IRS solve record its residual convergence history in this object.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param infos A live object created by aclsolverDnIRSInfosCreate.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED infos is null
+     */
+    aclsolverStatus_t aclsolverDnIRSInfosRequestResidual(aclsolverDnIRSInfos_t infos);
+
+    /**
+     * @brief Get the residual convergence history recorded by an IRS solve.
+     *
+     * The residual history is available only after aclsolverDnIRSInfosRequestResidual has been
+     * called. A successful query returns nullptr until a solver publishes history to the object;
+     * the returned pointer is owned by infos and remains valid until the next solve or Destroy.
+     * The output is unchanged on failure.
+     *
+     * @note Requires an active ACL context on Ascend 950PR/950DT. No solver handle or stream is needed.
+     * @param infos A live object created by aclsolverDnIRSInfosCreate.
+     * @param residualHistory Writable Host address receiving the history pointer. Unchanged on failure.
+     * @return ACLSOLVER_STATUS_SUCCESS success
+     *         ACLSOLVER_STATUS_ARCH_MISMATCH unsupported build target or runtime device
+     *         ACLSOLVER_STATUS_NOT_INITIALIZED no valid current ACL context
+     *         ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED infos is null
+     *         ACLSOLVER_STATUS_INVALID_VALUE null or Device output address, or
+     *                                      aclsolverDnIRSInfosRequestResidual was not called
+     *         ACLSOLVER_STATUS_INTERNAL_ERROR output pointer attribute query failed
+     */
+    aclsolverStatus_t aclsolverDnIRSInfosGetResidualHistory(aclsolverDnIRSInfos_t infos, void** residualHistory);
 
 #ifdef __cplusplus
 }

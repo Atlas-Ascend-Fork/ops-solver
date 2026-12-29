@@ -122,7 +122,7 @@ solver_select_dirs(solver_dirs)
 # Keep the usual utils directory for full builds and mixed operator selections.
 if(NOT "${SOLVER_OPS}" STREQUAL "")
     set(other_dirs ${solver_dirs})
-    list(FILTER other_dirs EXCLUDE REGEX "^(utils|get_property|get_version|irs_params_[a-z_]+)$")
+    list(FILTER other_dirs EXCLUDE REGEX "^(utils|get_property|get_version|irs_params_[a-z_]+|irs_infos)$")
     if(NOT other_dirs AND NOT needs_gesvdj_info)
         list(REMOVE_ITEM solver_dirs utils)
     endif()

@@ -44,6 +44,11 @@ inline bool PointsToDeviceMemory(const void* pointer)
            attributes.location.type == ACL_MEM_LOCATION_TYPE_DEVICE;
 }
 
+inline bool IsSupportedDeterministicMode(aclsolverDeterministicMode_t mode)
+{
+    return mode == ACLSOLVER_DETERMINISTIC_RESULTS || mode == ACLSOLVER_ALLOW_NON_DETERMINISTIC_RESULTS;
+}
+
 inline aclsolverStatus_t ReleaseWorkspace(_real_lu_workspace& cache)
 {
     if (RealLuDrainValidation(cache) != ACLSOLVER_STATUS_SUCCESS)
@@ -292,6 +297,38 @@ extern "C"
 
         auto* h = ToInternal(handle);
         *stream = h->stream;
+        return ACLSOLVER_STATUS_SUCCESS;
+    }
+
+    aclsolverStatus_t aclsolverDnSetDeterministicMode(aclsolverHandle_t handle, aclsolverDeterministicMode_t mode)
+    {
+        if (handle == nullptr)
+        {
+            return Cholesky::ReportError(ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, "solver handle is null");
+        }
+        if (!IsSupportedDeterministicMode(mode))
+        {
+            return Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "unsupported deterministic mode");
+        }
+
+        auto* h = ToInternal(handle);
+        h->deterministicMode = mode;
+        return ACLSOLVER_STATUS_SUCCESS;
+    }
+
+    aclsolverStatus_t aclsolverDnGetDeterministicMode(aclsolverHandle_t handle, aclsolverDeterministicMode_t* mode)
+    {
+        if (handle == nullptr)
+        {
+            return Cholesky::ReportError(ACLSOLVER_STATUS_HANDLE_IS_NULLPTR, "solver handle is null");
+        }
+        if (mode == nullptr || PointsToDeviceMemory(mode))
+        {
+            return Cholesky::ReportError(ACLSOLVER_STATUS_INVALID_VALUE, "invalid deterministic mode output");
+        }
+
+        auto* h = ToInternal(handle);
+        *mode = h->deterministicMode;
         return ACLSOLVER_STATUS_SUCCESS;
     }
 

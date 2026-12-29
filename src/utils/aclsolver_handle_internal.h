@@ -82,6 +82,8 @@ struct _aclsolver_handle
 {
     /* ========== Stream ========== */
     aclrtStream stream = nullptr;  ///< Current stream for kernel execution
+    /// Deterministic result mode configured through aclsolverDnSetDeterministicMode.
+    aclsolverDeterministicMode_t deterministicMode = ACLSOLVER_DETERMINISTIC_RESULTS;
     // Large out-of-place inverse scratch is reused per context and released
     // when this handle is destroyed. Events protect reuse across caller streams.
     std::vector<_real_lu_workspace> realLuWorkspaces;

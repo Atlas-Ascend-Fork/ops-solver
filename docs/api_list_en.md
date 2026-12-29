@@ -316,6 +316,13 @@ ops-solver provides cuSolver-style C APIs, managing the context through a handle
 | `aclsolverSetStream` | Sets the computation stream |
 | `aclsolverGetStream` | Obtains the computation stream |
 
+### Deterministic Mode APIs
+
+| API | Description |
+|------|------|
+| [`aclsolverDnSetDeterministicMode`](en/deterministic_mode.md) | Sets the deterministic mode of a handle; bitwise deterministic results are required by default. |
+| [`aclsolverDnGetDeterministicMode`](en/deterministic_mode.md) | Queries the current deterministic mode of a handle. |
+
 ### Parameter and Logging APIs
 
 | API | Description |
@@ -468,6 +475,18 @@ For complete parameters and usage constraints, see the [Cholesky API Description
 | [`aclsolverDnIRSParamsSetMaxItersInner`](en/irs_params_set_max_iters_inner.md) | Set the inner iteration limit |
 | [`aclsolverDnIRSParamsGetMaxIters`](en/irs_params_get_max_iters.md) | Read the total iteration limit |
 
+### IRS Result Infos APIs (Ascend 950PR/950DT)
+
+| API | Description |
+| --- | --- |
+| [`aclsolverDnIRSInfosCreate`](en/irs_infos.md) | Create an IRS result object with zero iteration counts and limit |
+| [`aclsolverDnIRSInfosDestroy`](en/irs_infos.md) | Release an IRS result object |
+| [`aclsolverDnIRSInfosGetNiters`](en/irs_infos.md) | Read the total iteration count |
+| [`aclsolverDnIRSInfosGetOuterNiters`](en/irs_infos.md) | Read the outer iteration count |
+| [`aclsolverDnIRSInfosGetMaxIters`](en/irs_infos.md) | Read the iteration limit of the solve |
+| [`aclsolverDnIRSInfosRequestResidual`](en/irs_infos.md) | Request recording of the residual convergence history |
+| [`aclsolverDnIRSInfosGetResidualHistory`](en/irs_infos.md) | Query the residual history pointer; invalid value before the request |
+
 ## Status Code Description
 
 `aclsolverStatus_t` (`cann_ops_solver_common.h`) is the unified return status of the `aclsolverStatus_t`-series APIs:
@@ -489,6 +508,7 @@ For complete parameters and usage constraints, see the [Cholesky API Description
 | `ACLSOLVER_STATUS_IRS_PARAMS_NOT_INITIALIZED` | 12 | Null IRS parameter object |
 | `ACLSOLVER_STATUS_IRS_PARAMS_INVALID` | 13 | Invalid IRS parameter setting |
 | `ACLSOLVER_STATUS_IRS_OUT_OF_RANGE` | 14 | The iterative refinement solve failed; `niter` reports the reason |
+| `ACLSOLVER_STATUS_IRS_INFOS_NOT_INITIALIZED` | 15 | Null IRS result object |
 
 > Note: Legacy APIs such as `aclsolverCheevj` and `aclsolverSgetrs`/`Cgetrs` return `aclError` (ACL error domain, such as `ACL_SUCCESS`/`ACL_ERROR_INVALID_PARAM`), which is a different domain from this table.
 
