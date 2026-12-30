@@ -17,6 +17,8 @@ The mode describes whether repeated executions with the same input on the same h
 - `ACLSOLVER_DETERMINISTIC_RESULTS` (1): require bitwise deterministic results. This is the default for a newly created handle.
 - `ACLSOLVER_ALLOW_NON_DETERMINISTIC_RESULTS` (2): allow solver APIs to use non-deterministic computation for performance, so results may differ bitwise.
 
+> Note: In the current version this mode is a reserved configuration. The value is validated and stored in the handle and can be queried with `aclsolverDnGetDeterministicMode`, but no solver API reads it yet, so the setting does not change any computation or result. Solver APIs will honor the mode once they introduce non-deterministic paths.
+
 ## Function Prototype
 
 ```cpp

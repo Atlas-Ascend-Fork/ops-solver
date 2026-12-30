@@ -17,6 +17,8 @@
 - `ACLSOLVER_DETERMINISTIC_RESULTS`（1）：要求计算结果按位确定，这是新建 handle 的默认模式。
 - `ACLSOLVER_ALLOW_NON_DETERMINISTIC_RESULTS`（2）：允许求解接口为提升性能采用非确定性计算，结果可能按位不同。
 
+> 说明：当前版本该模式为预留配置——模式取值会被校验并保存在 handle 中、可通过`aclsolverDnGetDeterministicMode`查询，但暂无求解算子读取该配置，设置不会改变算子的计算行为与结果。后续算子接入非确定性计算路径时，将按该配置生效。
+
 ## 函数原型
 
 ```cpp
