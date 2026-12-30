@@ -7,7 +7,7 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Select a small, relevant set of device smoke tests from changed paths."""
+"""Select operator builds and device smoke tests from changed paths."""
 
 import argparse
 import logging
@@ -128,6 +128,17 @@ def _is_harmless(path: str) -> bool:
     return path.startswith(HARMLESS_PREFIXES) or path.endswith(HARMLESS_SUFFIXES)
 
 
+def _direct_ops(paths: List[str], available: Set[str]) -> Set[str]:
+    """Operators edited in this PR, without smoke consumers or global fallbacks."""
+    changed = _mapping_ops(paths) - {"utils", "common"}
+    unknown = sorted(changed - available)
+    if unknown:
+        raise ValueError(
+            f"no test CMakeLists.txt for changed operators: {', '.join(unknown)}"
+        )
+    return changed
+
+
 def _add_source_consumers(
     paths: List[str], available: Set[str], selected: Set[str]
 ) -> None:
@@ -160,26 +171,28 @@ def _add_source_consumers(
         selected.update(CGETRI_SHARED_OPS & available)
 
 
-def select_ops(paths: List[str], available: Set[str]) -> Tuple[List[str], str]:
+def select_ops(
+    paths: List[str],
+    available: Set[str],
+    *,
+    changed_only: bool = False,
+) -> Tuple[List[str], str]:
     """Return sorted tests and a stable reason: selected, all or none."""
     normalized = {_normalize_path(path) for path in paths}
     paths = sorted(path for path in normalized if path and not _is_harmless(path))
     if not paths:
         return [], "none"
 
+    if changed_only:
+        changed = sorted(_direct_ops(paths, available))
+        return changed, "selected" if changed else "none"
+
     if any(path.startswith(("src/utils/",) + COMMON_TEST_PREFIXES) for path in paths):
         return sorted(available), "all"
-    selected = _mapping_ops(paths) & available
+    selected = _direct_ops(paths, available)
     _add_source_consumers(paths, available, selected)
     if SHARED_REAL_LU_TEST_HEADERS.intersection(paths):
         selected.update(REAL_LU_INVERSE_TEST_OPS & available)
-    ignored = {"utils", "common"}
-    unknown = sorted(_mapping_ops(paths) - available - ignored)
-    if unknown:
-        raise ValueError(
-            f"no test CMakeLists.txt for changed operators: {', '.join(unknown)}"
-        )
-
     if any(
         path in BUILD_SYSTEM_FILES or path.startswith(BUILD_SYSTEM_PREFIXES)
         for path in paths
@@ -216,12 +229,19 @@ def main() -> int:
     parser.add_argument(
         "--root", type=Path, default=Path(__file__).resolve().parents[2]
     )
+    parser.add_argument(
+        "--changed-only",
+        action="store_true",
+        help="select only operators directly changed under src/ or tests/ for compilation",
+    )
     args = parser.parse_args()
     try:
         paths = args.filelist.read_text(encoding="utf-8-sig").splitlines()
         if not any(path.strip() for path in paths):
             parser.exit(2, f"[ERROR] PR changed-file list is empty: {args.filelist}\n")
-        selected, reason = select_ops(paths, discover_ops(args.root))
+        selected, reason = select_ops(
+            paths, discover_ops(args.root), changed_only=args.changed_only
+        )
     except (OSError, ValueError) as error:
         parser.exit(1, f"[ERROR] {error}\n")
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)

@@ -1,0 +1,54 @@
+name: ops-solver_compile_a5
+
+on:
+  workflow_call:
+    inputs:
+      image_version:
+        required: true
+        type: string
+
+jobs:
+  JOB_compile_a5:
+    name: Compile_A5
+    permissions:
+      repository: read
+      id-token: write
+    if: env.TARGET_BRANCH == 'master'
+    runs-on: ['self-hosted', 'arch=x64', 'spec=xlarge']
+    container:
+      image: swr.cn-north-4.myhuaweicloud.com/ci_cann/${{ inputs.image_version }}
+    steps:
+      - name: Checkout
+        identifier: process_checkout
+        uses: checkout
+        with:
+          ref: ${{ atomgit.event.pull_request.merge_commit_sha }}
+          allow-unsafe-pr-checkout: true
+      - name: oidc_auth
+        uses: huaweicloud-oidc-auth
+        with:
+          audience: ${{ secrets.audience }}
+          agency_urn: ${{ secrets.agency_urn }}
+          provider_urn: ${{ secrets.provider_urn }}
+          region: cn-north-4
+          duration: 3600
+      - name: Download PR changed-file list
+        uses: obs-download
+        with:
+          endpoint: https://obs.cn-north-4.myhuaweicloud.com
+          bucket: ascend-ci
+          key: ${{ env.obs_path }}/pr_filelist.txt
+          path: ${{ steps.process_checkout.outputs.path }}
+      - name: Compile and link changed operators and tests
+        env:
+          SOC_VERSION: ascend950
+          CMAKE_BUILD_PARALLEL_LEVEL: 8
+        run: |
+          set -e
+          cd "${{ steps.process_checkout.outputs.path }}"
+          if [ -f /home/jenkins/Ascend/cann/bin/setenv.bash ]; then
+            source /home/jenkins/Ascend/cann/bin/setenv.bash
+          elif [ -f /usr/local/Ascend/cann/bin/setenv.bash ]; then
+            source /usr/local/Ascend/cann/bin/setenv.bash
+          fi
+          timeout --signal=TERM --kill-after=30s 2340s bash scripts/ci/run_smoke.sh --compile-only pr_filelist.txt

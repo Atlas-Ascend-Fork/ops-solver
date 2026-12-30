@@ -6,10 +6,21 @@
 # THIS SOFTWARE IS PROVIDED ON AN "AS IS" BASIS, WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED,
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
-# Select PR-related operator tests, build once, then run each with an execution deadline.
+# Share PR selection and test dependencies between the compile gate and device smoke.
 set -euo pipefail
 
 ROOT_PATH=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.." && pwd)
+compile_only=false
+selection_args=()
+if [[ "${1:-}" == --compile-only ]]; then
+    if [[ $# != 2 || "$2" == all || ! -f "$2" ]]; then
+        echo "[ERROR] Usage: run_smoke.sh --compile-only <PR changed-file list>" >&2
+        exit 2
+    fi
+    shift
+    compile_only=true
+    selection_args+=(--changed-only)
+fi
 if [ "$#" -eq 1 ] && [ "$1" != all ] && [ -f "$1" ]; then
     set -- "$(realpath -- "$1")"
 fi
@@ -66,7 +77,7 @@ if [ $# -eq 0 ] || { [ $# -eq 1 ] && [ "$1" = all ]; }; then
     reason=all
 elif [ $# -eq 1 ] && [ -f "$1" ]; then
     filelist=$(realpath "$1")
-    selection=$("${PYTHON_BIN}" scripts/ci/select_ops.py "${filelist}") || exit $?
+    selection=$("${PYTHON_BIN}" scripts/ci/select_ops.py "${filelist}" "${selection_args[@]}") || exit $?
     selection=${selection//$'\r'/}
     mapfile -t selection <<< "${selection}"
     reason=${selection[0]#reason=}
@@ -81,6 +92,10 @@ fi
 
 if [ ${#SELECTED_OPS[@]} -eq 0 ]; then
     if [ "${reason}" = none ]; then
+        if "${compile_only}"; then
+            echo "[INFO] No operator changes to compile for ${SOC_VERSION}."
+            exit 0
+        fi
         echo "[INFO] No device smoke test is needed for these changes (reason=none)."
         exit 0
     fi
@@ -125,6 +140,20 @@ if [[ "${SOC_VERSION,,}" == ascend950* ]] && "${uses_test_framework}" &&
         echo "[WARN] Failed to install LAPACK/GoogleTest; CMake will report the missing dependency" >&2
 fi
 BUILD_OPS=$(IFS=,; echo "${SELECTED_OPS[*]}")
+if "${compile_only}"; then
+    # Each build.sh invocation starts with a clean build tree. Linking each
+    # suite alone catches missing dependencies hidden by another operator.
+    for op in "${SELECTED_OPS[@]}"; do
+        echo "==== compile operator: soc=${SOC_VERSION}, ops=${op} ===="
+        bash build.sh --soc="${SOC_VERSION}" --ops="${op}"
+    done
+    # Also exercise CMake targets shared across test directories.
+    if (( ${#SELECTED_OPS[@]} > 1 )); then
+        echo "==== compile together: soc=${SOC_VERSION}, ops=${BUILD_OPS} ===="
+        bash build.sh --soc="${SOC_VERSION}" --ops="${BUILD_OPS}"
+    fi
+    exit 0
+fi
 export NPU_DEVICE_ID="${DEVICE_ID}"
 export ASCEND_GLOBAL_LOG_LEVEL=${ASCEND_GLOBAL_LOG_LEVEL:-2}
 export ASCEND_SLOG_PRINT_TO_STDOUT=${ASCEND_SLOG_PRINT_TO_STDOUT:-0}
