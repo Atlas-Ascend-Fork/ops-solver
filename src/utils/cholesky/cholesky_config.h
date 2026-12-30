@@ -172,8 +172,12 @@ CHOLESKY_POLICY_FUNC constexpr int NativeSolveBytes(int block)
 }
 CHOLESKY_POLICY_FUNC constexpr int PackedRowShift(int rows)
 {
+    if (rows <= 1)
+    {
+        return 0;
+    }
     int shift = 0;
-    while ((1 << shift) < rows)
+    while (shift < 63 && (1ULL << shift) < static_cast<uint64_t>(rows))
     {
         ++shift;
     }
