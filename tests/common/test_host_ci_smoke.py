@@ -1084,3 +1084,20 @@ def test_bidiagonal_runner_arch_gate(tmp_path, op, arch):
     else:
         assert result.returncode == 1
         assert "SOLVER_TEST_ARCH" in result.stderr
+
+
+@pytest.mark.parametrize(
+    "op,changed_file",
+    [
+        ("cgetri", "src/cgetri/cgetri_host.cpp"),
+        ("cgetri_batched", "src/cgetri_batched/cgetri_batched_host.cpp"),
+        ("cmatinv_batched", "src/cmatinv_batched/cmatinv_batched_host.cpp"),
+    ],
+)
+def test_complex_inverse_entries_select_complex_solver(op, changed_file):
+    available = select_module.discover_ops(ROOT)
+    assert select_module.select_ops([changed_file], available) == (
+        [op, "complex_solver"],
+        "selected",
+    )
+    assert select_module.select_ops([changed_file], {op}) == ([op], "selected")

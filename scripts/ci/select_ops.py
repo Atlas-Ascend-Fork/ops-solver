@@ -22,8 +22,14 @@ SOURCE_PREFIXES_BY_CONSUMER = {
     "sgels": ("src/sgeqrf/", "src/sormqr/"),
     # Sormqr's file cases use Sorgqr to construct the explicit reference Q.
     "sormqr": ("src/sorgqr/",),
-    # The complex_solver panel regression calls aclsolverCgetrf.
-    "complex_solver": ("src/cgetrf/",),
+    # The complex_solver regression suite calls aclsolverCgetrf, aclsolverCgetri,
+    # aclsolverCgetri_bufferSize, aclsolverCgetriBatched, and aclsolverCmatinvBatched.
+    "complex_solver": (
+        "src/cgetrf/",
+        "src/cgetri/",
+        "src/cgetri_batched/",
+        "src/cmatinv_batched/",
+    ),
     # The batched eigensolver shares the Host tiling code and device kernels.
     "syevj_batched": ("src/syevj/",),
     # The dedicated 950 fixture suite exercises the arch35 Cpotrf implementation.
