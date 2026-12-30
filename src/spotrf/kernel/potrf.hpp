@@ -66,13 +66,12 @@ class LLCustom
         {  // CopyIn
             CopyInPanel(MatAOffset, offset, realM, p);
         }
-        int32_t eventIDVToMTE3 = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::V_MTE3));
         if (flag)
         {  // Cholesky分解计算
             LocalTensor<T> srcLocal = inQueueSrc.DeQue<T>();
             LocalTensor<T> tmpLocal = inQueueSrc.AllocTensor<T>();
             FactorizeColumns(srcLocal, tmpLocal, length, realM);
-            CopyOutPanels(srcLocal, MatAOffset, offset, realM, p, length, eventIDVToMTE3);
+            CopyOutPanels(srcLocal, MatAOffset, offset, realM, p, length);
             inQueueSrc.FreeTensor(srcLocal);
             inQueueSrc.FreeTensor(tmpLocal);
         }
@@ -126,7 +125,10 @@ class LLCustom
         DataCopyParams copyInParams2{static_cast<uint16_t>(realM), static_cast<uint16_t>(p * realM / 8),
                                      static_cast<uint16_t>((padN - p * realM) / 8), static_cast<uint16_t>(realM / 8)};
         LocalTensor<T> srcLocal = inQueueSrc.AllocTensor<T>();
-        DataCopy(srcLocal[realM], aGlobal[MatAOffset + offset], copyInParams2);
+        if (p > 0)
+        {
+            DataCopy(srcLocal[realM], aGlobal[MatAOffset + offset], copyInParams2);
+        }
         DataCopy(srcLocal, aGlobal[MatAOffset], copyInParams1);
         inQueueSrc.EnQue(srcLocal);
     }
@@ -136,17 +138,28 @@ class LLCustom
         int offset3 = 0;
         int q = length / 64;
         int r = length % 64;
+        TEventID eventIDMTE2ToS = GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE2_S>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+        GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE2_S>(eventIDMTE2ToS);
+
+        TEventID eventIDVToS = GetTPipePtr()->AllocEventID<AscendC::HardEvent::V_S>();
         for (int j = 0; j < realM; ++j)
         {
             T ljj = srcLocal.GetValue(offset3 + j);
-            if (ljj > 0)
+            if (ljj <= 0)
             {
-                T colScalar = 1 / sqrt(ljj);
-
-                AscendC::Muls(srcLocal[offset3], srcLocal[offset3], colScalar, length);
+                break;
+            }
+            T colScalar = 1 / sqrt(ljj);
+            AscendC::Muls(srcLocal[offset3], srcLocal[offset3], colScalar, length);
+            if (j + 1 < realM)
+            {
+                AscendC::PipeBarrier<PIPE_V>();
                 AscendC::Brcb(tmpLocal, srcLocal[offset3], realM / 8, {1, 8});
+                AscendC::PipeBarrier<PIPE_V>();
                 Muls(tmpLocal, tmpLocal, T(-1), 8 * realM);
-
+                AscendC::PipeBarrier<PIPE_V>();
                 for (int i = 0; i < q; i++)
                 {
                     AscendC::MulAddDst(srcLocal[offset3 + length + i * 64], srcLocal[offset3 + i * 64],
@@ -159,17 +172,16 @@ class LLCustom
                                        tmpLocal[8 * (j + 1)], r, realM - j - 1,
                                        {1, 1, 0, static_cast<uint8_t>(length / 8), 0, 1});
                 }
-            }
-            else
-            {
-                j = realM;
+                AscendC::SetFlag<AscendC::HardEvent::V_S>(eventIDVToS);
+                AscendC::WaitFlag<AscendC::HardEvent::V_S>(eventIDVToS);
             }
             offset3 += length;
         }
+        GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::V_S>(eventIDVToS);
     }
 
     __aicore__ inline void CopyOutPanels(LocalTensor<T> &srcLocal, int MatAOffset, int offset, int realM, int p,
-                                         int length, int32_t eventIDVToMTE3)
+                                         int length)
     {
         DataCopyParams copyOutParams1{static_cast<uint16_t>(realM), static_cast<uint16_t>(realM / 8),
                                       static_cast<uint16_t>(p * realM / 8), static_cast<uint16_t>((padN - realM) / 8)};
@@ -177,6 +189,7 @@ class LLCustom
                                       static_cast<uint16_t>(realM / 8), static_cast<uint16_t>((padN - p * realM) / 8)};
 
         // CopyOut
+        TEventID eventIDVToMTE3 = GetTPipePtr()->AllocEventID<AscendC::HardEvent::V_MTE3>();
         AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
         AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
 
@@ -184,19 +197,24 @@ class LLCustom
         {
             DataCopy(aGlobal[MatAOffset], srcLocal, copyOutParams1);
         }
-        DataCopy(aGlobal[MatAOffset + offset], srcLocal[realM], copyOutParams2);
+        if (p > 0)
+        {
+            DataCopy(aGlobal[MatAOffset + offset], srcLocal[realM], copyOutParams2);
 
-        int32_t eventIDMTE3ToV = static_cast<int32_t>(GetTPipePtr()->FetchEventID(AscendC::HardEvent::MTE3_V));
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+            TEventID eventIDMTE3ToV = GetTPipePtr()->AllocEventID<AscendC::HardEvent::MTE3_V>();
+            AscendC::SetFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+            AscendC::WaitFlag<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
+            GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::MTE3_V>(eventIDMTE3ToV);
 
-        int len = length * realM;
-        Muls(srcLocal, srcLocal, T(-1), len);
+            int len = length * realM;
+            Muls(srcLocal, srcLocal, T(-1), len);
 
-        AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
-        AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+            AscendC::SetFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
+            AscendC::WaitFlag<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
 
-        DataCopy(workGlobal2[MatAOffset + offset], srcLocal[realM], copyOutParams2);
+            DataCopy(workGlobal2[MatAOffset + offset], srcLocal[realM], copyOutParams2);
+        }
+        GetTPipePtr()->ReleaseEventID<AscendC::HardEvent::V_MTE3>(eventIDVToMTE3);
     }
 };
 

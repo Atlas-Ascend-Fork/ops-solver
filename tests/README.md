@@ -198,6 +198,7 @@ tests/<op>/
 | tests/sgels/ut/test_host_sgels_xlarft_empty_stream_guard.py | aclsolverSSgels / aclsolverXlarft 在空问题早退前强制校验已绑定流与 ResolveEntryStream 返回值回归 | HostUT | src/sgels/arch35/sgels_host.cpp、src/xlarft/arch35/xlarft_host.cpp、测试自身 |
 | tests/common/test_host_getrs_handle_order.py | aclsolverSgetrs/aclsolverCgetrs 在 CheckArgs 与 ValidatePivots 前先校验 handle 与 stream（#1548） | HostUT | src/sgetrs/sgetrs_host.cpp、src/cgetrs/cgetrs_host.cpp、测试自身 |
 | tests/spotrf/ut/test_host_spotrf_handle_stream_order.py | aclsolverSpotrf 在参数与 Device 指针查询前先校验 handle 与 stream（#1549） | HostUT | src/spotrf/spotrf_host.cpp、测试自身 |
+| tests/spotrf/ut/test_host_spotrf_potrf_panel.py | LLCustom 面板 Cholesky 分解校验 p=0 零长 DataCopy、末列越界 MulAddDst、流水同步与事件释放回归（#1801） | HostUT | src/spotrf/kernel/potrf.hpp、测试自身 |
 | tests/cgeqrf/ut/test_host_cgeqrf_handle_stream_order.py | aclsolverCgeqrf 在参数与 Device 指针查询前先校验 handle 与 stream（#1552） | HostUT | src/cgeqrf/cgeqrf_host.cpp、测试自身 |
 | tests/utils/test_host_c64_kernel_reciprocal.py | c64 复数归一化倒数、极值预缩放、零/NaN/Inf 边界传播与选主元和向量同步守卫回归（#1653） | HostUT | src/utils/kernel/c64/complex_reciprocal.hpp、src/utils/kernel/c64/getf2.hpp、src/utils/kernel/c64/trsm_upper_custom.hpp、测试自身 |
 | tests/cmatinv_batched/ut/test_host_cmatinv_batched_pivot.py | ComplexBatchVector::NormalizePivot 极值主元 2 的幂次预缩放回归，保持 2 次向量除法并覆盖次正规与超大主元 IEEE/FTZ 精度（#1809） | HostUT | src/utils/complex_solver_batch_vector.hpp、测试自身 |
