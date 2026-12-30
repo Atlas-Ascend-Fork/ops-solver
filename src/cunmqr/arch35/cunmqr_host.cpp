@@ -45,7 +45,17 @@ bool WorkspaceSize(const ComplexQrCall& c, size_t& bytes)
 int CheckExecution(const ComplexQrCall&, int*, bool) { return 0; }
 void Execute(float* a, float* tau, float* b, float*, float* work, int* info, ComplexQrShape s, void* stream)
 {
-    ComplexQrApply(a, tau, b, work, s, stream);
+    if (s.k == 1)
+    {
+        const bool right = s.side != 0;
+        const uint32_t count = right ? s.m : s.n;
+        LaunchSingleReflector(ComplexQrBlocks(count), stream, a, tau, b, right ? s.n : s.m, s.ldb, count, right,
+                              s.trans == 2);
+    }
+    else
+    {
+        ComplexQrApply(a, tau, b, work, s, stream);
+    }
     ComplexQrInfo(info, 0, stream);
 }
 const ComplexQrPolicy POLICY = {

@@ -18,6 +18,7 @@
  */
 
 #include "../kernel/ormqr_mix.hpp"
+#include "../../utils/qr_single_reflector.h"
 
 void sormqr_kernel_do(uint32_t numBlocks, void *stream, GM_ADDR A, GM_ADDR tau, GM_ADDR C, GM_ADDR workspace,
                       GM_ADDR devInfo,
@@ -25,6 +26,15 @@ void sormqr_kernel_do(uint32_t numBlocks, void *stream, GM_ADDR A, GM_ADDR tau, 
                       uint32_t side, uint32_t trans, int64_t offY, int64_t offT, int64_t offG, int64_t offW,
                       int64_t offW2, int64_t offP, int64_t capP)
 {
+    if (k == 1)
+    {
+        const bool right = side != 0;
+        SingleReflector::ApplyKernel<false><<<numBlocks, nullptr, stream>>>(
+            reinterpret_cast<__gm__ const float *>(A), reinterpret_cast<__gm__ const float *>(tau),
+            reinterpret_cast<__gm__ float *>(C), right ? n : m, ldc, right ? m : n, right, trans != 0,
+            reinterpret_cast<__gm__ int32_t *>(devInfo));
+        return;
+    }
     // GM_ADDR 在 kernel 编译单元里是 __gm__ uint8_t*，不能 reinterpret_cast 成裸 float*，
     // 偏移一律按**字节**在 GM_ADDR 上做（host 传进来的是元素偏移）。
     constexpr int64_t kElem = static_cast<int64_t>(sizeof(float));

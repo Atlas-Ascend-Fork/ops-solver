@@ -205,9 +205,11 @@ aclsolverStatus_t SormqrLaunch(aclrtStream stream, bool isLeft, aclsolverOperati
 {
     const auto platform = platform_ascendc::PlatformAscendCManager::GetInstance();
     SOLVER_ECHECK(platform != nullptr, "aclsolverSormqr: 取平台信息失败。", ACLSOLVER_STATUS_INTERNAL_ERROR);
-    // MIX kernel 的 blockDim 以 AIC 块数为单位（每块配 2 个 AIV）
-    const uint32_t numBlocks = platform->GetCoreNumAic();
-    SOLVER_ECHECK(numBlocks > 0, "aclsolverSormqr: AIC 核数为 0。", ACLSOLVER_STATUS_INTERNAL_ERROR);
+    // 单反射每个 AIV 处理一列或一行，MIX 内核仍按 AIC 块数下发。
+    const uint32_t vectors = isLeft ? ni : mi;
+    const uint32_t numBlocks =
+        ki == 1 ? std::min<uint32_t>(vectors, platform->GetCoreNumAiv()) : platform->GetCoreNumAic();
+    SOLVER_ECHECK(numBlocks > 0, "aclsolverSormqr: 可用计算核数为 0。", ACLSOLVER_STATUS_INTERNAL_ERROR);
 
     // 实数下 ACLSOLVER_OP_C 与 OP_T 等价（共轭转置 = 转置），kernel 只认 0/1
     const uint32_t transFlag = (trans == ACLSOLVER_OP_N) ? 0u : 1u;

@@ -9,6 +9,7 @@
  */
 #include "../../utils/complex_qr/arch35/complex_qr_finite.h"
 #include "../../utils/complex_qr/arch35/complex_qr_launch.h"
+#include "../../utils/qr_single_reflector.h"
 #include "complex_qr_panel_simd.h"
 #include "cunmqr_apply_helpers.h"
 #include "cunmqr_internal.h"
@@ -70,6 +71,13 @@ __global__ __aicore__ void ApplySequenceKernel(__gm__ const float* a, __gm__ con
     }
 }
 }  // namespace
+
+void LaunchSingleReflector(uint32_t blocks, void* stream, const float* a, const float* tau, float* c, uint32_t order,
+                           uint64_t ldc, uint32_t count, bool right, bool adjoint)
+{
+    SingleReflector::ApplyKernel<true>
+        <<<blocks, nullptr, stream>>>(a, tau, c, order, ldc, count, right, adjoint, nullptr);
+}
 
 void LaunchApplySequenceKernel(uint32_t blocks, void* stream, const float* a, const float* tau, float* c,
                                uint32_t order, uint64_t lda, uint64_t ldc, uint32_t kCount, uint32_t count, bool right,

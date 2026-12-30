@@ -49,7 +49,11 @@ bool IsTestDeviceBuffer(const void* p) {
 using I = int32_t; using L = int64_t; using U = uint32_t; using G = uint8_t*;  // G 与 utils/gm_addr.h 的 GM_ADDR 一致
 void sgeqrf_kernel_do(U, void*, G, G, G, I, I, I, I, I, I, L, L, L, L, G) { ++g_kernels; }
 void sorgqr_kernel_do(U, void*, G, G, G, I, I, I, I, I, I, L, L, L, L, L, L, G) { ++g_kernels; }
-void sormqr_kernel_do(U, void*, G, G, G, G, G, I, I, I, I, I, I, I, U, U, L, L, L, L, L, L, L) { ++g_kernels; }
+static U mq_blocks = 0;
+void sormqr_kernel_do(U blocks, void*, G, G, G, G, G, I, I, I, I, I, I, I, U, U, L, L, L, L, L, L, L) {
+    ++g_kernels;
+    mq_blocks = blocks;
+}
 extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t h, aclrtStream* s) { *s = h; return {}; }
 #define PRINT(op) std::printf("RESULT " #op " %d %d %d %d %d\n", mode, int(st), g_info[0], got, g_kernels)
 int main() {
@@ -72,15 +76,19 @@ int main() {
         if (mode < 4) st = aclsolverSorgqr_bufferSize(&g_h, m, n, k, g_a, lda, g_tau, lw);
         else st = aclsolverSorgqr(&g_h, m, n, k, g_a, lda, g_tau, g_w, lwork, info); PRINT(gq);
     }
-    for (int mode = 0; mode < 10; ++mode) {
+    for (int mode = 0; mode < 12; ++mode) {
         g_kernels = 0; g_info[0] = -99; aclsolverStatus_t st;
         int m = 8, n = 4, k = 2, lda = 8, ldc = 8, lwork = 1 << 20, got = -7; int* lw = &got; int* info = g_info;
         aclsolverSideMode_t side = ACLSOLVER_SIDE_LEFT; aclsolverOperation_t trans = ACLSOLVER_OP_N;
         if (mode == 0) side = aclsolverSideMode_t(7); if (mode == 1) lw = nullptr; if (mode == 2 || mode == 9) k = 0;
         if (mode == 4) trans = aclsolverOperation_t(7); if (mode == 5) k = 9; if (mode == 6) lda = 3;
         if (mode == 7) ldc = 3; if (mode == 8) lwork = 1;
+        if (mode == 10) k = 1;
+        if (mode == 11) { k = 1; side = ACLSOLVER_SIDE_RIGHT; m = ldc = 64; }
         if (mode < 3) st = aclsolverSormqr_bufferSize(&g_h, side, trans, m, n, k, g_a, lda, g_tau, g_c, ldc, lw);
         else st = aclsolverSormqr(&g_h, side, trans, m, n, k, g_a, lda, g_tau, g_c, ldc, g_w, lwork, info); PRINT(mq);
+        if ((mode == 3 && mq_blocks != 2) || (mode == 10 && mq_blocks != 4) || (mode == 11 && mq_blocks != 48))
+            return 1;
     }
 }
 """
@@ -92,7 +100,7 @@ QR_CASES = (
     "gq 0 3 -99 -7 0|gq 1 3 -99 -7 0|gq 2 7 -99 -7 0|gq 3 0 -99 17024 0|gq 4 3 -3 -7 0|gq 5 3 -5 -7 0|"
     "gq 6 3 -8 -7 0|gq 7 0 -99 -7 1|gq 8 0 0 -7 0|gq 9 3 -99 -7 0|"
     "mq 0 3 -99 -7 0|mq 1 3 -99 -7 0|mq 2 0 -99 0 0|mq 3 0 -99 -7 1|mq 4 3 -2 -7 0|mq 5 3 -5 -7 0|"
-    "mq 6 3 -7 -7 0|mq 7 3 -10 -7 0|mq 8 3 -12 -7 0|mq 9 0 0 -7 0"
+    "mq 6 3 -7 -7 0|mq 7 3 -10 -7 0|mq 8 3 -12 -7 0|mq 9 0 0 -7 0|mq 10 0 -99 -7 1|mq 11 0 -99 -7 1"
 )
 
 
