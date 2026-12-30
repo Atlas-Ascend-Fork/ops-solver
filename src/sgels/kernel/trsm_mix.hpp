@@ -162,6 +162,67 @@ __aicore__ inline void TrsmLoadDiagBlock(const AscendC::GlobalTensor<float>& A, 
     AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
 }
 
+__aicore__ inline bool IsSubnormalFloat(float x)
+{
+    union
+    {
+        float value;
+        uint32_t bits;
+    } raw{x};
+    const uint32_t mag = raw.bits & 0x7fffffffU;
+    return mag > 0U && mag < 0x00800000U;
+}
+
+__aicore__ inline float ScaleByPow24(float x)
+{
+    union
+    {
+        float value;
+        uint32_t bits;
+    } raw{x};
+    const uint32_t mag = raw.bits & 0x7fffffffU;
+    if (mag > 0U && mag < 0x00800000U)
+    {
+        // Bias exponent to 2^-102 preserving sign, then subtract signed 2^-102:
+        // computes exact x * 2^24 with strictly normal operands and output under DAZ/FTZ.
+        const uint32_t sign = raw.bits & 0x80000000U;
+        raw.bits = sign | 0x0c800000U | mag;
+        union
+        {
+            float value;
+            uint32_t bits;
+        } bias;
+        bias.bits = sign | 0x0c800000U;
+        return raw.value - bias.value;
+    }
+    return x * 0x1p24f;
+}
+
+__aicore__ inline float SafeTrsmDivide(float rhs, float diagR)
+{
+    constexpr float SUBNORMAL_UNSCALE = 0x1p-24f;
+    union
+    {
+        float value;
+        uint32_t bits;
+    } dRaw{diagR};
+    if ((dRaw.bits & 0x7fffffffU) == 0U)
+    {
+        const float signedInf = ((dRaw.bits & 0x80000000U) != 0U) ? -__builtin_inff() : __builtin_inff();
+        const float normRhs = IsSubnormalFloat(rhs) ? ScaleByPow24(rhs) : rhs;
+        return normRhs * signedInf;
+    }
+    if (IsSubnormalFloat(diagR))
+    {
+        return ScaleByPow24(rhs) / ScaleByPow24(diagR);
+    }
+    if (IsSubnormalFloat(rhs))
+    {
+        return (ScaleByPow24(rhs) / diagR) * SUBNORMAL_UNSCALE;
+    }
+    return rhs / diagR;
+}
+
 /// 块内回代一列：x(i) /= R(i,i)，然后 x(0..i-1) -= x(i)*R(0..i-1, i)。
 /// 每步 1 次标量除 + 2 个向量指令（长度 <= nb），**不是** nb^2/2 次标量 FMA。
 __aicore__ inline void TrsmSolveOneCol(const AscendC::LocalTensor<float>& col, const AscendC::LocalTensor<float>& rl,
@@ -178,7 +239,7 @@ __aicore__ inline void TrsmSolveOneCol(const AscendC::LocalTensor<float>& col, c
         const float diagR = rl.GetValue(i * nb + i);
         // 先对倒数舍入再乘可能使可表示的商溢出。
         const float rhs = col.GetValue(i);
-        const float xi = (diagR != 0.0f) ? (rhs / diagR) : (rhs * __builtin_inff());
+        const float xi = SafeTrsmDivide(rhs, diagR);
         col.SetValue(i, xi);
         if (i > 0)
         {

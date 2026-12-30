@@ -156,6 +156,7 @@ tests/<op>/
 | tests/sgeqrf/ut/test_host_sgeqrf_larfg_scaled.py | QrCore::LarfgScaled 的极小/次正规 cmax 防倒数溢出与极大 denUnit 分母定标缩放在 Host 编译回归 | HostUT | src/sgeqrf/kernel/householder.hpp、测试自身 |
 | tests/sgels/ut/test_host_sgels_accuracy_verdict.py | SSgels 测试 TU 整体编译：非有限解和残差必须判 FAILED（-O0/-O2 双档；需要 C++17 编译器与 CANN 头文件，环境缺失或 UBSan 运行库缺失自动 skip） | HostUT | tests/sgels/sgels_test.cpp、tests/utils/test_utils.h、tests/sgels/ut/sgels_accuracy、测试自身 |
 | tests/sgels/ut/test_host_sgels_pointer_guards.py | aclsolverSSgels 的 dinfo 设备指针与 niter Host 指针前置校验：拒绝 Host/未注册 dinfo 与 Device niter（含坏形状与空问题快速路径） | HostUT | src/sgels/arch35/sgels_host.cpp、测试自身 |
+| tests/sgels/ut/test_host_sgels_trsm_divide.py | sgels TrsmSolveOneCol SafeTrsmDivide 保留 ±0.0f 无穷符号并用位偏置预缩放规避 DAZ/FTZ 次正规冲零 Host 回归 | HostUT | src/sgels/kernel/trsm_mix.hpp、测试自身 |
 | tests/utils/test_host_qr_sweep.py | QR 扫描清单没有可用行时报错，合法行可进入回调 | HostUT | tests/utils/qr_test_utils.h、tests/sgels/ut/sgels_accuracy、测试自身 |
 | tests/utils/test_host_qr_file_case.py | 实数 QR 文件模式公共头在 Host 编译执行：严格整数解析、行/列主序双向转换、文件字节数与零形状拒绝、padding 非有限不影响实际写出区域；并编译 sorgqr_test 整个 TU，以 Host 桩执行 --files 的输入、设备 Org2r、Q/tau 写出和非法参数路径 | HostUT | tests/utils/qr_file_case.h、qr_test_utils.h、test_utils.h、tests/sorgqr/sorgqr_test.cpp、src/sgeqrf/kernel/householder.hpp、共享 ACL 夹具、测试自身 |
 | tests/complex_solver/ut/test_host_residual_test_cli.py | residual_test 的 --limit 0/-N、--iterations 负值与空用例集在进入设备前拒绝（argparse 退出码 2），正数 limit 恰运行该数量用例（#784） | HostUT | tests/complex_solver/residual_test.py、测试自身 |
