@@ -135,11 +135,7 @@ __simt_callee__ inline void CompensatePanel(int validRows, int panelRows, int co
         WriteUB(low, r, remainder);
     }
     asc_syncthreads();
-    int rowShift = 0;
-    while ((1 << rowShift) < panelRows)
-    {
-        ++rowShift;
-    }
+    int rowShift = PackedRowShift(panelRows);
     int rowSlots = 1 << rowShift;
     for (int pos = threadIdx.x; pos < completed * rowSlots; pos += PANEL_IO_THREADS)
     {
@@ -853,15 +849,8 @@ __simt_vf__ __aicore__ __launch_bounds__(PANEL_IO_THREADS) void PackedPanelIOVF(
     int64_t total = static_cast<int64_t>(batch) << matrixShift,
             stride = static_cast<int64_t>(capacity) * GRAM_COMPONENT_ROWS;
     int firstMatrix = flat >> matrixShift;
-    int rowShift = 0, colShift = 0;
-    while ((1 << rowShift) < active)
-    {
-        ++rowShift;
-    }
-    while ((1 << colShift) < width)
-    {
-        ++colShift;
-    }
+    int rowShift = PackedRowShift(active);
+    int colShift = PackedRowShift(width);
     int rowSlots = 1 << rowShift, colSlots = 1 << colShift;
     if (!output)
     {
