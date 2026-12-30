@@ -43,40 +43,49 @@
 #include "gemm.hpp"
 
 template <typename T>
+__aicore__ inline void CopyNd2NzTile(LocalTensor<T>& dstLocal, const GlobalTensor<T>& srcGlobal, int baseOffset,
+                                     int nCount, int dCount, int srcStride, int dstC0Stride)
+{
+    if (nCount <= 0 || dCount <= 0)
+    {
+        return;
+    }
+    if (nCount > 1 && static_cast<uint64_t>(srcStride) > 0xffffULL)
+    {
+        constexpr int c0 = 32 / static_cast<int>(sizeof(T));
+        Nd2NzParams sliceParams{1, 1, static_cast<uint16_t>(dCount), 0, 0, static_cast<uint16_t>(dstC0Stride), 1, 1};
+        for (int r = 0; r < nCount; ++r)
+        {
+            const int64_t gmOffset = static_cast<int64_t>(baseOffset) + static_cast<int64_t>(r) * srcStride;
+            DataCopy(dstLocal[r * c0], srcGlobal[gmOffset], sliceParams);
+        }
+        return;
+    }
+    Nd2NzParams intriParams{1,
+                            static_cast<uint16_t>(nCount),
+                            static_cast<uint16_t>(dCount),
+                            0,
+                            static_cast<uint16_t>(nCount > 1 ? srcStride : 0),
+                            static_cast<uint16_t>(dstC0Stride),
+                            1,
+                            1};
+    DataCopy(dstLocal, srcGlobal[baseOffset], intriParams);
+}
+
+template <typename T>
 template <bool trans, bool neg>
 __aicore__ inline void CMatmulCustom<T>::CopyInATile(int offsetA_1, const GlobalTensor<T>& srcGlobal,
                                                      TQue<QuePosition::A1, 2>& inQueue)
 {
     LocalTensor<T> a1Local = inQueue.AllocTensor<T>();
+    const GlobalTensor<T>& src = neg ? extGlobal : srcGlobal;
     if constexpr (trans)
     {
-        Nd2NzParams intriParamsMatA{1,
-                                    static_cast<uint16_t>(totalKALigned),
-                                    static_cast<uint16_t>(tailMAligned),
-                                    0,
-                                    static_cast<uint16_t>(strideA),
-                                    static_cast<uint16_t>(totalKALigned),
-                                    1,
-                                    1};
-        if constexpr (!neg)
-            DataCopy(a1Local, srcGlobal[offsetA_1], intriParamsMatA);
-        else
-            DataCopy(a1Local, extGlobal[offsetA_1], intriParamsMatA);
+        CopyNd2NzTile(a1Local, src, offsetA_1, totalKALigned, tailMAligned, strideA, totalKALigned);
     }
     else
     {
-        Nd2NzParams intriParamsMatA{1,
-                                    static_cast<uint16_t>(tailM),
-                                    static_cast<uint16_t>(totalKALigned),
-                                    0,
-                                    static_cast<uint16_t>(strideA),
-                                    static_cast<uint16_t>(tailMAligned),
-                                    1,
-                                    1};
-        if constexpr (!neg)
-            DataCopy(a1Local, srcGlobal[offsetA_1], intriParamsMatA);
-        else
-            DataCopy(a1Local, extGlobal[offsetA_1], intriParamsMatA);
+        CopyNd2NzTile(a1Local, src, offsetA_1, tailM, totalKALigned, strideA, tailMAligned);
     }
     inQueue.EnQue(a1Local);
 }
@@ -101,39 +110,14 @@ __aicore__ inline void CMatmulCustom<T>::CopyInBTile(int offsetB_1, const Global
                                                      TQue<QuePosition::B1, 2>& inQueue)
 {
     LocalTensor<T> b1Local = inQueue.AllocTensor<T>();
+    const GlobalTensor<T>& src = neg ? extGlobal : srcGlobal;
     if constexpr (trans)
     {
-        Nd2NzParams intriParamsMatB{
-            1,
-            static_cast<uint16_t>(tailN),
-            static_cast<uint16_t>(totalKALigned),
-            0,
-            static_cast<uint16_t>(strideB),
-            static_cast<uint16_t>(tailNAligned),
-            1,
-            1,
-        };
-        if constexpr (!neg)
-            DataCopy(b1Local, srcGlobal[offsetB_1], intriParamsMatB);
-        else
-            DataCopy(b1Local, extGlobal[offsetB_1], intriParamsMatB);
+        CopyNd2NzTile(b1Local, src, offsetB_1, tailN, totalKALigned, strideB, tailNAligned);
     }
     else
     {
-        Nd2NzParams intriParamsMatB{
-            1,
-            static_cast<uint16_t>(totalKALigned),
-            static_cast<uint16_t>(tailNAligned),
-            0,
-            static_cast<uint16_t>(strideB),
-            static_cast<uint16_t>(totalKALigned),
-            1,
-            1,
-        };
-        if constexpr (!neg)
-            DataCopy(b1Local, srcGlobal[offsetB_1], intriParamsMatB);
-        else
-            DataCopy(b1Local, extGlobal[offsetB_1], intriParamsMatB);
+        CopyNd2NzTile(b1Local, src, offsetB_1, totalKALigned, tailNAligned, strideB, totalKALigned);
     }
     inQueue.EnQue(b1Local);
 }
