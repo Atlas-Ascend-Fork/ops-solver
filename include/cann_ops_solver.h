@@ -504,6 +504,32 @@ extern "C"
                                               float* const Ainv[], int lda_inv, int* info, int batchSize);
 
     /**
+     * @brief Query Device and Host workspace sizes in bytes for aclsolverDnXhetrs on Ascend 950PR/950DT.
+     * A and B may be null. Use the same pivoting mode in both calls. Supply two distinct Host outputs.
+     * A and B must use the same type (complex FP32 or FP64).
+     */
+    aclsolverStatus_t aclsolverDnXhetrs_bufferSize(aclsolverHandle_t handle, aclsolverParams_t params,
+                                                   aclsolverFillMode_t uplo, int64_t n, int64_t nrhs,
+                                                   aclsolverDataType_t dataTypeA, const void* A, int64_t lda,
+                                                   const int64_t* ipiv, aclsolverDataType_t dataTypeB, void* B,
+                                                   int64_t ldb, size_t* workspaceInBytesOnDevice,
+                                                   size_t* workspaceInBytesOnHost);
+
+    /**
+     * @brief Solve a Hermitian indefinite system with read-only Xhetrf factors.
+     * Overwrite the n by nrhs Device matrix B. Both matrices are column-major with lda, ldb >= max(1,n).
+     * ipiv holds n one-based Device indices, or null for unpivoted factors. params is null or a live object from
+     * aclsolverDnCreateParams. Bind a non-null stream. FP32 runs asynchronously. FP64 synchronizes before using 8-byte
+     * aligned Host workspace. info is a Device integer receiving zero on success or a negative argument index excluding
+     * handle. Supply nonsingular factors and disjoint, naturally aligned buffers.
+     */
+    aclsolverStatus_t aclsolverDnXhetrs(aclsolverHandle_t handle, aclsolverParams_t params, aclsolverFillMode_t uplo,
+                                        int64_t n, int64_t nrhs, aclsolverDataType_t dataTypeA, const void* A,
+                                        int64_t lda, const int64_t* ipiv, aclsolverDataType_t dataTypeB, void* B,
+                                        int64_t ldb, void* bufferOnDevice, size_t workspaceInBytesOnDevice,
+                                        void* bufferOnHost, size_t workspaceInBytesOnHost, int* info);
+
+    /**
      * @brief Query the workspace for a complex Hermitian Cholesky factorization.
      *
      * No device work is launched. Workspace counts are complex elements, not bytes.

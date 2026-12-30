@@ -143,6 +143,14 @@
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./zh/xhetrs.md">xhetrs</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core / Host CPU（按精度分发）</td>
+    <td>使用已有的分解结果求解复 Hermitian 不定线性方程组，支持多列右端项。</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./zh/cmatinv_batched.md">cmatinv_batched</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -406,6 +414,8 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverSgetri](zh/sgetri.md) | 单精度实数矩阵求逆，输入LU和主元 |
 | [aclsolverDnXtrtri_bufferSize](zh/xtrtri_buffer_size.md) | 查询三角矩阵求逆所需的 Device 和 Host 工作区字节数。 |
 | [aclsolverDnXtrtri](zh/xtrtri.md) | 原地求上三角或下三角矩阵的逆，支持单位对角和非单位对角。 |
+| [aclsolverDnXhetrs_bufferSize](zh/xhetrs_buffer_size.md) | 查询求解复 Hermitian 不定线性方程组所需的 Device 和 Host 工作区字节数。 |
+| [aclsolverDnXhetrs](zh/xhetrs.md) | 使用已有的分解结果求解复 Hermitian 不定线性方程组，支持多列右端项。 |
 | [aclsolverSgetriBatched](zh/sgetri_batched.md) | 单精度实数批量求逆，输入LU和主元 |
 | [aclsolverSmatinvBatched](zh/smatinv_batched.md) | 单精度实数小矩阵直接批量求逆，n≤32 |
 | [aclsolverCmatinvBatched](zh/cmatinv_batched.md) | 原始复数小矩阵直接批量求逆，n≤32、`0≤batchSize≤10000000`，Device指针数组 |
