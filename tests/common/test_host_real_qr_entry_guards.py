@@ -119,3 +119,111 @@ def qr_entries(tmp_path_factory):
 def test_real_qr_host_entry_guards(qr_entries, case):
     """守卫按 -<参数序号> 回写 devInfo 并拒绝、查询入口不写回 Lwork、kernel 不下发；合法形状照常下发。"""
     assert case in qr_entries, case
+
+
+STREAM_GUARD_DRIVER = r"""#include "cann_ops_solver.h"
+#include <cstdio>
+
+static float g_a[1 << 14];
+static float g_tau[64];
+static float g_c[1 << 12];
+static float g_w[1 << 20];
+static int g_info[2] = {-99, -99};
+static int g_kernels = 0;
+static int g_h = 0;
+static aclsolverStatus_t g_stream_rc = ACLSOLVER_STATUS_SUCCESS;
+static aclrtStream g_stream_val = &g_h;
+
+bool IsTestDeviceBuffer(const void* p) {
+    return p == g_a || p == g_tau || p == g_c || p == g_w || p == g_info;
+}
+
+using I = int32_t;
+using L = int64_t;
+using U = uint32_t;
+using G = uint8_t*;
+
+void sgeqrf_kernel_do(U, void*, G, G, G, I, I, I, I, I, I, L, L, L, L, G) {
+    ++g_kernels;
+}
+void sorgqr_kernel_do(U, void*, G, G, G, I, I, I, I, I, I, L, L, L, L, L, L, G) {
+    ++g_kernels;
+}
+void sormqr_kernel_do(
+    U, void*, G, G, G, G, G, I, I, I, I, I, I, I, U, U, L, L, L, L, L, L, L) {
+    ++g_kernels;
+}
+
+extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t, aclrtStream* s) {
+    *s = g_stream_val;
+    return g_stream_rc;
+}
+
+int main() {
+    auto check_case = [](int idx, aclsolverStatus_t rc, aclrtStream val, bool empty,
+                         aclsolverStatus_t want) {
+        g_stream_rc = rc;
+        g_stream_val = val;
+        g_kernels = 0;
+        g_info[0] = -99;
+        aclsolverStatus_t st = ACLSOLVER_STATUS_SUCCESS;
+        if (idx == 0) {
+            st = aclsolverSgeqrf(&g_h, 8, empty ? 0 : 4, g_a, 8, g_tau, g_w, 1 << 20, g_info);
+        } else if (idx == 1) {
+            st = aclsolverSorgqr(
+                &g_h, 8, empty ? 0 : 4, empty ? 0 : 2, g_a, 8, g_tau, g_w, 1 << 20, g_info);
+        } else {
+            st = aclsolverSormqr(
+                &g_h, ACLSOLVER_SIDE_LEFT, ACLSOLVER_OP_N, 8, 4, empty ? 0 : 2,
+                g_a, 8, g_tau, g_c, 8, g_w, 1 << 20, g_info);
+        }
+        if (st != want || g_info[0] != -99 || g_kernels != 0) {
+            std::printf("FAIL op=%d empty=%d st=%d want=%d info=%d kernels=%d\n",
+                        idx, int(empty), int(st), int(want), g_info[0], g_kernels);
+            return 1;
+        }
+        return 0;
+    };
+    int fails = 0;
+    for (int i = 0; i < 3; ++i) {
+        fails += check_case(
+            i, ACLSOLVER_STATUS_SUCCESS, nullptr, true, ACLSOLVER_STATUS_INVALID_VALUE);
+        fails += check_case(
+            i, ACLSOLVER_STATUS_INTERNAL_ERROR, &g_h, true, ACLSOLVER_STATUS_INTERNAL_ERROR);
+        fails += check_case(
+            i, ACLSOLVER_STATUS_INTERNAL_ERROR, &g_h, false, ACLSOLVER_STATUS_INTERNAL_ERROR);
+    }
+    return fails ? 1 : 0;
+}
+"""
+
+
+def test_real_qr_stream_guards_before_empty_exit_and_status_check(tmp_path):
+    """Stream checks must precede empty-shape exits even if *stream != nullptr."""
+    compiler = shutil.which("g++")
+    if compiler is None:
+        pytest.skip("g++ required for real QR guards")
+    (tmp_path / "acl").mkdir()
+    (tmp_path / "tiling/platform").mkdir(parents=True)
+    (tmp_path / "acl/acl.h").write_text(QR_ACL_STUB, encoding="utf-8")
+    for rel in ("acl/acl_rt.h", "tiling/platform/platform_ascendc.h"):
+        (tmp_path / rel).write_text('#include "acl/acl.h"', encoding="utf-8")
+    drv = tmp_path / "stream_driver.cpp"
+    binary = tmp_path / "stream_guards"
+    drv.write_text(STREAM_GUARD_DRIVER, encoding="utf-8")
+    hosts = [
+        f"src/{name}/arch35/{name}_host.cpp" for name in ("sgeqrf", "sorgqr", "sormqr")
+    ]
+    cmd = [
+        compiler,
+        "-std=c++17",
+        *QR_GXX,
+        f"-I{tmp_path}",
+        str(drv),
+        *hosts,
+        "-o",
+        str(binary),
+    ]
+    subprocess.run(cmd, cwd=ROOT, check=True)
+    res = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stdout + res.stderr

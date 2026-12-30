@@ -210,6 +210,13 @@ aclsolverStatus_t aclsolverSorgqr(aclsolverHandle_t handle, int m, int n, int k,
     const int32_t ni = static_cast<int32_t>(n);
     const int32_t ki = static_cast<int32_t>(k);
     const int32_t ldai = static_cast<int32_t>(lda);
+    SOLVER_ECHECK(devInfo != nullptr, "aclsolverSorgqr invalid param 9: devInfo is nullptr.",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
+    SOLVER_ECHECK(handle != nullptr, "aclsolverSorgqr: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
+    aclrtStream stream = nullptr;
+    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
+    SOLVER_ECHECK(stRt == ACLSOLVER_STATUS_SUCCESS, "aclsolverSorgqr: aclsolverGetStream 失败。", stRt);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverSorgqr: handle 未绑定流。", ACLSOLVER_STATUS_INVALID_VALUE);
     const aclsolverStatus_t stEntry = CheckSorgqrEntry(handle, mi, ni, ki, ldai, devInfo);
     if (stEntry != ACLSOLVER_STATUS_SUCCESS)
     {
@@ -243,12 +250,6 @@ aclsolverStatus_t aclsolverSorgqr(aclsolverHandle_t handle, int m, int n, int k,
     SOLVER_ECHECK(CheckDeviceSpans(devInfo, ki, ldai, ni, A, tau, work, lwork, ws.total) == ACLSOLVER_STATUS_SUCCESS,
                   "aclsolverSorgqr: workspace/设备指针校验失败（详见上方日志与 devInfo）。",
                   ACLSOLVER_STATUS_INVALID_VALUE);
-
-    aclrtStream stream = nullptr;
-    // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，
-    // 未绑定流的 handle 在消费点拒绝执行，不再静默改跑默认流。
-    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
-    SOLVER_ECHECK(stream != nullptr, "aclsolverSorgqr: aclsolverGetStream 失败或 handle 未绑定流。", stRt);
 
     // 成功路径上 devInfo 置 0 **交给 kernel 自己写**，不在 host 侧下 aclrtMemsetAsync：
     // 那是流上一条独立任务，实测 min 8.9 us，而小形状的整体地板只有 25 us（36% 都是它）。

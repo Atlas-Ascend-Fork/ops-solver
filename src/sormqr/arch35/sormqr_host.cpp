@@ -199,16 +199,10 @@ namespace
 ///
 /// 成功路径上 devInfo 置 0 **交给 kernel 自己写**，不在 host 侧下 aclrtMemsetAsync：
 /// 那是流上一条独立任务，实测 min 8.9 us，而小形状的整体地板只有 25 us（36% 都是它）。
-aclsolverStatus_t SormqrLaunch(aclsolverHandle_t handle, bool isLeft, aclsolverOperation_t trans, int32_t mi,
+aclsolverStatus_t SormqrLaunch(aclrtStream stream, bool isLeft, aclsolverOperation_t trans, int32_t mi,
                                int32_t ni, int32_t ki, int32_t ldai, int32_t ldci, const float *A, const float *tau,
                                float *C, float *work, int *devInfo, const WsLayout &ws)
 {
-    aclrtStream stream = nullptr;
-    // 双段空流守卫（issue #897，对齐 cgeqrf 家族口径）：GetStream 失败透传底层错误码，
-    // 未绑定流的 handle 在消费点拒绝执行，不再静默改跑默认流。
-    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
-    SOLVER_ECHECK(stream != nullptr, "aclsolverSormqr: aclsolverGetStream 失败或 handle 未绑定流。", stRt);
-
     const auto platform = platform_ascendc::PlatformAscendCManager::GetInstance();
     SOLVER_ECHECK(platform != nullptr, "aclsolverSormqr: 取平台信息失败。", ACLSOLVER_STATUS_INTERNAL_ERROR);
     // MIX kernel 的 blockDim 以 AIC 块数为单位（每块配 2 个 AIV）
@@ -289,6 +283,13 @@ aclsolverStatus_t aclsolverSormqr(aclsolverHandle_t handle, aclsolverSideMode_t 
     const int32_t ki = static_cast<int32_t>(k);
     const int32_t ldai = static_cast<int32_t>(lda);
     const int32_t ldci = static_cast<int32_t>(ldc);
+    SOLVER_ECHECK(devInfo != nullptr, "aclsolverSormqr invalid param 13: devInfo is nullptr.",
+                  ACLSOLVER_STATUS_INVALID_VALUE);
+    SOLVER_ECHECK(handle != nullptr, "aclsolverSormqr: handle is nullptr.", ACLSOLVER_STATUS_HANDLE_IS_NULLPTR);
+    aclrtStream stream = nullptr;
+    const aclsolverStatus_t stRt = ResolveEntryStream(handle, stream);
+    SOLVER_ECHECK(stRt == ACLSOLVER_STATUS_SUCCESS, "aclsolverSormqr: aclsolverGetStream 失败。", stRt);
+    SOLVER_ECHECK(stream != nullptr, "aclsolverSormqr: handle 未绑定流。", ACLSOLVER_STATUS_INVALID_VALUE);
     const aclsolverStatus_t entrySt = CheckSormqrEntry(handle, side, trans, mi, ni, ki, ldai, ldci, devInfo);
     if (entrySt != ACLSOLVER_STATUS_SUCCESS)
     {
@@ -331,5 +332,5 @@ aclsolverStatus_t aclsolverSormqr(aclsolverHandle_t handle, aclsolverSideMode_t 
         CheckDeviceSpans(devInfo, mi, ni, ki, ldai, ldci, A, tau, C, work, ws.total) == ACLSOLVER_STATUS_SUCCESS,
         "aclsolverSormqr: 设备指针归属/范围校验失败（详见上方日志与 devInfo）。", ACLSOLVER_STATUS_INVALID_VALUE);
 
-    return SormqrLaunch(handle, isLeft, trans, mi, ni, ki, ldai, ldci, A, tau, C, work, devInfo, ws);
+    return SormqrLaunch(stream, isLeft, trans, mi, ni, ki, ldai, ldci, A, tau, C, work, devInfo, ws);
 }
