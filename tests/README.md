@@ -36,6 +36,7 @@ tests/<op>/
 | tests/cholesky/ut/test_host_cholesky_entry.py | 实数 Cholesky 入口的参数和工作区 | HostUT | 对应 Host 实现、测试自身 |
 | tests/cpotrf/ut/test_host_cpotrf_guard_and_bad_alloc.py | aclsolverCpotrf 入口校验 A/info Host 指针与对齐，并回归验证 GenerateGemmWork 异常滞留释放策略（0749b97 已防护） | HostUT | src/cpotrf/cpotrf_host.cpp、src/utils/pivot_check.h、测试自身 |
 | tests/cholesky/ut/test_host_spotrf_small_inf_pivot.py | SmallFactorKernel（n<=8）校验 !isfinite(d) 拒绝 +Inf 对角元写 NaN 并上报 info=k+1 回归 | HostUT | src/cholesky/arch35/cholesky_simt.cpp、测试自身 |
+| tests/cholesky/ut/test_host_spotrf_medium_schur.py | Spotrf 中等阶矩阵的分块更新，覆盖上下三角存储、极小正规数、非紧凑 lda 和未使用三角区保护 | HostUT | src/cholesky/arch35/cholesky_vector.cpp |
 | tests/cholesky/ut/test_host_cholesky_overlap_wraparound.py | Cholesky::OverlapBadSlot 对批量矩阵槽位区间上界做 uintptr_t 溢出回绕拦截（覆盖 SpotrfBatched / SpotrsBatched，#1519） | HostUT | src/cholesky/arch35/cholesky_host.cpp、测试自身 |
 | tests/cholesky/ut/test_host_cpotrf_nonfinite_pivot.py | Cpotrf/CpotrfBatched 四条主元分解路径拦截 +Inf 非有限对角主元回归校验（#1550） | HostUT | src/cpotrf/arch35/cholesky_factor.cpp、测试自身 |
 | tests/cholesky/ut/test_host_cholesky_gm_stride_overflow.py | Cholesky::GmRowStrideOverflows 16 位 GM 行间隙边界：间隙 ≤0xffff 保持块拷贝、65536 为首个回退点、单行块数不触发逐行回退（编译期 static_assert + 运行时断言，#1744） | HostUT | src/utils/cholesky/cholesky_config.h、src/utils/cholesky/cholesky_copy_fallback.h、src/cpotrf/arch35/cholesky_factor.cpp、cholesky_panel.cpp、cholesky_schur.cpp、测试自身 |

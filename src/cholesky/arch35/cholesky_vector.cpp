@@ -1244,17 +1244,125 @@ __aicore__ inline void StoreMediumFactor(const GlobalFloat &ga, const MediumLayo
         }
     }
 }
-__aicore__ inline int FactorMediumResident(const GlobalFloat &ga, GM_ADDR productAddr, int64_t q, const MediumLayout &t,
-                                           const FactorBuffers &f)
+// For a positive definite matrix, the largest trailing diagonal also bounds
+// every entry of A22 and every squared row norm of the solved panel L21.
+__simd_vf__ void TrailingDiagonalPeak(__ubuf__ float *tile, __ubuf__ float *peak, uint32_t width)
+{
+    using namespace AscendC::MicroAPI;
+    MaskReg active = UpdateMask<float>(width);
+    RegTensor<uint32_t> offsets;
+    Arange((RegTensor<int32_t> &)offsets, int32_t(0));
+    Muls(offsets, offsets, uint32_t(DENSE_PITCH + 1), active);
+    RegTensor<float> diagonal, maximum;
+    Gather(diagonal, tile, offsets, active);
+    Abs(diagonal, diagonal, active);
+    Reduce<ReduceType::MAX>(maximum, diagonal, active);
+    uint32_t one = 1;
+    MaskReg first = UpdateMask<float>(one);
+    StoreAlign(peak, maximum, first);
+}
+
+__aicore__ inline bool TinyTrailingBlock(__ubuf__ float *tile, const LocalInt &status, int width)
 {
     using namespace AscendC;
+    auto peak = status.ReinterpretCast<float>();
+    TrailingDiagonalPeak(tile, (__ubuf__ float *)peak.GetPhyAddr(), width);
+    SetFlag<HardEvent::V_S>(EVENT_ID0);
+    WaitFlag<HardEvent::V_S>(EVENT_ID0);
+    bool tiny = peak.GetValue(0) < 0x1p-96f;
+    SetFlag<HardEvent::S_V>(EVENT_ID0);
+    WaitFlag<HardEvent::S_V>(EVENT_ID0);
+    return tiny;
+}
+
+// Rebuild 2^48 * (A22 - L21 L21^T) before factoring. Scaling an already
+// rounded Gram product would not recover entries flushed to zero by the cube.
+__simd_vf__ void ScaledSchurUpdate(__ubuf__ float *tile, __ubuf__ float *panel, uint32_t width)
+{
+    using namespace AscendC::MicroAPI;
+    uint32_t length = width;
+    MaskReg full = UpdateMask<float>(length);
+    RegTensor<int32_t> rows;
+    Arange(rows, int32_t(0));
+    for (uint32_t c = 0; c < width; ++c)
+    {
+        MaskReg active;
+        Compares<int32_t, AscendC::CMPMODE::GE>(active, rows, int32_t(c), full);
+        RegTensor<float> sum, current;
+        Duplicate(sum, 0.0f);
+        for (uint32_t k = 0; k < PANEL; ++k)
+        {
+            RegTensor<float> column, alpha, product;
+            LoadAlign(column, panel + k * DENSE_PITCH);
+            LoadAlign<float, LoadDist::DIST_BRC_B32>(alpha, panel + k * DENSE_PITCH + c);
+            Muls(column, column, 0x1p48f, active);
+            Mul(product, column, alpha, active);
+            Add(sum, sum, product, active);
+        }
+        LoadAlign(current, tile + c * DENSE_PITCH);
+        Muls(current, current, 0x1p48f, active);
+        Sub(current, current, sum, active);
+        StoreAlign(tile + c * DENSE_PITCH, current, active);
+    }
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+}
+
+__simd_vf__ void RestoreTrailingFactor(__ubuf__ float *tile, uint32_t width)
+{
+    using namespace AscendC::MicroAPI;
+    uint32_t length = width;
+    MaskReg full = UpdateMask<float>(length);
+    for (uint32_t c = 0; c < width; ++c)
+    {
+        // Only the suffix from the diagonal downward belongs to the factor.
+        uint32_t prefixLength = c;
+        MaskReg prefix = UpdateMask<float>(prefixLength), active;
+        Not(active, prefix, full);
+        RegTensor<float> column;
+        LoadAlign(column, tile + c * DENSE_PITCH);
+        Muls(column, column, 0x1p-24f, active);
+        StoreAlign(tile + c * DENSE_PITCH, column, active);
+    }
+    LocalMemBar<MemType::VEC_STORE, MemType::VEC_LOAD>();
+}
+
+__aicore__ inline void UpdateTinyTrailingBlock(const GlobalFloat &matrix, const MediumLayout &t, const FactorBuffers &f,
+                                               __ubuf__ float *tile)
+{
+    using namespace AscendC;
+    // Final phase uses only the first 64 columns of each 128-column buffer.
+    auto input = f.original[PANEL * DENSE_PITCH];
+    auto panel = t.upper ? f.transposed[PANEL * DENSE_PITCH] : input;
+    int rows = t.upper ? PANEL : t.width;
+    int cols = t.upper ? t.width : PANEL;
+    int64_t offset = t.upper ? int64_t(PANEL) * t.lda : PANEL;
+    DataCopyPad(input, matrix[offset],
+                DataCopyExtParams{uint16_t(cols), uint32_t(rows * 4), uint32_t((t.lda - rows) * 4),
+                                  uint32_t((DENSE_PITCH - (rows + 7) / 8 * 8) / 8), 0},
+                DataCopyPadExtParams<float>{false, 0, 0, 0});
+    SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
+    WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
+    if (t.upper) TransposeHardware(panel, input, cols, rows, DENSE_PITCH);
+    ScaledSchurUpdate(tile, (__ubuf__ float *)panel.GetPhyAddr(), t.width);
+}
+
+__aicore__ inline int FactorMediumResident(const GlobalFloat &matrix, GM_ADDR productAddr, int64_t q,
+                                           const MediumLayout &t, const FactorBuffers &f)
+{
+    using namespace AscendC;
+    auto ga = matrix[t.finalPhase ? int64_t(PANEL) * (t.lda + 1) : 0];
     LoadMediumFactor(ga, productAddr, q, t, f);
     SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
     WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
     auto canonical = t.upper ? f.transposed : f.original;
     auto cp = (__ubuf__ float *)canonical.GetPhyAddr();
     if (t.upper) TransposeHardware(f.transposed, f.original, t.externalCols, t.externalRows, DENSE_PITCH);
-    if (t.finalPhase)
+    const bool scaled = t.finalPhase && TinyTrailingBlock(cp, f.status, t.width);
+    if (scaled)
+    {
+        UpdateTinyTrailingBlock(matrix, t, f, cp);
+    }
+    else if (t.finalPhase)
     {
         auto productColumns = t.upper ? f.original : f.transposed;
         TransposeHardware(productColumns, f.product, t.width, t.width, VECTOR_PITCH, DENSE_PITCH);
@@ -1262,6 +1370,7 @@ __aicore__ inline int FactorMediumResident(const GlobalFloat &ga, GM_ADDR produc
     }
     int panelWidth = t.width < PANEL ? t.width : PANEL;
     FactorCompact(canonical, f.product, f.status, panelWidth);
+    if (scaled) RestoreTrailingFactor(cp, t.width);
     SetFlag<HardEvent::V_S>(EVENT_ID0);
     WaitFlag<HardEvent::V_S>(EVENT_ID0);
     int failure = f.status.GetValue(0);
@@ -1305,7 +1414,7 @@ __global__ __vector__ void MediumFactorVectorKernel(GM_ADDR aAddr, GM_ADDR aArra
         if (pa)
         {
             GlobalTensor<float> ga;
-            ga.SetGlobalBuffer(pa + (finalPhase ? int64_t(PANEL) * (lda + 1) : 0));
+            ga.SetGlobalBuffer(pa);
             MediumLayout layout{n, lda, upper, finalPhase, width, externalCols, externalRows, ubStride, productPitch};
             FactorBuffers resident{original, transposed, product, product, status};
             failure = FactorMediumResident(ga, productAddr, q, layout, resident);
