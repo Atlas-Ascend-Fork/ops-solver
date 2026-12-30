@@ -58,7 +58,7 @@ aclsolverStatus_t aclsolverSpotrf(
 | `uplo` | Input | `ACLSOLVER_FILL_MODE_LOWER` or `ACLSOLVER_FILL_MODE_UPPER` |
 | `n` | Input | The matrix order, `0 <= n <= 4096`; `ACLSOLVER_STATUS_INVALID_VALUE` is returned when over the limit |
 | `A` | Input/output | Device FLOAT32, column-major; `A[i+j*lda]` is row i and column j, storing at least `lda*n` elements; the query API does not modify A |
-| `lda` | Input | The number of float elements between the start addresses of two adjacent columns, `lda >= max(1,n)` |
+| `lda` | Input | The number of float elements between the start addresses of two adjacent columns, `max(1,n) <= lda <= 16384`; exceeding the range returns `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `Lwork` (query) | Output | A Host `int*`, returning the required number of float elements |
 | `Workspace` | Input | A Device FLOAT32 temporary buffer, with at least `Lwork` elements |
 | `Lwork` (computation) | Input | The actually provided number of workspace elements, which cannot be passed in bytes |

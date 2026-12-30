@@ -251,6 +251,18 @@ def test_report_mismatches_orders_capped_and_returns_total(caplog):
     assert lines[8] == "index: 0, 1, golden: 1.0000, actual: 0.0000, ratio: 1.0000"
 
 
+def test_report_mismatches_counts_nonfinite_references(caplog):
+    """参考含 NaN 必计入失配（#1725）：ratio 为 NaN 不再掩盖损坏的 golden，有限不等的元素仍按 ratio 判定。"""
+    reference = np.array([[np.nan, 1.0], [1.0, 2.0]], dtype=np.float32)
+    actual = np.ones((2, 2), dtype=np.float32)
+    with caplog.at_level(logging.INFO):
+        total = shared.report_mismatches(reference, actual, 1e-3, shared.format_real)
+    lines = [record.getMessage() for record in caplog.records]
+    assert total == 2
+    assert lines[0] == "index: 0, 0, golden: nan, actual: 1.0000, ratio: nan"
+    assert lines[1] == "index: 1, 1, golden: 2.0000, actual: 1.0000, ratio: 0.5000"
+
+
 def test_sgetrf_verify_uses_the_shared_helper():
     """sgetrf 的 verify 取用 getrf_verify_utils 的比对口径（cgetrf 已迁声明式框架）。"""
     module = runpy.run_path(str(ROOT / "tests/sgetrf/data/verify_result.py"))
@@ -487,7 +499,8 @@ def chunk_lines(body):
 
 def chunk_function(header, name):
     start = header.index(f" void {name}(")
-    return header[start:header.index("\n}\n", start)]
+    end = header.index("\n}\n", start)
+    return header[start:end]
 
 
 def chunk_eval(expr, env):
@@ -587,8 +600,12 @@ def chunk_close_of(seq, header_index):
 def chunk_bind(name, raw_args, header, pointers, env, memory, funcs):
     if name not in funcs:
         func = chunk_function(header, name)
-        body = func[func.index("{") + 1:]
-        sig = func[func.index("(") + 1:func.index(")", func.index("("))]
+        open_paren = func.index("(")
+        body_start = func.index("{") + 1
+        sig_start = open_paren + 1
+        sig_end = func.index(")", open_paren)
+        body = func[body_start:]
+        sig = func[sig_start:sig_end]
         params = [p.strip().split()[-1].lstrip("*") for p in sig.split(",")]
         funcs[name] = (params, chunk_statements(body))
     params, statements = funcs[name]
@@ -627,9 +644,10 @@ def chunk_exec(seq, pointers, env, header, memory, funcs):
             stop = lp.group(3)
             stop_value = int(stop) if stop.isdigit() else chunk_eval(stop, env)
             end = chunk_close_of(seq, i)
+            body_start = i + 1
             for value in range(start, stop_value, step):
                 env[var] = value
-                chunk_exec(seq[i + 1:end], pointers, env, header, memory, funcs)
+                chunk_exec(seq[body_start:end], pointers, env, header, memory, funcs)
             i = end + 1
             continue
         if line.startswith("SmallLapack"):
@@ -643,7 +661,8 @@ def chunk_exec(seq, pointers, env, header, memory, funcs):
 
 def run_chunked_wrapper(header, order, memory, matrices):
     text = chunk_function(header, f"SmallLapack{order}Chunked")
-    lines = chunk_lines(text[text.index("{") + 1:])
+    body_start = text.index("{") + 1
+    lines = chunk_lines(text[body_start:])
     pointers = {"lu": ("lu", 0), "x": ("x", 0), "r": ("r", 0)}
     env = {"matrices": matrices, "wave": 0, "pitch": matrices}
     funcs = {}

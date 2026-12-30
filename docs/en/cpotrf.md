@@ -375,7 +375,7 @@ aclsolverStatus_t aclsolverCpotrf(aclsolverHandle_t handle, aclsolverFillMode_t 
 | uplo | Input / host | ACLSOLVER_FILL_MODE_LOWER or ACLSOLVER_FILL_MODE_UPPER. |
 | n | Input / host | int, the matrix order, 0≤n≤4096; `ACLSOLVER_STATUS_INVALID_VALUE` is returned when over the limit. |
 | A | Input/output / device | Column-major aclsolverFloatComplex matrix, reading and writing the selected triangle; 8 bytes per element. |
-| lda | Input / host | int, the distance between the start points of two adjacent columns of A, counted in complex elements, at least max(1,n); the padding area remains unchanged. |
+| lda | Input / host | int, the distance between the start points of two adjacent columns of A, counted in complex elements, between max(1,n) and 16384 (inclusive); values outside this range return ACLSOLVER_STATUS_INVALID_VALUE; the padding area remains unchanged. |
 | Workspace | Input / device | The workspace allocated by the caller; the actual number of elements is at least the Lwork returned by the query. |
 | Lwork | Query output / host; computation input / host | int, the workspace size, counted in aclsolverFloatComplex elements; not the number of bytes. |
 | devInfo | Output / device | One int; asynchronously written, read after the invocation stream completes. |

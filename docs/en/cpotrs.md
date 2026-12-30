@@ -79,9 +79,9 @@ aclsolverStatus_t aclsolverCpotrs(aclsolverHandle_t handle, aclsolverFillMode_t 
 | n | Input / host | int, the matrix order, 0≤n≤4096; `ACLSOLVER_STATUS_INVALID_VALUE` is returned when over the limit. |
 | nrhs | Input / host | int, 0≤nrhs≤128; over-limit values return `ACLSOLVER_STATUS_INVALID_VALUE` and write `devInfo` = -3; n=0 or nrhs=0 is an empty problem. |
 | A | Input / device | Column-major aclsolverFloatComplex factor matrix, with `L` or `U` stored in the selected triangle; each element consists of FP32 real and imag. All bytes remain unchanged during solving. |
-| lda | Input / host | int, the distance between the start points of two adjacent columns of A, counted in complex elements, at least max(1,n); the padding area remains unchanged. |
+| lda | Input / host | int, the distance between the start points of two adjacent columns of A, counted in complex elements, between max(1,n) and 16384 (inclusive); values outside this range return ACLSOLVER_STATUS_INVALID_VALUE; the padding area remains unchanged. |
 | B | Input/output / device | The device matrix address of n×nrhs; column-major COMPLEX64, updated in place with the solution. |
-| ldb | Input / host | int, the column stride of B, counted in complex elements, at least max(1,n); the padding area remains unchanged. |
+| ldb | Input / host | int, the column stride of B, counted in complex elements, between max(1,n) and 16384 (inclusive); values outside this range return ACLSOLVER_STATUS_INVALID_VALUE; the padding area remains unchanged. |
 | devInfo | Output / device | One int; asynchronously written, read after the invocation stream completes. |
 
 ## Constraints and Status
@@ -98,7 +98,7 @@ A must be a valid Cholesky factor. Positive definiteness is verified by the prec
 
 The internal workspace is reused by handle and stream, and expansion retains the old blocks until the handle is destroyed; its stream must remain alive until destruction completes.
 
-When n or nrhs is zero, A and B may be null. Both lda and ldb must still be at least max(1,n), and devInfo must be writable.
+When n or nrhs is zero, A and B may be null. Both lda and ldb must still be within [max(1,n), 16384] (values outside this range return ACLSOLVER_STATUS_INVALID_VALUE), and devInfo must be writable.
 
 ## Invocation Description
 

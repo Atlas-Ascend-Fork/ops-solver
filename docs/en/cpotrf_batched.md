@@ -65,7 +65,7 @@ aclsolverStatus_t aclsolverCpotrfBatched(aclsolverHandle_t handle, aclsolverFill
 | uplo | Input / host | ACLSOLVER_FILL_MODE_LOWER or ACLSOLVER_FILL_MODE_UPPER. |
 | n | Input / host | int, the matrix order, 0≤n≤4096. |
 | Aarray | Input/output / device | Device pointer array, where each element is the address of a column-major aclsolverFloatComplex matrix; independent allocation is supported. |
-| lda | Input / host | int, the distance between the start points of two adjacent columns of A, counted in complex elements, at least max(1,n); the padding area remains unchanged. |
+| lda | Input / host | int, the distance between the start points of two adjacent columns of A, counted in complex elements, between max(1,n) and 16384 (inclusive); values outside this range return ACLSOLVER_STATUS_INVALID_VALUE; the padding area remains unchanged. |
 | infoArray | Output / device | Batched factorization uses batchSize int values; parameter errors write only the first element, and an empty batch still requires the first element to be writable. The entry checks for at least `max(1, batchSize)` device integers (#670), and `ACLSOLVER_STATUS_INVALID_VALUE` is returned when insufficient. |
 | batchSize | Input / host | int, 0≤batchSize≤1000000; over-limit or negative values return `ACLSOLVER_STATUS_INVALID_VALUE` and, when the infoArray device range validation passes, write the first element of `infoArray` = -6 (insufficient capacity or a Host pointer returns directly without writing infoArray, #670) (batchSize is the 6th non-handle parameter, consistent with the numbering enumeration of `uplo,n,Aarray,lda,infoArray,batchSize`). |
 

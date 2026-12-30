@@ -68,7 +68,7 @@ aclsolverStatus_t aclsolverSpotri(
 | `uplo` | Input | `ACLSOLVER_FILL_MODE_LOWER` or `ACLSOLVER_FILL_MODE_UPPER` (enums 0/1, only these two values), specifying the triangle where the input factors and output inverse matrix are located, and it must be consistent with the factorization |
 | `n` | Input | The matrix order, `0 <= n <= 4096` |
 | `A` | Input/output | Device FLOAT32, column-major `A[i+j*lda]`, with at least `lda*n` elements; the query API does not modify A |
-| `lda` | Input | The number of float elements between the start addresses of two adjacent columns, `lda >= max(1,n)` |
+| `lda` | Input | The number of float elements between the start addresses of two adjacent columns, `max(1,n) <= lda <= 16384`; exceeding the range returns `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `Lwork` (query) | Output | A Host `int*`, returning the required number of float elements |
 | `Workspace` | Input | A Device FLOAT32 temporary area, with at least `Lwork` elements |
 | `Lwork` (computation) | Input | The actually provided number of float elements |

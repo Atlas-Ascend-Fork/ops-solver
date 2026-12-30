@@ -39,9 +39,9 @@ aclsolverStatus_t aclsolverSpotrsBatched(
 | `n` | Input | The matrix order, `0 <= n <= 4096` |
 | `nrhs` | Input | Valid computation supports only `nrhs=1` |
 | `Aarray` | Input | A Device pointer array, where each Device FLOAT32 factor stores at least `lda*n` elements in column-major order |
-| `lda` | Input | The column stride of the factors (number of float elements), `lda >= max(1,n)` |
+| `lda` | Input | The column stride of the factors (number of float elements), `max(1,n) <= lda <= 16384`; exceeding the range returns `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `Barray` | Input/output | A Device pointer array, where each slot points to a Device buffer of at least `ldb` floats; the first n elements are overwritten from the RHS with the solution |
-| `ldb` | Input | The column stride of the RHS (number of float elements), `ldb >= max(1,n)` |
+| `ldb` | Input | The column stride of the RHS (number of float elements), `max(1,n) <= ldb <= 16384`; exceeding the range returns `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `info` | Output | A non-null `int*`. A null pointer returns `ACLSOLVER_STATUS_INVALID_VALUE` (info is the 8th non-handle parameter). For `batchSize>0`, provide a Device buffer with at least `batchSize` slots. See "Return Values" for which slots are written. |
 | `batchSize` | Input | A non-negative `int`, with the executable scale constrained by the actual memory resources |
 
@@ -63,7 +63,7 @@ When `n > 0` and `batchSize > 0`, the Host copies the Device pointer arrays to H
 
 - Only FLOAT32 is supported, and valid computation (`n>0 && batchSize>0`) supports only a single RHS: in that case, `nrhs != 1` (including `nrhs=0`) returns `ACLSOLVER_STATUS_INVALID_VALUE` and writes all info slots = -3 (`nrhs` is the 3rd parameter, and the numbering does not count handle); `n` beyond `[0, 4096]` likewise returns `ACLSOLVER_STATUS_INVALID_VALUE` and writes all info slots = -2; `batchSize < 0` writes only the first info slot = -9.
 - Empty problems (`n=0` or `batchSize=0`) allow non-negative nrhs and null Aarray/Barray;
-  `lda/ldb >= max(1,n)` must still be satisfied, and info must be non-null. See "Return Values" for the empty-problem behavior.
+  `max(1,n) <= lda/ldb <= 16384` must still be satisfied, and info must be non-null. See "Return Values" for the empty-problem behavior.
 - Valid computation requires every pointer slot to be valid, the output vectors to be independent of each other, and no overlap with the factors, pointer array, or info.
   All storage of the factors remains unchanged, and the padding of the RHS remains unchanged.
   Aarray keeps the task-specified and cuSOLVER `float *Aarray[]` prototype; its read-only input semantics are guaranteed by the contract and tests.

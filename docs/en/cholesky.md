@@ -44,7 +44,7 @@ The Lwork unit of `Cpotrf/Cpotri` is the aclsolverFloatComplex element. Allocate
 All APIs support 0≤n≤4096. For the value and upper limit of `batchSize` of the batched APIs, see their respective API pages.
 A batched upper limit of one API must not be applied to all APIs. The total amount of inputs, outputs, and internal workspaces must also fit the actually available HBM.
 A valid dimension combination does not mean the device necessarily has sufficient capacity, and internal workspace allocation failure returns `ACLSOLVER_STATUS_ALLOC_FAILED`.
-lda/ldb must be at least max(1,n), and the padding area remains unchanged. The unselected triangle does not participate in computation.
+lda/ldb must satisfy max(1,n) <= lda/ldb <= 16384; exceeding the range returns ACLSOLVER_STATUS_INVALID_VALUE. The padding area remains unchanged, and the unselected triangle does not participate in computation.
 Computation is executed asynchronously on the caller's stream bound to the handle; the handle must have bound a non-null stream through `aclsolverSetStream` (`nullptr` is rejected). A handle not bound to a stream returns `ACLSOLVER_STATUS_INVALID_VALUE`, and does not fall back to the default stream.
 Concurrent use of the same handle across Host threads is not supported. Query, SetStream, computation, and Destroy must be serialized by the caller;
 Destroy must not overlap with any access to the handle by other threads, and a destroyed handle must not be used again.
@@ -189,7 +189,7 @@ The info number of a parameter error does not count `handle`, and is subject to 
 | `aclsolverSpotrfBatched` | Device pointer array, per-matrix factorization and info | Internally reused by the handle |
 | `aclsolverSpotrsBatched` | Two Device pointer arrays, factors read-only, in-place solving | No internal GM scratch |
 
-FLOAT32, column-major, `A[i + j * lda]`; `lda/ldb >= max(1,n)`.
+FLOAT32, column-major, `A[i + j * lda]`; `lda/ldb` must satisfy `max(1,n) <= lda/ldb <= 16384`, and exceeding the range returns `ACLSOLVER_STATUS_INVALID_VALUE`.
 The dimension constraint is `0 <= n <= 4096`; single-matrix solving is `0 <= nrhs <= 128`.
 Valid computation requires positive n and nrhs; n=0 or single-matrix nrhs=0 is a valid empty problem.
 Valid problems of batched solving support only `nrhs=1`, and the empty problem constraints are in the corresponding API descriptions.

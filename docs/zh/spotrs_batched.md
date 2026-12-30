@@ -39,9 +39,9 @@ aclsolverStatus_t aclsolverSpotrsBatched(
 | `n` | 输入 | 矩阵阶数，`0 <= n <= 4096` |
 | `nrhs` | 输入 | 有效计算仅支持 `nrhs=1` |
 | `Aarray` | 输入 | Device 指针数组，每个 Device FLOAT32 因子按列主序存放至少 `lda*n` 个元素 |
-| `lda` | 输入 | 因子列跨度（float 元素数），`lda >= max(1,n)` |
+| `lda` | 输入 | 因子列跨度（float 元素数），`max(1,n) <= lda <= 16384`，超限返回 `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `Barray` | 输入/输出 | Device 指针数组，每个槽位指向至少 `ldb` 个 float 的 Device 缓冲区；前 n 个元素从 RHS 覆盖为解 |
-| `ldb` | 输入 | RHS 列跨度（float 元素数），`ldb >= max(1,n)` |
+| `ldb` | 输入 | RHS 列跨度（float 元素数），`max(1,n) <= ldb <= 16384`，超限返回 `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `info` | 输出 | `int*`，不可为 nullptr（为空返回 `ACLSOLVER_STATUS_INVALID_VALUE`，info 为第 8 个非 handle 参数）。`batchSize>0` 时为至少容纳 `batchSize` 个槽位的 Device 缓冲区；具体写入范围见「返回值」。 |
 | `batchSize` | 输入 | 非负 `int`，可执行规模受实际内存资源约束 |
 
@@ -63,7 +63,7 @@ Host 参数校验失败时 `batchSize>0` 向全部槽位写入同一个首个非
 
 - 仅支持 FLOAT32，有效计算（`n>0 && batchSize>0`）仅支持单 RHS：此时 `nrhs != 1`（含 `nrhs=0`）返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写全部 info 槽位 = -3（`nrhs` 为第 3 参数，编号不计 handle）；`n` 超出 `[0, 4096]` 同返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写全部 info 槽位 = -2；`batchSize < 0` 仅写首个 info 槽位 = -9。
 - 空问题（`n=0` 或 `batchSize=0`）允许非负 nrhs、空 Aarray/Barray；
-  仍须满足 `lda/ldb >= max(1,n)` 并传入非空 info。空问题的 info 写入规则见「返回值」。
+  仍须满足 `max(1,n) <= lda/ldb <= 16384` 并传入非空 info。空问题的 info 写入规则见「返回值」。
 - 有效计算要求每个指针槽位有效，各输出向量相互独立且不与因子、指针数组和 info 重叠。
   因子全部存储保持不变，RHS 的 padding 保持不变。
   Aarray 保持任务指定及 cuSOLVER 的 `float *Aarray[]` 原型；其只读输入语义由契约和测试保证。

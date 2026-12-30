@@ -82,9 +82,9 @@ aclsolverStatus_t aclsolverSpotrs(
 | `n` | Input | The matrix order, `0 <= n <= 4096`; `ACLSOLVER_STATUS_INVALID_VALUE` is returned when over the limit |
 | `nrhs` | Input | The number of right-hand side columns, `0 <= nrhs <= 128`; over-limit values return `ACLSOLVER_STATUS_INVALID_VALUE` and write `info = -3` |
 | `A` | Input | Device FLOAT32 factors, column-major `A[i+j*lda]`, with at least `lda*n` elements |
-| `lda` | Input | The column stride of the factors (number of float elements), `lda >= max(1,n)` |
+| `lda` | Input | The column stride of the factors (number of float elements), `max(1,n) <= lda <= 16384`; exceeding the range returns `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `B` | Input/output | Device FLOAT32, column-major `[n,nrhs]`, with at least `ldb*nrhs` elements; X is returned |
-| `ldb` | Input | The column stride of B (number of float elements), `ldb >= max(1,n)` |
+| `ldb` | Input | The column stride of B (number of float elements), `max(1,n) <= ldb <= 16384`; exceeding the range returns `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `devInfo` | Output | A Device `int*`, one status value; read after the stream is synchronized. <strong>It cannot be nullptr</strong> (if null, `ACLSOLVER_STATUS_INVALID_VALUE` is returned; devInfo is the 8th non-handle parameter) |
 
 ## Return Values

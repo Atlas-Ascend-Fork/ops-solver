@@ -79,9 +79,9 @@ aclsolverStatus_t aclsolverCpotrs(aclsolverHandle_t handle, aclsolverFillMode_t 
 | n | 输入 / host | int，矩阵阶数，0≤n≤4096；超限返回 `ACLSOLVER_STATUS_INVALID_VALUE`。 |
 | nrhs | 输入 / host | int，0≤nrhs≤128；超限返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写 `devInfo` = -3；n=0 或 nrhs=0 为空问题。 |
 | A | 输入 / device | 列主序 aclsolverFloatComplex 因子矩阵，所选三角存放 `L` 或 `U`；元素由 FP32 real、imag 组成。求解时保持全部字节不变。 |
-| lda | 输入 / host | int，A 的相邻两列起点间距，以复数元素计，至少为 max(1,n)；填充区保持不变。 |
+| lda | 输入 / host | int，A 的相邻两列起点间距，以复数元素计，介于 max(1,n) 与 16384 之间（含端点），超限返回 ACLSOLVER_STATUS_INVALID_VALUE；填充区保持不变。 |
 | B | 输入/输出 / device | n×nrhs 的设备矩阵地址；列主序 COMPLEX64，原地更新为解。 |
-| ldb | 输入 / host | int，B 的列间距，以复数元素计，至少为 max(1,n)；填充区保持不变。 |
+| ldb | 输入 / host | int，B 的列间距，以复数元素计，介于 max(1,n) 与 16384 之间（含端点），超限返回 ACLSOLVER_STATUS_INVALID_VALUE；填充区保持不变。 |
 | devInfo | 输出 / device | 一个 int；异步写入，在调用 stream 完成后读取。 |
 
 ## 约束与状态
@@ -98,7 +98,7 @@ A 必须是有效的 Cholesky 因子。正定性由前置分解验证，求解�
 
 内部工作区按 handle、stream 复用，扩容保留旧块至 handle 销毁；其 stream 必须存活至销毁完成。
 
-n 或 nrhs 为 0 时，A 和 B 可以为空，但 lda 和 ldb 仍须至少为 max(1,n)，且 devInfo 必须可写。
+n 或 nrhs 为 0 时，A 和 B 可以为空，但 lda 和 ldb 仍须介于 max(1,n) 与 16384 之间（含端点），超限返回 ACLSOLVER_STATUS_INVALID_VALUE，且 devInfo 必须可写。
 
 ## 调用说明
 

@@ -36,11 +36,13 @@ def first_mismatches(bad, limit):
 
 def report_mismatches(reference, actual, eps, format_value):
     """统计失配元素并按 j 外层、i 内层的顺序输出前 MAX_BAD_PRINT 条，返回失配总数。"""
-    # 失配 = 相对误差 > eps 或 actual 非有限；format_value 把一个元素格式化为日志里的
+    # 失配 = 相对误差 > eps 或 actual/reference 非有限（issue #1725：reference 含 NaN/Inf 时
+    # ratio 为 NaN、其余条件同时失真，非有限参考值必须显式计入失配）；format_value 把一个
+    # 元素格式化为日志里的
     # 「golden/actual」文本（cgetrf 为实部、虚部两段，sgetrf 为单个实数）。输出流由
     # 调用方 verify 脚本的 basicConfig 决定（tests/utils/README 的日志流约定）
     ratio = error_ratio(reference, actual)
-    bad = (ratio > eps) | ~np.isfinite(actual)
+    bad = (ratio > eps) | ~np.isfinite(actual) | ~np.isfinite(reference)
     for i, j in first_mismatches(bad, MAX_BAD_PRINT):
         LOGGER.info(
             "index: %d, %d, golden: %s, actual: %s, ratio: %.4f",

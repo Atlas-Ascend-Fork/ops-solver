@@ -44,7 +44,7 @@ Ascend 950PR/Ascend 950DT 共用 dav-3510 / arch35 实现，构建入口均为 `
 所有接口支持 0≤n≤4096；批量接口的 `batchSize` 取值和上限见各自接口页，
 不能把一个批量上限套用于所有接口。输入、输出和内部工作区的总量还必须满足实际可用 HBM。
 合法维度组合不代表设备必有足够容量，内部工作区分配失败返回 `ACLSOLVER_STATUS_ALLOC_FAILED`。
-lda/ldb 必须至少为 max(1,n)，填充区保持不变。未选择的三角不参与计算。
+lda/ldb 必须满足 max(1,n) <= lda/ldb <= 16384，超限返回 ACLSOLVER_STATUS_INVALID_VALUE；填充区保持不变。未选择的三角不参与计算。
 计算在 handle 绑定的调用方 stream 上异步执行；handle 必须已通过 `aclsolverSetStream` 绑定非空 stream（`nullptr` 会被拒绝），未绑定 stream 的 handle 返回 `ACLSOLVER_STATUS_INVALID_VALUE`，不会回落到默认 stream。
 同一 handle 不支持跨 Host 线程并发使用。查询、SetStream、计算和 Destroy 必须由调用方串行化；
 Destroy 不能与其他线程对该 handle 的任何访问重叠，也不能继续使用已销毁的 handle。
@@ -189,7 +189,7 @@ typedef enum {
 | `aclsolverSpotrfBatched` | Device 指针数组，逐矩阵分解和 info | 句柄内部复用 |
 | `aclsolverSpotrsBatched` | 两个 Device 指针数组，因子只读，原地求解 | 无内部 GM scratch |
 
-FLOAT32、列主序，`A[i + j * lda]`；`lda/ldb >= max(1,n)`。
+FLOAT32、列主序，`A[i + j * lda]`；`lda/ldb` 满足 `max(1,n) <= lda/ldb <= 16384`，超限返回 `ACLSOLVER_STATUS_INVALID_VALUE`。
 维数约束为 `0 <= n <= 4096`；单矩阵求解为 `0 <= nrhs <= 128`。
 有效计算要求 n 和 nrhs 为正；n=0 或单矩阵 nrhs=0 是合法空问题。
 批量求解的有效问题仅支持 `nrhs=1`，空问题约束见对应接口说明。

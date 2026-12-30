@@ -234,6 +234,35 @@ def test_verify_rejects_incomplete_manifest(tmp_path, monkeypatch, duplicate):
         runpy.run_path(str(entry), run_name="__main__")
 
 
+# invalid_diagonal_factor 的阶数契约（issue #1724）：n < 1 显式拒绝、n == 1 的唯一对角位
+# 直接取非法值、n > 1 的轮转主元公式保持不变。
+
+
+@pytest.mark.parametrize("kind", fixtures.INVALID_FACTOR_KINDS)
+def test_invalid_diagonal_factor_single_order_pins_pivot_zero(kind):
+    """n=1 时唯一对角位置取非法值，不再对 n - 1 取模触发 ZeroDivisionError（#1724）。"""
+    a, pivot = fixtures.invalid_diagonal_factor(kind, 1, 0, 1)
+    assert pivot == 0
+    expected = fixtures.INVALID_DIAGONAL_VALUES[kind]
+    assert np.isnan(a[0, 0]) if np.isnan(expected) else a[0, 0] == expected
+
+
+@pytest.mark.parametrize("n", (0, -2))
+def test_invalid_diagonal_factor_rejects_nonpositive_order(n):
+    """n < 1 显式抛 ValueError（#1724），非法阶数不得流到取模或 np.eye。"""
+    with pytest.raises(ValueError, match="matrix order must be positive"):
+        fixtures.invalid_diagonal_factor(fixtures.INVALID_FACTOR_KINDS[0], n, 0, 1)
+
+
+def test_invalid_diagonal_factor_rotation_contract_unchanged():
+    """n > 1 的轮转主元契约保持不变：invalid_pivot = 1 + matrix % (n - 1)（#1724）。"""
+    for matrix, expected_pivot in ((0, 1), (2, 3), (3, 1)):
+        _, pivot = fixtures.invalid_diagonal_factor(
+            fixtures.INVALID_FACTOR_KINDS[0], 4, matrix, 1
+        )
+        assert pivot == expected_pivot
+
+
 # fixture_runner.cpp（cpotrf_950 族设备二进制的 C++ fixture runner）的 info 槽位契约：
 # RunCase 路径的零批量槽位由 1ada237 按 #1342 收进 InfoSlots，RunPerfCase 路径的手写
 # 尺寸直到 !1544 才补齐；此前 Host 回归只守护 fixtures.py 侧，C++ 侧契约无人钉住。

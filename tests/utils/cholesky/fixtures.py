@@ -161,11 +161,14 @@ def ill_conditioned_factor(z, n):
 
 def invalid_diagonal_factor(kind, n, matrix, batch):
     """Identity factor with one invalid diagonal; batched failures rotate pivots."""
+    if n < 1:
+        raise ValueError(f"matrix order must be positive, got {n}")
     a = np.eye(n, dtype=np.complex64)
     # Batched POTRF mixes successful matrices and failures at different pivots.
     if batch != 1 and matrix % 3:
         return a, None
-    invalid_pivot = 1 + matrix % (n - 1)
+    # n == 1 时唯一对角位置就是 0，避免对 n - 1 取模触发 ZeroDivisionError（issue #1724）。
+    invalid_pivot = 1 + matrix % (n - 1) if n > 1 else 0
     a[invalid_pivot, invalid_pivot] = INVALID_DIAGONAL_VALUES[kind]
     return a, invalid_pivot
 

@@ -69,7 +69,7 @@ aclsolverStatus_t aclsolverSpotrfBatched(
 | `uplo` | Input | Specifies the upper or lower triangle of each matrix to read and overwrite |
 | `n` | Input | The matrix order, `0 <= n <= 4096` |
 | `Aarray` | Input/output | A Device pointer array containing `batchSize` Device `float*` values; each matrix stores at least `lda*n` elements in column-major order; only the matrices are modified, and the pointer slots are not modified |
-| `lda` | Input | The column stride of each matrix (number of float elements), `lda >= max(1,n)` |
+| `lda` | Input | The column stride of each matrix (number of float elements), `max(1,n) <= lda <= 16384`; exceeding the range returns `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `infoArray` | Output | A Device `int*` containing `batchSize` status values; it cannot be nullptr when `batchSize>0` (if null, `ACLSOLVER_STATUS_INVALID_VALUE` is returned; infoArray is the 5th non-handle parameter); it can be null and is not written when `batchSize=0` |
 | `batchSize` | Input | A non-negative `int`, with the executable scale constrained by the actual memory resources; `batchSize < 0` returns `ACLSOLVER_STATUS_INVALID_VALUE` and writes the first slot of `infoArray` = -6 (the numbering does not count handle) |
 

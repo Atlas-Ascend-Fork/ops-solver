@@ -82,9 +82,9 @@ aclsolverStatus_t aclsolverSpotrs(
 | `n` | 输入 | 矩阵阶数，`0 <= n <= 4096`；超限返回 `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `nrhs` | 输入 | 右端项列数，`0 <= nrhs <= 128`；超限返回 `ACLSOLVER_STATUS_INVALID_VALUE` 并写 `info = -3` |
 | `A` | 输入 | Device FLOAT32 因子，列主序 `A[i+j*lda]`，至少 `lda*n` 个元素 |
-| `lda` | 输入 | 因子的列跨度（float 元素数），`lda >= max(1,n)` |
+| `lda` | 输入 | 因子的列跨度（float 元素数），`max(1,n) <= lda <= 16384`，超限返回 `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `B` | 输入/输出 | Device FLOAT32，列主序 `[n,nrhs]`，至少 `ldb*nrhs` 个元素；返回 X |
-| `ldb` | 输入 | B 的列跨度（float 元素数），`ldb >= max(1,n)` |
+| `ldb` | 输入 | B 的列跨度（float 元素数），`max(1,n) <= ldb <= 16384`，超限返回 `ACLSOLVER_STATUS_INVALID_VALUE` |
 | `devInfo` | 输出 | Device `int*`，一个状态值；同步流后读取。<strong>不可为 nullptr</strong>（为空返回 `ACLSOLVER_STATUS_INVALID_VALUE`，devInfo 为第 8 个非 handle 参数） |
 
 ## 返回值
