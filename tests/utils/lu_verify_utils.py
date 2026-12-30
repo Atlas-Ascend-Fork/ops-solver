@@ -282,6 +282,11 @@ def compare_and_report(x_ref: np.ndarray, x: np.ndarray, n: int, nrhs: int) -> b
     compare_dtype = np.result_type(x_ref.dtype, x.dtype, np.float64)
     x_ref = x_ref.astype(compare_dtype, copy=False)
     x = x.astype(compare_dtype, copy=False)
+    if not (np.isfinite(x_ref).all() and np.isfinite(x).all()):
+        logging.info(
+            "Non-finite values in reference or actual solution cannot pass accuracy verification."
+        )
+        return False
     abs_err = np.abs(x_ref - x)
     # 相对误差分母的零值下限跟随参考解整体量级：固定 1e-12 下限在整体解小于
     # 1e-12 时把相对误差压到 1e-15 量级，全零输出会通过双条件判定。

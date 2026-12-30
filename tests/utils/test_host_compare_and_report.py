@@ -160,3 +160,29 @@ def test_small_scale_solution_tolerates_ulp_noise_at_near_zero_element():
     assert compare_and_report(x_ref, x, 2, 1) is True
     # 同一量级下，全零输出仍须被拒绝
     assert compare_and_report(x_ref, np.zeros_like(x_ref), 2, 1) is False
+
+
+def test_nonfinite_actual_or_reference_always_fails():
+    """NaN/Inf in actual output or reference must fail without diluting under ERROR_TOL."""
+    x_ref = np.ones((4, 3), dtype=np.float32)
+    assert compare_and_report(x_ref, np.full_like(x_ref, np.nan), 4, 3) is False
+
+    one_nan = x_ref.copy()
+    one_nan[0, 0] = np.nan
+    assert compare_and_report(x_ref, one_nan, 4, 3) is False
+
+    c_ref = np.ones((4, 3), dtype=np.complex64)
+    c_bad = c_ref.copy()
+    c_bad[0, 0] = np.complex64(1.0 + np.nan * 1j)
+    assert compare_and_report(c_ref, c_bad, 4, 3) is False
+
+    big_ref = np.ones((200, 100), dtype=np.float32)
+    one_inf = big_ref.copy()
+    one_inf[0, 0] = np.inf
+    assert compare_and_report(big_ref, one_inf, 200, 100) is False
+
+    inf_arr = np.full((4, 3), np.inf, dtype=np.float32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        assert compare_and_report(inf_arr, inf_arr, 4, 3) is False
+        assert compare_and_report(np.full_like(x_ref, np.nan), x_ref, 4, 3) is False
