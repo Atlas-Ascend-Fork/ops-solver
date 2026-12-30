@@ -198,7 +198,7 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(THREADS) inline void WarpResidentInverseVf(C
     auto* lu = reinterpret_cast<__ubuf__ aclFloatComplex*>(luStorage);
     int columnsPerTask = (THREADS / 32) * RhsColumns;
     int tiles = (shape.n + columnsPerTask - 1) / columnsPerTask;
-    for (int task = blockIdx.x; task < shape.batch * tiles; task += gridDim.x)
+    for (uint64_t task = blockIdx.x; task < static_cast<uint64_t>(shape.batch) * tiles; task += gridDim.x)
     {
         int batch = task / tiles;
         int column = (task % tiles) * columnsPerTask + (threadIdx.x / 32) * RhsColumns;
