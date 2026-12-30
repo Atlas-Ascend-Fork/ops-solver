@@ -17,9 +17,11 @@ This test drives the new `aclsolverStatus_t` API through `tests/utils/complex_so
 │   ├── CMakeLists.txt      // Build project file
 │   ├── README.md           // Description document
 │   ├── cmatinv_batched_test.cpp       // Operator invocation sample
-│   └── st                  // Declared smoke suite (tests/common/solver_smoke)
-│       ├── cases.json      // Case and accuracy verdict declarations
-│       └── golden.py       // CPU-side data construction (reproduces the legacy gen_data)
+│   ├── st                  // Declared smoke suite (tests/common/solver_smoke)
+│   │   ├── cases.json      // Case and accuracy verdict declarations
+│   │   └── golden.py       // CPU-side data construction (reproduces the legacy gen_data)
+│   └── ut                  // Host-side pure-logic unit tests
+│       └── test_host_cmatinv_batched_pivot.py // NormalizePivot extreme pivot anti-NaN regression UT
 ```
 
 ## Operator Description

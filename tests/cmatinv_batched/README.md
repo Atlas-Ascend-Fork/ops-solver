@@ -17,9 +17,11 @@ Solver CmatinvBatched算子实现。
 │   ├── CMakeLists.txt      // 编译工程文件
 │   ├── README.md           // 说明文档
 │   ├── cmatinv_batched_test.cpp       // 算子调用样例
-│   └── st                  // 声明式冒烟套件（tests/common/solver_smoke）
-│       ├── cases.json      // 用例与精度判据声明
-│       └── golden.py       // CPU 侧数据构造（复现存量 gen_data）
+│   ├── st                  // 声明式冒烟套件（tests/common/solver_smoke）
+│   │   ├── cases.json      // 用例与精度判据声明
+│   │   └── golden.py       // CPU 侧数据构造（复现存量 gen_data）
+│   └── ut                  // Host 侧纯逻辑单元测试
+│       └── test_host_cmatinv_batched_pivot.py // NormalizePivot 极值主元防 NaN 回归单测
 ```
 
 ## 算子描述

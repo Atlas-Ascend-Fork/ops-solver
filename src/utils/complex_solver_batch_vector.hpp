@@ -125,6 +125,20 @@ __simd_callee__ inline void SwapPivotRows(int n, int k, __ubuf__ float* real, __
         A::Reg::StoreAlign(imag + base + k * G, i, mask);
     }
 }
+__simd_callee__ inline void SelectPivotPrescale(A::Reg::RegTensor<float>& score, A::Reg::RegTensor<float>& one,
+                                                A::Reg::RegTensor<float>& prescale, A::Reg::MaskReg& mask)
+{
+    constexpr float kHighScale = 0x1p64f;
+    constexpr float kLowScale = 0x1p-64f;
+    A::Reg::RegTensor<float> shrink, grow;
+    A::Reg::MaskReg over, under;
+    A::Reg::Compares<float, A::CMPMODE::GT>(over, score, kHighScale, mask);
+    A::Reg::Compares<float, A::CMPMODE::LT>(under, score, kLowScale, mask);
+    A::Reg::Duplicate(shrink, kLowScale);
+    A::Reg::Duplicate(grow, kHighScale);
+    A::Reg::Select(prescale, shrink, one, over);
+    A::Reg::Select(prescale, grow, prescale, under);
+}
 template <int G>
 __simd_callee__ inline void NormalizePivot(int n, int k, __ubuf__ float* real, __ubuf__ float* imag,
                                            __ubuf__ float* divisors, __ubuf__ int* status, A::Reg::MaskReg& mask)
@@ -150,18 +164,23 @@ __simd_callee__ inline void NormalizePivot(int n, int k, __ubuf__ float* real, _
     A::Reg::Select(score, ar, score, zero);
     A::Reg::Select(r, ar, r, zero);
     A::Reg::Select(i, ai, i, zero);
-    A::Reg::RegTensor<float> one, scaleInverse, normInverse;
-    A::Reg::Duplicate(one, 1.0f);
-    A::Reg::Div(scaleInverse, one, score, mask);
+    A::Reg::RegTensor<float> prescale, scaleInverse, normInverse;
+    SelectPivotPrescale(score, ar, prescale, mask);
+    A::Reg::Mul(r, r, prescale, mask);
+    A::Reg::Mul(i, i, prescale, mask);
+    A::Reg::Mul(score, score, prescale, mask);
+    A::Reg::Div(scaleInverse, ar, score, mask);
     A::Reg::Mul(r, r, scaleInverse, mask);
     A::Reg::Mul(i, i, scaleInverse, mask);
-    A::Reg::Mul(ar, r, r, mask);
-    A::Reg::MulAddDst(ar, i, i, mask);
-    A::Reg::Div(normInverse, one, ar, mask);
+    A::Reg::Mul(ai, r, r, mask);
+    A::Reg::MulAddDst(ai, i, i, mask);
+    A::Reg::Div(normInverse, ar, ai, mask);
     A::Reg::Mul(r, r, normInverse, mask);
     A::Reg::Mul(i, i, normInverse, mask);
     A::Reg::Mul(r, r, scaleInverse, mask);
     A::Reg::Mul(i, i, scaleInverse, mask);
+    A::Reg::Mul(r, r, prescale, mask);
+    A::Reg::Mul(i, i, prescale, mask);
     A::Reg::Muls(i, i, -1.0f, mask);
     A::Reg::StoreAlign(divisors, r, mask);
     A::Reg::StoreAlign(divisors + G, i, mask);
