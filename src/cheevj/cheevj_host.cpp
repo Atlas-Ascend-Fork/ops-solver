@@ -126,15 +126,23 @@ int64_t AlignUp(int64_t value, int64_t align) { return align > 0 ? (value + alig
 
 int64_t CompactColumnMajorIndex(int64_t row, int64_t col, int64_t n) { return row + col * n; }
 
+bool HasNonZeroValue(const Complex* values, size_t count)
+{
+    for (size_t i = 0; i < count; ++i) {
+        if (values[i] != Complex(0.0f, 0.0f)) {
+            return true;
+        }
+    }
+    return false;
+}
+
 bool IsZeroRange(const Complex* values, size_t count)
 {
     static constexpr size_t zeroChunkSize = 256;
     static const std::array<Complex, zeroChunkSize> zeroValues{};
-    while (count != 0)
-    {
+    while (count != 0) {
         const size_t chunk = std::min(count, zeroChunkSize);
-        if (std::memcmp(values, zeroValues.data(), chunk * sizeof(Complex)) != 0)
-        {
+        if (std::memcmp(values, zeroValues.data(), chunk * sizeof(Complex)) != 0 && HasNonZeroValue(values, chunk)) {
             return false;
         }
         values += chunk;
@@ -1870,6 +1878,9 @@ aclError RunPackedOrGeneric(Complex* a, int64_t lda, int64_t n, int32_t jobzValu
                             bool computeVectors, float* w, int32_t* info, uint32_t numBlocks, aclrtStream stream,
                             const GenericWorkspaceConfig& config)
 {
+    if (n > CHEEVJ_FIXED_N2048 && !HostFallbackFeasible(n, computeVectors, info)) {
+        return ACL_ERROR_INVALID_PARAM;
+    }
     std::vector<Complex> packedA;
     PackFullMatrix(a, lda, n, uploValue, &packedA);
     DispatchResult dispatch = TryPackedSpecialCases(&packedA, a, lda, n, computeVectors, w, info);
