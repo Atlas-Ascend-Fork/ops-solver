@@ -90,7 +90,7 @@ void ComputeTileQuota(int n, int blockNum, std::vector<int>& b, std::vector<int>
         for (int i = 1; i <= len; ++i)
         {
             int64_t num = static_cast<int64_t>(b[i - 1]) * n * (n - 1) * (n - 2);
-            int denom = 6LL * total;
+            int64_t denom = 6LL * total;
             workload[i - 1] = static_cast<int>((num + denom - 1) / denom);
         }
     }
