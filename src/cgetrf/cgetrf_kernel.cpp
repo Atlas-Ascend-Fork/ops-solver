@@ -37,7 +37,7 @@ __simt_callee__ __aicore__ inline aclFloatComplex NormalizeCachedValue(aclFloatC
                                                                        const PreparedDivisor& divisor,
                                                                        float inverseScale)
 {
-    if (inverseScale == 0.0f) return PreparedDivide(value, divisor);
+    if (inverseScale == 0.0f || divisor.prescaled != 0) return PreparedDivide(value, divisor);
     float real = value.real * inverseScale;
     float imag = value.imag * inverseScale;
     if (NeedsScaledNumerator(value, divisor.original, divisor.scale, real, imag))

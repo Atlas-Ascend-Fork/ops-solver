@@ -26,6 +26,7 @@ struct Lane
 static Lane threadIdx{0}, blockDim{256};
 inline void asc_syncthreads() {}
 inline float asc_shfl(float value, int, int) { return value; }
+inline int asc_shfl(int value, int, int) { return value; }
 #include "production.inc"
 
 int failures = 0, cases = 0;
@@ -52,10 +53,14 @@ void Check(aclFloatComplex a, aclFloatComplex b)
     auto prepared = PreparedDivide(a, BroadcastDivisor<32>(PrepareDivisor(b), 0));
     aclFloatComplex column[2] = {b, a};
     DivideColumn(column, 2, 2, 0);
-    auto divisor = PrepareDivisor(b);
+    const bool tiny = !Zero(b) && TinyPivot(b);
+    auto divisor = PrepareDivisor(tiny ? ScalePivotOperand(b) : b);
     float inverseScale = divisor.scale >= 0x1p-126f ? 1.0f / divisor.scale : 0.0f;
-    auto cached = NormalizeCachedValue(a, divisor, inverseScale);
-    for (auto got : {direct, prepared, column[1], cached})
+    auto cached = NormalizeCachedValue(tiny ? ScalePivotOperand(a) : a, divisor, inverseScale);
+    auto unscaledDivisor = PrepareDivisor(b);
+    float unscaledInverseScale = unscaledDivisor.scale >= 0x1p-126f ? 1.0f / unscaledDivisor.scale : 0.0f;
+    auto cachedUnscaled = NormalizeCachedValue(a, unscaledDivisor, unscaledInverseScale);
+    for (auto got : {direct, prepared, column[1], cached, cachedUnscaled})
     {
         ++cases;
         if (!Close(got.real, real) || !Close(got.imag, imag))

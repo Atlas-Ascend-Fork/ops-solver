@@ -178,10 +178,13 @@ struct PreparedDivisor
     float error;
     float reciprocal;
     aclFloatComplex original;
+    int prescaled;
 };
 
 __simt_callee__ __aicore__ inline PreparedDivisor PrepareDivisor(aclFloatComplex value)
 {
+    const bool tiny = !Zero(value) && TinyPivot(value);
+    if (tiny) value = ScalePivotOperand(value);
     union
     {
         float value;
@@ -190,6 +193,7 @@ __simt_callee__ __aicore__ inline PreparedDivisor PrepareDivisor(aclFloatComplex
     scale.value = Abs(value.real) > Abs(value.imag) ? Abs(value.real) : Abs(value.imag);
     uint32_t exponent = scale.bits & 0x7f800000U;
     if (exponent != 0) scale.bits = exponent;
+    if (scale.value == 0.0f) return {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, value, 0};
     float real = value.real / scale.value;
     float imag = value.imag / scale.value;
     float first = Abs(real) > Abs(imag) ? real : imag;
@@ -197,7 +201,8 @@ __simt_callee__ __aicore__ inline PreparedDivisor PrepareDivisor(aclFloatComplex
     float square = first * first;
     float denominator = fmaf(second, second, square);
     float error = fmaf(first, first, -square) + fmaf(second, second, square - denominator);
-    return {scale.value, real, imag, denominator, error, 1.0f / denominator, value};
+    const float reciprocal = denominator != 0.0f ? 1.0f / denominator : 0.0f;
+    return {scale.value, real, imag, denominator, error, reciprocal, value, tiny ? 1 : 0};
 }
 
 __simt_callee__ __aicore__ inline float PreparedQuotient(float ar, float br, float ai, float bi,
@@ -215,6 +220,23 @@ __simt_callee__ __aicore__ inline float PreparedQuotient(float ar, float br, flo
 
 __simt_callee__ __aicore__ inline aclFloatComplex PreparedDivide(aclFloatComplex value, const PreparedDivisor& divisor)
 {
+    if (divisor.scale == 0.0f) return {__builtin_nanf(""), __builtin_nanf("")};
+    if (divisor.prescaled != 0)
+    {
+        if (Abs(value.real) < 0x1p100f && Abs(value.imag) < 0x1p100f)
+        {
+            value = ScalePivotOperand(value);
+        }
+        else if (Abs(value.real) <= 0x1.fffffep127f && Abs(value.imag) <= 0x1.fffffep127f)
+        {
+            return {ldexpf(ScaledQuotient(value.real, divisor.original.real, value.imag, divisor.original.imag,
+                                          divisor.scale, divisor.denominator, divisor.error),
+                           TINY_PIVOT_SCALE_EXP),
+                    ldexpf(ScaledQuotient(value.imag, divisor.original.real, -value.real, divisor.original.imag,
+                                          divisor.scale, divisor.denominator, divisor.error),
+                           TINY_PIVOT_SCALE_EXP)};
+        }
+    }
     float real = value.real / divisor.scale;
     float imag = value.imag / divisor.scale;
     if (NeedsScaledNumerator(value, divisor.original, divisor.scale, real, imag))
@@ -237,7 +259,8 @@ __simt_callee__ __aicore__ inline PreparedDivisor BroadcastDivisor(PreparedDivis
             asc_shfl(divisor.denominator, column, Width),
             asc_shfl(divisor.error, column, Width),
             asc_shfl(divisor.reciprocal, column, Width),
-            {asc_shfl(divisor.original.real, column, Width), asc_shfl(divisor.original.imag, column, Width)}};
+            {asc_shfl(divisor.original.real, column, Width), asc_shfl(divisor.original.imag, column, Width)},
+            asc_shfl(divisor.prescaled, column, Width)};
 }
 
 template <int Width>

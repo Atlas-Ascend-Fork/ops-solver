@@ -158,6 +158,9 @@ __simt_callee__ __aicore__ inline aclFloatComplex Divide(aclFloatComplex a, aclF
     return {Quotient(ar, br, ai, bi, denominator, error), Quotient(ai, br, -ar, bi, denominator, error)};
 }
 
+constexpr int TINY_PIVOT_SCALE_EXP = 24;
+constexpr float TINY_PIVOT_SCALE = static_cast<float>(1U << TINY_PIVOT_SCALE_EXP);
+
 // A subnormal pivot can overflow the reciprocal used by device division.
 // Scale both operands exactly before normalizing a panel multiplier.
 __simt_callee__ __aicore__ inline bool TinyPivot(aclFloatComplex b)
@@ -168,7 +171,7 @@ __simt_callee__ __aicore__ inline bool TinyPivot(aclFloatComplex b)
 __simt_callee__ __aicore__ inline aclFloatComplex ScalePivotOperand(aclFloatComplex x)
 {
     // Even 2^-149 becomes normal after this shift.
-    return {x.real * 0x1p24f, x.imag * 0x1p24f};
+    return {x.real * TINY_PIVOT_SCALE, x.imag * TINY_PIVOT_SCALE};
 }
 
 __simt_callee__ __aicore__ inline aclFloatComplex DivideByPivot(aclFloatComplex a, aclFloatComplex b)
