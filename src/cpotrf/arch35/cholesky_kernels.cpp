@@ -1207,8 +1207,33 @@ __aicore__ inline void RunFusedSolve(const __gm__ aclsolverFloatComplex* a, __gm
         dim3(VF_THREADS), a, aarray, b, barray, n, nrhs, lda, ldb, upper, batch, backup, flags, false);
 }
 
+__simt_callee__ inline bool ColumnNeedsAccurateSolve(float energy, float diagonal, int rows, bool inverse)
+{
+    if (energy > COLUMN_ENERGY_BOUND * diagonal * diagonal)
+    {
+        return true;
+    }
+    if (!inverse || energy == 0.0f || rows <= 0)
+    {
+        return false;
+    }
+    // Both the sum of squares and the diagonal bounds can overflow for
+    // finite factors. Comparing two infinities would miss the fallback.
+    if (!isfinite(energy))
+    {
+        return true;
+    }
+    // For comparable pivots d, a first-order off-diagonal of L^-1 is -Lij/d^2.
+    // If the mean squared magnitude is subnormal, the inverse product can lose
+    // a whole dot product. The compensated solve accumulates before dividing by d.
+    constexpr float minNormal = 0x1p-126f;
+    float threshold = minNormal * diagonal * diagonal * static_cast<float>(rows);
+    return energy < threshold * diagonal * diagonal;
+}
+
 __simt_callee__ inline void AssessUpperColumns(const __gm__ aclsolverFloatComplex* a, int n, int lda, int group,
-                                               int64_t job, __gm__ int* flags, __ubuf__ aclsolverFloatComplex* shared)
+                                               bool inverse, int64_t job, __gm__ int* flags,
+                                               __ubuf__ aclsolverFloatComplex* shared)
 {
     int lane = threadIdx.x % WARP_SIZE, warp = threadIdx.x / WARP_SIZE;
 
@@ -1232,7 +1257,8 @@ __simt_callee__ inline void AssessUpperColumns(const __gm__ aclsolverFloatComple
             sum += ReadUB(shared, w * WARP_SIZE + lane).real;
         }
         float diagonal = col < n ? ReadLower(a, lda, col, col, true, true).real : 0;
-        WriteUB(shared, lane, {static_cast<float>(col < n && sum > COLUMN_ENERGY_BOUND * diagonal * diagonal), 0});
+        bool accurate = col < n && ColumnNeedsAccurateSolve(sum, diagonal, n - col - 1, inverse);
+        WriteUB(shared, lane, {static_cast<float>(accurate), 0});
     }
     asc_syncthreads();
     if (threadIdx.x == 0)
@@ -1247,7 +1273,7 @@ __simt_callee__ inline void AssessUpperColumns(const __gm__ aclsolverFloatComple
 }
 
 __simt_callee__ inline void AssessLowerColumns(const __gm__ aclsolverFloatComplex* a, int n, int lda, int group,
-                                               bool upper, int64_t job, __gm__ int* flags,
+                                               bool inverse, int64_t job, __gm__ int* flags,
                                                __ubuf__ aclsolverFloatComplex* shared)
 {
     int lane = threadIdx.x % WARP_SIZE, warp = threadIdx.x / WARP_SIZE;
@@ -1259,15 +1285,15 @@ __simt_callee__ inline void AssessLowerColumns(const __gm__ aclsolverFloatComple
         float energy = 0;
         for (int row = col + 1 + lane; row < n; row += WARP_SIZE)
         {
-            auto z = ReadLower(a, lda, row, col, upper, true);
+            auto z = ReadLower(a, lda, row, col, false, true);
             energy = fmaf(z.real, z.real, fmaf(z.imag, z.imag, energy));
         }
         for (int shift = WARP_SIZE / 2; shift; shift /= 2)
         {
             energy += asc_shfl_down(energy, shift);
         }
-        float diagonal = ReadLower(a, lda, col, col, upper, true).real;
-        accurate = asc_shfl(energy, 0) > COLUMN_ENERGY_BOUND * diagonal * diagonal;
+        float diagonal = ReadLower(a, lda, col, col, false, true).real;
+        accurate = ColumnNeedsAccurateSolve(asc_shfl(energy, 0), diagonal, n - col - 1, inverse);
     }
     if (lane == 0)
     {
@@ -1300,13 +1326,15 @@ __simt_vf__ __aicore__ __launch_bounds__(THREADS) void AssessSolveVF(
     {
         int m = job / groups, group = job % groups;
         auto a = aarray ? reinterpret_cast<const __gm__ aclsolverFloatComplex*>(aarray[m]) : singleA;
+        // Only Cpotri passes the diagonal status pointer to CheckedSolve.
+        const bool inverse = check != nullptr;
         if (upper)
         {
-            AssessUpperColumns(a, n, lda, group, job, flags, shared);
+            AssessUpperColumns(a, n, lda, group, inverse, job, flags, shared);
         }
         else
         {
-            AssessLowerColumns(a, n, lda, group, upper, job, flags, shared);
+            AssessLowerColumns(a, n, lda, group, inverse, job, flags, shared);
         }
         auto b = barray ? reinterpret_cast<const __gm__ aclsolverFloatComplex*>(barray[m]) : singleB;
         auto saved = backup + static_cast<int64_t>(m) * n * nrhs;
