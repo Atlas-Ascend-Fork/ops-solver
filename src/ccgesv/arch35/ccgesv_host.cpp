@@ -329,9 +329,27 @@ aclsolverStatus_t Execute(const Problem& p, const float* a, int* pivots, const f
     return Refine(p, a, b, lu, pivots, x, workspace, work, info, stream, niter);
 }
 
+// Reject an info pointer that aliases any caller data buffer before writing a negative argument index.
+bool InfoOverlapsData(const View views[])
+{
+    for (int index = 0; index < 5; ++index)
+    {
+        if (views[index].data != nullptr && views[index].bytes != 0 &&
+            ComplexSolver::Overlap(views[5].data, views[5].bytes, views[index].data, views[index].bytes))
+        {
+            return true;
+        }
+    }
+    return false;
+}
+
 aclsolverStatus_t CheckEntry(const View views[], uint64_t needed, size_t bytes, int* info, int* niter,
                              aclrtStream stream, uint32_t blocks)
 {
+    if (InfoOverlapsData(views))
+    {
+        return ACLSOLVER_STATUS_INVALID_VALUE;
+    }
     if (bytes < needed)
     {
         return Report(stream, info, WORKSPACE_ARGUMENT + 1);

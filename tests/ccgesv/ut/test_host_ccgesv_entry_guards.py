@@ -87,14 +87,14 @@ static void Reset() {
     g_getrf = g_copies = g_launch_error = 0;
     *g_dinfo = -99;
 }
-static void Print(int mode, aclsolverStatus_t status, int niter) {
-    std::printf("RESULT %d %d %d %d %d %d %d %d %d %d\n", mode, int(status), *g_dinfo, niter, g_getrf, g_copies,
+static void Print(int mode, aclsolverStatus_t status, int infoValue, int niter) {
+    std::printf("RESULT %d %d %d %d %d %d %d %d %d %d\n", mode, int(status), infoValue, niter, g_getrf, g_copies,
                 Ccgesv::g_lowers, Ccgesv::g_uppers, Ccgesv::g_residuals, Ccgesv::g_accumulates);
 }
 int main() {
     g_device_block = reinterpret_cast<const char*>(g_block);
     g_device_bytes = sizeof(g_block);
-    for (int mode = 0; mode < 20; ++mode) {
+    for (int mode = 0; mode < 23; ++mode) {
         Reset();
         // Script 0 converges on the second assessment, 1 at once, 2 never and 3 with a non-finite residual.
         Ccgesv::g_script = mode == 0 || mode == 19 ? 0 : mode == 3 ? 2 : mode == 4 ? 3 : 1;
@@ -108,7 +108,7 @@ int main() {
                                        &bytes) != 0)
             return 2;
         if (mode == 2 || mode == 17) Ccgesv::g_info = 5;        // a zero pivot reported by dinfo
-        if (mode == 5) bytes -= 32;                             // short workspace
+        if (mode == 5 || mode == 20 || mode == 21) bytes -= 32; // short workspace
         if (mode == 7) *g_dinfo = -99;                          // null dinfo: the sentinel must survive
         if (mode == 8) n = -1;
         if (mode == 9) lda = 3;
@@ -128,10 +128,14 @@ int main() {
         auto* matrix = reinterpret_cast<aclsolverFloatComplex*>(g_block);
         // 129 right-hand sides need room: place B and X clear of the workspace view inside the block.
         auto* bPtr = mode == 19 ? matrix + 3000 : matrix + 8;
-        auto* xPtr = mode == 19 ? matrix + 4000 : matrix + 16;
+        auto* xPtr = mode == 22 ? nullptr : (mode == 19 ? matrix + 4000 : matrix + 16);
+        int* infoOut = mode == 7 ? nullptr : g_dinfo;
+        if (mode == 20 || mode == 22) infoOut = reinterpret_cast<int*>(matrix);
+        if (mode == 21) infoOut = reinterpret_cast<int*>(static_cast<char*>(work) + bytes);
+        if (infoOut) *infoOut = -99;
         const auto status = aclsolverDnCCgesv(handle, n, nrhs, matrix, lda, g_pivots, bPtr, lda, xPtr, lda, work,
-                                           bytes, niterOut, mode == 7 ? nullptr : g_dinfo);
-        Print(mode, status, niter);
+                                           bytes, niterOut, infoOut);
+        Print(mode, status, infoOut ? *infoOut : *g_dinfo, niter);
     }
     size_t bytes = 0;
     aclsolverHandle_t handle = &g_getrf;
@@ -224,6 +228,9 @@ EXPECTED = {
         2,
         1,
     ),  # a large right-hand-side count solves like the baseline
+    20: (INVALID, -99, -99, 0, 0, 0, 0, 0, 0),  # short workspace + dinfo aliases dA
+    21: (INVALID, -99, -99, 0, 0, 0, 0, 0, 0),  # short workspace + dinfo aliases work
+    22: (INVALID, -99, -99, 0, 0, 0, 0, 0, 0),  # null dX + dinfo aliases dA
 }
 QUERY_EXPECTED = (0, 3, 3, 9, 0, 0)
 
