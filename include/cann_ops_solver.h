@@ -326,6 +326,31 @@ extern "C"
                                         size_t workspaceInBytesOnHost, int* info);
 
     /**
+     * @brief Query Device and Host workspace sizes in bytes for aclsolverDnXsytrs on Ascend 950PR/950DT.
+     * A and B may be null. Use the same pivoting mode in both calls. Supply two distinct Host outputs.
+     * A and B must use the same type (real or complex FP32 or FP64).
+     */
+    aclsolverStatus_t aclsolverDnXsytrs_bufferSize(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int64_t n,
+                                                   int64_t nrhs, aclsolverDataType_t dataTypeA, const void* A,
+                                                   int64_t lda, const int64_t* devIpiv, aclsolverDataType_t dataTypeB,
+                                                   void* B, int64_t ldb, size_t* workspaceInBytesOnDevice,
+                                                   size_t* workspaceInBytesOnHost);
+
+    /**
+     * @brief Solve a symmetric indefinite system with read-only Xsytrf factors.
+     * Overwrite the n by nrhs Device matrix B. Both matrices are column-major with lda, ldb >= max(1,n).
+     * devIpiv holds n one-based Device indices, or null for unpivoted factors. Complex factors use the ordinary
+     * transpose. Bind a non-null stream. FP32 runs asynchronously. FP64 synchronizes before using 8-byte aligned Host
+     * workspace. devInfo is a Device integer receiving zero on success or a negative argument index excluding handle.
+     * Supply nonsingular factors and disjoint, naturally aligned buffers.
+     */
+    aclsolverStatus_t aclsolverDnXsytrs(aclsolverHandle_t handle, aclsolverFillMode_t uplo, int64_t n, int64_t nrhs,
+                                        aclsolverDataType_t dataTypeA, const void* A, int64_t lda,
+                                        const int64_t* devIpiv, aclsolverDataType_t dataTypeB, void* B, int64_t ldb,
+                                        void* bufferOnDevice, size_t workspaceInBytesOnDevice, void* bufferOnHost,
+                                        size_t workspaceInBytesOnHost, int* devInfo);
+
+    /**
      * @brief Set the logging callback function
      *
      * Once set, log messages are delivered to @p callback instead of the log file. Passing nullptr

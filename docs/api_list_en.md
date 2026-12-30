@@ -63,6 +63,14 @@ All operator categories and the operator list provided by the project are as fol
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./en/xsytrs.md">xsytrs</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core / Host CPU (by precision)</td>
+    <td>Solves real or complex symmetric indefinite systems with one or more right-hand sides using existing factors.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./en/spotrf.md">spotrf</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -400,6 +408,8 @@ Both queries require a valid solver handle and a host output pointer. Before the
 | [aclsolverDnXhetrf](en/xhetrf.md) | Factors complex Hermitian indefinite matrices with Bunch-Kaufman pivoting or with pivoting disabled. |
 | [aclsolverDnXsytrf_bufferSize](en/xsytrf_buffer_size.md) | Queries Device and Host workspace sizes in bytes for symmetric indefinite factorization. |
 | [aclsolverDnXsytrf](en/xsytrf.md) | Factors real or complex symmetric indefinite matrices with Bunch-Kaufman pivoting or with pivoting disabled. |
+| [aclsolverDnXsytrs_bufferSize](en/xsytrs_buffer_size.md) | Queries Device and Host workspace sizes for solving real or complex symmetric indefinite systems. |
+| [aclsolverDnXsytrs](en/xsytrs.md) | Solves real or complex symmetric indefinite systems with one or more right-hand sides using existing factors. |
 | [`aclsolverSpotrf`](en/spotrf.md) | Single-precision Cholesky factorization. A2/A3 and Ascend 950 use different prototypes. For details, see the API description |
 | [aclsolverSgeqrf](en/sgeqrf.md) | QR factorization of a single-precision matrix |
 | [aclsolverSgeqrf_bufferSize](en/sgeqrf.md) | Workspace query for QR factorization of a single-precision matrix (number of FLOAT32 elements) |

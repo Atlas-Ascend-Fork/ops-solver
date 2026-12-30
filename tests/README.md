@@ -179,6 +179,7 @@ tests/<op>/
 | tests/sgetrf/ut/test_host_sgetrf_blocked_factor_overflow.py | BlockedFactorLegacy / BlockedFactor 先将 m 宽化为 int64_t 再 +7 防 32 位有符号溢出 UB 回归 | HostUT | src/utils/real_lu_runtime.h、测试自身 |
 | tests/common/test_host_mix_ksplit_consistency.py | MIX 家族分 K 上限的五处定义点一致性守卫：全 src 扫描后定义点集合必须恰为五处既有文件，符号名与正值校验，且每个 host 侧上限不低于 kernel 侧上限；副本漂移（多第 6 处、丢定义或 host 侧上限小于 kernel 侧）即红。纯文本解析零编译依赖，由 CI 全量 pytest 收集运行（#1526） | HostUT | src/sgeqrf/kernel/mix_common.hpp、src/sgels/arch35/sgels_host.cpp、src/sorgqr/arch35/sorgqr_host.cpp、src/sormqr/arch35/sormqr_host.cpp、src/xlarft/arch35/xlarft_host.cpp、测试自身 |
 | tests/xlarft/ut/test_host_xlarft_cli_mode.py | xlarft_test 在初始化 ACL 前先校验 CLI 模式与参数个数，拒绝非法模式/多余参数（#1553） | HostUT | tests/xlarft/xlarft_test.cpp、测试自身 |
+| tests/xsytrs/ut/test_host_xsytrs.py | Xsytrs 求解和工作区查询的 C 接口、主元、工作区、错误码与双精度结果 | HostUT | include/cann_ops_solver*.h, src/xsytrs, src/utils/bunch_kaufman, tests/xsytrs/ut, tests/common/bunch_kaufman |
 | tests/xtrtri/ut/test_host_xtrtri.py | Xtrtri 两个接口的 C 签名和非 950 架构返回值、四种数据类型的工作区字节数、64 位尺寸检查、缓冲区重叠和下发失败 | HostUT | include、src/xtrtri、src/utils/complex_solver_host.h、tests/utils/lu_acl_stub.h、测试自身 |
 | tests/sormqr/ut/test_host_sormqr_cli_mode.py | sormqr_test 在初始化 ACL 前严格校验模式与参数个数，拒绝缺少清单或多余参数调用（#1554） | HostUT | tests/sormqr/sormqr_test.cpp、测试自身 |
 | tests/sorgqr/ut/test_host_sorgqr_cli_mode.py | sorgqr_test 命令行模式与 sweep/perfsweep 参数个数守卫（#1555）：未知模式、空模式与超额位置参数在 InitAcl 前以退出码 2 拒绝；无参默认流程、--files、sweep（<=5 参）与 perfsweep（<=4 参）正常分发（逐字抽取 main 编译执行，需 Host g++，缺失自动 skip） | HostUT | tests/sorgqr/sorgqr_test.cpp、测试自身 |

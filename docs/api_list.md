@@ -63,6 +63,14 @@
   </tr>
   <tr>
     <td>solver</td>
+    <td><a href="./zh/xsytrs.md">xsytrs</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core / Host CPU（按精度分发）</td>
+    <td>使用已有的分解结果求解实对称或复对称不定线性方程组，支持多列右端项。</td>
+  </tr>
+  <tr>
+    <td>solver</td>
     <td><a href="./zh/spotrf.md">spotrf</a></td>
     <td>✓</td>
     <td>✓</td>
@@ -400,6 +408,8 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverDnXhetrf](zh/xhetrf.md) | 对厄米特不定矩阵进行 Bunch-Kaufman 分解，支持禁用主元选取。 |
 | [aclsolverDnXsytrf_bufferSize](zh/xsytrf_buffer_size.md) | 查询对称不定矩阵分解所需的 Device 和 Host 工作区字节数。 |
 | [aclsolverDnXsytrf](zh/xsytrf.md) | 对实对称或复对称不定矩阵进行 Bunch-Kaufman 分解，支持禁用主元选取。 |
+| [aclsolverDnXsytrs_bufferSize](zh/xsytrs_buffer_size.md) | 查询求解实对称或复对称不定线性方程组所需的 Device 和 Host 工作区字节数。 |
+| [aclsolverDnXsytrs](zh/xsytrs.md) | 使用已有的分解结果求解实对称或复对称不定线性方程组，支持多列右端项。 |
 | [`aclsolverSpotrf`](zh/spotrf.md) | 单精度 Cholesky 分解；A2/A3 与 Ascend 950 使用不同原型，详见接口说明 |
 | [aclsolverSgeqrf](zh/sgeqrf.md) | 单精度矩阵QR分解 |
 | [aclsolverSgeqrf_bufferSize](zh/sgeqrf.md) | 单精度矩阵 QR 分解 workspace 查询（FLOAT32 元素数） |
