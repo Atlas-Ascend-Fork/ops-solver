@@ -32,7 +32,15 @@ case "$PYTHON_BIN" in
 esac
 cd "${ROOT_PATH}"
 SOC_VERSION=${SOC_VERSION:-ascend910b}
-DEVICE_ID=${NPU_DEVICE_ID:-${DEVICE_ID:-0}}
+# Preserve an explicitly empty value so it reaches the validation below. Bash's
+# `:-` form would replace an empty DEVICE_ID with 0 and bypass the check.
+DEVICE_ID=${NPU_DEVICE_ID-${DEVICE_ID-0}}
+case "${DEVICE_ID}" in
+    ''|*[!0-9]*)
+        echo "[ERROR] DEVICE_ID/NPU_DEVICE_ID must be a non-negative decimal integer" >&2
+        exit 2
+        ;;
+esac
 SMOKE_TIMEOUT_SECONDS=${SMOKE_TIMEOUT_SECONDS:-2340}
 SMOKE_TEST_TIMEOUT_SECONDS=${SMOKE_TEST_TIMEOUT_SECONDS:-240}
 declare -a SELECTED_OPS=()

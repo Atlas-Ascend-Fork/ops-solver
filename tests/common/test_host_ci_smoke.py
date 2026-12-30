@@ -965,6 +965,19 @@ def test_declared_suite_followup_runners_preserve_exit_code(tmp_path):
     assert "Smoke failed with exit code 11" in cgeqrf_res.stderr
 
 
+@pytest.mark.parametrize("variable", ["DEVICE_ID", "NPU_DEVICE_ID"])
+@pytest.mark.parametrize("device_value", ["", "-1", "abc", "1.5", "2x"])
+def test_invalid_device_selection_fails_before_smoke(tmp_path, monkeypatch, variable, device_value):
+    make_declared_smoke_repository(tmp_path, "sgetri", "import sys\nsys.exit(0)\n")
+    monkeypatch.delenv("NPU_DEVICE_ID", raising=False)
+    monkeypatch.delenv("DEVICE_ID", raising=False)
+    monkeypatch.setenv(variable, device_value)
+    result = run_smoke(tmp_path, "sgetri")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "DEVICE_ID/NPU_DEVICE_ID must be a non-negative decimal integer" in result.stderr
+    assert not (tmp_path / "build-invocation.txt").exists()
+
+
 @pytest.mark.parametrize(
     "op",
     [
