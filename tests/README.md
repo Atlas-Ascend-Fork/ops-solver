@@ -145,6 +145,7 @@ tests/<op>/
 | tests/cpotrf/ut/test_host_cpotrf_refine_scalar_root.py | cpotrf RefineScalarRoot (SIMT) 与 RefineFactorRoot (SIMD) 使用 IEEE 位偏置预缩放 2^80 并按 2^-40/2^40 还原，规避全链路 DAZ/FTZ 冲零 Host 回归 | HostUT | src/cpotrf/arch35/cholesky_factor.cpp、src/utils/cholesky/cholesky_update.h、src/utils/cholesky/cholesky_config.h、测试自身 |
 | tests/cpotrf/ut/test_host_cpotrf_null_handle_order.py | aclsolverCpotrf / RunInPlace / aclsolverCpotrfBatched 先校验 handle 非空并返回 NOT_INITIALIZED，避免误先触发 Host info 的 DeviceSpan 报错 | HostUT | src/cpotrf/arch35/cpotrf.cpp、src/cpotrf_batched/arch35/cpotrf_batched.cpp、测试自身 |
 | tests/common/test_host_getrs_cleanup.py | getrs Host 源码全量故障注入：copy/memset/enqueue/sync 失败路径逐一独占回收（需 Host g++，环境缺失自动 skip） | HostUT | src/sgetrs、src/cgetrs、real_lu_common/complex_solver_host/host_common 头文件、测试自身 |
+| tests/sgetrs/ut/test_host_sgetrs_gemm_empty_block.py | sgetrs MatmulCustom::Process 空块守卫：realBlockM/N/K 为非正数时直接返回避免 CalcBaseShapes 除零（-O0/-O2） | HostUT | src/sgetrs/kernel/gemm.hpp、测试自身 |
 | tests/common/test_host_check_finite_launch.py | CheckFinite 发射状态消费与 flags 归零兜底故障注入：发射失败不回拷未初始化标记、不误拒合法输入（#1182；需 Host g++，环境缺失自动 skip） | HostUT | src/utils/real_lu_common.h、测试自身 |
 | tests/common/test_host_real_qr_lwork.py | 实数 QR 与最小二乘工作区查询的 Host 输出指针 | HostUT | 对应 Host 实现、测试自身 |
 | tests/common/test_host_doc_line_references.py | docs/zh 返回值表 21 处「文件:行号」引用在 ±2 行容差内仍指向被引代码（#763） | HostUT | src/utils 下的公共头、各算子 arch35 目录（含 sgeqrf）与 sgetrf/sgetri 的 host.cpp、docs/zh/*.md、测试自身 |

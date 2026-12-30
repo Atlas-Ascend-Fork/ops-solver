@@ -173,6 +173,7 @@ class MatmulCustom
 
     __aicore__ inline void Process(int offsetA, int offsetB, int offsetC, int blockM, int blockN, int blockK, int trans)
     {
+        if (blockM <= 0 || blockN <= 0 || blockK <= 0) return;
         CalcBaseShapes(blockM, blockN, blockK);
 
         // 计算带尾块的总循环次数
