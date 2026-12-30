@@ -45,8 +45,9 @@ bool Close(float actual, float expected)
 }
 void Check(aclFloatComplex a, aclFloatComplex b)
 {
-    std::complex<long double> reference =
-        std::complex<long double>(a.real, a.imag) / std::complex<long double>(b.real, b.imag);
+    // Form both FP32 products exactly before cancellation, avoiding a rounded component ratio.
+    const std::complex<long double> x(a.real, a.imag), y(b.real, b.imag);
+    auto reference = x * std::conj(y) / std::norm(y);
     float real = static_cast<float>(reference.real()), imag = static_cast<float>(reference.imag());
     if (!std::isfinite(real) || !std::isfinite(imag)) return;  // finite representable quotient contract
     auto direct = Divide(a, b);
@@ -91,6 +92,8 @@ void CheckRangeBoundaries()
                            {tiny, tiny}})
                 Check({ar, ai}, b);
     // Cancellation and exponent imbalance, including a large numerator with a tiny real answer.
+    Check({0x1.4ce38ep0f, -0x1.4ce38p0f}, {0x1.abffeep0f, 0x1.acp0f});
+    Check({0x1.7ffffep0f, -0x1.7ffffcp0f}, {0x1.7ffffep0f, 0x1.8p0f});
     for (int e : {-100, -60, -10, 0, 10, 60, 100, 126})
     {
         float v = std::ldexp(1.f, e);

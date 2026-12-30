@@ -213,8 +213,11 @@ __simt_callee__ __aicore__ inline float PreparedQuotient(float ar, float br, flo
     float numerator = product + other;
     float part = numerator - product;
     float error = (product - (numerator - part)) + (other - part) + fmaf(ar, br, -product) + fmaf(ai, bi, -other);
-    float result = numerator * divisor.reciprocal;
-    float remainder = fmaf(-result, divisor.denominator, numerator) + error - result * divisor.error;
+    float high = numerator + error;
+    float corr = high - numerator;
+    float low = (numerator - (high - corr)) + (error - corr);
+    float result = high * divisor.reciprocal;
+    float remainder = fmaf(-result, divisor.denominator, high) + low - result * divisor.error;
     return fmaf(remainder, divisor.reciprocal, result);
 }
 

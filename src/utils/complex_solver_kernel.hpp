@@ -94,9 +94,12 @@ __simt_callee__ __aicore__ inline float Quotient(float ar, float br, float ai, f
     float numerator = product + other;
     float part = numerator - product;
     float error = (product - (numerator - part)) + (other - part) + fmaf(ar, br, -product) + fmaf(ai, bi, -other);
+    float high = numerator + error;
+    float corr = high - numerator;
+    float low = (numerator - (high - corr)) + (error - corr);
     float reciprocal = 1.0f / denominator;
-    float result = numerator * reciprocal;
-    float remainder = fmaf(-result, denominator, numerator) + error - result * denominatorError;
+    float result = high * reciprocal;
+    float remainder = fmaf(-result, denominator, high) + low - result * denominatorError;
     return fmaf(remainder, reciprocal, result);
 }
 
