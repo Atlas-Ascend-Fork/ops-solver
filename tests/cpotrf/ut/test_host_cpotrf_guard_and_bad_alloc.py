@@ -235,3 +235,73 @@ def test_cpotrf_host_guards_and_bad_alloc(tmp_path):
     ]
     subprocess.run(cmd, input=DRIVER, text=True, check=True)
     subprocess.run([str(binary)], check=True)
+
+ORDER_DRIVER = r"""
+#include <complex>
+#include <cstdio>
+#include <vector>
+static int g_stream_calls = 0;
+static int g_stream_ret = ACL_SUCCESS;
+static aclrtStream g_stream_out = nullptr;
+void cpotrf_kernel_do(uint8_t*, bool, int, int, uint8_t*, uint8_t*, uint8_t*, uint8_t*, uint8_t*, uint8_t*, uint8_t*, uint32_t, void*) {}
+extern "C" aclsolverStatus_t aclsolverGetStream(aclsolverHandle_t, aclrtStream* stream) {
+    ++g_stream_calls;
+    if (stream != nullptr) { *stream = g_stream_out; }
+    return static_cast<aclsolverStatus_t>(g_stream_ret);
+}
+int main() {
+    int handle = 1;
+    std::vector<std::complex<float>> buf(16, {1.0f, 0.0f});
+    g_device_ptr = buf.data();
+    int32_t info = 99;
+    g_stream_calls = 0; g_stream_ret = 107; g_stream_out = &handle; g_ptr_attr_calls = 0;
+    auto st1 = aclsolverCpotrf(&handle, 'L', 0, buf.data(), 1, &info);
+    if (st1 != 107 || g_stream_calls != 1 || g_ptr_attr_calls != 0 || info != 99) {
+        std::printf("FAIL1 st=%d sc=%d pc=%d info=%d\n", int(st1), g_stream_calls, g_ptr_attr_calls, info);
+        return 1;
+    }
+    g_stream_ret = ACL_SUCCESS; g_stream_out = nullptr; g_ptr_attr_calls = 0;
+    auto st2 = aclsolverCpotrf(&handle, 'L', 4, buf.data(), 4, &info);
+    if (st2 != ACL_ERROR_INVALID_PARAM || g_stream_calls != 2 || g_ptr_attr_calls != 0 || info != 99) {
+        std::printf("FAIL2 st=%d sc=%d pc=%d info=%d\n", int(st2), g_stream_calls, g_ptr_attr_calls, info);
+        return 1;
+    }
+    g_stream_ret = ACL_SUCCESS; g_stream_out = &handle; g_ptr_attr_calls = 0;
+    auto st3 = aclsolverCpotrf(&handle, 'L', 4, buf.data(), 4, &info);
+    if (st3 != ACL_ERROR_INVALID_PARAM || g_ptr_attr_calls == 0) {
+        std::printf("FAIL3 st=%d pc=%d\n", int(st3), g_ptr_attr_calls);
+        return 1;
+    }
+    return 0;
+}
+"""
+
+
+def test_cpotrf_handle_and_stream_precede_arg_checks(tmp_path):
+    """Stream error and null-stream checks must run before shape and pointer attribute queries."""
+    compiler = shutil.which("g++")
+    if compiler is None:
+        pytest.skip("g++ required for cpotrf host guard tests")
+    stubs = tmp_path / "stubs"
+    _write_stubs(stubs)
+    acl_h = stubs / "acl/acl.h"
+    acl_h.write_text(
+        acl_h.read_text(encoding="utf-8").replace(
+            "inline aclError aclrtPointerGetAttributes(const void* p, aclrtPtrAttributes* a) {",
+            "inline int g_ptr_attr_calls = 0;\n"
+            "inline aclError aclrtPointerGetAttributes(const void* p, aclrtPtrAttributes* a) {\n"
+            "    ++g_ptr_attr_calls;",
+            1,
+        ),
+        encoding="utf-8",
+    )
+    binary = tmp_path / "cpotrf_order_bin"
+    cmd = [
+        compiler, "-std=c++17", "-O2", "-x", "c++", "-o", str(binary),
+        "-I" + str(stubs), "-I" + str(ROOT / "include"), "-I" + str(ROOT),
+        "-I" + str(ROOT / "src" / "cpotrf"),
+        "-include", str(ROOT / "src" / "cpotrf" / "cpotrf_host.cpp"), "-",
+    ]
+    subprocess.run(cmd, input=ORDER_DRIVER, text=True, check=True)
+    res = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    assert res.returncode == 0, res.stdout + res.stderr
