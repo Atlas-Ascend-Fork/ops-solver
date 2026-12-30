@@ -62,6 +62,17 @@ def test_real_qr_sqrt01_accepts_reference_and_wide_matrix(shape):
     )
 
 
+@pytest.mark.parametrize("eps", [0.0, 1e-320])
+def test_real_qr_rejects_nonfinite_residual_ratios(eps):
+    source = np.array([[1, 2], [3, 4]], dtype=np.float32)
+    with np.errstate(over="ignore"):
+        passed, detail = compare.qr_residual(
+            np.zeros_like(source), np.zeros(2, dtype=np.float32), source, {"eps": eps}
+        )
+    assert not passed
+    assert not detail["dqrt01_passed"]
+
+
 def test_real_qr_rejects_perturbation_and_nonfinite_tau():
     source, qr, tau = _factors(8, 6)
     broken = qr.copy()

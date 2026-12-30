@@ -693,7 +693,12 @@ def _qr_verdict(source, q_matrix, upper, eps, accuracy, detail, real_mode):
     dqrt01_limit = max(factor * reference_ratio, floor)
     if cap is not None:
         dqrt01_limit = min(float(cap), dqrt01_limit)
-    dqrt01_ok = ratio is not None and ratio <= dqrt01_limit
+    dqrt01_ok = (
+        ratio is not None
+        and np.isfinite(ratio)
+        and np.isfinite(reference_ratio)
+        and ratio <= dqrt01_limit
+    )
     detail.update(
         {
             "dqrt01_ratio": ratio,
