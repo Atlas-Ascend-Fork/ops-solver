@@ -48,6 +48,46 @@ run_command() {
     fi
 }
 
+probe_python_version() {
+    local out
+    if ! out=$(python3 --version 2>&1); then
+        return 0
+    fi
+    printf '%s\n' "$out" | awk '/^Python[[:space:]]+[0-9]/ {print $2; exit}'
+}
+
+probe_gcc_version() {
+    local bin="$1"
+    local out first_line ver=""
+    if ! out=$("$bin" --version 2>/dev/null); then
+        return 0
+    fi
+    first_line=$(printf '%s\n' "$out" | head -n 1)
+    # 仅解析 GNU GCC/G++ 的 "<bin> (<info>) <major>.<minor>[.<patch>]" 版本号，
+    # 避免 RHEL/Debian 横幅中 $NF 取到日期(20150623)或末尾发行版字样，同时跳过 Apple clang。
+    ver=$(printf '%s\n' "$first_line" | sed -nE 's/^([^[:space:]]*-)?(gcc|g\+\+)[^[:space:]]*[[:space:]]+\([^)]*\)[[:space:]]+([0-9]+\.[0-9]+(\.[0-9]+)?).*/\3/p')
+    if [[ -z "$ver" ]] && [[ "$first_line" =~ (^|-)(gcc|g\+\+) ]] && out=$("$bin" -dumpfullversion -dumpversion 2>/dev/null); then
+        ver=$(printf '%s\n' "$out" | head -n 1 | sed -nE 's/^([0-9]+\.[0-9]+(\.[0-9]+)?).*/\1/p')
+    fi
+    printf '%s\n' "$ver"
+}
+
+probe_cmake_version() {
+    local out
+    if ! out=$(cmake --version 2>/dev/null); then
+        return 0
+    fi
+    printf '%s\n' "$out" | awk '/^cmake[[:space:]]+version[[:space:]]+[0-9]/ {print $3; exit}'
+}
+
+probe_pigz_version() {
+    local out
+    if ! out=$(pigz --version 2>&1); then
+        return 0
+    fi
+    printf '%s\n' "$out" | awk '/^pigz[[:space:]]+[0-9]/ {print $2; exit}'
+}
+
 version_ge() {
     # Version comparison, format: xx.xx.xx (base-10, pre-release aware, Bash 3.2 safe)
     local curr_core="${1%%[-+~]*}"
@@ -158,8 +198,8 @@ install_python() {
     local req_ver="3.7.0"
     local curr_ver=""
     if command -v python3 &> /dev/null; then
-        curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
-        echo "Current Python version: $curr_ver"
+        curr_ver=$(probe_python_version)
+        echo "Current Python version: ${curr_ver:-missing}"
         if version_ge "$curr_ver" "$req_ver"; then
             echo "Python version meets requirements"
             return
@@ -207,7 +247,7 @@ install_python() {
             ;;
     esac
     if command -v python3 &> /dev/null; then
-        curr_ver=$(python3 --version 2>&1 | awk '{print $2}')
+        curr_ver=$(probe_python_version)
         if version_ge "$curr_ver" "$req_ver"; then
             echo "Python installed successfully ($curr_ver)"
         else
@@ -265,10 +305,10 @@ install_gcc() {
     local curr_ver=""
     local gxx_ver=""
     if command -v "$cc_bin" &> /dev/null; then
-        curr_ver=$("$cc_bin" --version | awk '/^gcc/ {print $NF}')
+        curr_ver=$(probe_gcc_version "$cc_bin")
     fi
     if command -v "$cxx_bin" &> /dev/null; then
-        gxx_ver=$("$cxx_bin" --version | awk '/^g\+\+/ {print $NF}')
+        gxx_ver=$(probe_gcc_version "$cxx_bin")
     fi
     echo "Current GCC version: ${curr_ver:-missing}, G++ version: ${gxx_ver:-missing}"
     # 根 CMakeLists 的 project(... LANGUAGES ASC CXX) 与测试程序都要求 C++ 编译器：
@@ -332,8 +372,8 @@ install_gcc() {
         echo "GCC/G++ installation failed"
         exit 1
     fi
-    curr_ver=$("$cc_bin" --version | awk '/^gcc/ {print $NF}')
-    gxx_ver=$("$cxx_bin" --version | awk '/^g\+\+/ {print $NF}')
+    curr_ver=$(probe_gcc_version "$cc_bin")
+    gxx_ver=$(probe_gcc_version "$cxx_bin")
     if version_ge "$curr_ver" "$req_ver" && version_ge "$gxx_ver" "$req_ver"; then
         echo "GCC/G++ installed successfully ($curr_ver/$gxx_ver)"
     else
@@ -349,8 +389,8 @@ install_cmake() {
     local req_ver="3.18.0"
     local curr_ver=""
     if command -v cmake &> /dev/null; then
-        curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
-        echo "Current CMake version: $curr_ver"
+        curr_ver=$(probe_cmake_version)
+        echo "Current CMake version: ${curr_ver:-missing}"
         if version_ge "$curr_ver" "$req_ver"; then
             if [[ "$OS" != macos ]] && ! command -v make >/dev/null 2>&1; then
                 run_command sudo "$PKG_MANAGER" install -y make
@@ -404,7 +444,7 @@ install_cmake() {
             ;;
     esac
     if command -v cmake &> /dev/null; then
-        curr_ver=$(cmake --version | awk '/^cmake/ {print $3}')
+        curr_ver=$(probe_cmake_version)
         if version_ge "$curr_ver" "$req_ver"; then
             echo "CMake installed successfully ($curr_ver)"
         else
@@ -422,8 +462,8 @@ install_pigz() {
     local req_ver="2.4"
     local curr_ver=""
     if command -v pigz &> /dev/null; then
-        curr_ver=$(pigz --version 2>&1 | awk '{print $2}')
-        echo "Current pigz version: $curr_ver"
+        curr_ver=$(probe_pigz_version)
+        echo "Current pigz version: ${curr_ver:-missing}"
         if version_ge "$curr_ver" "$req_ver"; then
             echo "pigz meets requirements"
             return
@@ -451,7 +491,7 @@ install_pigz() {
             ;;
     esac
     if [[ "$PIGZ_SKIPPED" == "false" ]] && command -v pigz &> /dev/null; then
-        curr_ver=$(pigz --version 2>&1 | awk '{print $2}')
+        curr_ver=$(probe_pigz_version)
         echo "pigz installed successfully"
     else
         PIGZ_SKIPPED=true

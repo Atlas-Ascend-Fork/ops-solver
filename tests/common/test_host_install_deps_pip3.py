@@ -484,3 +484,139 @@ def test_gcc_precheck_honors_cc_cxx_overrides(tmp_path):
     assert result.returncode == 0, output
     assert "GCC/G++ versions meet requirements (11.4.0/11.4.0)" in output
     assert "[run_command]" not in output
+
+
+@pytest.mark.parametrize(
+    ("gcc_banner", "gxx_banner", "expected_ver"),
+    [
+        ("gcc (GCC) 4.8.5 20150623", "g++ (GCC) 4.8.5 20150623", "4.8.5"),
+        (
+            "gcc (GCC) 4.8.5 20150623 (Red Hat 4.8.5-44)",
+            "g++ (GCC) 4.8.5 20150623 (Red Hat 4.8.5-44)",
+            "4.8.5",
+        ),
+        (
+            "gcc (Debian 6.3.0-18+deb9u1) 6.3.0 20170516",
+            "g++ (Debian 6.3.0-18+deb9u1) 6.3.0 20170516",
+            "6.3.0",
+        ),
+    ],
+)
+def test_gcc_banner_date_and_distro_suffix_are_not_misread_as_version(
+    tmp_path, gcc_banner, gxx_banner, expected_ver
+):
+    # RHEL/Debian 的 GCC --version 首行常见 "4.8.5 20150623" 或 "(Red Hat 4.8.5-44)"：
+    # 用 awk '$NF' 会把构建日期 20150623 当作版本号并误判满足 >= 7.3.0
+    result = run_gcc(
+        tmp_path,
+        {
+            "gcc": gcc_banner,
+            "g++": gxx_banner,
+        },
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 1, output
+    assert f"Current GCC version: {expected_ver}, G++ version: {expected_ver}" in output
+    assert "[run_command] sudo dnf install -y gcc gcc-c++" in output
+    assert f"current: {expected_ver}/{expected_ver}" in output
+
+
+def test_gcc_cross_triple_banner_is_parsed(tmp_path):
+    result = run_gcc(
+        tmp_path,
+        {
+            "aarch64-linux-gnu-gcc": "aarch64-linux-gnu-gcc (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0",
+            "aarch64-linux-gnu-g++": "aarch64-linux-gnu-g++ (Ubuntu 11.4.0-1ubuntu1~22.04) 11.4.0",
+        },
+        env_extra={
+            "CC": "{shims}/aarch64-linux-gnu-gcc",
+            "CXX": "{shims}/aarch64-linux-gnu-g++",
+        },
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "GCC/G++ versions meet requirements (11.4.0/11.4.0)" in output
+    assert "[run_command]" not in output
+
+
+def _run_broken_probe_under_pipefail(tmp_path, stubs, cmd_names, call):
+    bash = shutil.which("bash")
+    if bash is None:
+        pytest.fail("bash is required to source install_deps.sh")
+    shims = tmp_path / "shims"
+    shims.mkdir(exist_ok=True)
+    flag = tmp_path / "installed"
+    for name, good in stubs.items():
+        stub = shims / name
+        stub.write_text(
+            f"#!/bin/bash\n"
+            f'if [ -f "{flag.as_posix()}" ]; then printf "%s\\n" "{good}"; exit 0; fi\n'
+            f'echo "broken shim" >&2\n'
+            f"exit 1\n",
+            encoding="utf-8",
+        )
+        stub.chmod(0o755)
+    script = tmp_path / "install_deps.sh"
+    shutil.copyfile(ROOT / "install_deps.sh", script)
+    checks = " || ".join(f'[ "$2" = "{n}" ]' for n in cmd_names)
+    driver = tmp_path / "strict-driver.sh"
+    driver.write_text(
+        "set -euo pipefail\n"
+        'source "$SCRIPT"\n'
+        "OS=euler; PKG_MANAGER=dnf; PIGZ_SKIPPED=false\n"
+        "command() {\n"
+        f'    if [ "$1" = -v ] && ( {checks} ); then return 0; fi\n'
+        '    if [ "$1" = -v ] && [ "$2" = make ]; then return 0; fi\n'
+        '    builtin command "$@"\n'
+        "}\n"
+        'run_command() { echo "[run_command] $*"; : > "$FLAG"; }\n'
+        f"{call}\n",
+        encoding="utf-8",
+    )
+    return subprocess.run(
+        [bash, str(driver)],
+        cwd=str(tmp_path),
+        env=dict(
+            os.environ,
+            SCRIPT=str(script),
+            FLAG=flag.as_posix(),
+            PATH=os.pathsep.join([str(shims), os.environ.get("PATH", "")]),
+        ),
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+@pytest.mark.parametrize(
+    ("func", "tool", "banner", "expected_msg"),
+    [
+        ("install_python", "python3", "Python 3.10.12", "Python installed successfully (3.10.12)"),
+        ("install_cmake", "cmake", "cmake version 3.22.1", "CMake installed successfully (3.22.1)"),
+        ("install_pigz", "pigz", "pigz 2.6", "pigz installed successfully"),
+    ],
+)
+def test_broken_version_probe_does_not_abort_under_pipefail(
+    tmp_path, func, tool, banner, expected_msg
+):
+    # install_deps.sh 全局开启 set -euo pipefail；已有二进制 --version 返回非零时，
+    # 不应直接中断脚本，而应回退进入安装分支
+    result = _run_broken_probe_under_pipefail(tmp_path, {tool: banner}, [tool], f"{func} < /dev/null")
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "[run_command]" in output
+    assert expected_msg in output
+
+
+def test_broken_gcc_version_probe_does_not_abort_under_pipefail(tmp_path):
+    result = _run_broken_probe_under_pipefail(
+        tmp_path,
+        {"gcc": "gcc (GCC) 10.3.1", "g++": "g++ (GCC) 10.3.1"},
+        ["gcc", "g++"],
+        "install_gcc < /dev/null",
+    )
+    output = result.stdout + result.stderr
+    assert result.returncode == 0, output
+    assert "Current GCC version: missing, G++ version: missing" in output
+    assert "GCC/G++ installed successfully (10.3.1/10.3.1)" in output
