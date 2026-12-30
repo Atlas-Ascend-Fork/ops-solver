@@ -115,6 +115,21 @@ __global__ __launch_bounds__(128) void SolveKernel(float *aSingle, float **aArra
         float *pa = Pointer(aSingle, aArray, firstA, q), *pb = Pointer(bSingle, bArray, firstB, q);
         if (!pa || !pb) continue;
         pb += int64_t(r) * ldb;
+        float maxAbs = 0.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            float value = pb[i] < 0.0f ? -pb[i] : pb[i];
+            maxAbs = maxAbs > value ? maxAbs : value;
+        }
+        float scale = 1.0f;
+        while (maxAbs > 0x1p125f && scale > 0x1p-4f)
+        {
+            maxAbs *= 0.5f;
+            scale *= 0.5f;
+        }
+        const float invScale = 1.0f / scale;
+        if (scale != 1.0f)
+            for (int i = 0; i < n; ++i) pb[i] *= scale;
         for (int i = 0; i < n; ++i)
         {
             float x = pb[i];
@@ -127,6 +142,46 @@ __global__ __launch_bounds__(128) void SolveKernel(float *aSingle, float **aArra
             for (int j = i + 1; j < n; ++j) x = fmaf(-pa[Offset(lda, upper, j, i)], pb[j], x);
             pb[i] = DivideByDiagonal(x, pa[Diagonal(lda, i)]);
         }
+        if (scale != 1.0f)
+            for (int i = 0; i < n; ++i) pb[i] *= invScale;
+    }
+}
+__global__ __launch_bounds__(128) void ScaleRhsKernel(float *b, float **bArray, int firstB, int count, int ldb, int n,
+                                                        int nrhs, float *scales, int scaleStride, bool restore)
+{
+    for (int qr = blockIdx.x * blockDim.x + threadIdx.x; qr < count * nrhs; qr += gridDim.x * blockDim.x)
+    {
+        const int q = qr / nrhs;
+        const int r = qr % nrhs;
+        float *base = Pointer(b, bArray, firstB, q);
+        if (!base) continue;
+        float *rhs = base + int64_t(r) * ldb;
+        const int scaleIndex = bArray ? q * scaleStride + r : r * scaleStride;
+        if (restore)
+        {
+            const float scale = scales[scaleIndex];
+            if (scale != 1.0f)
+            {
+                const float invScale = 1.0f / scale;
+                for (int i = 0; i < n; ++i) rhs[i] *= invScale;
+            }
+            continue;
+        }
+        float maxAbs = 0.0f;
+        for (int i = 0; i < n; ++i)
+        {
+            float value = rhs[i] < 0.0f ? -rhs[i] : rhs[i];
+            maxAbs = maxAbs > value ? maxAbs : value;
+        }
+        float scale = 1.0f;
+        while (maxAbs > 0x1p125f && scale > 0x1p-4f)
+        {
+            maxAbs *= 0.5f;
+            scale *= 0.5f;
+        }
+        scales[scaleIndex] = scale;
+        if (scale != 1.0f)
+            for (int i = 0; i < n; ++i) rhs[i] *= scale;
     }
 }
 __global__ __launch_bounds__(128) void InverseStoreKernel(float *aSingle, float **aArray, int n, int lda, int upper,
@@ -211,6 +266,9 @@ void Solve(const MatrixBatch &a, const MatrixBatch &b, int nrhs, int *info, aclr
                                                   a.first, b.first, a.count, nrhs, info);
         return;
     }
+    float *scales = product + productPitch - 1;
+    ScaleRhsKernel<<<VectorCores(), 128, 0, s>>>(b.single, b.array, b.first, b.count, b.ld, a.n, nrhs, scales,
+                                                   productPitch, false);
     for (int reverse = 0; reverse < 2; ++reverse)
     {
         int panels = (a.n + PANEL - 1) / PANEL;
@@ -230,6 +288,8 @@ void Solve(const MatrixBatch &a, const MatrixBatch &b, int nrhs, int *info, aclr
             }
         }
     }
+    ScaleRhsKernel<<<VectorCores(), 128, 0, s>>>(b.single, b.array, b.first, b.count, b.ld, a.n, nrhs, scales,
+                                                   productPitch, true);
 }
 void Invert(const MatrixBatch &a, float *w, int pitch, int *info, aclrtStream s)
 {

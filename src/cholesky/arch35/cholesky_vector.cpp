@@ -1589,6 +1589,45 @@ void PanelSolve(float *w, int pitch, int n, int start, int count, int *info, acl
     PanelSolveVectorKernel<<<VectorCores(), nullptr, s>>>((GM_ADDR)w, pitch, n, start, count, (GM_ADDR)info);
 }
 
+constexpr float SPOTRS_RHS_SCALE_LIMIT = 0x1p125f;
+constexpr float SPOTRS_RHS_MIN_SCALE = 0x1p-4f;
+
+__aicore__ inline void ScaleResidentRhs(LocalFloat rows, int rowCount, int width, int pitch, float *scales)
+{
+    for (int row = 0; row < rowCount; ++row) {
+        const int offset = row * pitch;
+        float maxAbs = 0.0f;
+        for (int i = 0; i < width; ++i) {
+            float value = rows.GetValue(offset + i);
+            float magnitude = value < 0.0f ? -value : value;
+            maxAbs = maxAbs > magnitude ? maxAbs : magnitude;
+        }
+        float scale = 1.0f;
+        while (maxAbs > SPOTRS_RHS_SCALE_LIMIT && scale > SPOTRS_RHS_MIN_SCALE) {
+            maxAbs *= 0.5f;
+            scale *= 0.5f;
+        }
+        scales[row] = scale;
+        if (scale != 1.0f) {
+            for (int i = 0; i < width; ++i) {
+                rows.SetValue(offset + i, rows.GetValue(offset + i) * scale);
+            }
+        }
+    }
+}
+
+__aicore__ inline void RestoreResidentRhs(LocalFloat rows, int rowCount, int width, int pitch, const float *scales)
+{
+    for (int row = 0; row < rowCount; ++row) {
+        if (scales[row] == 1.0f) continue;
+        const float invScale = 1.0f / scales[row];
+        const int offset = row * pitch;
+        for (int i = 0; i < width; ++i) {
+            rows.SetValue(offset + i, rows.GetValue(offset + i) * invScale);
+        }
+    }
+}
+
 __aicore__ inline void SolveResidentRhs(const LocalFloat &rows, const LocalFloat &columns, const LocalFloat &tri,
                                         int rowCount, int width, int reverse, int upper)
 {
@@ -1800,6 +1839,19 @@ void SolveUpdateVector(const MatrixBatch &a, const MatrixBatch &b, int start, in
                                                            a.count, start, width, int(reverse), (GM_ADDR)info);
 }
 
+__aicore__ inline void SolveSmallResidentRhs(LocalFloat rhs, LocalFloat tri, int n, int pitch, bool upper)
+{
+    auto rhsPtr = (__ubuf__ float *)rhs.GetPhyAddr();
+    auto triPtr = (__ubuf__ float *)tri.GetPhyAddr();
+    if (upper) {
+        VectorTriSolve<false, false, true>(rhsPtr, triPtr, n, pitch);
+        VectorTriSolve<true, false, true>(rhsPtr, triPtr, n, pitch);
+    } else {
+        VectorTriSolve<false, true, true>(rhsPtr, triPtr, n, pitch);
+        VectorTriSolve<true, true, true>(rhsPtr, triPtr, n, pitch);
+    }
+}
+
 __global__ __vector__ void SmallSolveVectorKernel(GM_ADDR aAddr, GM_ADDR bAddr, GM_ADDR aArrayAddr, GM_ADDR bArrayAddr,
                                                   int firstA, int firstB, int n, int lda, int ldb, int upper, int count,
                                                   int nrhs, GM_ADDR infoAddr)
@@ -1833,18 +1885,18 @@ __global__ __vector__ void SmallSolveVectorKernel(GM_ADDR aAddr, GM_ADDR bAddr, 
                     DataCopyPadExtParams<float>{false, 0, 0, 0});
         SetFlag<HardEvent::MTE2_V>(EVENT_ID0);
         WaitFlag<HardEvent::MTE2_V>(EVENT_ID0);
-        auto rp = (__ubuf__ float *)rhs.GetPhyAddr();
-        auto tp = (__ubuf__ float *)tri.GetPhyAddr();
-        if (upper)
-        {
-            VectorTriSolve<false, false, true>(rp, tp, n, pitch);
-            VectorTriSolve<true, false, true>(rp, tp, n, pitch);
-        }
-        else
-        {
-            VectorTriSolve<false, true, true>(rp, tp, n, pitch);
-            VectorTriSolve<true, true, true>(rp, tp, n, pitch);
-        }
+        SetFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        WaitFlag<HardEvent::MTE2_S>(EVENT_ID0);
+        float scale[1];
+        ScaleResidentRhs(rhs, 1, n, pitch, scale);
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
+        SolveSmallResidentRhs(rhs, tri, n, pitch, upper);
+        SetFlag<HardEvent::V_S>(EVENT_ID0);
+        WaitFlag<HardEvent::V_S>(EVENT_ID0);
+        RestoreResidentRhs(rhs, 1, n, pitch, scale);
+        SetFlag<HardEvent::S_V>(EVENT_ID0);
+        WaitFlag<HardEvent::S_V>(EVENT_ID0);
         SetFlag<HardEvent::V_MTE3>(EVENT_ID0);
         WaitFlag<HardEvent::V_MTE3>(EVENT_ID0);
         DataCopyPad(gb, rhs, DataCopyExtParams{1, uint32_t(n * 4), 0, 0, 0});

@@ -608,10 +608,11 @@ extern "C"
             if (dataSpan != ACLSOLVER_STATUS_SUCCESS) return dataSpan;
         }
         SetInfo(info, 0, 1, stream);
-        if (n > 128 && nrhs > 1)
+        if (n > 128)
         {
             int pitch = Pitch(n);
-            Buffer *buffer = Acquire(h, size_t(pitch) * nrhs * sizeof(float));
+            int scaleRows = std::max(nrhs, 1);
+            Buffer *buffer = Acquire(h, size_t(pitch) * scaleRows * sizeof(float));
             if (!buffer) return ACLSOLVER_STATUS_ALLOC_FAILED;
             Solve({const_cast<float *>(a), nullptr, n, lda, int(u), 0, 1}, {b, nullptr, n, ldb, 0, 0, 1}, nrhs, info,
                   stream, buffer->ptr, pitch);
@@ -722,6 +723,14 @@ extern "C"
         {
             // count > 0 的空矩阵路径仅回写 info[0]，下发前同样做设备范围校验；count == 0 时不写 info。
             return GuardEmptyBatchedInfo(info, count, stream);
+        }
+        if (used && n > 128)
+        {
+            Buffer *buffer = Acquire(h, static_cast<size_t>(count) * sizeof(float));
+            if (!buffer) return ACLSOLVER_STATUS_ALLOC_FAILED;
+            Solve({nullptr, a, n, lda, int(u), 0, count}, {nullptr, b, n, ldb, 0, 0, count}, 1, info, stream,
+                  buffer->ptr, 1);
+            return Finish(h, buffer);
         }
         if (used) Solve({nullptr, a, n, lda, int(u), 0, count}, {nullptr, b, n, ldb, 0, 0, count}, 1, info, stream);
         return LaunchStatus();
