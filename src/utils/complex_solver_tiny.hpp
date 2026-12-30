@@ -153,16 +153,63 @@ __simt_callee__ __aicore__ inline void StoreTinyInverse(ComplexSolverShape shape
     }
 }
 
+__simt_callee__ __aicore__ inline bool IsFiniteComplex(aclFloatComplex v)
+{
+    return Abs(v.real) <= 0x1.fffffep127f && Abs(v.imag) <= 0x1.fffffep127f;
+}
+
+__simt_callee__ __aicore__ inline aclFloatComplex ComputeTinyUpperInverseOffDiag(aclFloatComplex upper,
+                                                                                 aclFloatComplex u00,
+                                                                                 aclFloatComplex u11,
+                                                                                 const PreparedDivisor& firstDiv,
+                                                                                 const PreparedDivisor& lastDiv)
+{
+    const aclFloatComplex negUpper{-upper.real, -upper.imag};
+    if (!IsFiniteComplex(upper) || !IsFiniteComplex(u00) || !IsFiniteComplex(u11))
+    {
+        return PreparedDivide(PreparedDivide(negUpper, firstDiv), lastDiv);
+    }
+    const float upperMag = Abs(upper.real) > Abs(upper.imag) ? Abs(upper.real) : Abs(upper.imag);
+    const float u00Mag = Abs(u00.real) > Abs(u00.imag) ? Abs(u00.real) : Abs(u00.imag);
+    const float u11Mag = Abs(u11.real) > Abs(u11.imag) ? Abs(u11.real) : Abs(u11.imag);
+    int expU = 0;
+    int exp0 = 0;
+    int exp1 = 0;
+    (void)frexpf(upperMag, &expU);
+    (void)frexpf(u00Mag, &exp0);
+    (void)frexpf(u11Mag, &exp1);
+    const int dist0 = expU >= exp0 ? (expU - exp0) : (exp0 - expU);
+    const int dist1 = expU >= exp1 ? (expU - exp1) : (exp1 - expU);
+    const bool divideLastFirst = dist1 < dist0;
+    const aclFloatComplex primary = divideLastFirst ? PreparedDivide(PreparedDivide(negUpper, lastDiv), firstDiv)
+                                                    : PreparedDivide(PreparedDivide(negUpper, firstDiv), lastDiv);
+    if (!IsFiniteComplex(primary))
+    {
+        const aclFloatComplex alternate =
+            divideLastFirst ? PreparedDivide(PreparedDivide(negUpper, firstDiv), lastDiv)
+                            : PreparedDivide(PreparedDivide(negUpper, lastDiv), firstDiv);
+        if (IsFiniteComplex(alternate))
+        {
+            return alternate;
+        }
+    }
+    return primary;
+}
+
 __simt_callee__ __aicore__ inline void TinyInverseTwo(RegisterMatrix<4>& matrix)
 {
     auto lower = matrix.Get(1);
     auto upper = matrix.Get(2);
-    auto first = PreparedDivide({1, 0}, PrepareDivisor(matrix.Get(0)));
-    auto last = PreparedDivide({1, 0}, PrepareDivisor(matrix.Get(3)));
-    upper = SubMul({0, 0}, first, upper);
-    upper = {fmaf(upper.real, last.real, -upper.imag * last.imag), fmaf(upper.real, last.imag, upper.imag * last.real)};
-    matrix.Set(0, SubMul(first, upper, lower));
-    matrix.Set(1, SubMul({0, 0}, last, lower));
+    auto u00 = matrix.Get(0);
+    auto u11 = matrix.Get(3);
+    auto firstDiv = PrepareDivisor(u00);
+    auto lastDiv = PrepareDivisor(u11);
+    auto first = PreparedDivide({1, 0}, firstDiv);
+    auto last = PreparedDivide({1, 0}, lastDiv);
+    upper = ComputeTinyUpperInverseOffDiag(upper, u00, u11, firstDiv, lastDiv);
+    const bool zeroLower = Zero(lower);
+    matrix.Set(0, zeroLower ? first : SubMul(first, upper, lower));
+    matrix.Set(1, zeroLower ? aclFloatComplex{0.0f, 0.0f} : SubMul({0, 0}, last, lower));
     matrix.Set(2, upper);
     matrix.Set(3, last);
 }
