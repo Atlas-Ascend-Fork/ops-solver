@@ -241,6 +241,24 @@ def test_load_rejects_duplicate_fields(tmp_path, field):
         case_decl.load(tmp_path)
 
 
+@pytest.mark.parametrize(
+    "seed", [None, -1, "42", 2.5, True, [1, -1], [], [1, "2"], [True]]
+)
+def test_invalid_cli_random_seed(tmp_path, seed):
+    document = cli_document()
+    document["cases"][0]["seed"] = seed
+    with pytest.raises(ValueError, match="tiny.*seed"):
+        case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+
+
+@pytest.mark.parametrize("seed", [0, 42, [42, 7]])
+def test_valid_cli_random_seed(tmp_path, seed):
+    document = cli_document()
+    document["cases"][0]["seed"] = seed
+    suite = case_decl.load(write_suite(tmp_path, document, GOLDEN_STUB))
+    assert suite.cases[0]["seed"] == seed
+
+
 def test_load_accepts_minimal_cli_suite(tmp_path):
     suite = case_decl.load(write_suite(tmp_path, cli_document(), GOLDEN_STUB))
     assert suite.profile == "cli"

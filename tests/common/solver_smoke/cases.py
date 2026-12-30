@@ -473,6 +473,14 @@ def _validate_case(case, position, profile, source, suite_accuracy):
     ):
         raise ValueError(f"{source}: case {name!r} argv must be a list of strings")
     if profile == CLI_PROFILE:
+        seed = case.get("seed", 0)
+        entropy = seed if isinstance(seed, list) else [seed]
+        if not entropy or any(type(item) is not int or item < 0 for item in entropy):
+            operator = Path(source).parts[-3]
+            raise ValueError(
+                f"{source}: {operator}/{name} seed must be a non-negative integer "
+                "or a non-empty list of non-negative integers"
+            )
         _validate_operands(case, name, source, suite_accuracy)
         # 同组重名：inputs 会被生成器后写覆盖、outputs 会让判据把同一次设备写入
         # 当两个操作数各自的输出，都是加载期可静态发现的声明错误。
