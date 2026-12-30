@@ -686,6 +686,71 @@ def test_complex_solver_rejects_binary_without_panel_regression(tmp_path):
     assert "does not support --panel-regression" in result.stderr
 
 
+def test_complex_solver_help_preflight_sets_build_ld_library_path(tmp_path):
+    make_smoke_repository(tmp_path)
+    add_operator(tmp_path, "complex_solver")
+    build_dir = tmp_path / "build"
+    binary = build_dir / "tests/complex_solver/complex_solver_test"
+    binary.write_text(
+        f"""#!/usr/bin/env bash
+case "${{LD_LIBRARY_PATH:-}}" in
+    "{build_dir}"|"{build_dir}":*) ;;
+    *)
+        echo "libops_solver.so: cannot open shared object file" >&2
+        exit 127
+        ;;
+esac
+if [[ "${{1:-}}" == "--help" ]]; then
+    echo "Usage: complex_solver_test --panel-regression"
+    exit 0
+fi
+if [[ "${{1:-}}" == "--panel-regression" ]]; then
+    echo "--panel-regression" >> "{tmp_path / 'execution.log'}"
+    exit 0
+fi
+exit 2
+""",
+        encoding="utf-8",
+    )
+    binary.chmod(0o755)
+    result = run_smoke(tmp_path, "complex_solver", soc="ascend950")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "[PASS] complex_solver" in result.stdout
+    assert (tmp_path / "execution.log").read_text(encoding="utf-8").splitlines() == [
+        "--panel-regression"
+    ]
+
+
+def test_complex_solver_help_preflight_preserves_failure_and_timeout_exit_code(
+    tmp_path,
+):
+    fail_repo = tmp_path / "fail"
+    make_smoke_repository(fail_repo)
+    add_operator(fail_repo, "complex_solver")
+    fail_bin = fail_repo / "build/tests/complex_solver/complex_solver_test"
+    fail_bin.write_text(
+        "#!/usr/bin/env bash\necho \"missing shared library\" >&2\nexit 127\n",
+        encoding="utf-8",
+    )
+    fail_bin.chmod(0o755)
+    fail_res = run_smoke(fail_repo, "complex_solver", soc="ascend950")
+    assert fail_res.returncode == 127, fail_res.stdout + fail_res.stderr
+    assert "--help preflight failed (exit=127" in fail_res.stderr
+    assert "missing shared library" in fail_res.stderr
+
+    timeout_repo = tmp_path / "timeout"
+    make_smoke_repository(timeout_repo)
+    add_operator(timeout_repo, "complex_solver")
+    timeout_bin = timeout_repo / "build/tests/complex_solver/complex_solver_test"
+    timeout_bin.write_text("#!/usr/bin/env bash\nsleep 10\n", encoding="utf-8")
+    timeout_bin.chmod(0o755)
+    timeout_res = run_smoke(timeout_repo, "complex_solver", soc="ascend950")
+    assert timeout_res.returncode in {124, 137}, (
+        timeout_res.stdout + timeout_res.stderr
+    )
+    assert "--help preflight failed" in timeout_res.stderr
+
+
 @pytest.mark.parametrize("contents", ["", "\n \r\n\t\n", "\ufeff", "\ufeff \t\r\n"])
 def test_empty_pr_filelist_fails_instead_of_passing(tmp_path, contents):
     make_smoke_repository(tmp_path)

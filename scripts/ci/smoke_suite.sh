@@ -186,7 +186,12 @@ for op in "$@"; do
             # --panel-regression；随后显式检查退出码，失败/超时（124）都按原始退出码报错，
             # 不允许静默跳过或假 PASS。用例子集为 1000x100/800x64/1000x40 × 主元开关，
             # 规模可控，仍在单算子冒烟预算（SMOKE_TEST_TIMEOUT_SECONDS）内。
-            help_output=$("${binary}" --help 2>&1 || true)
+            help_rc=0
+            help_output=$(run_bounded env LD_LIBRARY_PATH="${TEST_LD_LIBRARY_PATH}" "${binary}" --help 2>&1) || help_rc=$?
+            if [ "${help_rc}" -ne 0 ]; then
+                echo "[ERROR] complex_solver: --help preflight failed (exit=${help_rc}, 124=timeout): ${help_output}" >&2
+                exit "${help_rc}"
+            fi
             case "${help_output}" in
                 *--panel-regression*) ;;
                 *)
