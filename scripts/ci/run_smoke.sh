@@ -95,7 +95,21 @@ elif [ $# -eq 1 ] && [ -f "$1" ]; then
     fi
 else
     reason=selected
-    SELECTED_OPS=("$@")
+    # Keep the first occurrence when several explicit selections overlap.
+    SELECTED_OPS=("$1")
+    shift
+    for op in "$@"; do
+        duplicate=false
+        for existing in "${SELECTED_OPS[@]}"; do
+            if [ "$existing" = "$op" ]; then
+                duplicate=true
+                break
+            fi
+        done
+        if [ "$duplicate" = false ]; then
+            SELECTED_OPS+=("$op")
+        fi
+    done
 fi
 
 if [ ${#SELECTED_OPS[@]} -eq 0 ]; then

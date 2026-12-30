@@ -343,6 +343,31 @@ def test_small_spotrf_sample_builds_once_and_passes(tmp_path):
     assert "[PASS] spotrf" in result.stdout
 
 
+def test_repeated_explicit_operator_runs_once(tmp_path):
+    make_smoke_repository(tmp_path)
+    result = run_smoke(tmp_path, "spotrf", "spotrf")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert result.stdout.count("==== smoke execute: spotrf ====") == 1
+    assert "--ops=spotrf" == (tmp_path / "build-invocation.txt").read_text().split()[-1]
+
+
+def test_explicit_operator_order_is_preserved(tmp_path):
+    make_smoke_repository(tmp_path)
+    other = tmp_path / "tests/sgetri"
+    other.mkdir()
+    (other / "CMakeLists.txt").touch()
+    (other / "run_tests.sh").write_text("exit 0\n", encoding="utf-8")
+
+    result = run_smoke(tmp_path, "spotrf", "sgetri", "spotrf", "sgetri")
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert re.findall(r"==== smoke execute: (\w+) ====", result.stdout) == [
+        "spotrf",
+        "sgetri",
+    ]
+    build_args = (tmp_path / "build-invocation.txt").read_text().split()
+    assert build_args[-1] == "--ops=spotrf,sgetri"
+
+
 def test_pr_filelist_selects_only_changed_operator_and_selftest(tmp_path):
     make_smoke_repository(tmp_path)
     filelist = tmp_path / "changes.txt"
