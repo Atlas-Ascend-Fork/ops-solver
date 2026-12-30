@@ -163,18 +163,20 @@ int main() {
 """
 
 
-@pytest.mark.parametrize("optimization", ("-O0", "-O2"))
-def test_cheevj_fixed_host_nonfinite(optimization, tmp_path):
-    compiler = shutil.which("clang++") or shutil.which("g++") or shutil.which("c++")
-    assert INC.is_file(), f"missing target include: {INC}"
+def _compile_and_run_driver(source, binary_name, optimization, tmp_path, extra_flags=()):
+    compiler = (
+        (shutil.which("g++") or shutil.which("clang++") or shutil.which("c++"))
+        if "-fopenmp" in extra_flags
+        else (shutil.which("clang++") or shutil.which("g++") or shutil.which("c++"))
+    )
     assert compiler is not None, "a C++17 host compiler is required"
 
-    driver = tmp_path / "driver.cpp"
-    driver.write_text(DRIVER_HEAD + _build_host_source() + DRIVER_TAIL, encoding="utf-8")
-    binary = tmp_path / "cheevj_fixed_nonfinite_test"
+    driver = tmp_path / f"{binary_name}.cpp"
+    driver.write_text(source, encoding="utf-8")
+    binary = tmp_path / binary_name
 
     compiled = subprocess.run(
-        [compiler, "-std=c++17", optimization, str(driver), "-o", str(binary)],
+        [compiler, "-std=c++17", optimization, *extra_flags, str(driver), "-o", str(binary)],
         capture_output=True,
         text=True,
         check=False,
@@ -184,3 +186,175 @@ def test_cheevj_fixed_host_nonfinite(optimization, tmp_path):
 
     run = subprocess.run([str(binary)], capture_output=True, text=True, check=False, timeout=120)
     assert run.returncode == 0, run.stdout + run.stderr
+
+
+@pytest.mark.parametrize("optimization", ("-O0", "-O2"))
+def test_cheevj_fixed_host_nonfinite(optimization, tmp_path):
+    assert INC.is_file(), f"missing target include: {INC}"
+    _compile_and_run_driver(
+        DRIVER_HEAD + _build_host_source() + DRIVER_TAIL,
+        "cheevj_fixed_nonfinite_test",
+        optimization,
+        tmp_path,
+    )
+
+
+HOST_CPP = ROOT / "src/cheevj/cheevj_host.cpp"
+
+COMPACT_SOLVER_HEAD = """
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <cstdint>
+#include <cstdio>
+#include <limits>
+#include <vector>
+
+namespace {
+using Complex = std::complex<float>;
+using DoubleComplex = std::complex<double>;
+static constexpr int64_t HOST_OMP_PARALLEL_MIN_N = 256;
+static constexpr int64_t HOST_OMP_PARALLEL_MIN_ACTIVE = 128;
+static constexpr int HOST_OMP_THREAD_NUM = 16;
+"""
+
+COMPACT_SOLVER_TAIL = r"""
+}  // namespace
+
+static int CheckCompactSolvers(float qnan, float inf) {
+    int failures = 0;
+    const std::vector<Complex> valid = {
+        {2.0f, 0.0f}, {0.0f, 1.0f}, {0.0f, 0.0f},
+        {0.0f, -1.0f}, {2.0f, 0.0f}, {0.0f, 0.0f},
+        {0.0f, 0.0f}, {0.0f, 0.0f}, {5.0f, 0.0f},
+    };
+    {
+        auto a = valid;
+        float w[3] = {0.0f, 0.0f, 0.0f};
+        if (!SolveCompactHostJacobi(&a, 3, true, w) ||
+            std::fabs(w[0] - 1.0f) > 1e-4f || std::fabs(w[1] - 3.0f) > 1e-4f || std::fabs(w[2] - 5.0f) > 1e-4f) {
+            std::printf("FAIL Jacobi valid matrix\n");
+            ++failures;
+        }
+    }
+    {
+        auto a = valid;
+        float w[3] = {0.0f, 0.0f, 0.0f};
+        if (!SolveCompactHostHouseholder(&a, 3, true, w) ||
+            std::fabs(w[0] - 1.0f) > 1e-4f || std::fabs(w[1] - 3.0f) > 1e-4f || std::fabs(w[2] - 5.0f) > 1e-4f) {
+            std::printf("FAIL Householder valid matrix\n");
+            ++failures;
+        }
+    }
+    const std::vector<Complex> badCases[] = {
+        // Off-diagonal NaN with zero diagonal (used to slip past std::max and return converged=true).
+        {{0.0f, 0.0f}, {qnan, 0.0f}, {0.0f, 0.0f},
+         {qnan, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f},
+         {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}},
+        // Diagonal +Inf (used to make thresholdSquared=+Inf and return converged=true on sweep 0).
+        {{inf, 0.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
+         {1.0f, 0.0f}, {2.0f, 0.0f}, {0.0f, 0.0f},
+         {0.0f, 0.0f}, {0.0f, 0.0f}, {3.0f, 0.0f}},
+        // Diagonal -Inf with imaginary off-diagonal.
+        {{-inf, 0.0f}, {0.0f, 1.0f}, {0.0f, 0.0f},
+         {0.0f, -1.0f}, {1.0f, 0.0f}, {0.0f, 0.0f},
+         {0.0f, 0.0f}, {0.0f, 0.0f}, {2.0f, 0.0f}},
+    };
+    for (int idx = 0; idx < 3; ++idx) {
+        auto aj = badCases[idx];
+        float wj[3] = {-7.0f, -7.0f, -7.0f};
+        if (SolveCompactHostJacobi(&aj, 3, true, wj)) {
+            std::printf("FAIL Jacobi accepted nonfinite case %d\n", idx);
+            ++failures;
+        }
+        auto ah = badCases[idx];
+        float wh[3] = {-7.0f, -7.0f, -7.0f};
+        if (SolveCompactHostHouseholder(&ah, 3, true, wh)) {
+            std::printf("FAIL Householder accepted nonfinite case %d\n", idx);
+            ++failures;
+        }
+    }
+    // Finite float matrix whose largest eigenvalue (1.5 * FLT_MAX) overflows float output w to +Inf.
+    const float halfMax = 0.5f * std::numeric_limits<float>::max();
+    const std::vector<Complex> overflowCase(9, Complex(halfMax, 0.0f));
+    {
+        auto aj = overflowCase;
+        float wj[3] = {0.0f, 0.0f, 0.0f};
+        if (SolveCompactHostJacobi(&aj, 3, false, wj)) {
+            std::printf("FAIL Jacobi accepted float-overflow eigenvalue\n");
+            ++failures;
+        }
+        auto ah = overflowCase;
+        float wh[3] = {0.0f, 0.0f, 0.0f};
+        if (SolveCompactHostHouseholder(&ah, 3, false, wh)) {
+            std::printf("FAIL Householder accepted float-overflow eigenvalue\n");
+            ++failures;
+        }
+    }
+    // Exercise OpenMP parallel reduction path (n = 512 >= HOST_OMP_PARALLEL_MIN_N * 2).
+    const int64_t ompN = HOST_OMP_PARALLEL_MIN_N * 2;
+    std::vector<Complex> bigMatrix(static_cast<size_t>(ompN * ompN), Complex(1.0f, 0.0f));
+    std::vector<DoubleComplex> bigWork(bigMatrix.size());
+    if (!LoadFiniteRowMajorMatrix(bigMatrix, ompN, &bigWork)) {
+        std::printf("FAIL OpenMP LoadFiniteRowMajorMatrix rejected finite n=512 matrix\n");
+        ++failures;
+    }
+    bigMatrix.back() = Complex(qnan, 0.0f);
+    if (LoadFiniteRowMajorMatrix(bigMatrix, ompN, &bigWork)) {
+        std::printf("FAIL OpenMP LoadFiniteRowMajorMatrix accepted NaN in n=512 matrix\n");
+        ++failures;
+    }
+    return failures;
+}
+
+int main() {
+    const float qnan = std::numeric_limits<float>::quiet_NaN();
+    const float inf = std::numeric_limits<float>::infinity();
+    return CheckCompactSolvers(qnan, inf) == 0 ? 0 : 1;
+}
+"""
+
+
+def _build_compact_solver_source():
+    text = HOST_CPP.read_text(encoding="utf-8")
+    signatures = (
+        "int64_t CompactColumnMajorIndex(",
+        "bool IsFiniteComplex(",
+        "bool AllFiniteFloats(",
+        "bool AllFiniteJacobiDiagonals(",
+        "void ApplyJacobiMatrixRotation(",
+        "void ApplyJacobiVectorRotation(",
+        "double RunJacobiSweep(",
+        "std::vector<int64_t> SortJacobiEigenpairs(",
+        "void WriteJacobiEigenvectors(",
+        "bool LoadFiniteJacobiMatrix(",
+        "bool SolveCompactHostJacobi(",
+        "int64_t FindTridiagonalBlockEnd(",
+        "void ApplyTridiagonalRotation(",
+        "void RunTridiagonalQlIteration(",
+        "bool SolveRealSymmetricTridiagonal(",
+        "bool BuildHouseholderReflector(",
+        "std::vector<DoubleComplex> BuildHouseholderUpdate(",
+        "void ApplyHouseholderUpdate(",
+        "void ReduceHermitianToTridiagonal(",
+        "void BuildRealTridiagonal(",
+        "std::vector<int64_t> SortRealEigenpairs(",
+        "std::vector<DoubleComplex> BacktransformHouseholderVectors(",
+        "void WriteHouseholderEigenvectors(",
+        "bool LoadFiniteRowMajorMatrix(",
+        "bool AllFiniteReals(",
+        "bool SolveCompactHostHouseholder(",
+    )
+    return "\n\n".join(_extract_block(text, sig) for sig in signatures)
+
+
+@pytest.mark.parametrize("optimization", ("-O0", "-O2"))
+def test_cheevj_compact_host_solvers_reject_nonfinite(optimization, tmp_path):
+    assert HOST_CPP.is_file(), f"missing target source: {HOST_CPP}"
+    _compile_and_run_driver(
+        COMPACT_SOLVER_HEAD + _build_compact_solver_source() + COMPACT_SOLVER_TAIL,
+        "cheevj_compact_nonfinite_test",
+        optimization,
+        tmp_path,
+        extra_flags=("-fopenmp",),
+    )

@@ -593,6 +593,32 @@ void SolveCompactTwoByTwoBlockDiagonal(std::vector<Complex>* packed, int64_t n, 
     }
 }
 
+bool IsFiniteComplex(const DoubleComplex& value) { return std::isfinite(value.real()) && std::isfinite(value.imag()); }
+
+bool AllFiniteFloats(const float* values, int64_t n)
+{
+    for (int64_t index = 0; index < n; ++index)
+    {
+        if (!std::isfinite(values[index]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool AllFiniteJacobiDiagonals(const std::vector<DoubleComplex>& work, int64_t n)
+{
+    for (int64_t index = 0; index < n; ++index)
+    {
+        if (!std::isfinite(work[static_cast<size_t>(CompactColumnMajorIndex(index, index, n))].real()))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
 void ApplyJacobiMatrixRotation(std::vector<DoubleComplex>* work, int64_t n, int64_t p, int64_t q, double cosine,
                                DoubleComplex sine, double app, double aqq, double tangent, double magnitude)
 {
@@ -712,6 +738,22 @@ void WriteJacobiEigenvectors(const std::vector<DoubleComplex>& vectors, const st
     }
 }
 
+bool LoadFiniteJacobiMatrix(const std::vector<Complex>& matrix, std::vector<DoubleComplex>* work, double* matrixScale)
+{
+    double scale = 0.0;
+    for (size_t index = 0; index < work->size(); ++index)
+    {
+        (*work)[index] = static_cast<DoubleComplex>(matrix[index]);
+        if (!IsFiniteComplex((*work)[index]))
+        {
+            return false;
+        }
+        scale = std::max(scale, std::abs((*work)[index]));
+    }
+    *matrixScale = scale;
+    return true;
+}
+
 bool SolveCompactHostJacobi(std::vector<Complex>* matrix, int64_t n, bool computeVectors, float* w)
 {
     constexpr double relativeTolerance = 1.0e-12;
@@ -719,10 +761,9 @@ bool SolveCompactHostJacobi(std::vector<Complex>* matrix, int64_t n, bool comput
     std::vector<DoubleComplex> work(static_cast<size_t>(n * n));
     // Keep the convergence threshold relative to A; a unit floor drops valid small spectra.
     double matrixScale = 0.0;
-    for (size_t index = 0; index < work.size(); ++index)
+    if (!LoadFiniteJacobiMatrix(*matrix, &work, &matrixScale))
     {
-        work[index] = static_cast<DoubleComplex>((*matrix)[index]);
-        matrixScale = std::max(matrixScale, std::abs(work[index]));
+        return false;
     }
     std::vector<DoubleComplex> vectors;
     if (computeVectors)
@@ -747,7 +788,15 @@ bool SolveCompactHostJacobi(std::vector<Complex>* matrix, int64_t n, bool comput
         }
     }
 
+    if (!AllFiniteJacobiDiagonals(work, n))
+    {
+        return false;
+    }
     const std::vector<int64_t> permutation = SortJacobiEigenpairs(work, n, w);
+    if (!AllFiniteFloats(w, n))
+    {
+        return false;
+    }
     if (!computeVectors)
     {
         return converged;
@@ -1062,18 +1111,46 @@ void WriteHouseholderEigenvectors(const std::vector<DoubleComplex>& eigenvectors
     }
 }
 
-bool SolveCompactHostHouseholder(std::vector<Complex>* matrix, int64_t n, bool computeVectors, float* w)
+bool LoadFiniteRowMajorMatrix(const std::vector<Complex>& matrix, int64_t n, std::vector<DoubleComplex>* work)
 {
-    const size_t matrixElements = static_cast<size_t>(n * n);
-    std::vector<DoubleComplex> work(matrixElements);
-#pragma omp parallel for if (n >= HOST_OMP_PARALLEL_MIN_N * 2) num_threads(HOST_OMP_THREAD_NUM) schedule(static)
+    int allFinite = 1;
+#pragma omp parallel for if (n >= HOST_OMP_PARALLEL_MIN_N * 2) num_threads(HOST_OMP_THREAD_NUM) schedule(static) \
+    reduction(& : allFinite)
     for (int64_t row = 0; row < n; ++row)
     {
         for (int64_t col = 0; col < n; ++col)
         {
-            work[static_cast<size_t>(row * n + col)] =
-                static_cast<DoubleComplex>((*matrix)[static_cast<size_t>(CompactColumnMajorIndex(row, col, n))]);
+            const DoubleComplex value =
+                static_cast<DoubleComplex>(matrix[static_cast<size_t>(CompactColumnMajorIndex(row, col, n))]);
+            (*work)[static_cast<size_t>(row * n + col)] = value;
+            if (!IsFiniteComplex(value))
+            {
+                allFinite = 0;
+            }
         }
+    }
+    return allFinite != 0;
+}
+
+bool AllFiniteReals(const std::vector<double>& values, int64_t n)
+{
+    for (int64_t index = 0; index < n; ++index)
+    {
+        if (!std::isfinite(values[static_cast<size_t>(index)]))
+        {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool SolveCompactHostHouseholder(std::vector<Complex>* matrix, int64_t n, bool computeVectors, float* w)
+{
+    const size_t matrixElements = static_cast<size_t>(n * n);
+    std::vector<DoubleComplex> work(matrixElements);
+    if (!LoadFiniteRowMajorMatrix(*matrix, n, &work))
+    {
+        return false;
     }
 
     std::vector<double> reflectorBeta(static_cast<size_t>(n), 0.0);
@@ -1094,12 +1171,18 @@ bool SolveCompactHostHouseholder(std::vector<Complex>* matrix, int64_t n, bool c
             tridiagonalVectors[static_cast<size_t>(CompactColumnMajorIndex(index, index, n))] = 1.0;
         }
     }
-    if (!SolveRealSymmetricTridiagonal(&diagonal, &realOffDiagonal, computeVectors ? &tridiagonalVectors : nullptr, n))
+    if (!SolveRealSymmetricTridiagonal(&diagonal, &realOffDiagonal, computeVectors ? &tridiagonalVectors : nullptr,
+                                       n) ||
+        !AllFiniteReals(diagonal, n))
     {
         return false;
     }
 
     const std::vector<int64_t> permutation = SortRealEigenpairs(diagonal, n, w);
+    if (!AllFiniteFloats(w, n))
+    {
+        return false;
+    }
     if (!computeVectors)
     {
         return true;
