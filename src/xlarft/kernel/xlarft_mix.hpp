@@ -109,14 +109,15 @@ __aicore__ inline void XlarftMaterializeV(const AscendC::GlobalTensor<float>& V,
             AscendC::DataCopyPadExtParams<float> pd{false, 0, 0, 0};
             AscendC::DataCopyPad(col, V[static_cast<uint64_t>(c) * ldv], cp, pd);
         }
-        AscendC::SetFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE2_V>(EVENT_ID0);
+        QrCore::SyncEvent0<AscendC::HardEvent::MTE2_V>();
+        QrCore::SyncEvent0<AscendC::HardEvent::MTE2_S>();
         if (!backward)
         {
             if (d > 0)
             {
                 AscendC::Duplicate(col, 0.0f, d);  // 前缀置 0：基址 0，天然对齐
-                AscendC::PipeBarrier<PIPE_ALL>();
+                QrCore::SyncEvent0<AscendC::HardEvent::V_S>();
+                QrCore::SyncEvent0<AscendC::HardEvent::V_MTE3>();
             }
         }
         else
@@ -126,7 +127,8 @@ __aicore__ inline void XlarftMaterializeV(const AscendC::GlobalTensor<float>& V,
             if (tailAligned < nAligned)
             {
                 AscendC::Duplicate(col[tailAligned], 0.0f, nAligned - tailAligned);
-                AscendC::PipeBarrier<PIPE_ALL>();
+                QrCore::SyncEvent0<AscendC::HardEvent::V_S>();
+                QrCore::SyncEvent0<AscendC::HardEvent::V_MTE3>();
             }
             for (uint32_t r = d + 1u; r < tailAligned && r < n; ++r)
             {
@@ -134,14 +136,12 @@ __aicore__ inline void XlarftMaterializeV(const AscendC::GlobalTensor<float>& V,
             }
         }
         col.SetValue(d, 1.0f);
-        AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
-        AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
+        QrCore::SyncEvent0<AscendC::HardEvent::S_MTE3>();
         {
             AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(static_cast<size_t>(n) * sizeof(float)), 0, 0, 0};
             AscendC::DataCopyPad(Y[static_cast<uint64_t>(c) * ldy], col, cp);
         }
-        AscendC::SetFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
-        AscendC::WaitFlag<AscendC::HardEvent::MTE3_MTE2>(EVENT_ID0);
+        QrCore::SyncEvent0<AscendC::HardEvent::MTE3_MTE2>();
     }
 }
 

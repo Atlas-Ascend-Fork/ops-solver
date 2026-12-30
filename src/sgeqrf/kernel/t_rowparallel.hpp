@@ -74,6 +74,13 @@ __aicore__ inline float TRecurrenceSum(const AscendC::LocalTensor<float>& tl, ui
     return sum;
 }
 
+template <AscendC::HardEvent Ev>
+__aicore__ inline void SyncEvent0()
+{
+    AscendC::SetFlag<Ev>(EVENT_ID0);
+    AscendC::WaitFlag<Ev>(EVENT_ID0);
+}
+
 /// StreamG 模式：把 G 的第 i 行从 GM 拷进 UB 的 gl（长度 >= k 的暂存），并等待 MTE2 完成。
 __aicore__ inline void TStreamRow(const AscendC::LocalTensor<float>& gl, const AscendC::GlobalTensor<float>& gGm,
                                   uint32_t i, uint32_t ldg, uint32_t k)
@@ -81,8 +88,39 @@ __aicore__ inline void TStreamRow(const AscendC::LocalTensor<float>& gl, const A
     AscendC::DataCopyExtParams cp{1, static_cast<uint32_t>(static_cast<size_t>(k) * sizeof(float)), 0, 0, 0};
     AscendC::DataCopyPadExtParams<float> pd{false, 0, 0, 0};
     AscendC::DataCopyPad(gl, gGm[static_cast<uint64_t>(i) * ldg], cp, pd);
-    AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
-    AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
+    SyncEvent0<AscendC::HardEvent::MTE2_S>();
+}
+
+template <bool Backward, bool StreamG>
+__aicore__ inline void TUpdateColumnRows(const AscendC::LocalTensor<float>& tl, uint32_t ldtUb,
+                                         const AscendC::LocalTensor<float>& gl, uint32_t ldg, uint32_t k,
+                                         uint32_t coreId, uint32_t coreNum, uint32_t i, float taui)
+{
+    uint32_t q = 0;
+    for (uint32_t r = coreId; r < k; r += coreNum, ++q)
+    {
+        if (Backward)
+        {
+            if (r < i)
+            {
+                continue;
+            }
+        }
+        else if (r > i)
+        {
+            break;
+        }
+        if (r == i)
+        {
+            tl.SetValue(q * ldtUb + i, taui);
+            continue;
+        }
+        if (taui == 0.0f)
+        {
+            continue;  // 整列留 0
+        }
+        tl.SetValue(q * ldtUb + i, TRecurrenceSum<Backward, StreamG>(tl, ldtUb, gl, ldg, q, r, i, taui));
+    }
 }
 
 /**
@@ -110,11 +148,13 @@ __aicore__ inline uint32_t BuildTRowParallel(const AscendC::LocalTensor<float>& 
                                              uint32_t coreNum)
 {
     const uint32_t myRows = TRowsOfCore(k, coreId, coreNum);
-    if (myRows > 0)
+    if (myRows == 0)
     {
-        AscendC::Duplicate(tl, 0.0f, myRows * ldtUb);
-        AscendC::PipeBarrier<PIPE_ALL>();
+        return 0;
     }
+    AscendC::Duplicate(tl, 0.0f, myRows * ldtUb);
+    SyncEvent0<AscendC::HardEvent::V_S>();
+    SyncEvent0<AscendC::HardEvent::MTE2_S>();
     for (uint32_t t = 0; t < k; ++t)
     {
         const uint32_t i = Backward ? (k - 1u - t) : t;
@@ -123,33 +163,10 @@ __aicore__ inline uint32_t BuildTRowParallel(const AscendC::LocalTensor<float>& 
         {
             TStreamRow(gl, gGm, i, ldg, k);
         }
-        uint32_t q = 0;
-        for (uint32_t r = coreId; r < k; r += coreNum, ++q)
+        TUpdateColumnRows<Backward, StreamG>(tl, ldtUb, gl, ldg, k, coreId, coreNum, i, taui);
+        if (StreamG && t + 1u < k)
         {
-            if (Backward)
-            {
-                if (r < i)
-                {
-                    continue;
-                }
-            }
-            else
-            {
-                if (r > i)
-                {
-                    break;
-                }
-            }
-            if (r == i)
-            {
-                tl.SetValue(q * ldtUb + i, taui);
-                continue;
-            }
-            if (taui == 0.0f)
-            {
-                continue;  // 整列留 0
-            }
-            tl.SetValue(q * ldtUb + i, TRecurrenceSum<Backward, StreamG>(tl, ldtUb, gl, ldg, q, r, i, taui));
+            SyncEvent0<AscendC::HardEvent::S_MTE2>();
         }
     }
     AscendC::PipeBarrier<PIPE_ALL>();

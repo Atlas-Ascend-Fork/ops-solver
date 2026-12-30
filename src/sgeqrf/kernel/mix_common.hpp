@@ -374,6 +374,8 @@ __aicore__ inline void MaterializeVBlock(
         AscendC::DataCopyPad(cc, src[static_cast<uint64_t>(j + c) * ldSrc + (j + c)], cp, pd);
         qIn.EnQue(cc);
         cc = qIn.DeQue<float>();
+        AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
         cc.SetValue(0, 1.0f); // 对角隐含为 1
         AscendC::SetFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
         AscendC::WaitFlag<AscendC::HardEvent::S_MTE3>(EVENT_ID0);
@@ -413,6 +415,8 @@ __aicore__ inline void BuildMinusTBlock(
     AscendC::DataCopyPad(taul, tau[j], cpTau, pd);
     qTau.EnQue(taul);
     taul = qTau.DeQue<float>();
+    AscendC::SetFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
+    AscendC::WaitFlag<AscendC::HardEvent::MTE2_S>(EVENT_ID0);
 
     const uint32_t ldtUb = AlignUp32(jb, 8);
     const uint32_t myRows = QrCore::BuildTRowParallel<false, false>(tl, ldtUb, gl, jb, G, taul, jb, coreId, coreNum);
