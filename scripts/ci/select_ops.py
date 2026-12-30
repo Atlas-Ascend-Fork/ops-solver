@@ -159,7 +159,8 @@ def _add_source_consumers(
     if "src/sgebrd/arch35/bidiagonal_device.h" in paths:
         selected.update(BIDIAGONAL_OPS & available)
     if (
-        "src/sgesvda_strided_batched/arch35/gesvda_device.h" in paths
+        "src/sgesvda_strided_batched/arch35/gesvda_workspace.h" in paths
+        or "src/sgesvda_strided_batched/arch35/gesvda_device.h" in paths
         or "src/sgesvdj/arch35/gesvdj_parallel.h" in paths
     ):
         selected.update(GESVDA_OPS & available)

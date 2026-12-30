@@ -29,15 +29,15 @@ TEST_P(CgesvdjBatchedLapack, MatchesLapackReference) { RunBatchedCase<std::compl
 INSTANTIATE_TEST_SUITE_P(L1, CgesvdjBatchedLapack, ::testing::ValuesIn(CombinationCases<BatchedCase>()));
 TEST(CgesvdjBatchedLapackContract, InvalidArguments)
 {
-    CheckInvalidArguments<std::complex<float>>(ContractSession(), true);
+    CheckInvalidArguments<std::complex<float>, true>(ContractSession());
 }
-TEST(CgesvdjBatchedLapackContract, EmptyMatrices) { CheckEmpty<std::complex<float>>(ContractSession(), true); }
+TEST(CgesvdjBatchedLapackContract, EmptyMatrices) { CheckEmpty<std::complex<float>, true>(ContractSession()); }
 
-TEST(CgesvdjBatchedLapackContract, SubnormalPhase) { CheckSubnormalPhase(ContractSession(), true); }
+TEST(CgesvdjBatchedLapackContract, SubnormalPhase) { CheckSubnormalPhase<true>(ContractSession()); }
 
 TEST(CgesvdjBatchedLapackContract, ToleranceAndSweepLimit)
 {
-    CheckTolerance<std::complex<float>>(ContractSession(), true);
+    CheckTolerance<std::complex<float>, true>(ContractSession());
 }
 
 INSTANTIATE_TEST_SUITE_P(Cases, CgesvdjBatchedLapack, ::testing::ValuesIn(kBatchedCases), BatchedCaseName);

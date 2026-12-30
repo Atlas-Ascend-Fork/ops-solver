@@ -11,7 +11,8 @@
 #include "../../sgebrd/arch35/bidiagonal_host.h"
 void cgesvda_strided_batched_kernel_do(void* stream, GM_ADDR a, GM_ADDR s, GM_ADDR u, GM_ADDR v, GM_ADDR work,
                                        GM_ADDR info, int m, int n, int rank, int lda, int ldu, int ldv, int batches,
-                                       int vectors, int residual, int64_t sa, int64_t ss, int64_t su, int64_t sv);
+                                       int vectors, int residual, int64_t sa, int64_t ss, int64_t su, int64_t sv,
+                                       GesvdaLayout::Plan plan);
 aclsolverStatus_t aclsolverDnCgesvdaStridedBatched_bufferSize(
     aclsolverHandle_t handle, aclsolverEigMode_t jobz, int rank, int m, int n, const aclsolverFloatComplex* A, int lda,
     long long strideA, const float* S, long long strideS, const aclsolverFloatComplex* U, int ldu, long long strideU,

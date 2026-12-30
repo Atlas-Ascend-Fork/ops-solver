@@ -135,8 +135,8 @@ void CheckInvalidBuffers(device::Buffer& storage, int shift, const Reject& rejec
     reject("short A", 5 - shift, [&](InvalidArgs& x) { x.ptr[0] = static_cast<char*>(start) + bytes - 3 * sizeof(D); });
 }
 
-template <typename Api>
-void CheckInvalidQuery(const InvalidArgs& x, bool batched)
+template <typename Api, bool batched>
+void CheckInvalidQuery(const InvalidArgs& x)
 {
     int size = -1;
     const auto result = batched ? Api::BatchedBufferSize(x.handle, x.job, x.m, x.n, nullptr, x.lda, nullptr, nullptr,
@@ -148,8 +148,8 @@ void CheckInvalidQuery(const InvalidArgs& x, bool batched)
 
 // Each row changes one argument. Keep the remaining buffers valid, including
 // info, so that an unrelated validation failure cannot satisfy the test.
-template <typename T>
-void CheckInvalidArguments(device::Session& session, bool batched)
+template <typename T, bool batched>
+void CheckInvalidArguments(device::Session& session)
 {
     using Api = GesvdjApi<T>;
     using D = typename Api::DeviceT;
@@ -165,7 +165,7 @@ void CheckInvalidArguments(device::Session& session, bool batched)
     valid.ptr = {base, base + 128, base + 256, base + 1536, base + 3072, info};
     valid.config = params.Get();
     valid.handle = session.Handle();
-    if (batched)
+    if constexpr (batched)
     {
         ASSERT_EQ(Api::BatchedBufferSize(valid.handle, valid.job, valid.m, valid.n, nullptr, valid.lda, nullptr,
                                          nullptr, valid.ldu, nullptr, valid.ldv, &valid.work, valid.config, valid.batch),
@@ -181,7 +181,7 @@ void CheckInvalidArguments(device::Session& session, bool batched)
         device::UploadVector(status, std::vector<int>(5, marker));
         if (query)
         {
-            CheckInvalidQuery<Api>(x, batched);
+            CheckInvalidQuery<Api, batched>(x);
         }
         auto& p = x.ptr;
         const auto result =
@@ -203,9 +203,8 @@ void CheckInvalidArguments(device::Session& session, bool batched)
     CheckInvalidBuffers<D>(storage, shift, reject);
 }
 
-template <typename T>
-void CheckEmptyShape(device::Session& session, bool batched, InfoGuard& params, int m, int n, aclsolverEigMode_t job,
-                     int econ)
+template <typename T, bool batched>
+void CheckEmptyShape(device::Session& session, InfoGuard& params, int m, int n, aclsolverEigMode_t job, int econ)
 {
     using Api = GesvdjApi<T>;
     const int lda = std::max(m, 1), ldv = std::max(n, 1);
@@ -251,8 +250,8 @@ void CheckEmptyShape(device::Session& session, bool batched, InfoGuard& params, 
     }
 }
 
-template <typename T>
-void CheckEmpty(device::Session& session, bool batched)
+template <typename T, bool batched>
+void CheckEmpty(device::Session& session)
 {
     InfoGuard params;
     for (int m : {0, 3})
@@ -262,7 +261,7 @@ void CheckEmpty(device::Session& session, bool batched)
             for (auto job : {ACLSOLVER_EIG_MODE_VECTOR, ACLSOLVER_EIG_MODE_NOVECTOR})
                 for (int econ = 0; econ <= (batched ? 0 : 1); ++econ)
                 {
-                    ASSERT_NO_FATAL_FAILURE(CheckEmptyShape<T>(session, batched, params, m, n, job, econ));
+                    ASSERT_NO_FATAL_FAILURE((CheckEmptyShape<T, batched>(session, params, m, n, job, econ)));
                 }
         }
 }
@@ -285,7 +284,8 @@ inline void CheckToleranceState(device::Session& session, InfoGuard& params, boo
 
 // The two components of the dot product are subnormal but its magnitude
 // is normal. A single rotation must preserve both columns and their phase.
-inline void CheckSubnormalPhase(device::Session& session, bool batched)
+template <bool batched>
+void CheckSubnormalPhase(device::Session& session)
 {
     using T = std::complex<float>;
     using Api = GesvdjApi<T>;
@@ -323,8 +323,8 @@ inline void CheckSubnormalPhase(device::Session& session, bool batched)
 
 // With zero sweeps the initial normalized correlation is approximately 1e-3.
 // This distinguishes a tolerance decision from a successful rotation.
-template <typename T>
-void CheckTolerance(device::Session& session, bool batched)
+template <typename T, bool batched>
+void CheckTolerance(device::Session& session)
 {
     using Api = GesvdjApi<T>;
     InfoGuard params;

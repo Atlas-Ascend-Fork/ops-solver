@@ -17,6 +17,7 @@
 #define ACLSOLVER_SGESVDJ_ARCH35_GESVDJ_DEVICE_H
 
 #include <cfloat>
+#include <climits>
 #include <cstdint>
 
 #include "kernel_operator.h"
@@ -403,9 +404,10 @@ __aicore__ inline void WriteLeft(Storage b, Storage s, Storage left, int ld, int
 }
 
 template <bool complex, class Storage>
-__aicore__ inline void SortColumns(Storage b, Storage right, Storage s, int rows, int cols, bool vectors)
+__aicore__ inline void SortColumns(Storage b, Storage right, Storage s, int rows, int cols, bool vectors,
+                                   int count = INT_MAX, int first = 0)
 {
-    for (int column = 0; column < cols; ++column)
+    for (int column = first; column < cols && column < count; ++column)
     {
         int maximum = column;
         for (int candidate = column + 1; candidate < cols; ++candidate)

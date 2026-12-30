@@ -88,7 +88,11 @@ struct Panel
     {
         Value alpha = Get(start, col);
         float scale = Abs(alpha.imag);
-        for (int i = start + 1; i < rows; ++i) scale = Maximum(scale, Magnitude(Get(i, col)));
+        for (int i = start + 1; i < rows; ++i)
+        {
+            Value x = Get(i, col);
+            scale = Maximum(scale, Maximum(Abs(x.real), Abs(x.imag)));
+        }
         Value tau = MakeValue(0);
         float beta = alpha.real;
         if (scale > 0)
@@ -115,10 +119,12 @@ struct Panel
     }
 };
 
-// A 512-thread block covers sixteen independent columns per iteration.
-// Keep the serial path when a panel cannot fill the block or a complex
-// coefficient offset would exceed the signed 32-bit SIMT loop indices.
-__aicore__ inline bool UseParallelPanel(int rows, int cols) { return cols >= 16 && rows <= 0x3fffffff; }
+// Long narrow panels still offer parallelism along each reflector and across
+// targets on the opposite side. Bound SIMT index arithmetic for complex data.
+__aicore__ inline bool UseParallelPanel(int rows, int cols)
+{
+    return rows <= 0x3fffffff && (cols >= 16 || rows >= 256);
+}
 
 // Each warp owns one or more target columns. The reflector is read directly from
 // its packed source until all warps finish, including the shifted case.
@@ -147,6 +153,7 @@ struct ParallelPanel
     template <int Group = 1>
     __simt_callee__ inline float Sum(float x) const
     {
+        if constexpr (Group == 32) return x;
         for (int step = 16; step >= Group; step /= 2) x += asc_shfl_down(x, step);
         return asc_shfl(x, threadIdx.x % Group);
     }
@@ -179,6 +186,13 @@ struct ParallelPanel
     {
         constexpr int group = 8;
         int warp = threadIdx.x / 32;
+        // For a short row reflector, give each lane a contiguous target.
+        if (right && rows - start <= 8 && cols - first >= 32)
+        {
+            int end = cols - (cols - first) % 32;
+            for (int j = first + threadIdx.x; j < end; j += 512) Apply<32>(rows, start, src, j, t);
+            first = end;
+        }
         if (right && cols - first >= 16)
         {
             int end = cols - (cols - first) % group;
@@ -294,7 +308,16 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(512) inline void GenerateVf(__gm__ float* a,
                                                                 int cols, int ld, int shift, int count)
 {
     ParallelPanel<C> panel{a, ld, Right};
-    for (int j = cols - 1; j >= 0; --j)
+    // Columns beyond the last reflector are initially columns of the identity.
+    int end = count + shift;
+    for (int64_t pos = threadIdx.x; pos < int64_t(cols - end) * rows; pos += 512)
+    {
+        int i = pos % rows;
+        int j = end + pos / rows;
+        panel.Write(i, j, {i == j ? 1.0f : 0.0f, 0});
+    }
+    if (cols > end) asc_syncthreads();
+    for (int j = end - 1; j >= 0; --j)
     {
         int src = j - shift;
         bool active = src >= 0 && src < count;
@@ -325,7 +348,7 @@ __aicore__ inline void Generate(__gm__ float* a, int m, int n, int ld, int k, bo
     // Lower bidiagonal Q and upper bidiagonal P start at coordinate one.
     int shift = (right ? k >= rows : k > rows) ? 1 : 0;
     int count = shift ? rows - 1 : k;
-    if (UseParallelPanel(rows, cols) && count > 0)
+    if (UseParallelPanel(rows, cols))
     {
         if (right)
             asc_vf_call<GenerateVf<C, true>>(dim3{512, 1, 1}, a, tau, rows, cols, ld, shift, count);

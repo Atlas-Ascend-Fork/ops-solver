@@ -10,6 +10,7 @@
 #pragma once
 #include "cann_ops_solver.h"
 #include "../../utils/gm_addr.h"
+#include "../../sgesvda_strided_batched/arch35/gesvda_workspace.h"
 #include <algorithm>
 #include <vector>
 #include <climits>
@@ -177,10 +178,13 @@ Status Svd(bool execute, aclsolverEigMode_t mode, int rank, int m, int n, const 
     constexpr int width = sizeof(T) / sizeof(float);
     int64_t matrices = (int64_t(m) + n) * n;
     int64_t required = batches ? matrices + (int64_t(n) + batches + width - 1) / width : 0;
-    if (required > INT_MAX) return invalid;
+    if (required > INT_MAX || (execute && capacity < required)) return invalid;
+    const auto plan =
+        GesvdaLayout::Make(batches ? matrices * width + n : 0, width, batches, query || !execute ? INT_MAX : capacity);
+    required = batches ? (plan.errors + batches + width - 1) / width : 0;
     if (query) *query = static_cast<int>(required);
     if (!execute || !batches) return ok;
-    if (!ValidSvdPointers(a, s, u, v, vectors, residual, work) || capacity < required) return invalid;
+    if (!ValidSvdPointers(a, s, u, v, vectors, residual, work)) return invalid;
     if (!Valid({{a, (sa * (batches - 1) + int64_t(lda) * (n - 1) + m) * sizeof(T)},
                 {s, (ss * (batches - 1) + rank) * sizeof(float)},
                 {u, vectors ? (su * (batches - 1) + int64_t(ldu) * (rank - 1) + m) * sizeof(T) : 0},
@@ -189,13 +193,13 @@ Status Svd(bool execute, aclsolverEigMode_t mode, int rank, int m, int n, const 
                 {info, batches * sizeof(int)}}))
         return invalid;
     launch(stream, Address(a), Address(s), Address(u), Address(v), Address(work), Address(info), m, n, rank, lda, ldu,
-           ldv, batches, vectors, residual != nullptr, sa, ss, su, sv);
+           ldv, batches, vectors, residual != nullptr, sa, ss, su, sv, plan);
     if (LaunchStatus() != ok) return ACLSOLVER_STATUS_EXECUTION_FAILED;
     if (residual)
     {
         if (aclrtSynchronizeStream(stream) != ACL_SUCCESS) return ACLSOLVER_STATUS_EXECUTION_FAILED;
         std::vector<float> values(batches);
-        Copy(values.data(), reinterpret_cast<float*>(work + matrices) + n, batches, ACL_MEMCPY_DEVICE_TO_HOST);
+        Copy(values.data(), reinterpret_cast<float*>(work) + plan.errors, batches, ACL_MEMCPY_DEVICE_TO_HOST);
         std::copy(values.begin(), values.end(), residual);
     }
     return ok;

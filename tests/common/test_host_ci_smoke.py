@@ -1046,6 +1046,7 @@ def test_bidiagonal_shared_sources():
         ("sgebrd/arch35/bidiagonal_device.h", br),
         ("sgebrd/arch35/bidiagonal_host.h", br | svd),
         ("sgesvda_strided_batched/arch35/gesvda_device.h", svd),
+        ("sgesvda_strided_batched/arch35/gesvda_workspace.h", svd),
     ]:
         assert select_module.select_ops(["src/" + path], available) == (
             sorted(expected),

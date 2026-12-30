@@ -4,7 +4,7 @@
 
 要求 m ≥ n ≥ rank ≥ 1，batchSize ≥ 0。A 只读。lda ≥ m，strideA ≥ lda×n，strideS ≥ rank。步长以各数组元素计。每批返回降序的前 rank 个实奇异值。ACLSOLVER_EIG_MODE_VECTOR 输出 U 和 V 的前 rank 列，ldu ≥ m、ldv ≥ n，strideU 和 strideV 分别至少为 ldu×rank 和 ldv×rank。ACLSOLVER_EIG_MODE_NOVECTOR 可传空 U 和 V。
 
-工作区按批复用。非空批次需要 (m+n)×n + ceil((n+batchSize)/w) 个元素，实数 w=1，复数 w=2。零批次需要 0 个元素。单边 Jacobi 最多扫描 100 次，归一化列相关阈值为 1e-6。devInfo 每批一项，收敛为 0，未收敛为 n+1。先分解再截断，缩小 rank 不减少扫描列数。
+按工作区查询返回的元素数分配内存。单个矩阵的工作集超过 128 KiB 时，每个参与计算的 block 使用独立的全局工作区，并在分配给该 block 的矩阵之间复用。沿用旧版单槽容量时，GM 路径使用一个 block；增加容量可容纳更多并行 block，最多 32 个。零批次需要 0 个元素。单边 Jacobi 最多扫描 100 次，归一化列相关阈值为 1e-6。devInfo 每批一项，收敛为 0，未收敛为 n+1。先分解再截断，缩小 rank 不减少扫描列数。
 
 可选的 Host double 数组 h_RnrmF 长度为 batchSize。传入时同步并回读设备单精度残差。rank=n 时为 ‖A−UΣVᴴ‖F，否则为 |‖UΣVᴴ‖F−‖Σ‖F|。
 

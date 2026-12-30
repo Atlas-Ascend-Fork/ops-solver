@@ -9,6 +9,7 @@
  */
 
 #include "utils/gm_addr.h"
+#include "sgesvda_strided_batched/arch35/gesvda_workspace.h"
 #include <array>
 #include <cstdint>
 #include <type_traits>
@@ -46,12 +47,13 @@ void sorgbr_kernel_do(void* stream, GM_ADDR a, GM_ADDR tau, GM_ADDR info, int m,
 }
 void sgesvda_strided_batched_kernel_do(void* stream, GM_ADDR a, GM_ADDR s, GM_ADDR u, GM_ADDR v, GM_ADDR work,
                                        GM_ADDR info, int m, int n, int rank, int lda, int ldu, int ldv, int batches,
-                                       int vectors, int residual, int64_t sa, int64_t ss, int64_t su, int64_t sv)
+                                       int vectors, int residual, int64_t sa, int64_t ss, int64_t su, int64_t sv,
+                                       GesvdaLayout::Plan plan)
 {
     Record(2, stream, a, s, u, v, work, info, m, n, rank, lda, ldu, ldv, batches, vectors, residual, sa, ss, su, sv);
     if (residual)
     {
-        auto* norms = reinterpret_cast<float*>(work) + 1 * (m + n) * n + n;
+        auto* norms = reinterpret_cast<float*>(work) + plan.errors;
         for (int b = 0; b < batches; ++b) norms[b] = 0.25f * (b + 1);
     }
 }
@@ -66,12 +68,13 @@ void cungbr_kernel_do(void* stream, GM_ADDR a, GM_ADDR tau, GM_ADDR info, int m,
 }
 void cgesvda_strided_batched_kernel_do(void* stream, GM_ADDR a, GM_ADDR s, GM_ADDR u, GM_ADDR v, GM_ADDR work,
                                        GM_ADDR info, int m, int n, int rank, int lda, int ldu, int ldv, int batches,
-                                       int vectors, int residual, int64_t sa, int64_t ss, int64_t su, int64_t sv)
+                                       int vectors, int residual, int64_t sa, int64_t ss, int64_t su, int64_t sv,
+                                       GesvdaLayout::Plan plan)
 {
     Record(5, stream, a, s, u, v, work, info, m, n, rank, lda, ldu, ldv, batches, vectors, residual, sa, ss, su, sv);
     if (residual)
     {
-        auto* norms = reinterpret_cast<float*>(work) + 2 * (m + n) * n + n;
+        auto* norms = reinterpret_cast<float*>(work) + plan.errors;
         for (int b = 0; b < batches; ++b) norms[b] = 0.25f * (b + 1);
     }
 }

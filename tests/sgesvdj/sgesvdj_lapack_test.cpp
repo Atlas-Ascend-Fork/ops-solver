@@ -27,10 +27,10 @@ using SgesvdjLapack = GesvdjSingleLapackTest<float>;
 TEST_P(SgesvdjLapack, MatchesLapackReference) { RunSingleCase<float>(Session(), GetParam()); }
 
 INSTANTIATE_TEST_SUITE_P(L1, SgesvdjLapack, ::testing::ValuesIn(CombinationCases<SingleCase>()));
-TEST(SgesvdjLapackContract, InvalidArguments) { CheckInvalidArguments<float>(ContractSession(), false); }
-TEST(SgesvdjLapackContract, EmptyMatrices) { CheckEmpty<float>(ContractSession(), false); }
+TEST(SgesvdjLapackContract, InvalidArguments) { CheckInvalidArguments<float, false>(ContractSession()); }
+TEST(SgesvdjLapackContract, EmptyMatrices) { CheckEmpty<float, false>(ContractSession()); }
 
-TEST(SgesvdjLapackContract, ToleranceAndSweepLimit) { CheckTolerance<float>(ContractSession(), false); }
+TEST(SgesvdjLapackContract, ToleranceAndSweepLimit) { CheckTolerance<float, false>(ContractSession()); }
 
 INSTANTIATE_TEST_SUITE_P(Cases, SgesvdjLapack, ::testing::ValuesIn(kSingleCases), SingleCaseName);
 

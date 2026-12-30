@@ -27,10 +27,10 @@ using SgesvdjBatchedLapack = GesvdjBatchedLapackTest<float>;
 TEST_P(SgesvdjBatchedLapack, MatchesLapackReference) { RunBatchedCase<float>(Session(), GetParam()); }
 
 INSTANTIATE_TEST_SUITE_P(L1, SgesvdjBatchedLapack, ::testing::ValuesIn(CombinationCases<BatchedCase>()));
-TEST(SgesvdjBatchedLapackContract, InvalidArguments) { CheckInvalidArguments<float>(ContractSession(), true); }
-TEST(SgesvdjBatchedLapackContract, EmptyMatrices) { CheckEmpty<float>(ContractSession(), true); }
+TEST(SgesvdjBatchedLapackContract, InvalidArguments) { CheckInvalidArguments<float, true>(ContractSession()); }
+TEST(SgesvdjBatchedLapackContract, EmptyMatrices) { CheckEmpty<float, true>(ContractSession()); }
 
-TEST(SgesvdjBatchedLapackContract, ToleranceAndSweepLimit) { CheckTolerance<float>(ContractSession(), true); }
+TEST(SgesvdjBatchedLapackContract, ToleranceAndSweepLimit) { CheckTolerance<float, true>(ContractSession()); }
 
 INSTANTIATE_TEST_SUITE_P(Cases, SgesvdjBatchedLapack, ::testing::ValuesIn(kBatchedCases), BatchedCaseName);
 

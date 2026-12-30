@@ -8,6 +8,7 @@
  * See LICENSE in the root of the software repository for the full text of the License.
  */
 #pragma once
+#include "gesvda_workspace.h"
 #include "../../sgesvdj/arch35/gesvdj_device.h"
 #include "../../sgesvdj/arch35/gesvdj_parallel.h"
 namespace GesvdaDevice
@@ -321,6 +322,14 @@ __aicore__ inline bool Iterate(const __gm__ float* input, Storage work, Storage 
     return scratch[n] >= 0 && scratch[n] <= 1.0e-6f;
 }
 
+template <class Storage>
+__aicore__ inline float MaximumTail(Storage norms, int rank, int n)
+{
+    float maximum = norms[rank];
+    for (int j = rank + 1; j < n; ++j) maximum = Maximum(maximum, norms[j]);
+    return maximum;
+}
+
 template <bool C, bool Local, class Storage>
 __aicore__ inline int Factorize(const __gm__ float* input, Storage work, Storage right, Storage norms, int m, int n,
                                 int lda, int rank, bool residual, float& error, __ubuf__ float* seed)
@@ -332,16 +341,17 @@ __aicore__ inline int Factorize(const __gm__ float* input, Storage work, Storage
     // Read the SIMT results before scalar sorting modifies GM.
     const bool earlyResidual = rank == n && UseParallel(m, n);
     if (residual && earlyResidual) error = Residual<C, true>(input, work, right, norms, m, n, lda, rank);
-    SortColumns<C>(work, right, norms, m, n, true);
+    SortColumns<C>(work, right, norms, m, n, true, rank);
     // Refine once for long columns with less than a 1% gap at the cut.
     // The polishing sweep counts toward the original 100-sweep limit.
-    if (ok && remaining > 0 && rank < n && m >= 512 && norms[rank] > 0.99f * norms[rank - 1])
+    if (ok && remaining > 0 && rank < n && m >= 512 && MaximumTail(norms, rank, n) > 0.99f * norms[rank - 1])
     {
+        SortColumns<C>(work, right, norms, m, n, true, n, rank);
         Refresh<C, Local>(input, work, right, seed, m, n, lda);
         --remaining;
         ok = Converge<C>(work, right, norms, m, n, remaining);
         NormalizeColumns<C>(work, right, norms, m, n);
-        SortColumns<C>(work, right, norms, m, n, true);
+        SortColumns<C>(work, right, norms, m, n, true, rank);
     }
     if (residual && !earlyResidual) error = Residual<C, Local>(input, work, right, norms, m, n, lda, rank);
     return ok ? 0 : n + 1;
@@ -349,11 +359,11 @@ __aicore__ inline int Factorize(const __gm__ float* input, Storage work, Storage
 
 // Adjacent batches can share a cache line. Publish only the live elements
 // with SIMT stores, including the packed info and residual arrays.
-__simt_vf__ __aicore__ LAUNCH_BOUND(128) inline void Publish(__ubuf__ float* b, __ubuf__ float* right,
-                                                             __ubuf__ float* norms, __gm__ float* s, __gm__ float* u,
-                                                             __gm__ float* v, __gm__ int32_t* info, __gm__ float* error,
-                                                             int rows, int cols, int rank, int64_t ldu, int64_t ldv,
-                                                             int status, float residual)
+template <class Storage>
+__simt_vf__ __aicore__ LAUNCH_BOUND(128) inline void Publish(Storage b, Storage right, Storage norms, __gm__ float* s,
+                                                             __gm__ float* u, __gm__ float* v, __gm__ int32_t* info,
+                                                             __gm__ float* error, int64_t rows, int64_t cols, int rank,
+                                                             int64_t ldu, int64_t ldv, int status, float residual)
 {
     int lane = threadIdx.x;
     if (lane == 0)
@@ -363,15 +373,36 @@ __simt_vf__ __aicore__ LAUNCH_BOUND(128) inline void Publish(__ubuf__ float* b, 
     }
     for (int i = lane; i < rank; i += 128) s[i] = norms[i];
     if (!u) return;
-    for (int i = lane; i < rows * rank; i += 128) u[(i / rows) * ldu + i % rows] = b[i];
-    for (int i = lane; i < cols * rank; i += 128) v[(i / cols) * ldv + i % cols] = right[i];
+    for (int64_t i = lane; i < rows * rank; i += 128) u[(i / rows) * ldu + i % rows] = b[i];
+    for (int64_t i = lane; i < cols * rank; i += 128) v[(i / cols) * ldv + i % cols] = right[i];
 }
 
-template <bool C>
-__aicore__ inline void WriteRightColumns(__gm__ float* right, __gm__ float* output, int n, int ldv, int rank)
+// The scalar sort can leave GM values newer than the SIMT read cache.
+// Stage the live output through UB before publishing to shared output lines.
+__simt_vf__ __aicore__ LAUNCH_BOUND(128) inline void PublishTile(__ubuf__ float* tile, __gm__ float* output, int count,
+                                                                 int64_t offset, int64_t rows, int64_t ld)
 {
-    for (int j = 0; j < rank; ++j)
-        for (int i = 0; i < n; ++i) Store<C>(output, int64_t(j) * ldv + i, Load<C>(right, int64_t(j) * n + i));
+    for (int i = threadIdx.x; i < count; i += 128)
+    {
+        int64_t pos = offset + i;
+        output[(pos / rows) * ld + pos % rows] = tile[i];
+    }
+}
+
+__aicore__ inline void PublishMatrix(__gm__ float* source, __gm__ float* output, __ubuf__ float* tile, int64_t rows,
+                                     int64_t ld, int cols)
+{
+    int64_t size = rows * cols;
+    for (int64_t offset = 0; offset < size; offset += GesvdaLayout::localFloats)
+    {
+        int count = size - offset < GesvdaLayout::localFloats ? int(size - offset) : GesvdaLayout::localFloats;
+        for (int i = 0; i < count; ++i) tile[i] = source[offset + i];
+        AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+        asc_vf_call<PublishTile>(dim3{128, 1, 1}, tile, output, count, offset, rows, ld);
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+    }
 }
 
 template <bool C, bool Local, class Storage>
@@ -389,46 +420,39 @@ __aicore__ inline void SolveBatches(__gm__ float* a, __gm__ float* s, __gm__ flo
         auto* input = a + batch * sa * width;
         float error = 0;
         int status = Factorize<C, Local>(input, work, right, norms, m, n, lda, rank, residual, error, local);
-        if constexpr (Local)
+        if (vectors) WriteLeft<C>(work, norms, work, m, m, n, rank);
+        if constexpr (!Local)
         {
-            if (vectors) WriteLeft<C>(work, norms, work, m, m, n, rank);
-            AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
-            AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
-            asc_vf_call<Publish>(dim3{128, 1, 1}, work, right, norms, s + batch * ss,
-                                 vectors ? u + batch * su * width : nullptr, vectors ? v + batch * sv * width : nullptr,
-                                 info + batch, residual ? errors + batch : nullptr, m * width, n * width, rank,
-                                 int64_t(ldu) * width, int64_t(ldv) * width, status, error);
-            AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
-            AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
-        }
-        else
-        {
-            info[batch] = status;
-            if (residual) errors[batch] = error;
-            for (int j = 0; j < rank; ++j) s[batch * ss + j] = norms[j];
             if (vectors)
             {
-                WriteLeft<C>(work, norms, u + batch * su * width, ldu, m, n, rank);
-                WriteRightColumns<C>(right, v + batch * sv * width, n, ldv, rank);
+                PublishMatrix(work, u + batch * su * width, local, int64_t(m) * width, int64_t(ldu) * width, rank);
+                PublishMatrix(right, v + batch * sv * width, local, int64_t(n) * width, int64_t(ldv) * width, rank);
             }
-            if (batch + 1 < batches) FlushWorkspace(work);
+            PublishMatrix(norms, s + batch * ss, local, rank, rank, 1);
+            if (batch + AscendC::GetBlockNum() < batches) FlushWorkspace(work);
         }
+        AscendC::SetFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::S_V>(EVENT_ID0);
+        asc_vf_call<Publish<Storage>>(dim3{128, 1, 1}, work, right, norms, s + batch * ss,
+                                      Local && vectors ? u + batch * su * width : nullptr,
+                                      Local && vectors ? v + batch * sv * width : nullptr, info + batch,
+                                      residual ? errors + batch : nullptr, int64_t(m) * width, int64_t(n) * width,
+                                      Local ? rank : 0, int64_t(ldu) * width, int64_t(ldv) * width, status, error);
+        AscendC::SetFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
+        AscendC::WaitFlag<AscendC::HardEvent::V_S>(EVENT_ID0);
     }
 }
-
-// Per-block storage contains only the packed input, right basis and n
-// norms. Residuals stay at their original offset in the caller's GM buffer.
-constexpr int localFloats = 128 * 1024 / sizeof(float);
-constexpr int maxBlocks = 32;
 
 template <bool C>
 __aicore__ inline void Solve(__gm__ float* a, __gm__ float* s, __gm__ float* u, __gm__ float* v, __gm__ float* work,
                              __gm__ int32_t* info, int m, int n, int rank, int lda, int ldu, int ldv, int64_t sa,
-                             int64_t ss, int64_t su, int64_t sv, int batches, bool vectors, bool residual)
+                             int64_t ss, int64_t su, int64_t sv, int batches, bool vectors, bool residual,
+                             int64_t stride, int64_t errorOffset)
 {
-    auto* errors = work + (int64_t(m) + n) * n * Width<C>() + n;
-    __ubuf__ float local[localFloats];
-    if ((int64_t(m) + n) * n * Width<C>() + n <= localFloats)
+    auto* errors = work + errorOffset;
+    work += AscendC::GetBlockIdx() * stride;
+    __ubuf__ float local[GesvdaLayout::localFloats];
+    if ((int64_t(m) + n) * n * Width<C>() + n <= GesvdaLayout::localFloats)
     {
         SolveBatches<C, true>(a, s, u, v, local, errors, info, m, n, rank, lda, ldu, ldv, sa, ss, su, sv, batches,
                               vectors, residual, local);
@@ -440,11 +464,4 @@ __aicore__ inline void Solve(__gm__ float* a, __gm__ float* s, __gm__ float* u, 
     }
 }
 
-template <bool C>
-inline int Blocks(int m, int n, int batches)
-{
-    const int64_t floats = (int64_t(m) + n) * n * (C ? 2 : 1) + n;
-    if (floats > localFloats) return 1;
-    return batches < maxBlocks ? batches : maxBlocks;
-}
 }  // namespace GesvdaDevice

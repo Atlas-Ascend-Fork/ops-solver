@@ -4,7 +4,7 @@
 
 Require m ≥ n ≥ rank ≥ 1 and batchSize ≥ 0. A is read-only. Require lda ≥ m, strideA ≥ lda×n and strideS ≥ rank. Strides count array elements. S contains the leading rank real singular values in descending order. ACLSOLVER_EIG_MODE_VECTOR returns the first rank columns of U and V. Require ldu ≥ m, ldv ≥ n, strideU ≥ ldu×rank and strideV ≥ ldv×rank. ACLSOLVER_EIG_MODE_NOVECTOR permits null U and V.
 
-Workspace is reused across matrices. A nonempty batch requires (m+n)×n + ceil((n+batchSize)/w) elements with w=1 for real and w=2 for complex data. Empty batches require zero. One-sided Jacobi runs up to 100 sweeps with normalized correlation threshold 1e-6. Each devInfo entry is zero on convergence and n+1 otherwise. Truncation follows the sweeps, so reducing rank does not reduce the column count during iteration.
+Use the element count returned by the workspace query. When a matrix exceeds the 128 KiB local workspace, each active block uses a private global workspace slot, reused across its assigned matrices. The previous single-slot capacity runs the global path with one block. Larger buffers allow up to 32 concurrent blocks. Empty batches require zero. One-sided Jacobi runs up to 100 sweeps with normalized correlation threshold 1e-6. Each devInfo entry is zero on convergence and n+1 otherwise. Truncation follows the sweeps, so reducing rank does not reduce the column count during iteration.
 
 Optional Host double array h_RnrmF has batchSize entries. Requesting it synchronizes the stream and downloads single-precision residuals. They measure ‖A−UΣVᴴ‖F for rank=n and |‖UΣVᴴ‖F−‖Σ‖F| otherwise.
 

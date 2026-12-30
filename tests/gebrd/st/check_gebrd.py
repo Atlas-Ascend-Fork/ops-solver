@@ -223,37 +223,49 @@ def numeric_cases(batch):
         )
 
 
+def batch_l0_cases():
+    # Exercise odd Jacobi rings, padded columns and the single-block UB path.
+    for n in (7, 8, 9, 33):
+        yield pytest.param(
+            65, n, 1, 4, 1, "random", (True, 1, 1), id=f"L0_jacobi_65x{n}"
+        )
+    # Exercise concurrent GM slots with padded batch outputs.
+    for m, n, rank in ((1024, 33, 33), (525, 65, 8)):
+        for job in (0, 1):
+            yield pytest.param(
+                m, n, job, rank, 1, "random", (bool(job), 1, 3),
+                id=f"L0_gm_reuse_{m}x{n}_job{job}",
+            )
+    yield pytest.param(
+        4096, 8, 1, 3, 1, "random", (True, 1, 33), id="L0_gm_slot_reuse"
+    )
+    yield pytest.param(
+        1024, 33, 1, 8, 1, "random", (True, 1, 3, "legacy"), id="L0_gm_legacy_workspace"
+    )
+    # The fixed seeds give a gap below 1% at the truncation boundaries.
+    for m, n, rank in ((1024, 32, 9), (1024, 33, 5), (512, 96, 18), (512, 97, 15)):
+        yield pytest.param(
+            m, n, 1, rank, 1, "random", (True, 1, 1), id=f"L0_polish_{m}x{n}"
+        )
+    # Reuse a block after the first 32 matrices with and without stride gaps.
+    for count, gap in [(33, 0), (65, 1)]:
+        yield pytest.param(
+            32, 16, 1, 8, 1, "random", (True, gap, count), id=f"L0_reuse_{count}"
+        )
+    # n=8 straddles the 128 KiB UB limit at m=2039/2040 for complex
+    # and m=4087/4088 for real. Check both storage paths with the same API.
+    for m in (2039, 2040, 4087, 4088):
+        yield pytest.param(
+            m, 8, 1, 4, 1, "random", (True, 1, 2), id=f"L0_storage_{m}"
+        )
+
+
 def cases(batch):
     if batch:
-        # Exercise odd Jacobi rings, padded columns and the single-block UB path.
-        for n in (7, 8, 9, 33):
-            yield pytest.param(
-                65, n, 1, 4, 1, "random", (True, 1, 1), id=f"L0_jacobi_65x{n}"
-            )
-        # The GM workspace is shared across successive matrices in one block.
-        for m, n, rank in ((1024, 33, 33), (525, 65, 8)):
-            for job in (0, 1):
-                yield pytest.param(
-                    m, n, job, rank, 1, "random", (bool(job), 1, 3),
-                    id=f"L0_gm_reuse_{m}x{n}_job{job}",
-                )
-        # The fixed seeds give a gap below 1% at the truncation boundaries.
-        for m, n, rank in ((1024, 32, 9), (1024, 33, 5), (512, 96, 18), (512, 97, 15)):
-            yield pytest.param(
-                m, n, 1, rank, 1, "random", (True, 1, 1), id=f"L0_polish_{m}x{n}"
-            )
-        # Reuse a block after the first 32 matrices with and without stride gaps.
-        for count, gap in [(33, 0), (65, 1)]:
-            yield pytest.param(
-                32, 16, 1, 8, 1, "random", (True, gap, count), id=f"L0_reuse_{count}"
-            )
-        # n=8 straddles the 128 KiB UB limit at m=2039/2040 for complex
-        # and m=4087/4088 for real. Check both storage paths with the same API.
-        for m in (2039, 2040, 4087, 4088):
-            yield pytest.param(
-                m, 8, 1, 4, 1, "random", (True, 1, 2), id=f"L0_storage_{m}"
-            )
+        yield from batch_l0_cases()
     else:
+        for m, n in ((2048, 8), (8, 2048)):
+            yield pytest.param(m, n, 0, 0, 1, "random", id=f"L0_thin_panel_{m}x{n}")
         for n in (15, 16, 17):
             for m, cols in ((n + 3, n), (n, n + 3)):
                 yield pytest.param(
@@ -358,7 +370,7 @@ def test_reduce(runtime, buffers, dtype, m, n, full_q, full_p, pad, kind):
 @pytest.mark.parametrize("dtype", TYPES)
 @pytest.mark.parametrize("m,n,job,rank,pad,kind,layout", list(cases(True)))
 def test_batch(runtime, buffers, dtype, m, n, job, rank, pad, kind, layout):
-    want_norm, gap, count = layout
+    want_norm, gap, count, *workspace = layout
     lib, h = runtime
     put, get = buffers
     name = (
@@ -391,7 +403,13 @@ def test_batch(runtime, buffers, dtype, m, n, job, rank, pad, kind, layout):
     query_args = batch_args(None, None, None, None)
     size = query(getattr(lib, name + "_bufferSize"), *query_args, tail=(count,))
     width = np.dtype(dtype).itemsize // 4
-    np.testing.assert_equal(size, (m + n) * n + (n + count + width - 1) // width)
+    slot = (m + n) * n * width + n
+    blocks = min(count, 32)
+    if slot > 32768 and blocks > 1:
+        slot = blocks * (((slot + 15) // 16 + 1) * 16)
+    np.testing.assert_equal(size, (slot + count + width - 1) // width)
+    if workspace == ["legacy"]:
+        size = (m + n) * n + (n + count + width - 1) // width
     work = put(np.full(size + 1, -7, dtype))
     execute(lib, name, *batch_args(a, s, u, v), work, size, info, norm, count)
     np.testing.assert_equal(get(work)[-1], -7)

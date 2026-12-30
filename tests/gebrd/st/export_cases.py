@@ -133,7 +133,9 @@ class Inventory:
             case = item.callspec
             args = case.params.copy()
             if "layout" in args:
-                args["want_norm"], args["gap"], args["count"] = args.pop("layout")
+                args["want_norm"], args["gap"], args["count"], *workspace = args.pop("layout")
+                if workspace:
+                    args["workspace"] = workspace[0]
             dtype = args.pop("dtype", None)
             complex_input = dtype == np.complex64 or args.get("prefix") == "C"
             reduce, generate, svd = (

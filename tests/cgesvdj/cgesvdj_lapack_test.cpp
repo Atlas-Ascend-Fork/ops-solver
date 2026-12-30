@@ -27,12 +27,12 @@ using CgesvdjLapack = GesvdjSingleLapackTest<std::complex<float>>;
 TEST_P(CgesvdjLapack, MatchesLapackReference) { RunSingleCase<std::complex<float>>(Session(), GetParam()); }
 
 INSTANTIATE_TEST_SUITE_P(L1, CgesvdjLapack, ::testing::ValuesIn(CombinationCases<SingleCase>()));
-TEST(CgesvdjLapackContract, InvalidArguments) { CheckInvalidArguments<std::complex<float>>(ContractSession(), false); }
-TEST(CgesvdjLapackContract, EmptyMatrices) { CheckEmpty<std::complex<float>>(ContractSession(), false); }
+TEST(CgesvdjLapackContract, InvalidArguments) { CheckInvalidArguments<std::complex<float>, false>(ContractSession()); }
+TEST(CgesvdjLapackContract, EmptyMatrices) { CheckEmpty<std::complex<float>, false>(ContractSession()); }
 
-TEST(CgesvdjLapackContract, SubnormalPhase) { CheckSubnormalPhase(ContractSession(), false); }
+TEST(CgesvdjLapackContract, SubnormalPhase) { CheckSubnormalPhase<false>(ContractSession()); }
 
-TEST(CgesvdjLapackContract, ToleranceAndSweepLimit) { CheckTolerance<std::complex<float>>(ContractSession(), false); }
+TEST(CgesvdjLapackContract, ToleranceAndSweepLimit) { CheckTolerance<std::complex<float>, false>(ContractSession()); }
 
 INSTANTIATE_TEST_SUITE_P(Cases, CgesvdjLapack, ::testing::ValuesIn(kSingleCases), SingleCaseName);
 
