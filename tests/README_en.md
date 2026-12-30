@@ -122,6 +122,7 @@ The Host regression cases of a single operator are placed together with the test
 | tests/common/test_host_getrs_entry_guards.py | Input parameters, streams, and pivots of Sgetrs and Cgetrs | HostUT | The corresponding Host implementation, and the tests themselves |
 | tests/utils/test_host_load_pivots.py | The 1-based pivot validation of load_pivots | HostUT | tests/utils/lu_verify_utils.py, and the tests themselves |
 | tests/sgetri/ut/test_host_sgetri_entry_guards.py | Shapes, device pointers, and workspace of Sgetri | HostUT | The corresponding Host implementation, and the tests themselves |
+| tests/sgetri/ut/test_host_sgetri_blocked_scale.py | Preserve single-tile Sgetri upper inverse intermediates for large pivots (#1755) | HostUT | src/sgetri/real_lu_blocked_inverse_kernel.cpp and the test itself |
 | tests/sgetri/ut/test_host_sgetri_inverse_two_scale.py | RealLuKernel 2x2 inverse ComputeUpperInverseOffDiag avoids intermediate overflow/underflow and guards zero lower, Host regression | HostUT | src/utils/kernel/real_lu_inverse.hpp, and the tests themselves |
 | tests/utils/test_host_contract_warning.py | The over-limit prompt of contract_warning + the dual layouts of resolve_data_dir | HostUT | tests/utils/lu_verify_utils.py, and the tests themselves |
 | tests/utils/test_host_run_cli.py | The exit code semantics of run_cli (True→0 / False/exception→1) | HostUT | tests/utils/lu_verify_utils.py, and the tests themselves |

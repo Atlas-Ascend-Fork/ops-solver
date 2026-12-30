@@ -297,12 +297,29 @@ __aicore__ inline void SolveDiagonal(LocalTensor<float> right, LocalTensor<float
     Fence<HardEvent::V_S>();
 }
 
+// For a single tile solve with U D^-1, so its inverse is D U^-1.
+// Scale only columns with subnormal reciprocals, then undo D by output row.
+constexpr float UPPER_SCALE = 16.0f;
+constexpr int SCALED_UPPER_FLAG = -1;  // Positive flags remain singular pivot indices.
+
+__aicore__ inline float UpperColumnScale(float pivot)
+{
+    return (pivot > 0x1p126f || pivot < -0x1p126f) ? UPPER_SCALE : 1.0f;
+}
+
+struct InverseDiagonalRange
+{
+    int active;
+    bool singleTile;
+    bool normal = true;
+    bool scaleUpper = false;
+};
+
 __aicore__ inline int ReadDiagonalReciprocals(LocalTensor<float> lu, LocalTensor<float> reciprocals,
                                               GlobalTensor<int> flags, LocalTensor<int> infoBuffer, int first,
-                                              int block, bool &normal)
+                                              int block, InverseDiagonalRange &range)
 {
     int state = 0;
-    normal = true;
     for (int k = 0; k < 64; ++k)
     {
         float value = lu.GetValue(k * 64 + k), magnitude = value < 0 ? -value : value;
@@ -312,18 +329,23 @@ __aicore__ inline int ReadDiagonalReciprocals(LocalTensor<float> lu, LocalTensor
         }
         if (magnitude < 1.1754943508222875e-38f || magnitude > 1.0e37f)
         {
-            normal = false;
+            range.normal = false;
+        }
+        if (range.singleTile && k < range.active && magnitude > 0x1p126f)
+        {
+            range.scaleUpper = true;
         }
         reciprocals.SetValue(64 + k, value);
     }
-    StoreInt(flags[block], infoBuffer, state);
+    range.scaleUpper = range.scaleUpper && state == 0;
+    StoreInt(flags[block], infoBuffer, range.scaleUpper ? SCALED_UPPER_FLAG : state);
 
     return state;
 }
 
 __aicore__ inline void StoreDiagonalInverses(GlobalTensor<float> w, LocalTensor<float> rhs, LocalTensor<float> lu,
                                              LocalTensor<float> reciprocals, int pitch, int64_t span, int first,
-                                             int active)
+                                             int active, bool scaleUpper)
 {
     DataCopyExtParams store{64, 64 * sizeof(float), 0, static_cast<uint32_t>((pitch - 64) * sizeof(float)), 0};
     InitializeIdentity(rhs);
@@ -331,6 +353,19 @@ __aicore__ inline void StoreDiagonalInverses(GlobalTensor<float> w, LocalTensor<
     Fence<HardEvent::S_MTE3>();
     DataCopyPad(w[3 * span + static_cast<int64_t>(first) * pitch + first], rhs, store);
     Fence<HardEvent::MTE3_S>();
+    if (scaleUpper)
+    {
+        // L is unit triangular and must be consumed before rescaling the tile.
+        Fence<HardEvent::S_V>();
+        for (int k = 0; k < active; ++k)
+        {
+            if (UpperColumnScale(reciprocals.GetValue(64 + k)) > 1.0f)
+            {
+                Muls(lu[k * 64], lu[k * 64], 1.0f / UPPER_SCALE, 64);
+            }
+        }
+        PipeBarrier<PIPE_V>();
+    }
     InitializeIdentity(rhs);
     SolveDiagonal(rhs, lu, reciprocals, true, active);
     Fence<HardEvent::S_MTE3>();
@@ -338,13 +373,23 @@ __aicore__ inline void StoreDiagonalInverses(GlobalTensor<float> w, LocalTensor<
     Fence<HardEvent::MTE3_S>();
 }
 
-__aicore__ inline void ReciprocateInverseDiagonal(LocalTensor<float> reciprocals, bool normal)
+__aicore__ inline void ReciprocateInverseDiagonal(LocalTensor<float> reciprocals, const InverseDiagonalRange &range)
 {
+    if (range.scaleUpper)
+    {
+        for (int k = 0; k < 64; ++k)
+        {
+            reciprocals.SetValue(k, UpperColumnScale(reciprocals.GetValue(64 + k)));
+        }
+    }
     Fence<HardEvent::S_V>();
-    Duplicate(reciprocals, 1.0f, 64);
-    PipeBarrier<PIPE_V>();
+    if (!range.scaleUpper)
+    {
+        Duplicate(reciprocals, 1.0f, 64);
+        PipeBarrier<PIPE_V>();
+    }
 #if (__NPU_ARCH__ == 3510)
-    if (normal)
+    if (range.normal)
     {
         Div<float, NORMAL_DIVIDE>(reciprocals, reciprocals, reciprocals[64], 64);
     }
@@ -392,13 +437,13 @@ __global__ __aicore__ void real_lu_diagonal_inverse_kernel(GM_ADDR workspace, in
         DataCopyPadExtParams<float> pad{false, 0, 0, 0};
         DataCopyPad(lu, w[static_cast<int64_t>(first) * pitch + first], load, pad);
         Fence<HardEvent::MTE2_S>();
-        bool normal = true;
-        if (ReadDiagonalReciprocals(lu, reciprocals, flags, infoBuf.Get<int>(), first, block, normal) != 0)
+        InverseDiagonalRange range{active, pitch == 64};
+        if (ReadDiagonalReciprocals(lu, reciprocals, flags, infoBuf.Get<int>(), first, block, range) != 0)
         {
             continue;
         }
-        ReciprocateInverseDiagonal(reciprocals, normal);
-        StoreDiagonalInverses(w, rhs, lu, reciprocals, pitch, span, first, active);
+        ReciprocateInverseDiagonal(reciprocals, range);
+        StoreDiagonalInverses(w, rhs, lu, reciprocals, pitch, span, first, active, range.scaleUpper);
     }
 }
 
@@ -558,10 +603,32 @@ __global__ __aicore__ void real_lu_inverse_update_kernel(GM_ADDR workspace, GM_A
     }
 }
 
+__aicore__ inline void RestoreInverseScale(GlobalTensor<float> w, LocalTensor<float> column, int count)
+{
+    // The packed LU in the first workspace plane is unchanged by both solves.
+    // Each unpacked column has the same row factors, including after pivoting.
+    auto divisor = column[count];
+    const int rows = count < 64 ? count : 64;
+    for (int i = 0; i < rows; ++i)
+    {
+        divisor.SetValue(i, UpperColumnScale(w.GetValue(i * 65)));
+    }
+    Fence<HardEvent::S_V>();
+    for (int offset = 0; offset < count; offset += 64)
+    {
+        Divide(column[offset], column[offset], divisor, rows);
+    }
+    Fence<HardEvent::V_S>();
+}
+
 __aicore__ inline void UnpackInverseBulk(GlobalTensor<float> w, GlobalTensor<float> c, LocalTensor<float> column,
-                                         int64_t span, int pitch, int n, uint64_t destinationGap)
+                                         int64_t span, int pitch, int n, uint64_t destinationGap, bool scaleUpper)
 {
     Load(column, w[span], pitch * pitch);
+    if (scaleUpper)
+    {
+        RestoreInverseScale(w, column, pitch * pitch);
+    }
     Fence<HardEvent::S_MTE3>();
     DataCopyExtParams copy{static_cast<uint16_t>(n), static_cast<uint32_t>(n * sizeof(float)),
                            static_cast<uint32_t>((pitch - Align(n)) / 8), static_cast<uint32_t>(destinationGap), 0};
@@ -641,6 +708,10 @@ struct InverseUnpackOperation
         }
         columnTiles = (n + tileColumns - 1) / tileColumns;
         int elements = bulk ? pitch * pitch : (tiled ? tileColumns * localStride : localStride);
+        if (pitch == 64)
+        {
+            elements += 64;
+        }
         pipe.InitBuffer(buffer, elements * sizeof(float));
         column = buffer.Get<float>();
         state.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(info));
@@ -656,9 +727,16 @@ struct InverseUnpackOperation
             arrays ? pointers.GetValue(matrix)
                    : reinterpret_cast<uint64_t>(output) + static_cast<uint64_t>(matrix) * ldc * n * sizeof(float);
         c.SetGlobalBuffer(reinterpret_cast<__gm__ float *>(address));
+        bool scaleUpper = false;
+        if (pitch == 64)
+        {
+            GlobalTensor<int> flags;
+            flags.SetGlobalBuffer(reinterpret_cast<__gm__ int *>(workspace) + matrixStride * matrix + 5 * span);
+            scaleUpper = flags.GetValue(0) == SCALED_UPPER_FLAG;
+        }
         if (bulk)
         {
-            UnpackInverseBulk(w, c, column, span, pitch, n, destinationGap);
+            UnpackInverseBulk(w, c, column, span, pitch, n, destinationGap, scaleUpper);
             return;
         }
         if (tiled)
@@ -668,6 +746,10 @@ struct InverseUnpackOperation
             return;
         }
         Load(column, w[span + static_cast<int64_t>(col) * pitch], n);
+        if (scaleUpper)
+        {
+            RestoreInverseScale(w, column, localStride);
+        }
         Store(c[static_cast<int64_t>(col) * ldc], column, n);
     }
 };

@@ -132,6 +132,7 @@ tests/<op>/
 | tests/common/test_host_getrs_entry_guards.py | Sgetrs 和 Cgetrs 的入参、流和主元 | HostUT | 对应 Host 实现、测试自身 |
 | tests/utils/test_host_load_pivots.py | load_pivots 的 1-based 主元校验 | HostUT | tests/utils/lu_verify_utils.py、测试自身 |
 | tests/sgetri/ut/test_host_sgetri_entry_guards.py | Sgetri 的形状、设备指针和工作区 | HostUT | 对应 Host 实现、测试自身 |
+| tests/sgetri/ut/test_host_sgetri_blocked_scale.py | Sgetri 单块求逆在大主元下保留上三角逆的中间结果（#1755） | HostUT | src/sgetri/real_lu_blocked_inverse_kernel.cpp、测试自身 |
 | tests/sgetri/ut/test_host_sgetri_inverse_two_scale.py | RealLuKernel 2x2 求逆 ComputeUpperInverseOffDiag 避免中间乘积上溢/下溢并守卫零 lower Host 回归 | HostUT | src/utils/kernel/real_lu_inverse.hpp、测试自身 |
 | tests/utils/test_host_contract_warning.py | contract_warning 超限提示 + resolve_data_dir 双布局 | HostUT | tests/utils/lu_verify_utils.py、测试自身 |
 | tests/utils/test_host_run_cli.py | run_cli 的退出码语义（True→0 / False/异常→1） | HostUT | tests/utils/lu_verify_utils.py、测试自身 |
