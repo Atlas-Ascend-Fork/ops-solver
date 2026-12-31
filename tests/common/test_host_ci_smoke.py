@@ -32,6 +32,17 @@ AVAILABLE = {
 }
 
 COMPLEX_AVAILABLE = AVAILABLE - {"spotrf", "sgetri"}
+CHOLESKY_DEPENDENT_OPS = sorted(
+    {
+        "cholesky",
+        "cpotrf",
+        "cpotrf_950",
+        "cpotrf_batched",
+        "cpotri",
+        "cpotrs",
+        "cpotrs_batched",
+    }
+)
 spec = importlib.util.spec_from_file_location("select_ops", SELECTOR)
 select_module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(select_module)
@@ -60,7 +71,7 @@ spec.loader.exec_module(select_module)
         (["tests/utils/test_utils.h"], sorted(AVAILABLE), "all"),
         (["include/cann_ops_solver.h"], sorted(AVAILABLE), "all"),
         ([".gitcode/workflows/smoke_action.yml"], ["spotrf"], "selected"),
-        (["tests/complex_qr/smoke.py"], sorted(COMPLEX_AVAILABLE), "selected"),
+        (["tests/complex_qr/smoke.py"], ["complex_qr"], "selected"),
     ],
 )
 def test_select_relevant_smoke(paths, expected, reason):
@@ -82,13 +93,45 @@ def test_real_qr_mix_headers_select_each_consumer(header):
     )
 
 
-def kernel_include_closure(kernel):
-    source_suffixes = {".h", ".hpp", ".cpp", ".cc", ".asc", ".cuh"}
-    pending = []
-    for path in kernel.rglob("*"):
-        if path.suffix in source_suffixes and path.is_file():
-            pending.append(path)
+def _test_include_roots():
+    return [
+        ROOT,
+        ROOT / "src",
+        ROOT / "tests",
+        ROOT / "include",
+        ROOT / "src" / "utils",
+        ROOT / "tests" / "utils",
+        ROOT / "tests" / "common",
+        ROOT / "tests" / "common" / "irs_params",
+        *sorted((ROOT / "tests").rglob("include")),
+    ]
 
+
+def _resolve_test_include(path, name, roots):
+    for candidate in [path.parent / name, *(item / name for item in roots)]:
+        if candidate.is_file():
+            return candidate.resolve()
+    return None
+
+
+def _test_included_headers(path, roots, includes):
+    text = path.read_text(encoding="utf-8", errors="ignore")
+    headers = []
+    for name in includes.findall(text):
+        header = _resolve_test_include(path, name, roots)
+        if header is not None and ROOT in header.parents:
+            headers.append(header)
+    return headers
+
+
+def kernel_include_closure(kernel):
+    source_suffixes = {".h", ".hpp", ".cpp", ".cc", ".c", ".inc", ".cuh", ".asc"}
+    roots = _test_include_roots()
+    pending = [
+        path
+        for path in kernel.rglob("*")
+        if path.suffix in source_suffixes and path.is_file()
+    ]
     includes = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
     visited = set()
     while pending:
@@ -96,10 +139,7 @@ def kernel_include_closure(kernel):
         if path in visited:
             continue
         visited.add(path)
-        for name in includes.findall(path.read_text(encoding="utf-8")):
-            header = (path.parent / name).resolve()
-            if ROOT in header.parents and header.is_file():
-                pending.append(header)
+        pending.extend(_test_included_headers(path, roots, includes))
     return visited
 
 
@@ -113,11 +153,16 @@ def test_shared_qr_headers_cover_their_source_consumers():
                 header = path.relative_to(ROOT).as_posix()
                 consumers.setdefault(header, {"sgeqrf"}).add(op)
 
-    assert set(consumers) == select_module.REAL_QR_MIX_HEADERS
+    assert set(consumers) == {
+        "src/sgeqrf/kernel/mix_common.hpp",
+        "src/sgeqrf/kernel/householder.hpp",
+        "src/sgeqrf/kernel/larfb_plan.hpp",
+        "src/sgeqrf/kernel/t_rowparallel.hpp",
+    }
     for header, operators in consumers.items():
         selected, reason = select_module.select_ops([header], available)
         assert reason == "selected"
-        assert operators <= set(selected), header
+        assert selected == sorted(operators | {header.split("/")[1]}), header
 
 
 def test_syevj_shared_sources_select_the_batched_solver():
@@ -135,28 +180,25 @@ def test_syevj_shared_sources_select_the_batched_solver():
 
 
 def test_gesvdj_shared_headers_select_their_consumers():
-    ops = {"sgesvdj", "cgesvdj", "sgesvdj_batched", "cgesvdj_batched"}
     shared = ROOT / "src/sgesvdj/arch35"
     available = select_module.discover_ops(ROOT)
-    for op in ops - {"sgesvdj"}:
-        dependencies = kernel_include_closure(ROOT / "src" / op / "arch35")
-        headers = {
-            path.relative_to(ROOT).as_posix()
-            for path in dependencies
-            if shared in path.parents
-        }
-        assert headers == select_module.GESVDJ_SHARED_HEADERS, op
-    for header in select_module.GESVDJ_SHARED_HEADERS:
-        expected = set(ops)
-        if header.endswith(("/gesvdj_device.h", "/gesvdj_scalar.h")):
-            expected.update(select_module.BIDIAGONAL_OPS | select_module.GESVDA_OPS)
-        if header.endswith("/gesvdj_parallel.h"):
-            expected.update(select_module.GESVDA_OPS)
+    consumers = {}
+    for op in available:
+        arch_dir = ROOT / "src" / op / "arch35"
+        if not arch_dir.is_dir():
+            continue
+        for path in kernel_include_closure(arch_dir):
+            if shared in path.parents:
+                header = path.relative_to(ROOT).as_posix()
+                consumers.setdefault(header, set()).add(op)
+    assert consumers
+    for header, users in consumers.items():
+        owner = header.split("/")[1]
         assert select_module.select_ops([header], available) == (
-            sorted(expected),
+            sorted(users | {owner}),
             "selected",
         )
-    for op in ops:
+    for op in ("sgesvdj", "cgesvdj", "sgesvdj_batched", "cgesvdj_batched"):
         private = f"src/{op}/arch35/{op}_kernel.cpp"
         assert select_module.select_ops([private], available) == ([op], "selected")
 
@@ -170,12 +212,13 @@ def test_complex_qr_shared_headers_select_their_consumers():
             if parts[0] == "src" and parts[1] in ops and parts[1] != op:
                 consumers.setdefault(path.relative_to(ROOT).as_posix(), set()).add(op)
     assert "src/cunmqr/arch35/cunmqr_launch.h" in consumers
-    for header, users in consumers.items():
+    expected = sorted(ops | {"complex_qr"})
+    for header in consumers:
         selected, reason = select_module.select_ops([header], AVAILABLE)
         assert reason == "selected"
-        assert set(selected) == users | {header.split("/")[1]}, header
+        assert selected == expected, header
     private = "src/cunmqr/arch35/cunmqr_host.cpp"
-    assert select_module.select_ops([private], AVAILABLE) == (["cunmqr"], "selected")
+    assert select_module.select_ops([private], AVAILABLE) == (expected, "selected")
 
 
 def test_private_sgeqrf_kernel_keeps_its_own_smoke_test():
@@ -191,38 +234,34 @@ def test_cpotrf_arch35_selects_the_dedicated_fixture_suite():
     available = select_module.discover_ops(ROOT)
     source = "src/cpotrf/arch35/cpotrf.cpp"
     assert select_module.select_ops([source], available) == (
-        ["cpotrf", "cpotrf_950", "cpotri"],
+        CHOLESKY_DEPENDENT_OPS,
         "selected",
     )
     assert select_module.select_ops([source], {"cpotrf"}) == (["cpotrf"], "selected")
     assert select_module.select_ops(["src/cpotrf/kernel/gemm.hpp"], available) == (
-        ["cpotrf"],
+        CHOLESKY_DEPENDENT_OPS,
         "selected",
     )
 
 
 @pytest.mark.parametrize(
-    "filename,extra",
+    "filename",
     [
-        ("cholesky_factor.cpp", {"cpotrf_batched"}),
-        ("cholesky_panel.cpp", {"cpotrf_batched"}),
-        ("cholesky_native.cpp", {"cpotri", "cpotrs", "cpotrs_batched"}),
-        (
-            "cholesky_kernels.cpp",
-            {"cpotrf_batched", "cpotri", "cpotrs", "cpotrs_batched"},
-        ),
-        (
-            "cholesky_schur.cpp",
-            {"cpotrf_batched", "cpotri", "cpotrs", "cpotrs_batched"},
-        ),
-        ("cholesky_device.h", {"cpotrf_batched", "cpotri", "cpotrs", "cpotrs_batched"}),
+        "cholesky_factor.cpp",
+        "cholesky_panel.cpp",
+        "cholesky_native.cpp",
+        "cholesky_kernels.cpp",
+        "cholesky_schur.cpp",
+        "cholesky_device.h",
     ],
 )
-def test_arch35_cholesky_consumers(filename, extra):
+def test_arch35_cholesky_consumers(filename):
     available = select_module.discover_ops(ROOT)
     changed = [f"src/cpotrf/arch35/{filename}"]
-    expected = sorted({"cpotrf", "cpotrf_950"} | extra)
-    assert select_module.select_ops(changed, available) == (expected, "selected")
+    assert select_module.select_ops(changed, available) == (
+        CHOLESKY_DEPENDENT_OPS,
+        "selected",
+    )
     assert select_module.select_ops(changed, {"cpotrf"}) == (["cpotrf"], "selected")
 
 
@@ -243,6 +282,10 @@ def test_shared_cgetri_kernel_consumers(filename):
 def test_selector_rejects_unknown_operator():
     with pytest.raises(ValueError, match="no test CMakeLists"):
         select_module.select_ops(["src/not_an_operator/kernel.cpp"], AVAILABLE)
+    with pytest.raises(ValueError, match="no test CMakeLists"):
+        select_module.select_ops(
+            ["CMakeLists.txt", "src/not_an_operator/kernel.cpp"], AVAILABLE
+        )
 
 
 def test_selector_does_not_treat_top_level_files_as_unknown_operators():
@@ -258,6 +301,55 @@ def test_selector_discovers_real_operator_tests():
     assert "spotrf" in available
     assert "utils" not in available
     assert "common" not in available
+
+
+def test_selector_discovers_new_operator_without_ci_edits(tmp_path):
+    """A new src/<op> + tests/<op> directory works without editing CI scripts."""
+    (tmp_path / "tests" / "newop").mkdir(parents=True)
+    (tmp_path / "tests" / "newop" / "CMakeLists.txt").touch()
+    (tmp_path / "src" / "newop").mkdir(parents=True)
+    (tmp_path / "src" / "newop" / "newop_kernel.cpp").write_text("", encoding="utf-8")
+    available = select_module.discover_ops(tmp_path)
+    assert select_module.select_ops(
+        ["src/newop/newop_kernel.cpp"], available, root=tmp_path
+    ) == (["newop"], "selected")
+    assert select_module.select_ops(
+        ["tests/newop/CMakeLists.txt"], available, root=tmp_path
+    ) == (["newop"], "selected")
+
+
+def test_selector_uses_cmake_build_dependencies(tmp_path):
+    """Shared implementation dependencies are read from src/CMakeLists.txt."""
+    for name in ("foo", "bar"):
+        (tmp_path / "tests" / name).mkdir(parents=True)
+        (tmp_path / "tests" / name / "CMakeLists.txt").touch()
+        (tmp_path / "src" / name).mkdir(parents=True)
+        (tmp_path / "src" / name / f"{name}_kernel.cpp").write_text(
+            "", encoding="utf-8"
+        )
+    (tmp_path / "src" / "CMakeLists.txt").write_text(
+        "set(deps_bar foo)\nset(test_deps_bar foo)\n", encoding="utf-8"
+    )
+    available = select_module.discover_ops(tmp_path)
+    assert select_module.select_ops(
+        ["src/foo/foo_kernel.cpp"], available, root=tmp_path
+    ) == (["bar", "foo"], "selected")
+    assert select_module.select_ops(
+        ["src/bar/bar_kernel.cpp"], available, root=tmp_path
+    ) == (["bar"], "selected")
+
+
+def test_selector_rejects_unresolved_cmake_dependency(tmp_path):
+    (tmp_path / "tests" / "foo").mkdir(parents=True)
+    (tmp_path / "tests" / "foo" / "CMakeLists.txt").touch()
+    (tmp_path / "src" / "foo").mkdir(parents=True)
+    (tmp_path / "src" / "foo" / "foo_kernel.cpp").write_text("", encoding="utf-8")
+    (tmp_path / "src" / "CMakeLists.txt").write_text(
+        "set(deps_foo ${MISSING_VAR})\n", encoding="utf-8"
+    )
+    available = select_module.discover_ops(tmp_path)
+    with pytest.raises(ValueError, match="unresolved CMake dependency variable"):
+        select_module.select_ops(["src/foo/foo_kernel.cpp"], available, root=tmp_path)
 
 
 def make_smoke_repository(
@@ -691,6 +783,7 @@ def test_complex_solver_help_preflight_sets_build_ld_library_path(tmp_path):
     add_operator(tmp_path, "complex_solver")
     build_dir = tmp_path / "build"
     binary = build_dir / "tests/complex_solver/complex_solver_test"
+    execution_log = tmp_path / "execution.log"
     binary.write_text(
         f"""#!/usr/bin/env bash
 case "${{LD_LIBRARY_PATH:-}}" in
@@ -705,7 +798,7 @@ if [[ "${{1:-}}" == "--help" ]]; then
     exit 0
 fi
 if [[ "${{1:-}}" == "--panel-regression" ]]; then
-    echo "--panel-regression" >> "{tmp_path / 'execution.log'}"
+    echo "--panel-regression" >> "{execution_log}"
     exit 0
 fi
 exit 2
@@ -729,7 +822,7 @@ def test_complex_solver_help_preflight_preserves_failure_and_timeout_exit_code(
     add_operator(fail_repo, "complex_solver")
     fail_bin = fail_repo / "build/tests/complex_solver/complex_solver_test"
     fail_bin.write_text(
-        "#!/usr/bin/env bash\necho \"missing shared library\" >&2\nexit 127\n",
+        '#!/usr/bin/env bash\necho "missing shared library" >&2\nexit 127\n',
         encoding="utf-8",
     )
     fail_bin.chmod(0o755)
@@ -745,9 +838,7 @@ def test_complex_solver_help_preflight_preserves_failure_and_timeout_exit_code(
     timeout_bin.write_text("#!/usr/bin/env bash\nsleep 10\n", encoding="utf-8")
     timeout_bin.chmod(0o755)
     timeout_res = run_smoke(timeout_repo, "complex_solver", soc="ascend950")
-    assert timeout_res.returncode in {124, 137}, (
-        timeout_res.stdout + timeout_res.stderr
-    )
+    assert timeout_res.returncode in {124, 137}, timeout_res.stdout + timeout_res.stderr
     assert "--help preflight failed" in timeout_res.stderr
 
 
@@ -917,7 +1008,7 @@ def test_sorgqr_implementation_selects_sormqr_reference_path(source):
     assert (ROOT / path).is_file()
     available = {"sorgqr", "sormqr", "sgels", "spotrf"}
     assert select_module.select_ops([path], available) == (
-        ["sorgqr", "sormqr"],
+        ["sgels", "sorgqr", "sormqr"],
         "selected",
     )
     assert select_module.select_ops([path], {"sorgqr"}) == (["sorgqr"], "selected")
@@ -976,15 +1067,18 @@ CI_DOC_PARITY_TOKENS = (
     "scripts/ci/run_host_ut.sh",
     "scripts/ci/run_smoke.sh",
     "scripts/ci/prepare_makeself.sh",
-    "src/sgeqrf/kernel/mix_common.hpp",
+    "tests/<op>/CMakeLists.txt",
+    "src/CMakeLists.txt",
+    "deps_*",
+    "test_deps_*",
+    "tests/sgetrf/",
     "SOLVER_TEST_ARCH",
     "requires_arch",
     "UT_TIMEOUT_SECONDS",
     "SMOKE_TIMEOUT_SECONDS",
     "SMOKE_TEST_TIMEOUT_SECONDS",
     "tests/common/solver_smoke/runner.py",
-    "cpotrs_batched",
-    "sgetri_batched",
+    "reason=none",
 )
 
 
@@ -1057,14 +1151,19 @@ def test_declared_suite_followup_runners_preserve_exit_code(tmp_path):
 
 @pytest.mark.parametrize("variable", ["DEVICE_ID", "NPU_DEVICE_ID"])
 @pytest.mark.parametrize("device_value", ["", "-1", "abc", "1.5", "2x"])
-def test_invalid_device_selection_fails_before_smoke(tmp_path, monkeypatch, variable, device_value):
+def test_invalid_device_selection_fails_before_smoke(
+    tmp_path, monkeypatch, variable, device_value
+):
     make_declared_smoke_repository(tmp_path, "sgetri", "import sys\nsys.exit(0)\n")
     monkeypatch.delenv("NPU_DEVICE_ID", raising=False)
     monkeypatch.delenv("DEVICE_ID", raising=False)
     monkeypatch.setenv(variable, device_value)
     result = run_smoke(tmp_path, "sgetri")
     assert result.returncode == 2, result.stdout + result.stderr
-    assert "DEVICE_ID/NPU_DEVICE_ID must be a non-negative decimal integer" in result.stderr
+    assert (
+        "DEVICE_ID/NPU_DEVICE_ID must be a non-negative decimal integer"
+        in result.stderr
+    )
     assert not (tmp_path / "build-invocation.txt").exists()
 
 
@@ -1115,7 +1214,7 @@ def test_cgetrf_selects_complex_panel_regression():
     changed = ["src/cgetrf/cgetrf_host.cpp"]
     available = select_module.discover_ops(ROOT)
     assert select_module.select_ops(changed, available) == (
-        ["cgetrf", "complex_solver"],
+        ["cgetrf", "cgetri", "cgetri_batched", "complex_solver"],
         "selected",
     )
     assert select_module.select_ops(changed, {"cgetrf"}) == (["cgetrf"], "selected")
@@ -1126,9 +1225,9 @@ def test_ccgesv_follows_no_other_operator_sources():
     available = {"cgetrf", "ccgels", "ccgesv", "cungqr"}
     # path -> operators whose smoke tests must run when the path changes
     consumers = {
-        "src/ccgels/arch35/ccgels_internal.h": {"ccgels"},
+        "src/ccgels/arch35/ccgels_internal.h": {"ccgels", "cungqr"},
         "src/cungqr/arch35/cungqr_internal.h": {"ccgels", "cungqr"},
-        "src/ccgels/arch35/ccgels_kernel.cpp": {"ccgels"},
+        "src/ccgels/arch35/ccgels_kernel.cpp": {"ccgels", "cungqr"},
         "src/cgetrf/cgetrf_kernel.cpp": {"cgetrf"},
     }
     for path, expected in consumers.items():
@@ -1146,22 +1245,47 @@ def test_bidiagonal_shared_sources():
     br = {"sgebrd", "cgebrd", "sorgbr", "cungbr"}
     svd = {"sgesvda_strided_batched", "cgesvda_strided_batched"}
     for path, expected in [
-        ("sgebrd/arch35/bidiagonal_device.h", br),
-        ("sgebrd/arch35/bidiagonal_host.h", br | svd),
-        ("sgesvda_strided_batched/arch35/gesvda_device.h", svd),
-        ("sgesvda_strided_batched/arch35/gesvda_workspace.h", svd),
+        ("sgebrd/arch35/bidiagonal_device.h", br | {"gebrd"}),
+        ("sgebrd/arch35/bidiagonal_host.h", br | svd | {"gebrd"}),
+        ("sgesvda_strided_batched/arch35/gesvda_device.h", svd | {"gebrd"}),
+        (
+            "sgesvda_strided_batched/arch35/gesvda_workspace.h",
+            br | svd | {"gebrd"},
+        ),
     ]:
         assert select_module.select_ops(["src/" + path], available) == (
             sorted(expected),
             "selected",
         )
-    for op in br | svd:
+    private_consumers = {
+        "sgebrd": {"gebrd", "sgebrd", "sorgbr"},
+        "cgebrd": {"cgebrd", "cungbr", "gebrd"},
+        "sorgbr": {"gebrd", "sgebrd", "sorgbr"},
+        "cungbr": {"cgebrd", "cungbr", "gebrd"},
+        "sgesvda_strided_batched": {"gebrd", "sgesvda_strided_batched"},
+        "cgesvda_strided_batched": {"cgesvda_strided_batched", "gebrd"},
+    }
+    for op, expected in private_consumers.items():
         path = f"src/{op}/arch35/{op}_kernel.cpp"
-        assert select_module.select_ops([path], available) == ([op], "selected")
+        assert select_module.select_ops([path], available) == (
+            sorted(expected),
+            "selected",
+        )
 
 
 @pytest.mark.parametrize(
-    "op", sorted({"gebrd"} | select_module.BIDIAGONAL_OPS | select_module.GESVDA_OPS)
+    "op",
+    sorted(
+        {"gebrd"}
+        | {
+            "sgebrd",
+            "cgebrd",
+            "sorgbr",
+            "cungbr",
+            "sgesvda_strided_batched",
+            "cgesvda_strided_batched",
+        }
+    ),
 )
 @pytest.mark.parametrize("arch", ["arch22", "arch20", "arch35", "unknown", ""])
 def test_bidiagonal_runner_arch_gate(tmp_path, op, arch):
@@ -1199,8 +1323,11 @@ def test_bidiagonal_runner_arch_gate(tmp_path, op, arch):
 )
 def test_complex_inverse_entries_select_complex_solver(op, changed_file):
     available = select_module.discover_ops(ROOT)
+    expected = [op, "complex_solver"]
+    if op == "cgetri":
+        expected = ["cgetri", "cgetri_batched", "complex_solver"]
     assert select_module.select_ops([changed_file], available) == (
-        [op, "complex_solver"],
+        expected,
         "selected",
     )
     assert select_module.select_ops([changed_file], {op}) == ([op], "selected")

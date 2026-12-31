@@ -7,101 +7,43 @@
 # INCLUDING BUT NOT LIMITED TO NON-INFRINGEMENT, MERCHANTABILITY, OR FITNESS FOR A PARTICULAR PURPOSE.
 # See LICENSE in the root of the software repository for the full text of the License.
 
-"""Select operator builds and device smoke tests from changed paths."""
+"""Select a small, relevant set of device smoke tests from changed paths.
+
+Operators are discovered from tests/<op>/CMakeLists.txt. Cross-operator header
+dependencies are discovered from the repository include graph, and shared
+implementation dependencies come from the build dependency declarations in
+src/CMakeLists.txt (deps_* / test_deps_*). In changed_only mode (used by the
+compile-only gate), only operators directly changed under src/<op>/ or
+tests/<op>/ are returned without consumer expansion or full fallback.
+
+Unknown src/<op> or tests/<op> directories and invalid build dependency
+declarations fail the configuration instead of silently skipping coverage.
+Paths outside any known operator that are not recognized by the path rules
+still fall back to the full smoke set.
+"""
 
 import argparse
 import logging
+import re
 import sys
 from pathlib import Path, PurePosixPath
-from typing import List, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 
 CI_SELFTEST_OP = "spotrf"
-# Each consumer depends on changes anywhere under the listed source directories.
-SOURCE_PREFIXES_BY_CONSUMER = {
-    # Sgels queries and executes both QR stages in its solve path.
-    "sgels": ("src/sgeqrf/", "src/sormqr/"),
-    # Sormqr's file cases use Sorgqr to construct the explicit reference Q.
-    "sormqr": ("src/sorgqr/",),
-    # The complex_solver regression suite calls aclsolverCgetrf, aclsolverCgetri,
-    # aclsolverCgetri_bufferSize, aclsolverCgetriBatched, and aclsolverCmatinvBatched.
-    "complex_solver": (
-        "src/cgetrf/",
-        "src/cgetri/",
-        "src/cgetri_batched/",
-        "src/cmatinv_batched/",
-    ),
-    # The batched eigensolver shares the Host tiling code and device kernels.
-    "syevj_batched": ("src/syevj/",),
-    # The dedicated 950 fixture suite exercises the arch35 Cpotrf implementation.
-    "cpotrf_950": ("src/cpotrf/arch35/",),
-}
-COMPLEX_QR_OPS = {"cgeqrf", "cungqr", "cunmqr", "ccgels"}
-# Cross-operator includes in the arch35 complex QR sources.
-COMPLEX_QR_CONSUMERS = {
-    "src/cgeqrf/arch35/cgeqrf_internal.h": {"ccgels"},
-    "src/cungqr/arch35/cungqr_internal.h": {"ccgels", "cunmqr"},
-    "src/cunmqr/arch35/complex_qr_algorithms.h": {"ccgels", "cgeqrf", "cungqr"},
-    "src/cunmqr/arch35/complex_qr_matmul.h": {"ccgels", "cgeqrf", "cungqr"},
-    "src/cunmqr/arch35/complex_qr_panel_simd.h": {"cgeqrf"},
-    "src/cunmqr/arch35/cunmqr_apply_helpers.h": {"cgeqrf"},
-    "src/cunmqr/arch35/cunmqr_internal.h": {"ccgels", "cungqr"},
-    "src/cunmqr/arch35/cunmqr_launch.h": {"ccgels", "cgeqrf", "cungqr"},
-    "src/ccgels/arch35/ccgels_internal.h": {"ccgels"},
-}
-# Shared arch35 kernels live under cpotrf, including the solve and inverse paths.
-CHOLESKY_SOLVE_OPS = {"cpotri", "cpotrs", "cpotrs_batched"}
-CHOLESKY_SHARED_OPS = CHOLESKY_SOLVE_OPS | {"cpotrf_batched"}
-CHOLESKY_CONSUMERS = {
-    "src/cpotrf/arch35/cpotrf.cpp": {"cpotri"},
-    "src/cpotrf/arch35/cholesky_device.h": CHOLESKY_SHARED_OPS,
-    "src/cpotrf/arch35/cholesky_kernels.cpp": CHOLESKY_SHARED_OPS,
-    "src/cpotrf/arch35/cholesky_schur.cpp": CHOLESKY_SHARED_OPS,
-    "src/cpotrf/arch35/cholesky_native.cpp": CHOLESKY_SOLVE_OPS,
-    "src/cpotrf/arch35/cholesky_factor.cpp": {"cpotrf_batched"},
-    "src/cpotrf/arch35/cholesky_panel.cpp": {"cpotrf_batched"},
-}
-# Shared cgetri kernels are called by cgetri_batched and exercised by complex_solver.
-CGETRI_SHARED_OPS = {"cgetri_batched", "complex_solver"}
-CGETRI_KERNEL_SOURCES = {
-    "src/cgetri/cgetri_kernel.cpp",
-    "src/cgetri/cgetri_blocked_kernel.cpp",
-}
-BIDIAGONAL_OPS = {"sgebrd", "cgebrd", "sorgbr", "cungbr"}
-GESVDA_OPS = {"sgesvda_strided_batched", "cgesvda_strided_batched"}
-GESVDJ_OPS = {"sgesvdj", "cgesvdj", "sgesvdj_batched", "cgesvdj_batched"}
-GESVDJ_SHARED_HEADERS = {
-    "src/sgesvdj/arch35/gesvdj_host.h",
-    "src/sgesvdj/arch35/gesvdj_launch.h",
-    "src/sgesvdj/arch35/gesvdj_kernel.inc",
-    "src/sgesvdj/arch35/gesvdj_device.h",
-    "src/sgesvdj/arch35/gesvdj_parallel.h",
-    "src/sgesvdj/arch35/gesvdj_finish.h",
-    "src/sgesvdj/arch35/gesvdj_grid.h",
-    "src/sgesvdj/arch35/gesvdj_tall.h",
-    "src/sgesvdj/arch35/gesvdj_scalar.h",
-}
-REAL_QR_MIX_OPS = {"sgels", "sgeqrf", "sorgqr", "sormqr", "xlarft"}
-# The five MIX kernels include mix_common.hpp and its three local headers.
-REAL_QR_MIX_HEADERS = {
-    "src/sgeqrf/kernel/mix_common.hpp",
-    "src/sgeqrf/kernel/householder.hpp",
-    "src/sgeqrf/kernel/larfb_plan.hpp",
-    "src/sgeqrf/kernel/t_rowparallel.hpp",
-}
-# These test-only headers are included by the real LU inverse smoke binaries.
-SHARED_REAL_LU_TEST_HEADERS = {
-    "tests/sgetrf/real_lu_adapter_impl.h",
-    "tests/sgetrf/real_lu_adapter_types.h",
-    "tests/sgetrf/real_lu_test_common.h",
-    "tests/sgetrf/real_lu_test_impl.h",
-    "tests/sgetrf/solver_adapter.h",
-}
-REAL_LU_INVERSE_TEST_OPS = {"sgetri", "sgetri_batched", "smatinv_batched"}
 COMMON_TEST_PREFIXES = ("tests/utils/", "tests/common/")
 BUILD_SYSTEM_FILES = {"build.sh", "CMakeLists.txt", "tests/CMakeLists.txt"}
 BUILD_SYSTEM_PREFIXES = ("cmake/", "include/")
 HARMLESS_PREFIXES = ("docs/",)
 HARMLESS_SUFFIXES = (".md",)
+IGNORED_OPERATORS = {"utils", "common"}
+INCLUDE_SUFFIXES = {".h", ".hpp", ".cpp", ".cc", ".c", ".inc", ".cuh", ".asc"}
+INCLUDE_RE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
+CMAKE_SET_RE = re.compile(r"^\s*set\((\w+)\s+([^)]*)\)\s*$")
+CMAKE_VAR_RE = re.compile(r"\$\{(\w+)\}")
+SIMPLE_CMAKE_TOKEN_RE = re.compile(r"^[A-Za-z0-9_${}]+$")
+
+_INCLUDE_GRAPH_CACHE: Dict[str, Dict[str, Set[str]]] = {}
+_CMAKE_DEP_CACHE: Dict[str, Tuple[Dict[str, Set[str]], Dict[str, Set[str]]]] = {}
 
 
 def discover_ops(root: Path) -> Set[str]:
@@ -109,7 +51,7 @@ def discover_ops(root: Path) -> Set[str]:
     return {
         path.parent.name
         for path in test_root.glob("*/CMakeLists.txt")
-        if path.parent.name not in {"utils", "common"}
+        if path.parent.name not in IGNORED_OPERATORS
     }
 
 
@@ -136,7 +78,7 @@ def _is_harmless(path: str) -> bool:
 
 def _direct_ops(paths: List[str], available: Set[str]) -> Set[str]:
     """Operators edited in this PR, without smoke consumers or global fallbacks."""
-    changed = _mapping_ops(paths) - {"utils", "common"}
+    changed = _mapping_ops(paths) - IGNORED_OPERATORS
     unknown = sorted(changed - available)
     if unknown:
         raise ValueError(
@@ -145,37 +87,200 @@ def _direct_ops(paths: List[str], available: Set[str]) -> Set[str]:
     return changed
 
 
-def _add_source_consumers(
-    paths: List[str], available: Set[str], selected: Set[str]
+def _provider_parts(path: str) -> Tuple[Optional[str], Optional[str], Optional[str]]:
+    parts = PurePosixPath(path).parts
+    if len(parts) < 3 or parts[0] not in {"src", "tests"}:
+        return None, None, None
+    return parts[0], parts[1], PurePosixPath(*parts[2:]).as_posix()
+
+
+def _cmake_set_values(root: Path) -> Dict[str, Set[str]]:
+    cmake_path = root / "src" / "CMakeLists.txt"
+    if not cmake_path.is_file():
+        return {}
+    variables: Dict[str, Set[str]] = {}
+    for line in cmake_path.read_text(encoding="utf-8", errors="ignore").splitlines():
+        line = line.split("#", 1)[0].strip()
+        match = CMAKE_SET_RE.match(line)
+        if not match:
+            continue
+        name, raw_value = match.groups()
+        tokens = raw_value.split()
+        if not tokens or not all(
+            SIMPLE_CMAKE_TOKEN_RE.match(token) for token in tokens
+        ):
+            continue
+        if (
+            name.startswith(("deps_", "test_deps_"))
+            or name == "complex_cholesky"
+            or name.startswith("SOLVER_")
+        ):
+            variables.setdefault(name, set()).update(tokens)
+    return variables
+
+
+def _resolve_cmake_token(
+    token: str, variables: Dict[str, Set[str]], stack: Set[str]
+) -> Set[str]:
+    if "${" not in token:
+        return {token}
+    match = CMAKE_VAR_RE.fullmatch(token)
+    if not match:
+        raise ValueError(f"unsupported CMake dependency token: {token}")
+    variable = match.group(1)
+    if variable in stack or variable not in variables:
+        raise ValueError(f"unresolved CMake dependency variable: {variable}")
+    resolved: Set[str] = set()
+    for value in variables[variable]:
+        resolved.update(_resolve_cmake_token(value, variables, stack | {variable}))
+    return resolved
+
+
+def _cmake_dependencies(root: Path) -> Tuple[Dict[str, Set[str]], Dict[str, Set[str]]]:
+    key = str(root.resolve())
+    if key in _CMAKE_DEP_CACHE:
+        return _CMAKE_DEP_CACHE[key]
+    variables = _cmake_set_values(root)
+    deps: Dict[str, Set[str]] = {}
+    test_deps: Dict[str, Set[str]] = {}
+    for name, tokens in variables.items():
+        values: Set[str] = set()
+        for token in tokens:
+            values.update(_resolve_cmake_token(token, variables, set()))
+        if name.startswith("deps_"):
+            deps[name[5:]] = values
+        elif name.startswith("test_deps_"):
+            test_deps[name[10:]] = values
+    result = (deps, test_deps)
+    _CMAKE_DEP_CACHE[key] = result
+    return result
+
+
+def _reverse_source_dependencies(
+    root: Path, available: Set[str]
+) -> Dict[str, Set[str]]:
+    deps, test_deps = _cmake_dependencies(root)
+    reverse: Dict[str, Set[str]] = {}
+    for test in available:
+        pending = [test, *test_deps.get(test, set())]
+        visited: Set[str] = set()
+        while pending:
+            node = pending.pop()
+            if node in visited:
+                continue
+            visited.add(node)
+            reverse.setdefault(node, set()).add(test)
+            pending.extend(deps.get(node, set()))
+    return reverse
+
+
+def _include_search_roots(root: Path) -> List[Path]:
+    roots = [
+        root,
+        root / "src",
+        root / "tests",
+        root / "include",
+        root / "src" / "utils",
+        root / "tests" / "utils",
+        root / "tests" / "common",
+        root / "tests" / "common" / "irs_params",
+    ]
+    tests_root = root / "tests"
+    if tests_root.is_dir():
+        roots.extend(
+            sorted(path for path in tests_root.rglob("include") if path.is_dir())
+        )
+    return roots
+
+
+def _resolve_include(
+    root: Path, source: Path, name: str, search_roots: List[Path]
+) -> Optional[str]:
+    for candidate in [source.parent / name, *(item / name for item in search_roots)]:
+        try:
+            if candidate.is_file():
+                return candidate.resolve().relative_to(root).as_posix()
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def _record_includes(
+    root: Path, source: Path, search_roots: List[Path], reverse: Dict[str, Set[str]]
 ) -> None:
-    for consumer in SOURCE_PREFIXES_BY_CONSUMER.keys() & available:
-        prefixes = SOURCE_PREFIXES_BY_CONSUMER[consumer]
-        if any(path.startswith(prefixes) for path in paths):
-            selected.add(consumer)
-    changed = set(paths)
-    for consumers in (COMPLEX_QR_CONSUMERS, CHOLESKY_CONSUMERS):
-        for source in consumers.keys() & changed:
-            selected.update(consumers[source] & available)
-    if (
-        "src/sgesvdj/arch35/gesvdj_device.h" in paths
-        or "src/sgesvdj/arch35/gesvdj_scalar.h" in paths
-        or "src/sgebrd/arch35/bidiagonal_host.h" in paths
-    ):
-        selected.update((BIDIAGONAL_OPS | GESVDA_OPS) & available)
-    if "src/sgebrd/arch35/bidiagonal_device.h" in paths:
-        selected.update(BIDIAGONAL_OPS & available)
-    if (
-        "src/sgesvda_strided_batched/arch35/gesvda_workspace.h" in paths
-        or "src/sgesvda_strided_batched/arch35/gesvda_device.h" in paths
-        or "src/sgesvdj/arch35/gesvdj_parallel.h" in paths
-    ):
-        selected.update(GESVDA_OPS & available)
-    if GESVDJ_SHARED_HEADERS.intersection(paths):
-        selected.update(GESVDJ_OPS & available)
-    if REAL_QR_MIX_HEADERS.intersection(paths):
-        selected.update(REAL_QR_MIX_OPS & available)
-    if CGETRI_KERNEL_SOURCES.intersection(paths):
-        selected.update(CGETRI_SHARED_OPS & available)
+    try:
+        text = source.read_text(encoding="utf-8", errors="ignore")
+    except OSError:
+        return
+    including = source.relative_to(root).as_posix()
+    for name in INCLUDE_RE.findall(text):
+        target = _resolve_include(root, source, name, search_roots)
+        if target is not None:
+            reverse.setdefault(target, set()).add(including)
+
+
+def _include_graph(root: Path) -> Dict[str, Set[str]]:
+    root_key = str(root.resolve())
+    if root_key in _INCLUDE_GRAPH_CACHE:
+        return _INCLUDE_GRAPH_CACHE[root_key]
+    resolved_root = root.resolve()
+    search_roots = _include_search_roots(resolved_root)
+    reverse: Dict[str, Set[str]] = {}
+    for location in ("src", "tests"):
+        base = resolved_root / location
+        if not base.is_dir():
+            continue
+        for path in base.rglob("*"):
+            if path.is_file() and path.suffix in INCLUDE_SUFFIXES:
+                _record_includes(resolved_root, path, search_roots, reverse)
+    _INCLUDE_GRAPH_CACHE[root_key] = reverse
+    return reverse
+
+
+def _add_include_consumers(
+    root: Path, changed_paths: List[str], available: Set[str], selected: Set[str]
+) -> None:
+    reverse = _include_graph(root)
+    pending = list(changed_paths)
+    visited = set(changed_paths)
+    while pending:
+        current = pending.pop()
+        for including in reverse.get(current, set()):
+            provider_root, provider, _ = _provider_parts(including)
+            if provider_root is not None and provider in available:
+                selected.add(provider)
+            if including not in visited and including in reverse:
+                visited.add(including)
+                pending.append(including)
+
+
+def _apply_changed_path(
+    path: str,
+    root: Path,
+    available: Set[str],
+    selected: Set[str],
+    unknown: Set[str],
+    reverse_deps: Dict[str, Set[str]],
+) -> bool:
+    if path.startswith((".gitcode/workflows/", "scripts/ci/")):
+        if CI_SELFTEST_OP not in available:
+            raise ValueError(f"CI self-test operator is unavailable: {CI_SELFTEST_OP}")
+        selected.add(CI_SELFTEST_OP)
+        return False
+    parts = PurePosixPath(path).parts
+    owner = parts[1] if len(parts) > 2 and parts[0] in {"src", "tests"} else None
+    if owner is not None:
+        if owner in available:
+            selected.add(owner)
+        elif owner not in IGNORED_OPERATORS and not reverse_deps.get(owner):
+            unknown.add(owner)
+    if owner is not None and path.startswith("src/"):
+        selected.update(
+            test for test in reverse_deps.get(owner, set()) if test in available
+        )
+    if owner is not None and owner not in available and owner not in IGNORED_OPERATORS:
+        return False
+    return not (_mapping_ops([path]) & available)
 
 
 def select_ops(
@@ -183,48 +288,40 @@ def select_ops(
     available: Set[str],
     *,
     changed_only: bool = False,
+    root: Optional[Path] = None,
 ) -> Tuple[List[str], str]:
     """Return sorted tests and a stable reason: selected, all or none."""
+    root = Path(__file__).resolve().parents[2] if root is None else root
     normalized = {_normalize_path(path) for path in paths}
     paths = sorted(path for path in normalized if path and not _is_harmless(path))
     if not paths:
         return [], "none"
-
     if changed_only:
         changed = sorted(_direct_ops(paths, available))
         return changed, "selected" if changed else "none"
-
     if any(path.startswith(("src/utils/",) + COMMON_TEST_PREFIXES) for path in paths):
         return sorted(available), "all"
-    selected = _direct_ops(paths, available)
-    _add_source_consumers(paths, available, selected)
-    if SHARED_REAL_LU_TEST_HEADERS.intersection(paths):
-        selected.update(REAL_LU_INVERSE_TEST_OPS & available)
+    selected: Set[str] = set()
+    unknown: Set[str] = set()
+    needs_full_smoke = False
+    reverse_deps = _reverse_source_dependencies(root, available)
+    for path in paths:
+        if _apply_changed_path(path, root, available, selected, unknown, reverse_deps):
+            needs_full_smoke = True
+    if unknown:
+        raise ValueError(
+            f"no test CMakeLists.txt for changed operators: {', '.join(sorted(unknown))}"
+        )
     if any(
         path in BUILD_SYSTEM_FILES or path.startswith(BUILD_SYSTEM_PREFIXES)
         for path in paths
     ):
-        # Public API changes affect every implementation; keep the full smoke set bounded by its deadlines.
         return sorted(available), "all"
-    needs_full_smoke = False
-    for path in paths:
-        if path.startswith(("tests/complex_qr/", "tests/complex_solver/")):
-            selected.update(
-                (COMPLEX_QR_OPS | {"complex_qr", "complex_solver"}) & available
-            )
-        if path.startswith((".gitcode/workflows/", "scripts/ci/")):
-            if CI_SELFTEST_OP not in available:
-                raise ValueError(
-                    f"CI self-test operator is unavailable: {CI_SELFTEST_OP}"
-                )
-            selected.add(CI_SELFTEST_OP)
-        elif not _mapping_ops([path]) & available:
-            needs_full_smoke = True
+    _add_include_consumers(root, paths, available, selected)
     if needs_full_smoke:
         return sorted(available), "all"
     if selected:
         return sorted(selected & available), "selected"
-    # Run all smoke tests for unrecognized paths that could affect execution.
     return sorted(available), "all"
 
 
@@ -246,8 +343,12 @@ def main() -> int:
         paths = args.filelist.read_text(encoding="utf-8-sig").splitlines()
         if not any(path.strip() for path in paths):
             parser.exit(2, f"[ERROR] PR changed-file list is empty: {args.filelist}\n")
+        available = discover_ops(args.root)
         selected, reason = select_ops(
-            paths, discover_ops(args.root), changed_only=args.changed_only
+            paths,
+            available,
+            changed_only=args.changed_only,
+            root=args.root,
         )
     except (OSError, ValueError) as error:
         parser.exit(1, f"[ERROR] {error}\n")

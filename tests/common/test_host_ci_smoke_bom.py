@@ -28,4 +28,7 @@ def test_smoke_filelist_recognizes_first_operator_path(tmp_path, encoding):
         check=False,
     )
     assert run.returncode == 0, run.stderr
-    assert run.stdout.splitlines() == ["reason=selected", "ops=sgetri"]
+    assert run.stdout.splitlines() == [
+        "reason=selected",
+        "ops=sgetri,sgetri_batched,smatinv_batched",
+    ]

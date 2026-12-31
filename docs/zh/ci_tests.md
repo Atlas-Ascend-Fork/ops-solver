@@ -19,17 +19,14 @@ PR 流水线的 Test 阶段并行执行 Host UT 和 NPU 冒烟。下文的超时
 - workflow：`.gitcode/workflows/smoke_action.yml`。
 - 入口：`bash scripts/ci/run_smoke.sh pr_filelist.txt`。变更清单由 PreBuild 上传 OBS，再由本 workflow 显式下载；清单为空或缺失时 CI 失败，不会假通过。
 - `scripts/ci/select_ops.py` 从变更路径选择算子：
-  - `src/<op>/`、`tests/<op>/`：只测试对应算子。
+  - 算子目录由 `tests/<op>/CMakeLists.txt` 自动发现，不维护全局算子清单；`src/<op>/`、`tests/<op>/` 变更选择对应算子。新增普通算子只需按目录约定提供源码和测试，无需修改 CI 选择脚本。
+  - 跨算子共享头文件通过仓库 `#include` 关系图自动找出包含它的算子测试（解析相对路径及仓库根、`src/`、`tests/`、`include/`、`src/utils/`、`tests/utils/`、`tests/common/` 等搜索根），无需在脚本中维护头文件消费者表；例如复杂 QR、实数 QR MIX、GESVDJ/双对角约化以及 `tests/sgetrf/` 的共享测试头。
+  - 无法从头文件包含关系推导的共享实现依赖，直接读取 `src/CMakeLists.txt` 中的 `deps_*` / `test_deps_*` 构建依赖声明，不再维护单独的算子配置文件：脚本按测试算子的依赖闭包反向找出受影响的测试；例如修改 `src/sgeqrf/` 会选择 `sgels`、`sormqr`，修改 `src/cgetrf/` 会选择依赖它的测试。依赖声明中引用了无法解析的 CMake 变量时按配置错误失败。
   - 公共头、`src/utils`、公共测试工具、构建系统：测试所有可发现的算子，运行仍受总超时约束。
-  - 复杂 QR 公共代码：展开到其关联算子测试。
-  - 实数 QR 的 MIX 公共头 `src/sgeqrf/kernel/mix_common.hpp` 及其包含的三个同目录头文件会选择 `sgels`、`sgeqrf`、`sorgqr`、`sormqr`、`xlarft` 的冒烟测试。
-  - 修改`src/sgesvdj/arch35/`下的共享文件`gesvdj_host.h`、`gesvdj_launch.h`、`gesvdj_kernel.inc`、`gesvdj_parallel.h`、`gesvdj_device.h`或`gesvdj_scalar.h`时，选择`sgesvdj`、`cgesvdj`、`sgesvdj_batched`和`cgesvdj_batched`四个冒烟测试。
-  - 双对角约化、因子生成和步长批量 SVD 共用 `bidiagonal_host.h`、`gesvdj_device.h` 和 `gesvdj_scalar.h`，修改时联动六个算子。修改 `gesvdj_parallel.h` 时也会选择两个步长批量 SVD 算子。两个专用设备头分别选择四个双对角算子或两个批量 SVD 算子。
-  - Cholesky 共享实现：`src/cpotrf/arch35/` 下的 `cholesky_device.h`、`cholesky_kernels.cpp`、`cholesky_schur.cpp` 会选择 `cpotri`、`cpotrs`、`cpotrs_batched`、`cpotrf_batched`；`cholesky_native.cpp` 只选择其中三个求解侧算子，`cholesky_factor.cpp`、`cholesky_panel.cpp` 只选择 `cpotrf_batched`，`cpotrf.cpp` 只选择 `cpotri`；该目录下任何变更还会触发 `cpotrf_950` 专用 fixture。
-  - `tests/sgetrf/` 下五个实数 LU 测试公共头（`real_lu_adapter_impl.h`、`real_lu_adapter_types.h`、`real_lu_test_common.h`、`real_lu_test_impl.h`、`solver_adapter.h`）会选择 `sgetri`、`sgetri_batched`、`smatinv_batched` 的冒烟测试。
+  - `run_smoke.sh --compile-only`（`select_ops.py --changed-only`）只选择直接位于 `src/<op>/`、`tests/<op>/` 的变更算子用于编译门禁；该模式不展开共享头/构建依赖消费者、不读取公共路径全量规则，未知算子目录仍按配置错误失败。
   - CI/workflow/CI 脚本自身变更：选择下述 Spotrf 自检套件。
   - 仅文档等无设备影响的变更：明确跳过设备冒烟。
-  - 未被上述规则识别且非纯文档的路径一律回退全算子（fail-closed）；选中算子为空时仅 `reason=none` 允许退出 0，其余原因按配置错误失败，不产生假通过。
+  - 未知的 `src/<op>/` 或 `tests/<op>/` 目录没有对应 `tests/<op>/CMakeLists.txt` 且没有构建依赖消费者时按配置错误失败；其他未被规则识别的非文档路径回退全算子（fail-closed）；选中算子为空时仅 `reason=none` 允许退出 0，其余原因按配置错误失败。
 - 不支持当前架构的测试在两个层面声明，不维护容易过时的芯片名单：编译期由 `tests/<op>/CMakeLists.txt` 的 `SOLVER_TEST_ARCH` 门控跳过构建（根 `CMakeLists.txt` 将 `--soc` 映射为 arch35（ascend950*）/arch22（ascend910*）/arch20（ascend310p*））；执行期已迁入声明式框架的算子由 `tests/<op>/st/cases.json` 的 `requires_arch` 门控（runner 把 `--soc` 映射为同一标签）。缺二进制时仅当门控消息存在于构建日志且构建树中没有该算子的测试目标才允许跳过；无条件打印门控类告警但正常生成测试目标的算子（如 ccgels/cungqr/cunmqr），缺二进制一律按构建失败处理。
 - 与 `build.sh --run` 一致：Real LU/QR 独立套件运行自带小规模功能与边界用例，Sgetrf 还执行次正规数回归；其他缺少数据脚本的套件只做编译检查并明确跳过执行。
 - 使用 C++ 一致性测试基础库（`tests/common/framework`）的测试程序随所属算子一起选中，例如 `sgetrf`、`cgetrf` 的 LAPACK 对比测试。CMake 配置时把它们登记到构建目录的 `solver_test_framework_targets.txt`，`build.sh --run` 和冒烟脚本据此逐个运行，退出码 0 即通过；它们自带校验，不需要数据脚本，也不需要在脚本中登记。算子的主测试 `<op>_test` 本身就是这类测试时，只运行它，不再走数据脚本流程。
