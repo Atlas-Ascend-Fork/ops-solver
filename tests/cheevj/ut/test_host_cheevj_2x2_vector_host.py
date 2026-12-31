@@ -18,7 +18,7 @@ import pytest
 
 from cheevj_host_source import complete_function
 
-SOURCE = Path(__file__).resolve().parents[3] / "src/cheevj/cheevj_host.cpp"
+SOURCE = Path(__file__).resolve().parents[3] / "src/cheevj/arch22/cheevj_host.cpp"
 HEADERS = """#include <algorithm>
 #include <array>
 #include <cmath>

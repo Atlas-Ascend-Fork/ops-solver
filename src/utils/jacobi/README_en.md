@@ -4,17 +4,19 @@
 
 ## Integrating the computation APIs
 
-A5 supports both single and batched FP32 real symmetric eigensolvers. Each solver's Host entry point plans its workspace, launches kernels and passes them the required scalar values. The `aclsolverSyevjInfo_t` object lives on the Host. Serialize all operations on the same object.
+A5 supports single and batched eigensolvers for FP32 real symmetric and FP32 complex Hermitian matrices. Each solver's Host entry point plans its workspace, launches kernels and passes them the required scalar values. The `aclsolverSyevjInfo_t` object lives on the Host. Serialize all operations on the same object.
 
 | Computation directory | Eigenvalue order | Result recording after a solve |
 | --- | --- | --- |
 | [syevj](../../syevj/README_en.md) | Ascending | `RecordResult(residual, executedSweeps)` |
+| [cheevj (A5)](../../../docs/en/dn_cheevj.md) | Ascending | `RecordResult(residual, executedSweeps)` |
 | [syevjBatched](../../syevj_batched/README_en.md) | Controlled by `sortEig` | `RecordBatched()` |
+| [cheevjBatched](../../../docs/en/cheevj_batched.md) | Controlled by `sortEig` | `RecordBatched()` |
 | [sygvj](../../sygvj/arch35/README_en.md) | Ascending | `RecordResult(residual, executedSweeps)` |
 
 ## Selective builds and tests
 
-Full builds and CMake builds that select any of `syevj`, `syevj_batched` or `sygvj` through `SOLVER_OPS` compile the shared parameter implementation once. Builds that select only unrelated operators omit these seven APIs.
+Full builds and CMake builds that select `syevj`, `syevj_batched`, `sygvj`, `cheevj` or `cheevj_batched` on A5 through `SOLVER_OPS` compile the shared parameter implementation once. Builds that select only unrelated operators omit these seven APIs.
 
 The [Host unit test](../../../tests/syevj/ut/syevj_info_test.cpp) and [C API smoke test](../../../tests/syevj/syevj_test.c) for the shared parameters live under `tests/syevj`. Run these commands from the repository root. Neither test requires an NPU.
 

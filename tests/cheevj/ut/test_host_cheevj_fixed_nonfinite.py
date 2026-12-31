@@ -16,7 +16,9 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-INC = ROOT / "src/cheevj/cheevj_fixed_host.inc"
+ARCH22 = ROOT / "src/cheevj/arch22"
+INC = ARCH22 / "cheevj_fixed_host.inc"
+HOST_CPP = ARCH22 / "cheevj_host.cpp"
 
 
 def _extract_block(text, signature):
@@ -198,8 +200,6 @@ def test_cheevj_fixed_host_nonfinite(optimization, tmp_path):
         tmp_path,
     )
 
-
-HOST_CPP = ROOT / "src/cheevj/cheevj_host.cpp"
 
 COMPACT_SOLVER_HEAD = """
 #include <algorithm>

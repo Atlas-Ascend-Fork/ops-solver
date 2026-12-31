@@ -793,7 +793,7 @@ PRESMOKE_ANCHORS = (
     ("tests/sgeqrf/sgeqrf_test.cpp", "selected_or_all"),
     ("tests/cheevj/cheevj_benchmark.cpp", "selected_or_all"),
     ("src/cgeqrf/arch35/cgeqrf_host.cpp", "selected_or_all"),
-    ("src/cheevj/cheevj_host.cpp", "selected_or_all"),
+    ("src/cheevj/arch22/cheevj_host.cpp", "selected_or_all"),
     ("src/cpotrf/arch35/cholesky_device.h", "selected_or_all"),
     ("src/sgetri/sgetri_host.cpp", "selected_or_all"),
     # 构建系统与公共接口（→ 全量）

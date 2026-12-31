@@ -179,6 +179,49 @@ def test_syevj_shared_sources_select_the_batched_solver():
     )
 
 
+def test_cheevj_has_no_real_solver_dependency():
+    complex_dir = ROOT / "src/cheevj/arch35"
+    for path in kernel_include_closure(complex_dir):
+        assert ROOT / "src/syevj" not in path.parents
+        assert ROOT / "src/syevj_batched" not in path.parents
+    available = select_module.discover_ops(ROOT)
+    assert select_module.select_ops(["src/syevj/arch35/ssyevj_cube.h"], available) == (
+        ["syevj", "syevj_batched"],
+        "selected",
+    )
+
+
+def test_cheevj_smoke_follows_cmake_and_shared_headers():
+    available = select_module.discover_ops(ROOT)
+    # Source dependencies apply to the whole operator. CMake skips batched tests on arch22.
+    legacy = ROOT / "src/cheevj/arch22/cheevj_host.cpp"
+    device = ROOT / "src/cheevj/arch35"
+    common = ROOT / "tests/cheevj/arch35/cheevj_test_common.h"
+    for path in [legacy, *device.glob("cheevj_*"), common]:
+        name = path.relative_to(ROOT).as_posix()
+        assert select_module.select_ops([name], available) == (
+            ["cheevj", "cheevj_batched"],
+            "selected",
+        ), name
+        assert select_module.select_ops([name], available, changed_only=True) == (
+            ["cheevj"],
+            "selected",
+        ), name
+
+
+@pytest.mark.parametrize(
+    "path, owner",
+    [
+        ("src/cheevj_batched/arch35/cheevj_batched_host.cpp", "cheevj_batched"),
+        ("tests/cheevj/arch35/cheevj_test.csv", "cheevj"),
+        ("tests/cheevj_batched/cheevj_batched_test.csv", "cheevj_batched"),
+    ],
+)
+def test_cheevj_private_files_select_only_their_owner(path, owner):
+    available = select_module.discover_ops(ROOT)
+    assert select_module.select_ops([path], available) == ([owner], "selected")
+
+
 def test_gesvdj_shared_headers_select_their_consumers():
     shared = ROOT / "src/sgesvdj/arch35"
     available = select_module.discover_ops(ROOT)

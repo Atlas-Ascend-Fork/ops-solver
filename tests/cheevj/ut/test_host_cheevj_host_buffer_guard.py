@@ -17,7 +17,7 @@ import pytest
 from cheevj_host_source import complete_function
 
 ROOT = Path(__file__).resolve().parents[3]
-SOURCE = ROOT / "src/cheevj/cheevj_host.cpp"
+SOURCE = ROOT / "src/cheevj/arch22/cheevj_host.cpp"
 PIVOT_CHECK = ROOT / "src/utils/pivot_check.h"
 STUBS = r"""
 #include <cmath>

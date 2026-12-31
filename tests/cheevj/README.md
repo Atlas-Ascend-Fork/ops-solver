@@ -1,5 +1,30 @@
 # Cheevj validation
 
+## Ascend 950（A5）Device 接口
+
+[aclsolverDnCheevj 和工作区查询](../../docs/zh/dn_cheevj.md)使用 [A5 测试程序](arch35/cheevj_lapack_test.cpp)。配置 CANN、GoogleTest、LAPACK 和 BLAS 后在仓库根目录执行。
+
+```bash
+NPU_DEVICE_ID=0 bash build.sh --soc=ascend950 --ops=cheevj --run
+ctest --test-dir build -R '^cheevj_lapack$' --output-on-failure
+```
+
+测试以双精度 ZHEEV 为参考，验证上下三角、复数相位、列填充、重复特征值、重构和酉性，也检查工作区、参数编号、容差、扫描上限和结果查询。2049 阶用例比较两种模式下的全部特征值，抽查三对特征值和特征向量的残差。
+
+GoogleTest 启动时从源码目录读取[单矩阵用例表](arch35/cheevj_test.csv)或[批量用例表](../cheevj_batched/cheevj_batched_test.csv)。每行按唯一的 `case_name` 注册一个测试，同时验证 `VECTOR` 和 `NOVECTOR`。修改 CSV 后直接重跑即可，矩阵由测试程序生成。
+
+- `matrix_type`、`uplo` 和 `n` 分别指定矩阵类型、存储三角和阶数。`DENSE` 和 `CLUSTERED` 的随机分量乘以 $2^{\text{scale\_exponent}}$，其余类型的 `scale_exponent` 填 0。
+- 批量表用 `batch_size` 指定矩阵个数，用 `sort_eig` 控制升序排序（1 开启，0 关闭）。`MIXED_SCALE` 在同一批次内放入不同尺度的矩阵，检查各矩阵的结果是否相互独立。
+
+构建后可按名称单独运行一行用例。
+
+```bash
+NPU_DEVICE_ID=0 LD_LIBRARY_PATH="build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    ./build/tests/cheevj/cheevj_test --gtest_filter='Cases/CheevjLapack.MatchesLapackReference/dense_lower_33'
+```
+
+## Atlas A2/A3 旧接口
+
 本目录包含 `aclsolverCheevj` 的调用样例、API 契约测试和性能测试程序。
 测试应在已配置 CANN 9.0.0 的 Ascend 机器上执行。
 
@@ -27,7 +52,8 @@ bash build.sh --ops=cheevj --soc=ascend910b
 
 ## Implementation layout
 
-`src/cheevj/` 保持一个算子的 host/kernel 表面：
+`src/cheevj/arch22/` 实现各 SoC 共用的 `aclsolverCheevj` Host 接口。
+Ascend 950 的 Device 接口位于 `src/cheevj/arch35/`。以下文件均位于 `arch22/`。
 
 - `cheevj_host.cpp`：公共 API、参数检查、workspace 和后端选择；
 - `cheevj_kernel.cpp`：通用路径和 `512/1024/2048` 固定 shape 的全部设备入口与调度。

@@ -25,7 +25,7 @@
 #define GM_ADDR uint8_t*
 #endif
 
-#include "../../utils/kernel/c64/pad.hpp"
+#include "../../../utils/kernel/c64/pad.hpp"
 
 using namespace AscendC;
 

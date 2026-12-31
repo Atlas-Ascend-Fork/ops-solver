@@ -3,7 +3,7 @@
 > Note:
 >
 > - **Operator directory**: all operator names use the lowercase underscore form; deliverables are split by type — source code under `src/<operator directory>/`, tests under `tests/<operator directory>/`, and description documents under `docs/en/<operator directory>.md`. The root `examples/` is a reserved sample directory (currently empty). For the directory introduction, see [Project Directory](./en/install/dir_structure.md).
-> - **Hardware unit for operator execution**: the execution unit is subject to the table and the description of each operator. Cheevj includes AI Core and Host CPU numerical computation branches. For details about AI Core, see "Concepts, Principles, and Terms > Hardware Architecture and Data Processing Principles" in [Ascend C Operator Development](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC).
+> - **Hardware units** are listed in the table and each operator description. The legacy `aclsolverCheevj` API includes AI Core and Host CPU numerical computation branches. For details about AI Core, see "Concepts, Principles, and Terms > Hardware Architecture and Data Processing Principles" in [Ascend C Operator Development](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC).
 > - **Operator API list**: to facilitate operator invocation, CANN provides a set of C APIs for executing operators, prefixed with aclsolver. The API style refers to cuSolver.
 
 All operator categories and the operator list provided by the project are as follows:
@@ -194,8 +194,16 @@ All operator categories and the operator list provided by the project are as fol
     <td><a href="./en/cheevj.md">cheevj</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core / Host CPU (dispatched by input)</td>
-    <td>Eigenvalue decomposition of a single-precision complex Hermitian matrix, with optional eigenvector computation.</td>
+    <td>AI Core (A5), AI Core / Host CPU (legacy)</td>
+    <td>FP32 complex Hermitian eigensolver with optional eigenvectors. Ascend 950 uses <a href="./en/dn_cheevj.md">aclsolverDnCheevj</a>.</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./en/cheevj_batched.md">cheevj_batched</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Batched FP32 complex Hermitian eigensolver on Ascend 950 with optional eigenvectors and per-matrix status.</td>
   </tr>
   <tr>
     <td>solver</td>
@@ -373,12 +381,12 @@ These C APIs use a Host object of type `aclsolverSyevjInfo_t` and return `aclsol
 | `aclsolverDnDestroySyevjInfo(info)` | Release the object. Reset the variable to `NULL` before reusing it for creation. |
 | `aclsolverDnXsyevjSetTolerance(info, tolerance)` | Set the relative tolerance as a `double`. The default of zero selects machine accuracy for the computation type. |
 | `aclsolverDnXsyevjSetMaxSweeps(info, maxSweeps)` | Set the positive sweep limit. The default is 100. |
-| `aclsolverDnXsyevjSetSortEig(info, sortEig)` | For `syevjBatched`, zero disables sorting and any other value enables ascending order (the default). Single-matrix solves always sort in ascending order. |
+| `aclsolverDnXsyevjSetSortEig(info, sortEig)` | For `SsyevjBatched` and `CheevjBatched`, zero disables sorting and any other value enables ascending order (the default). Single-matrix solves always sort in ascending order. |
 | `aclsolverDnXsyevjGetResidual(handle, info, &residual)` | Return the Frobenius norm of the off-diagonal part at the end of the last single-matrix solve as a `double`. |
 | `aclsolverDnXsyevjGetSweeps(handle, info, &executedSweeps)` | Return the number of sweeps performed by the last single-matrix solve as an `int`. |
 
 Both queries take an `aclsolverHandle_t` and a Host output pointer. They return `ACLSOLVER_STATUS_INTERNAL_ERROR` before a result is available and `ACLSOLVER_STATUS_NOT_SUPPORTED` after a batched solve. Errors leave the output unchanged.
-The current public `aclsolverCheevj` API takes no parameter object and leaves these results unchanged.
+Both the single and batched forms of `aclsolverDnCheevj` and `aclsolverDnSsyevj` share these parameter APIs. The legacy `aclsolverCheevj` API takes no parameter object and leaves these results unchanged.
 
 ### Jacobi SVD Auxiliary APIs (Ascend950)
 
@@ -432,8 +440,12 @@ Both queries require a valid solver handle and a host output pointer. Before the
 | [aclsolverCgetriBatched](en/cgetri_batched.md) | Batched inversion from the LU factors and pivots, Device pointer array |
 | [aclsolverDnSsyevj_bufferSize](en/syevj.md) | Query Device workspace in float elements |
 | [aclsolverDnSsyevj](en/syevj.md) | Solve the real symmetric FP32 eigenproblem with optional eigenvectors |
+| [aclsolverDnCheevj_bufferSize](en/dn_cheevj.md) | Query Device workspace in aclsolverFloatComplex elements |
+| [aclsolverDnCheevj](en/dn_cheevj.md) | Solve an FP32 complex Hermitian eigenproblem on Ascend 950 with optional eigenvectors |
 | [aclsolverDnSsyevjBatched_bufferSize](en/syevj_batched.md) | Query the total Device workspace for the batch in float elements |
 | [aclsolverDnSsyevjBatched](en/syevj_batched.md) | Solve packed FP32 symmetric eigenproblems with optional eigenvectors and a status per matrix |
+| [aclsolverDnCheevjBatched_bufferSize](en/cheevj_batched.md) | Query the total Device workspace in aclsolverFloatComplex elements |
+| [aclsolverDnCheevjBatched](en/cheevj_batched.md) | Solve packed FP32 complex Hermitian eigenproblems with optional eigenvectors and per-matrix status |
 | [aclsolverCheevj](en/cheevj.md) | Eigenvalue decomposition of a single-precision complex Hermitian matrix |
 | [aclsolverDnSgesvdj_bufferSize](en/gesvdj.md) | Real Jacobi SVD workspace query in FLOAT32 elements (Ascend 950) |
 | [aclsolverDnSgesvdj](en/gesvdj.md) | Real Jacobi SVD with jobz/econ, returning V (Ascend 950) |
@@ -462,7 +474,7 @@ For a single matrix, `Workspace`, pivots, and `devInfo` are on the Device; the q
 Batched APIs use a Device pointer array and output `info` per matrix. They are no longer divided into two APIs by `n=32`. `CgetriBatched` consumes the LU factors, and `CmatinvBatched` consumes raw matrices and supports only `n≤32`.
 
 For the complete steps, examples, and the merge notes related to the real API PR !116, see the [Migration Guide](./en/complex_solver_migration.md).
-`Sgetrf`, `Sgetri`, and the real batched inversion APIs have been unified to the Device column-major order convention. `Cheevj` is still invoked following its legacy convention. For details, see the migration guide.
+`Sgetrf`, `Sgetri`, the real batched inversion APIs and `aclsolverDnCheevj` use column-major Device buffers. The legacy `aclsolverCheevj` API still uses Host buffers. For details, see the migration guide.
 
 ### Single-Precision Complex Cholesky APIs (Ascend950)
 

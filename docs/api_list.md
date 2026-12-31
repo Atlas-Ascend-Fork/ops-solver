@@ -3,7 +3,7 @@
 > 说明：
 >
 > - **算子目录**：算子名均为小写下划线形式；交付件按类型分置——源码在 `src/<算子目录>/`、测试在 `tests/<算子目录>/`、说明文档在 `docs/zh/<算子目录>.md`，根目录 `examples/` 为预留示例目录（当前为空）。目录介绍参见[项目目录](./zh/install/dir_structure.md)。
-> - **算子执行硬件单元**：执行单元以表格和各算子说明为准；Cheevj包含AI Core与Host CPU数值计算分支。关于AI Core详细介绍参见[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中"概念原理和术语 > 硬件架构与数据处理原理"。
+> - **算子执行硬件单元**以表格和各算子说明为准。旧接口 `aclsolverCheevj` 包含 AI Core 与 Host CPU 数值计算分支。关于AI Core详细介绍参见[《Ascend C算子开发》](https://hiascend.com/document/redirect/CannCommunityOpdevAscendC)中"概念原理和术语 > 硬件架构与数据处理原理"。
 > - **算子接口列表**：为方便调用算子，CANN提供一套C API执行算子，以aclsolver为前缀，接口风格参考cuSolver。
 
 项目提供的所有算子分类和算子列表如下：
@@ -194,8 +194,16 @@
     <td><a href="./zh/cheevj.md">cheevj</a></td>
     <td>✓</td>
     <td>✓</td>
-    <td>AI Core / Host CPU（按输入分发）</td>
-    <td>单精度复数Hermitian矩阵特征值分解，可选计算特征向量。</td>
+    <td>AI Core（A5），AI Core / Host CPU（旧接口）</td>
+    <td>单精度复数 Hermitian 矩阵特征值分解，可选计算特征向量。Ascend 950 使用 <a href="./zh/dn_cheevj.md">aclsolverDnCheevj</a>。</td>
+  </tr>
+  <tr>
+    <td>solver</td>
+    <td><a href="./zh/cheevj_batched.md">cheevj_batched</a></td>
+    <td>✓</td>
+    <td>✓</td>
+    <td>AI Core</td>
+    <td>Ascend 950 批量求解单精度复数 Hermitian 矩阵的特征值和可选的特征向量，逐矩阵返回收敛状态。</td>
   </tr>
   <tr>
     <td>solver</td>
@@ -373,12 +381,12 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | `aclsolverDnDestroySyevjInfo(info)` | 释放该对象。销毁后若要复用变量，先将其置为 `NULL`。 |
 | `aclsolverDnXsyevjSetTolerance(info, tolerance)` | 设置双精度相对容差。默认值 0 表示按计算精度选用机器精度。 |
 | `aclsolverDnXsyevjSetMaxSweeps(info, maxSweeps)` | 设置 Jacobi 扫描次数上限，必须为正数，默认为 100。 |
-| `aclsolverDnXsyevjSetSortEig(info, sortEig)` | 仅影响 `syevjBatched`，0 关闭排序，非零启用升序排序（默认）。单矩阵始终升序。 |
+| `aclsolverDnXsyevjSetSortEig(info, sortEig)` | 仅影响 `SsyevjBatched` 和 `CheevjBatched`，0 关闭排序，非零启用升序排序（默认）。单矩阵始终升序。 |
 | `aclsolverDnXsyevjGetResidual(handle, info, &residual)` | 用 `double` 返回最后一次单矩阵求解结束时非对角部分的 Frobenius 范数。 |
 | `aclsolverDnXsyevjGetSweeps(handle, info, &executedSweeps)` | 用 `int` 返回最后一次单矩阵求解实际完成的扫描次数。 |
 
 查询使用 `aclsolverHandle_t` 和 Host 输出指针。尚无计算结果时返回 `ACLSOLVER_STATUS_INTERNAL_ERROR`，批量求解后返回 `ACLSOLVER_STATUS_NOT_SUPPORTED`，查询失败时保留输出原值。
-当前公开的 `aclsolverCheevj` 不接收该参数对象，调用它不会更新查询结果。
+`aclsolverDnCheevj`、`aclsolverDnSsyevj` 及其批量接口共用这组参数接口。旧接口 `aclsolverCheevj` 不接收该参数对象，调用它不会更新查询结果。
 
 ### Jacobi SVD 辅助接口（Ascend950）
 
@@ -432,8 +440,12 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 | [aclsolverCgetriBatched](zh/cgetri_batched.md) | 从LU及主元批量求逆，Device指针数组 |
 | [aclsolverDnSsyevj_bufferSize](zh/syevj.md) | 查询 Device 工作区大小，单位为 float 元素 |
 | [aclsolverDnSsyevj](zh/syevj.md) | FP32 实对称矩阵 Jacobi 特征值分解，可选输出特征向量 |
+| [aclsolverDnCheevj_bufferSize](zh/dn_cheevj.md) | 查询 Device 工作区大小，单位为 aclsolverFloatComplex 元素 |
+| [aclsolverDnCheevj](zh/dn_cheevj.md) | Ascend 950 单精度复数 Hermitian 矩阵 Jacobi 特征值分解，可选输出特征向量 |
 | [aclsolverDnSsyevjBatched_bufferSize](zh/syevj_batched.md) | 查询整批矩阵需要的 Device 工作区大小，单位为 float 元素 |
 | [aclsolverDnSsyevjBatched](zh/syevj_batched.md) | 对连续打包的 FP32 实对称矩阵做 Jacobi 特征分解，逐矩阵返回收敛状态 |
+| [aclsolverDnCheevjBatched_bufferSize](zh/cheevj_batched.md) | 查询整批矩阵所需的 Device 工作区大小，单位为 aclsolverFloatComplex 元素 |
+| [aclsolverDnCheevjBatched](zh/cheevj_batched.md) | 对连续打包的 FP32 复数 Hermitian 矩阵做 Jacobi 特征分解，逐矩阵返回收敛状态 |
 | [aclsolverCheevj](zh/cheevj.md) | 单精度复数Hermitian矩阵特征值分解 |
 | [aclsolverDnSgesvdj_bufferSize](zh/gesvdj.md) | 实数Jacobi SVD工作区查询，返回FLOAT32元素数（Ascend 950） |
 | [aclsolverDnSgesvdj](zh/gesvdj.md) | 实数矩阵Jacobi SVD，支持jobz/econ，返回V（Ascend 950） |
@@ -462,7 +474,7 @@ ops-solver提供类似cuSolver风格的C API接口，通过handle管理上下文
 批量接口使用 Device 指针数组，逐矩阵输出 `info`，不再以 `n=32` 划分两种接口；`CgetriBatched` 消费 LU，`CmatinvBatched` 消费原始矩阵且仅支持 `n≤32`。
 
 完整步骤、示例及与实数接口 PR !116 的合入说明见[迁移指南](./zh/complex_solver_migration.md)。
-`Sgetrf`、`Sgetri` 及实数批量求逆接口已统一为 Device 列主序约定；`Cheevj` 仍按其旧约定调用，详见迁移指南。
+`Sgetrf`、`Sgetri`、实数批量求逆接口和 `aclsolverDnCheevj` 使用 Device 列主序约定。旧接口 `aclsolverCheevj` 仍使用 Host 缓冲区，详见迁移指南。
 
 ### 单精度复数 Cholesky 接口（Ascend950）
 

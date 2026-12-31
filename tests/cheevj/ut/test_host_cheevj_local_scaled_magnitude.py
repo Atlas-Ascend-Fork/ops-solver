@@ -18,12 +18,12 @@ from cheevj_host_source import complete_function
 
 
 ROOT = Path(__file__).resolve().parents[3]
-HPP = ROOT / "src/cheevj/kernel/jacobi.hpp"
-PREDICATES = ROOT / "src/cheevj/kernel/cheevj_jacobi_predicates.hpp"
-HELPERS = ROOT / "src/cheevj/kernel/jacobi_local_helpers.inc"
-ITERATION = ROOT / "src/cheevj/kernel/jacobi_local_iteration.inc"
-COMMON = ROOT / "src/cheevj/kernel/cheevj_jacobi_common.inc"
-PART1 = ROOT / "src/cheevj/kernel/jacobi_large_impl_part1.inc"
+HPP = ROOT / "src/cheevj/arch22/kernel/jacobi.hpp"
+PREDICATES = ROOT / "src/cheevj/arch22/kernel/cheevj_jacobi_predicates.hpp"
+HELPERS = ROOT / "src/cheevj/arch22/kernel/jacobi_local_helpers.inc"
+ITERATION = ROOT / "src/cheevj/arch22/kernel/jacobi_local_iteration.inc"
+COMMON = ROOT / "src/cheevj/arch22/kernel/cheevj_jacobi_common.inc"
+PART1 = ROOT / "src/cheevj/arch22/kernel/jacobi_large_impl_part1.inc"
 
 
 def _build_host_source():

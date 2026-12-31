@@ -16,7 +16,7 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-HPP = ROOT / "src/cheevj/kernel/cheevj_tridiag_sturm.hpp"
+HPP = ROOT / "src/cheevj/arch22/kernel/cheevj_tridiag_sturm.hpp"
 
 
 def _extract_block(text, signature):

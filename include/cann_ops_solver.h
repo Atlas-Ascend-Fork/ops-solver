@@ -478,12 +478,12 @@ extern "C"
     /** Set a strictly positive upper bound on the number of Jacobi sweeps. */
     aclsolverStatus_t aclsolverDnXsyevjSetMaxSweeps(aclsolverSyevjInfo_t info, int maxSweeps);
 
-    /** Zero disables sorting for syevjBatched. Single-matrix syevj and sygvj always sort in ascending order. */
+    /** Zero disables sorting for SsyevjBatched and CheevjBatched. Single-matrix solves always sort ascending. */
     aclsolverStatus_t aclsolverDnXsyevjSetSortEig(aclsolverSyevjInfo_t info, int sortEig);
 
     /**
      * Query the last single-matrix Jacobi result on the Host. Both queries return NOT_SUPPORTED
-     * after syevjBatched and INTERNAL_ERROR before a result is available. Errors leave outputs unchanged.
+     * after a batched solve and INTERNAL_ERROR before a result is available. Errors leave outputs unchanged.
      * The residual is the Frobenius norm of the off-diagonal part after the last sweep.
      */
     aclsolverStatus_t aclsolverDnXsyevjGetResidual(aclsolverHandle_t handle, aclsolverSyevjInfo_t info,
@@ -1848,6 +1848,28 @@ extern "C"
                                         aclsolverSyevjInfo_t params);
 
     /**
+     * Query Device workspace for aclsolverDnCheevj on Ascend 950. Host output lwork counts
+     * aclsolverFloatComplex elements. A and W may be NULL. Requires n >= 0, lda >= max(1,n)
+     * and a Host params object created by aclsolverDnCreateSyevjInfo.
+     */
+    aclsolverStatus_t aclsolverDnCheevj_bufferSize(aclsolverHandle_t handle, aclsolverEigMode_t jobz,
+                                                   aclsolverFillMode_t uplo, int n, const aclsolverFloatComplex* A,
+                                                   int lda, const float* W, int* lwork, aclsolverSyevjInfo_t params);
+
+    /**
+     * Solve A Q = Q diag(W) for a column-major FP32 Hermitian matrix on Ascend 950.
+     * Read only the selected triangle and the real diagonal. W receives ascending real
+     * eigenvalues. VECTOR returns the corresponding orthonormal columns in A.
+     * A, W, work and info are disjoint Device buffers. For n == 0 only info is required.
+     * The call synchronizes the bound stream and records residual and sweeps in params.
+     * info is 0 on convergence, n+1 on nonconvergence or -i for an invalid argument
+     * excluding handle when info is usable.
+     */
+    aclsolverStatus_t aclsolverDnCheevj(aclsolverHandle_t handle, aclsolverEigMode_t jobz, aclsolverFillMode_t uplo,
+                                        int n, aclsolverFloatComplex* A, int lda, float* W, aclsolverFloatComplex* work,
+                                        int lwork, int* info, aclsolverSyevjInfo_t params);
+
+    /**
      * Query the total Device workspace for aclsolverDnSsyevjBatched on Ascend 950.
      * Host output lwork counts float elements. A and W may be NULL. Requires n >= 0,
      * lda >= max(1,n), batchSize >= 0 and a valid Host params object.
@@ -1870,6 +1892,31 @@ extern "C"
                                                aclsolverFillMode_t uplo, int n, float* A, int lda, float* W,
                                                float* work, int lwork, int* info, aclsolverSyevjInfo_t params,
                                                int batchSize);
+
+    /**
+     * Query the total Device workspace for aclsolverDnCheevjBatched on Ascend 950.
+     * Host output lwork counts aclsolverFloatComplex elements. A and W may be NULL.
+     * Requires n >= 0, lda >= max(1,n), batchSize >= 0 and a valid Host params object.
+     * For n <= 1 or batchSize == 0 the workspace size is zero and work may be NULL.
+     */
+    aclsolverStatus_t aclsolverDnCheevjBatched_bufferSize(aclsolverHandle_t handle, aclsolverEigMode_t jobz,
+                                                          aclsolverFillMode_t uplo, int n,
+                                                          const aclsolverFloatComplex* A, int lda, const float* W,
+                                                          int* lwork, aclsolverSyevjInfo_t params, int batchSize);
+
+    /**
+     * Solve packed column-major FP32 Hermitian eigenproblems on the bound stream. Matrix k
+     * starts at A + k*lda*n. Only the selected triangle and real diagonal are read. W + k*n
+     * receives ascending eigenvalues unless XsyevjSetSortEig disables sorting. VECTOR writes
+     * matching orthonormal columns to A. NOVECTOR leaves A unspecified. A, W, work and info
+     * are disjoint Device buffers. Synchronize before reading results or freeing buffers.
+     * info[k] is 0 on convergence or n+1 otherwise. Invalid arguments set info[0] to -i
+     * (excluding handle) when writable. Residual and sweep queries are unsupported.
+     */
+    aclsolverStatus_t aclsolverDnCheevjBatched(aclsolverHandle_t handle, aclsolverEigMode_t jobz,
+                                               aclsolverFillMode_t uplo, int n, aclsolverFloatComplex* A, int lda,
+                                               float* W, aclsolverFloatComplex* work, int lwork, int* info,
+                                               aclsolverSyevjInfo_t params, int batchSize);
 
     /**
      * @brief Query single-matrix real Jacobi SVD workspace in float elements.

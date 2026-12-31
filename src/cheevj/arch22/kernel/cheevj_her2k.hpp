@@ -18,7 +18,7 @@
 
 #include <cstdint>
 
-#include "../../utils/kernel/c64/gemm.hpp"
+#include "../../../utils/kernel/c64/gemm.hpp"
 #include "kernel_operator.h"
 
 // 本地定义 GM_ADDR：kernel 编译单元不能使用 utils/gm_addr.h（原因见 cheevj_kernel.cpp 同宏定义处注释）。

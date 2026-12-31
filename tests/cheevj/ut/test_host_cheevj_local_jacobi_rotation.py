@@ -16,8 +16,8 @@ import pytest
 
 
 ROOT = Path(__file__).resolve().parents[3]
-JACOBI_HPP = ROOT / "src/cheevj/kernel/jacobi.hpp"
-LOCAL_INC = ROOT / "src/cheevj/kernel/jacobi_local_iteration.inc"
+JACOBI_HPP = ROOT / "src/cheevj/arch22/kernel/jacobi.hpp"
+LOCAL_INC = ROOT / "src/cheevj/arch22/kernel/jacobi_local_iteration.inc"
 
 
 def _extract_block(text, signature):

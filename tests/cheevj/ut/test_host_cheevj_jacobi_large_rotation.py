@@ -18,9 +18,9 @@ from common.cpp_source import compile_driver, extract_block
 
 
 ROOT = Path(__file__).resolve().parents[3]
-HPP = ROOT / "src/cheevj/kernel/jacobi.hpp"
-PART1 = ROOT / "src/cheevj/kernel/jacobi_large_impl_part1.inc"
-PART2 = ROOT / "src/cheevj/kernel/jacobi_large_impl_part2.inc"
+HPP = ROOT / "src/cheevj/arch22/kernel/jacobi.hpp"
+PART1 = ROOT / "src/cheevj/arch22/kernel/jacobi_large_impl_part1.inc"
+PART2 = ROOT / "src/cheevj/arch22/kernel/jacobi_large_impl_part2.inc"
 
 
 def _build_host_source():

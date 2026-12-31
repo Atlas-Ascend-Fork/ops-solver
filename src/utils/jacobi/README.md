@@ -4,17 +4,19 @@
 
 ## 计算接口接入约定
 
-A5 支持单个和批量 FP32 实对称矩阵的特征分解。各自的 Host 入口负责工作区规划和任务下发，向 Kernel 传递所需标量。`aclsolverSyevjInfo_t` 指向 Host 对象，对同一对象的操作须串行执行。
+A5 支持 FP32 实对称矩阵和 FP32 复数 Hermitian 矩阵的单矩阵及批量特征分解。各自的 Host 入口负责工作区规划和任务下发，向 Kernel 传递所需标量。`aclsolverSyevjInfo_t` 指向 Host 对象，对同一对象的操作须串行执行。
 
 | 计算目录 | 特征值排序 | 求解完成后的结果记录 |
 | --- | --- | --- |
 | [syevj](../../syevj/README.md) | 升序 | `RecordResult(residual, executedSweeps)` |
+| [cheevj（A5）](../../../docs/zh/dn_cheevj.md) | 升序 | `RecordResult(residual, executedSweeps)` |
 | [syevjBatched](../../syevj_batched/README.md) | 由 `sortEig` 控制 | `RecordBatched()` |
+| [cheevjBatched](../../../docs/zh/cheevj_batched.md) | 由 `sortEig` 控制 | `RecordBatched()` |
 | [sygvj](../../sygvj/arch35/README.md) | 升序 | `RecordResult(residual, executedSweeps)` |
 
 ## 按需编译与测试
 
-全量构建时，CMake 只编译一次 `syevj_info.cpp`。按需构建时，只有 `SOLVER_OPS` 包含 `syevj`、`syevj_batched` 或 `sygvj` 才会引入这 7 个接口。
+全量构建时，CMake 只编译一次 `syevj_info.cpp`。按需构建时，`SOLVER_OPS` 包含 `syevj`、`syevj_batched`、`sygvj` 或 A5 的 `cheevj`、`cheevj_batched` 时会引入这 7 个接口。
 
 公共参数的 [Host 单元测试](../../../tests/syevj/ut/syevj_info_test.cpp)和 [C 接口冒烟测试](../../../tests/syevj/syevj_test.c)都在 `tests/syevj` 下。以下命令在仓库根目录运行，无需 NPU。
 

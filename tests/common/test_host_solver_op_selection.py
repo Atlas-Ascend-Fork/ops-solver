@@ -194,6 +194,45 @@ def test_jacobi_info_is_shared_only_by_its_solvers(
 
 
 @pytest.mark.parametrize("arch", ["", "arch20", "arch35"])
+def test_cheevj_device_api_is_arch35_only(tmp_path, cmake_binary, arch):
+    sources = select(tmp_path, cmake_binary, "cheevj", arch=arch, tests=False)
+    assert "cheevj/arch22/cheevj_host.cpp" in sources
+    assert ("utils/jacobi/syevj_info.cpp" in sources) == (arch == "arch35")
+    assert not any(path.startswith("syevj/") for path in sources)
+    device = {path for path in sources if path.startswith("cheevj/arch35/")}
+    if arch == "arch35":
+        assert device == {
+            "cheevj/arch35/cheevj_host.cpp",
+            "cheevj/arch35/cheevj_kernel.cpp",
+        }
+    else:
+        assert not device
+
+
+@pytest.mark.parametrize("arch", ["", "arch20", "arch35"])
+@pytest.mark.parametrize("ops", ["cheevj_batched", "cheevj;cheevj_batched"])
+def test_cheevj_batched_shares_only_the_arch35_complex_solver(
+    tmp_path, cmake_binary, arch, ops
+):
+    sources = select(tmp_path, cmake_binary, ops, arch=arch, tests=False)
+    assert not any(path.startswith(("syevj/", "syevj_batched/")) for path in sources)
+    assert ("utils/jacobi/syevj_info.cpp" in sources) == (arch == "arch35")
+    compute = {
+        path
+        for path in sources
+        if path.startswith(("cheevj/arch35/", "cheevj_batched/"))
+    }
+    if arch == "arch35":
+        assert compute == {
+            "cheevj/arch35/cheevj_host.cpp",
+            "cheevj/arch35/cheevj_kernel.cpp",
+            "cheevj_batched/arch35/cheevj_batched_host.cpp",
+        }
+    else:
+        assert not compute
+
+
+@pytest.mark.parametrize("arch", ["", "arch20", "arch35"])
 @pytest.mark.parametrize("ops", ["syevj", "syevj_batched", "syevj;syevj_batched"])
 def test_syevj_compute_sources_are_arch35_only(tmp_path, cmake_binary, arch, ops):
     sources = select(tmp_path, cmake_binary, ops, arch=arch, tests=False)
@@ -388,7 +427,7 @@ def test_irs_with_matrix_operator(tmp_path, cmake_binary):
 def test_no_selection_builds_all_operators(tmp_path, cmake_binary):
     sources = select(tmp_path, cmake_binary, "")
     assert "utils/gesvdj/aclsolver_gesvdj_info.cpp" in sources
-    assert "cheevj/cheevj_host.cpp" in sources
+    assert "cheevj/arch22/cheevj_host.cpp" in sources
     assert "sgetri/sgetri_kernel.cpp" in sources
     assert "cholesky/arch35/cholesky_host.cpp" in sources
     assert "utils/complex_solver_kernel.cpp" in sources

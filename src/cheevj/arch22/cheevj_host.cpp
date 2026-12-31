@@ -25,9 +25,9 @@
 #include <stdexcept>
 #include <vector>
 
-#include "../utils/assert.h"
-#include "../utils/gm_addr.h"
-#include "../utils/pivot_check.h"
+#include "../../utils/assert.h"
+#include "../../utils/gm_addr.h"
+#include "../../utils/pivot_check.h"
 #include "acl/acl.h"
 #include "cann_ops_solver.h"
 #include "cheevj_launchers.hpp"

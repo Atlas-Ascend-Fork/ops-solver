@@ -8,38 +8,43 @@
 # See LICENSE in the root of the software repository for the full text of the License.
 # ----------------------------------------------------------------------------------------------------------
 
-# A2/A3 接口（tests/cheevj/README.md「支持的产品」仅 Atlas A2/A3，
-# 接口文档产品表 950 为 ×）。950 构建不生成依赖设备的测试目标；本算子是
-# 声明式套件（st/cases.json 的 requires_arch 为 arch22），--run 时 build.sh
-# 先走公共 runner，按 requires_arch 跳过（退出码 0）把 cheevj 计入 PASSED；
-# configure WARNING 计入 SKIPPED 的约定只适用于没有 st/cases.json 的套件。
-# cheevj 告警文案中的 skipping 仅指构建期门控（二进制不生成），文案形状是
-# #351/#745 钉住的契约，不表示 --run 判定为 Skipped。
-# OPS_SOLVER 库源码编译选项与设备无关的 cheevj_small_scale_host_test
-# 在所有 SoC 构建中保留。
-
 # TARGET_DIRECTORY makes source properties visible in the directory where
 # ops_solver is defined. It is optional here because CMake added it in 3.18.
 # 该配置作用于库目标 OPS_SOLVER，不是测试配置；必须留在 SoC 门控之外，
 # 避免 950 构建丢失 -O2/-O3。
 if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.18)
     set_property(SOURCE
-        ${CMAKE_SOURCE_DIR}/src/cheevj/cheevj_panel_kernel.cpp
+        ${CMAKE_SOURCE_DIR}/src/cheevj/arch22/cheevj_panel_kernel.cpp
         TARGET_DIRECTORY ${OPS_SOLVER}
         PROPERTY COMPILE_OPTIONS "-O2"
     )
     set_property(SOURCE
-        ${CMAKE_SOURCE_DIR}/src/cheevj/cheevj_host.cpp
+        ${CMAKE_SOURCE_DIR}/src/cheevj/arch22/cheevj_host.cpp
         TARGET_DIRECTORY ${OPS_SOLVER}
         PROPERTY COMPILE_OPTIONS "-O3"
     )
 endif()
 
-# 门控对齐消息与产品支持表（issue #742）：Atlas A2/A3 之外的 SoC（含 ascend310p）一律跳过，
-# 此前只排除 ascend950，310p 上会照常配置并运行不受支持的测试。
-if(SOLVER_TEST_ARCH AND NOT SOLVER_TEST_ARCH STREQUAL "arch22")
-    message(WARNING "cheevj tests require Atlas A2/A3, skipping on ${SOC_VERSION_LOWER}")
-else()
+# The A5 Device API uses the conformance framework. The arch22 CLI and its
+# declared file cases exercise the independent legacy Host API.
+if("arch35" IN_LIST SOC_ARCH_DIRS)
+    add_executable(cheevj_test arch35/cheevj_lapack_test.cpp)
+    target_compile_definitions(cheevj_test PRIVATE
+        CHEEVJ_TEST_CSV="${CMAKE_CURRENT_SOURCE_DIR}/arch35/cheevj_test.csv"
+    )
+    target_include_directories(cheevj_test PRIVATE "$ENV{LINUX_INCLUDE_PATH}")
+    include("${CMAKE_SOURCE_DIR}/tests/common/framework/framework.cmake")
+    solver_test_link_framework(cheevj_test)
+    target_link_libraries(cheevj_test PRIVATE ${OPS_SOLVER} "$ENV{EAGER_LIBRARY_PATH}/libascendcl.so")
+    target_compile_options(cheevj_test PRIVATE -fno-fast-math -ffp-contract=off)
+
+    add_test(NAME cheevj_lapack COMMAND cheevj_test)
+    set_tests_properties(cheevj_lapack PROPERTIES RESOURCE_LOCK solver_npu LABELS "cheevj;npu" TIMEOUT 300)
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+        set_property(TEST cheevj_lapack PROPERTY ENVIRONMENT_MODIFICATION
+            "LD_LIBRARY_PATH=path_list_prepend:$<TARGET_FILE_DIR:${OPS_SOLVER}>")
+    endif()
+elseif(NOT SOLVER_TEST_ARCH OR SOLVER_TEST_ARCH STREQUAL "arch22")
 
 add_executable(cheevj_test
     cheevj_test.cpp
@@ -82,6 +87,8 @@ target_link_libraries(cheevj_contract_test PRIVATE
     ${OPS_SOLVER}
     $ENV{EAGER_LIBRARY_PATH}/libascendcl.so
 )
+else()
+    message(STATUS "cheevj: building only the Host regression on ${SOC_VERSION_LOWER}")
 endif()
 
 # README: the test calls the public API with a null handle and does not

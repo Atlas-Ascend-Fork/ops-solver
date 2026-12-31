@@ -16,6 +16,9 @@ set(SOLVER_COMPLEX_QR_OPS cgeqrf cungqr cunmqr ccgels ccgesv)
 set(SOLVER_COMPLEX_QR_RUNNER_OPS cgeqrf cungqr cunmqr ccgels)
 set(SOLVER_CATLASS_OPS cholesky cpotrf sgeqrf sorgqr sormqr sgels xlarft)
 set(SOLVER_JACOBI_INFO_OPS syevj syevj_batched sygvj)
+if("arch35" IN_LIST SOC_ARCH_DIRS)
+    list(APPEND SOLVER_JACOBI_INFO_OPS cheevj)
+endif()
 set(SOLVER_GESVDJ_INFO_OPS sgesvdj cgesvdj sgesvdj_batched cgesvdj_batched)
 
 # Suites can select multiple directories. Keep library dependencies separate
@@ -43,6 +46,7 @@ function(solver_select_dirs out)
 
     if("arch35" IN_LIST SOC_ARCH_DIRS)
         set(deps_syevj_batched syevj)
+        set(deps_cheevj_batched cheevj)
         set(deps_cgeqrf cunmqr)
         set(deps_cungqr cunmqr)
         set(deps_cunmqr cungqr)

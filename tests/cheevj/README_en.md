@@ -1,5 +1,30 @@
 # Cheevj validation
 
+## Ascend 950 (A5) Device API
+
+The [A5 test program](arch35/cheevj_lapack_test.cpp) covers [aclsolverDnCheevj and its workspace query](../../docs/en/dn_cheevj.md). Configure CANN, GoogleTest, LAPACK and BLAS, then run from the repository root.
+
+```bash
+NPU_DEVICE_ID=0 bash build.sh --soc=ascend950 --ops=cheevj --run
+ctest --test-dir build -R '^cheevj_lapack$' --output-on-failure
+```
+
+The tests compare eigenvalues with double-precision ZHEEV and check both triangles, phases, column padding, repeated eigenvalues, reconstruction and unitarity. They also verify workspace, argument indices, tolerance, sweep limits and result queries. The order-2049 case compares the complete spectra from both modes and samples three eigenpair residuals.
+
+At startup, GoogleTest reads the [single-matrix cases](arch35/cheevj_test.csv) or [batched cases](../cheevj_batched/cheevj_batched_test.csv) from the source tree. Each row registers one test with a unique `case_name` and exercises both `VECTOR` and `NOVECTOR`. The test generates the matrices at run time. Rerun the test after editing the CSV without rebuilding.
+
+- `matrix_type`, `uplo` and `n` select the matrix type, stored triangle and order. For `DENSE` and `CLUSTERED`, the generator scales the random entries by $2^{\text{scale\_exponent}}$. Set `scale_exponent` to 0 for other types.
+- In the batched table, `batch_size` sets the matrix count and `sort_eig` enables (1) or disables (0) ascending order. `MIXED_SCALE` combines matrices with different scales in one batch to check that their results are independent.
+
+After building, select a single row by name.
+
+```bash
+NPU_DEVICE_ID=0 LD_LIBRARY_PATH="build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+    ./build/tests/cheevj/cheevj_test --gtest_filter='Cases/CheevjLapack.MatchesLapackReference/dense_lower_33'
+```
+
+## Legacy API on Atlas A2/A3
+
 This directory contains the invocation samples, API contract tests, and performance test programs of `aclsolverCheevj`.
 The tests should be executed on an Ascend machine with CANN 9.0.0 configured.
 
@@ -27,7 +52,8 @@ directory, and do not modify the repository top-level build configuration.
 
 ## Implementation layout
 
-`src/cheevj/` keeps the host/kernel surface of one operator:
+`src/cheevj/arch22/` implements the `aclsolverCheevj` Host API for all SoCs.
+The Ascend 950 Device API lives in `src/cheevj/arch35/`. The files below are in `arch22/`.
 
 - `cheevj_host.cpp`: the public API, parameter checking, workspace, and backend selection;
 - `cheevj_kernel.cpp`: the general path and all device entries and dispatching of the `512/1024/2048` fixed shapes.

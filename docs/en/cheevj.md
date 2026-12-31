@@ -1,5 +1,7 @@
 # Cheevj
 
+This page covers the Host-buffer API `aclsolverCheevj`. For the Ascend 950 (A5) Device API and its workspace query, see [aclsolverDnCheevj](dn_cheevj.md).
+
 ## Product Support
 
 | Product | Supported |
@@ -101,7 +103,7 @@ This API includes the AI Core kernel and Host CPU numerical computation branches
 The current implementation selects the path based on the matrix structure, order, and input magnitude: for example, diagonal matrices and 2×2 block diagonal matrices are handled by the Host;
 some small-order, tridiagonal, or large-magnitude inputs go through Host Jacobi/Householder solving; fixed-shape or padding paths use
 device kernels, and can fall back to Host solving after numerical checks. For the specific dispatch conditions, see
-`CheevjDispatch` and its auxiliary functions in [`src/cheevj/cheevj_host.cpp`](../../src/cheevj/cheevj_host.cpp).
+`CheevjDispatch` and its auxiliary functions in [`src/cheevj/arch22/cheevj_host.cpp`](../../src/cheevj/arch22/cheevj_host.cpp).
 
 The Host numerical computation branch does not mean the complete public API can run without a device environment. The invocation must still satisfy the matched CANN/ACL environment,
 handle, and memory constraints; the device path and the Host fallback after device execution may include ACL device memory transfer and synchronization.

@@ -16,7 +16,7 @@ import pytest
 from common.cpp_source import CASES_RUNNER_TAIL, compile_driver
 
 ROOT = Path(__file__).resolve().parents[3]
-INC = ROOT / "src/cheevj/kernel/cheevj_householder_common.inc"
+INC = ROOT / "src/cheevj/arch22/kernel/cheevj_householder_common.inc"
 
 DRIVER = (
     r"""
@@ -42,7 +42,7 @@ float CheevjHouseholderSqrt(float value, const AscendC::LocalTensor<float>&) {
 }
 
 #define CHEEVJ_HOUSEHOLDER_COMMON_SECTION 13
-#include "src/cheevj/kernel/cheevj_householder_common.inc"
+#include "src/cheevj/arch22/kernel/cheevj_householder_common.inc"
 #undef CHEEVJ_HOUSEHOLDER_COMMON_SECTION
 
 namespace {
