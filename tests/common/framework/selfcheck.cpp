@@ -323,6 +323,22 @@ void CheckSolveResidualDetectsCorruption()
 }
 
 template <typename T>
+void CheckSolveResidualAtExtremeScales()
+{
+    using solver_test::checks::SolveReconstructionResidual;
+    const double large = std::ldexp(1.0, 1023);
+    const std::vector<T> a{T{large}, T{}, T{large}, T{large}};
+    const double x = std::ldexp(1.0, -10);
+    const std::vector<T> rhs{T{2 * (large * x)}, T{large * x}};
+    const std::vector<T> exact{T{x}, T{x}};
+    const std::vector<T> wrong{T{x - std::ldexp(1.0, -55)}, T{x}};
+    const auto good = SolveReconstructionResidual(a, 2, rhs, 2, exact, 2, 2, 1);
+    const auto bad = SolveReconstructionResidual(a, 2, rhs, 2, wrong, 2, 2, 1);
+    Check(good.passed && good.value == 0.0, "large exact solve", "expected zero residual");
+    Check(!bad.passed && std::isfinite(bad.value), "large corrupt solve", "expected a finite failing residual");
+}
+
+template <typename T>
 void CheckResidualAtExtremeScales()
 {
     using namespace solver_test;
@@ -470,6 +486,8 @@ int main()
     CheckAllCases<std::complex<double>>();
     CheckResidualAtExtremeScales<double>();
     CheckResidualAtExtremeScales<std::complex<double>>();
+    CheckSolveResidualAtExtremeScales<double>();
+    CheckSolveResidualAtExtremeScales<std::complex<double>>();
     CheckZeroColumnRange();
     CheckSvdReference<float>("float32");
     CheckSvdReference<std::complex<float>>("complex64");

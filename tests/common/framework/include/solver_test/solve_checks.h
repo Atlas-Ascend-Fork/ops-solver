@@ -41,26 +41,56 @@ struct SolveResidual
 
 namespace detail
 {
+template <typename T>
+using SolveWide = std::conditional_t<solver_test::TypeTraits<T>::kComplex, std::complex<long double>, long double>;
+
+template <typename T>
+long double SolveInfinityNorm(const std::vector<T>& a, std::size_t m, std::size_t n, std::size_t lda)
+{
+    long double norm = 0.0L;
+    for (std::size_t row = 0; row < m; ++row)
+    {
+        long double sum = 0.0L;
+        for (std::size_t col = 0; col < n; ++col)
+        {
+            sum += std::abs(static_cast<SolveWide<T>>(a[ColumnMajorIndex(lda, row, col)]));
+        }
+        if (!std::isfinite(sum))
+        {
+            return sum;
+        }
+        norm = std::max(norm, sum);
+    }
+    return norm;
+}
+
 // 计算 B − A·X，结果以提升后的精度存放。a 是 n×n 矩阵，b 和 x 是 n×nrhs 矩阵。
 template <typename T>
-std::vector<PromotedT<T>> SolveReconstructionError(const std::vector<T>& a, std::size_t lda, const std::vector<T>& b,
-                                                   std::size_t ldb, const std::vector<T>& x, std::size_t ldx,
-                                                   std::size_t n, std::size_t nrhs)
+long double SolveReconstructionError(const std::vector<T>& a, std::size_t lda, const std::vector<T>& b, std::size_t ldb,
+                                     const std::vector<T>& x, std::size_t ldx, std::size_t n, std::size_t nrhs)
 {
-    std::vector<PromotedT<T>> residual(n * nrhs);
-    for (std::size_t col = 0; col < nrhs; ++col)
+    using Wide = SolveWide<T>;
+    long double norm = 0.0L;
+    for (std::size_t row = 0; row < n; ++row)
     {
-        for (std::size_t row = 0; row < n; ++row)
+        long double rowSum = 0.0L;
+        for (std::size_t col = 0; col < nrhs; ++col)
         {
-            PromotedT<T> sum = ReadElement<T>(b, ldb, row, col);
+            Wide sum = static_cast<Wide>(b[ColumnMajorIndex(ldb, row, col)]);
             for (std::size_t k = 0; k < n; ++k)
             {
-                sum -= ReadElement<T>(a, lda, row, k) * ReadElement<T>(x, ldx, k, col);
+                sum -= static_cast<Wide>(a[ColumnMajorIndex(lda, row, k)]) *
+                       static_cast<Wide>(x[ColumnMajorIndex(ldx, k, col)]);
             }
-            residual[ColumnMajorIndex(n, row, col)] = sum;
+            rowSum += std::abs(sum);
         }
+        if (!std::isfinite(rowSum))
+        {
+            return rowSum;
+        }
+        norm = std::max(norm, rowSum);
     }
-    return residual;
+    return norm;
 }
 }  // namespace detail
 
@@ -76,19 +106,23 @@ SolveResidual<T> SolveReconstructionResidual(const std::vector<T>& a, std::size_
     {
         throw std::invalid_argument("SolveReconstructionResidual: argument sizes do not match the dimensions");
     }
-    const std::vector<PromotedT<T>> residual = detail::SolveReconstructionError<T>(a, lda, b, ldb, x, ldx, n, nrhs);
-    const double residualNorm = PromotedInfinityNorm(residual, n, nrhs, n);
-    const double aNorm = InfinityNorm<T>(a, n, n, lda);
-    const double xNorm = InfinityNorm<T>(x, n, nrhs, ldx);
+    // Keep all intermediates in the wider range until after normalization.
+    const long double residualNorm = detail::SolveReconstructionError(a, lda, b, ldb, x, ldx, n, nrhs);
+    const long double aNorm = detail::SolveInfinityNorm(a, n, n, lda);
+    const long double xNorm = detail::SolveInfinityNorm(x, n, nrhs, ldx);
     const double eps = static_cast<double>(std::numeric_limits<typename TypeTraits<T>::Real>::epsilon());
     SolveResidual<T> result{};
-    if (aNorm == 0.0 || xNorm == 0.0)
+    if (!std::isfinite(residualNorm) || !std::isfinite(aNorm) || !std::isfinite(xNorm))
+    {
+        result.value = std::numeric_limits<double>::infinity();
+    }
+    else if (aNorm == 0.0L || xNorm == 0.0L)
     {
         result.value = (residualNorm == 0.0) ? 0.0 : std::numeric_limits<double>::infinity();
     }
     else
     {
-        result.value = residualNorm / static_cast<double>(n) / eps / aNorm / xNorm;
+        result.value = static_cast<double>(residualNorm / static_cast<long double>(n) / eps / aNorm / xNorm);
     }
     result.passed = std::isfinite(result.value) && result.value < kSolveResidualThreshold;
     return result;
