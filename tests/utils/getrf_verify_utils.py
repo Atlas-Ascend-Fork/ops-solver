@@ -19,9 +19,10 @@ MAX_BAD_PRINT = 32
 
 def error_ratio(reference, actual):
     """相对误差（逐元素）；参考值为 0 时相对差无定义，退化为绝对误差（issue #703）"""
-    error = np.abs(reference - actual)
-    scale = np.abs(reference)
-    return np.divide(error, scale, out=error, where=scale > 0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        error = np.abs(reference - actual)
+        scale = np.abs(reference)
+        return np.divide(error, scale, out=error, where=scale > 0)
 
 
 def first_mismatches(bad, limit):

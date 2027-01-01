@@ -10,6 +10,7 @@
 
 import numpy as np
 
+from getrf_verify_utils import format_real, report_mismatches
 from lu_verify_utils import l1norm
 
 
@@ -30,3 +31,10 @@ def test_l1norm_zero():
 def test_l1norm_negative():
     a = np.array([[-1, -2], [-3, -4]], dtype=np.float32)
     assert l1norm(a) == 6.0  # 绝对值
+
+
+def test_report_mismatches_flags_nonfinite_reference_without_warning():
+    actual = np.array([[1.0, 1.0], [0.0, 2.0]], dtype=np.float32)
+    for bad_value in (np.nan, np.inf, -np.inf):
+        reference = np.array([[bad_value, 1.0], [0.0, 2.0]], dtype=np.float32)
+        assert report_mismatches(reference, actual, 1e-4, format_real) == 1
